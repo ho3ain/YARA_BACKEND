@@ -1,0 +1,123 @@
+import {
+  Controller,
+  Post,
+  Body,
+  UseGuards,
+  Req,
+  Get,
+  Patch,
+  HttpCode,
+  UnauthorizedException,
+} from '@nestjs/common';
+import type { Request } from 'express';
+
+import { AuthService } from './auth.service';
+import { RegisterDto } from './dtos/register.dto';
+import { LoginDto } from './dtos/login.dto';
+import { RefreshTokenDto } from './dtos/refresh-token.dto';
+import { AcceptTermsDto } from './dtos/accept-terms.dto';
+import { UpdateUserDto } from './dtos/update-user.dto';
+
+import { JwtAccessGuard } from './guards/jwt-access.guard';
+import { JwtRefreshGuard } from './guards/jwt-refresh.guard';
+import { AuthUser } from './decorators/user.decorator';
+
+import { User } from '../../entities/auth/user.entity'; // ✅ اضافه شد
+
+@Controller('auth')
+export class AuthController {
+  constructor(private service: AuthService) {}
+
+  @Post('register/patient')
+  @HttpCode(201)
+  registerPatient(@Body() dto: RegisterDto & { preferred_language?: string }) {
+    return this.service.registerPatient(dto);
+  }
+
+  @Post('register/pharmacist')
+  @HttpCode(201)
+  registerPharmacist(@Body() dto: RegisterDto) {
+    return this.service.registerPharmacist(dto);
+  }
+
+  @Post('login')
+  @HttpCode(200)
+  async login(@Body() dto: LoginDto, @Req() req: Request) {
+    const user = await this.service.validateUser(dto.email, dto.password);
+
+    if (!user) {
+      throw new UnauthorizedException('Invalid credentials');
+    }
+
+    return this.service.login(
+      user,
+      req.ip ?? '',
+      req.headers['user-agent'] ?? '',
+    );
+  }
+
+  @UseGuards(JwtRefreshGuard)
+  @Post('refresh')
+  @HttpCode(200)
+  async refresh(@Body() dto: RefreshTokenDto, @Req() req: Request) {
+    return this.service.refreshToken(
+      dto.refresh_token,
+      req.ip ?? '',
+      req.headers['user-agent'] ?? '',
+    );
+  }
+
+  @UseGuards(JwtAccessGuard)
+  @Get('me')
+  @HttpCode(200)
+  async me(@AuthUser() user: User) {
+    return {
+      user_id: user.user_id,
+      email: user.email,
+      role: user.role,
+      onboarding_completed: user.onboarding_completed,
+      preferred_language: user.preferred_language,
+    };
+  }
+
+  @UseGuards(JwtAccessGuard)
+  @Post('accept-terms')
+  @HttpCode(200)
+  async acceptTerms(@AuthUser() user: User, @Body() dto: AcceptTermsDto) {
+    if (!dto.termsVersion) {
+      throw new UnauthorizedException('Terms version is required.');
+    }
+
+    return this.service.acceptTerms(user.user_id, dto.termsVersion);
+  }
+
+  @UseGuards(JwtAccessGuard)
+  @Patch('profile')
+  @HttpCode(200)
+  async updateUserProfile(@AuthUser() user: User, @Body() dto: UpdateUserDto) {
+    if (dto.preferred_language !== undefined) {
+      await this.service.updateUserLanguage(
+        user.user_id,
+        dto.preferred_language,
+      );
+    }
+
+    return { message: 'User profile updated successfully.' };
+  }
+
+  @UseGuards(JwtAccessGuard)
+  @Patch('onboarding-status')
+  @HttpCode(200)
+  async updateOnboardingStatus(
+    @AuthUser() user: User,
+    @Body() dto: { completed: boolean },
+  ) {
+    return this.service.updateOnboardingStatus(user.user_id, dto.completed);
+  }
+
+  @Post('logout')
+  @HttpCode(200)
+  logout(@Body() dto: RefreshTokenDto) {
+    return this.service.logout(dto.refresh_token);
+  }
+}

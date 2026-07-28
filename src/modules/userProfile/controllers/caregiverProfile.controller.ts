@@ -1,0 +1,65 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
+import { RolesGuard } from '../../auth/guards/roles.guard';
+import { Roles } from '../../auth/decorators/roles.decorator';
+import { AuthUser } from '../../auth/decorators/user.decorator';
+
+import { CaregiverService } from '../services/caregiver.service';
+import { UserPreferencesService } from '../services/userSettings.service';
+import { UpdateCaregiverProfileDto } from '../dto/update-caregiver-profile.dto';
+import { UpdateNotificationPreferencesDto } from '../../notification/dto/update-notification-preferences.dto';
+
+@ApiTags('caregiver-profile')
+@ApiBearerAuth()
+@Controller('caregiver/profile')
+@UseGuards(JwtAccessGuard, RolesGuard)
+@Roles('caregiver')
+export class CaregiverProfileController {
+  constructor(
+    private readonly caregiverService: CaregiverService,
+    private readonly preferencesService: UserPreferencesService,
+  ) {}
+
+  @Get('me')
+  getCaregiverMe(@AuthUser() user: any) {
+    return this.caregiverService.getCaregiverMe(user.user_id);
+  }
+
+  @Patch('me')
+  updateCaregiverMe(
+    @AuthUser() user: any,
+    @Body() dto: UpdateCaregiverProfileDto,
+  ) {
+    return this.caregiverService.updateCaregiverMe(user.user_id, dto);
+  }
+
+  @Post('invite/accept')
+  acceptInvite(@AuthUser() user: any, @Query('token') token: string) {
+    return this.caregiverService.acceptCaregiverInvite(token, user.user_id);
+  }
+
+  @Get('notifications')
+  getMyNotificationPreferences(@AuthUser() user: any) {
+    return this.preferencesService.getNotificationPreferences(user.user_id);
+  }
+
+  @Patch('notifications')
+  updateMyNotificationPreferences(
+    @AuthUser() user: any,
+    @Body() dto: UpdateNotificationPreferencesDto,
+  ) {
+    return this.preferencesService.updateNotificationPreferences(
+      user.user_id,
+      dto,
+    );
+  }
+}

@@ -1,0 +1,37 @@
+import {
+  Entity,
+  Column,
+  ManyToOne,
+  JoinColumn,
+  PrimaryColumn,
+  CreateDateColumn,
+  DeleteDateColumn,
+} from 'typeorm';
+import { Patient } from './patient.entity';
+import { Caregiver } from './caregiver.entity';
+
+@Entity({ schema: 'user_profiles', name: 'patient_caregivers' })
+export class PatientCaregiver {
+  @PrimaryColumn({ type: 'uuid', name: 'patient_id' })
+  patient_id: string;
+
+  @PrimaryColumn({ type: 'uuid', name: 'caregiver_id' })
+  caregiver_id: string;
+
+  @Column({ type: 'varchar', array: true, nullable: true })
+  permissions: string[] | null;
+
+  @CreateDateColumn({ type: 'timestamptz', name: 'created_at' })
+  created_at: Date;
+
+  @DeleteDateColumn({ name: 'deleted_at', nullable: true })
+  deleted_at: Date | null;
+
+  @ManyToOne(() => Patient, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'patient_id' })
+  patient: Patient;
+
+  @ManyToOne(() => Caregiver, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'caregiver_id' })
+  caregiver: Caregiver;
+}

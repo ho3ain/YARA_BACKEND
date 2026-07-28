@@ -1,0 +1,9 @@
+import { PartialType } from '@nestjs/mapped-types';
+import { CreatePharmacyDto } from './create-pharmacy.dto';
+import { IsOptional, IsBoolean } from 'class-validator';
+
+export class UpdatePharmacyDto extends PartialType(CreatePharmacyDto) {
+  @IsOptional()
+  @IsBoolean()
+  is_active?: boolean;
+}

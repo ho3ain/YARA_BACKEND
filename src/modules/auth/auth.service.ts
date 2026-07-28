@@ -1,0 +1,316 @@
+import {
+  Injectable,
+  UnauthorizedException,
+  InternalServerErrorException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import * as crypto from 'crypto';
+import * as bcrypt from 'bcrypt';
+import { JwtService } from '@nestjs/jwt';
+
+import { UserSession } from '../../entities/auth/user-session.entity';
+import { UserVerificationToken } from '../../entities/auth/user-verification-token.entity';
+import { User } from '../../entities/auth/user.entity';
+
+@Injectable()
+export class AuthService {
+  constructor(
+    @InjectRepository(User)
+    private readonly users: Repository<User>,
+
+    @InjectRepository(UserSession)
+    private readonly sessions: Repository<UserSession>,
+
+    @InjectRepository(UserVerificationToken)
+    private readonly verificationTokens: Repository<UserVerificationToken>,
+
+    private readonly jwt: JwtService,
+  ) {}
+
+  private getJwtSecret(
+    name: 'JWT_ACCESS_SECRET' | 'JWT_REFRESH_SECRET',
+  ): string {
+    const value = process.env[name];
+
+    if (!value) {
+      throw new InternalServerErrorException(
+        `${name} is not defined in environment variables`,
+      );
+    }
+
+    return value;
+  }
+
+  async registerPatient(data: {
+    email: string;
+    phone_number: string;
+    password: string;
+    preferred_language?: string;
+  }) {
+    const existing = await this.users.findOne({
+      where: [{ email: data.email }, { phone_number: data.phone_number }],
+    });
+
+    if (existing) {
+      throw new UnauthorizedException('Email or phone number already in use');
+    }
+
+    const salt = crypto.randomBytes(16).toString('hex');
+    const password_hash = await bcrypt.hash(data.password + salt, 12);
+
+    const user = this.users.create({
+      email: data.email,
+      phone_number: data.phone_number,
+      password_hash,
+      salt,
+      role: 'patient',
+      preferred_language: data.preferred_language ?? null,
+      onboarding_completed: false,
+      terms_accepted_at: null,
+      terms_version: null,
+    });
+
+    await this.users.save(user);
+
+    return {
+      userId: user.user_id,
+      message: 'Patient account created successfully.',
+    };
+  }
+
+  async registerPharmacist(data: {
+    email: string;
+    phone_number: string;
+    password: string;
+  }) {
+    const existing = await this.users.findOne({
+      where: [{ email: data.email }, { phone_number: data.phone_number }],
+    });
+
+    if (existing) {
+      throw new UnauthorizedException('Email or phone number already in use');
+    }
+
+    const salt = crypto.randomBytes(16).toString('hex');
+    const password_hash = await bcrypt.hash(data.password + salt, 12);
+
+    const user = this.users.create({
+      email: data.email,
+      phone_number: data.phone_number,
+      password_hash,
+      salt,
+      role: 'pharmacist',
+    });
+
+    await this.users.save(user);
+
+    return { message: 'Pharmacist account created successfully.' };
+  }
+
+  async validateUser(email: string, password: string): Promise<User> {
+    const user = await this.users.findOne({
+      where: { email },
+    });
+
+    if (!user) {
+      throw new UnauthorizedException('Invalid email or password');
+    }
+
+    if (!user.password_hash || !user.salt) {
+      throw new InternalServerErrorException('User hash or salt missing');
+    }
+
+    const isValid = await bcrypt.compare(
+      password + user.salt,
+      user.password_hash,
+    );
+
+    if (!isValid) {
+      throw new UnauthorizedException('Invalid email or password');
+    }
+
+    return user;
+  }
+
+  async login(
+    user: User,
+    ip: string,
+    device: string,
+  ): Promise<{
+    access_token: string;
+    refresh_token: string;
+    onboarding_completed: boolean;
+    preferred_language: string | null;
+  }> {
+    const accessSecret = this.getJwtSecret('JWT_ACCESS_SECRET');
+    const refreshSecret = this.getJwtSecret('JWT_REFRESH_SECRET');
+
+    const payload = {
+      sub: user.user_id,
+      role: user.role,
+    };
+
+    const access_token = this.jwt.sign(payload, {
+      secret: accessSecret,
+      expiresIn: '15m',
+    });
+
+    const refresh_token = this.jwt.sign(payload, {
+      secret: refreshSecret,
+      expiresIn: '30d',
+    });
+
+    const session = this.sessions.create({
+      user_id: user.user_id,
+      refresh_token,
+      ip_address: ip,
+      device_info: device,
+    });
+
+    await this.sessions.save(session);
+
+    return {
+      access_token,
+      refresh_token,
+      onboarding_completed: user.onboarding_completed,
+      preferred_language: user.preferred_language,
+    };
+  }
+
+  async refreshToken(
+    refresh_token: string,
+    ip: string,
+    device: string,
+  ): Promise<{
+    access_token: string;
+    refresh_token: string;
+    onboarding_completed: boolean;
+    preferred_language: string | null;
+  }> {
+    const session = await this.sessions.findOne({
+      where: { refresh_token },
+    });
+
+    if (!session) {
+      throw new UnauthorizedException('Invalid refresh token');
+    }
+
+    const refreshSecret = this.getJwtSecret('JWT_REFRESH_SECRET');
+    const accessSecret = this.getJwtSecret('JWT_ACCESS_SECRET');
+
+    let decoded: any;
+
+    try {
+      decoded = this.jwt.verify(refresh_token, {
+        secret: refreshSecret,
+      });
+    } catch (error) {
+      await this.sessions.delete({ refresh_token });
+      throw new UnauthorizedException('Invalid or expired refresh token');
+    }
+
+    const user = await this.users.findOne({
+      where: { user_id: decoded.sub },
+    });
+
+    if (!user) {
+      await this.sessions.delete({ refresh_token });
+      throw new UnauthorizedException('Invalid refresh token (user not found)');
+    }
+
+    await this.sessions.delete({ refresh_token });
+
+    const new_refresh_token = this.jwt.sign(
+      { sub: user.user_id, role: user.role },
+      { secret: refreshSecret, expiresIn: '30d' },
+    );
+
+    await this.sessions.save(
+      this.sessions.create({
+        user_id: user.user_id,
+        refresh_token: new_refresh_token,
+        ip_address: session.ip_address ?? ip,
+        device_info: session.device_info ?? device,
+      }),
+    );
+
+    const access_token = this.jwt.sign(
+      { sub: user.user_id, role: user.role },
+      { secret: accessSecret, expiresIn: '15m' },
+    );
+
+    return {
+      access_token,
+      refresh_token: new_refresh_token,
+      onboarding_completed: user.onboarding_completed,
+      preferred_language: user.preferred_language,
+    };
+  }
+
+  async logout(refresh_token: string): Promise<{ message: string }> {
+    const result = await this.sessions.delete({ refresh_token });
+
+    if (result.affected === 0) {
+      throw new UnauthorizedException(
+        'Refresh token not found or already logged out',
+      );
+    }
+
+    return {
+      message: 'Logged out successfully',
+    };
+  }
+
+  async acceptTerms(
+    userId: string,
+    termsVersion: string,
+  ): Promise<{ message: string }> {
+    const user = await this.users.findOne({ where: { user_id: userId } });
+
+    if (!user) {
+      throw new UnauthorizedException('User not found');
+    }
+
+    user.terms_accepted_at = new Date();
+    user.terms_version = termsVersion;
+
+    await this.users.save(user);
+
+    return { message: 'Terms accepted successfully.' };
+  }
+
+  async updateOnboardingStatus(
+    userId: string,
+    completed: boolean,
+  ): Promise<{ message: string }> {
+    const user = await this.users.findOne({ where: { user_id: userId } });
+
+    if (!user) {
+      throw new UnauthorizedException('User not found');
+    }
+
+    user.onboarding_completed = completed;
+
+    await this.users.save(user);
+
+    return { message: 'Onboarding status updated successfully.' };
+  }
+
+  async updateUserLanguage(
+    userId: string,
+    language: string,
+  ): Promise<{ message: string }> {
+    const user = await this.users.findOne({ where: { user_id: userId } });
+
+    if (!user) {
+      throw new UnauthorizedException('User not found');
+    }
+
+    user.preferred_language = language;
+
+    await this.users.save(user);
+
+    return { message: 'Preferred language updated successfully.' };
+  }
+}

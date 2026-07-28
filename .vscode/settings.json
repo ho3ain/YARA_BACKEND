@@ -1,0 +1,17 @@
+{
+    "sqltools.connections": [
+        {
+            "ssh": "Disabled",
+            "previewLimit": 50,
+            "server": "localhost",
+            "port": 5432,
+            "driver": "PostgreSQL",
+            "name": "salamat_application",
+            "database": "salamat_application",
+            "username": "postgres"
+        }
+    ],
+    "cSpell.words": [
+        "اینجا"
+    ]
+}
