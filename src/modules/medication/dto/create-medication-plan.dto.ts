@@ -1,42 +1,81 @@
-import { IsArray, IsInt, IsOptional, IsString, IsUUID } from 'class-validator';
+import { Transform } from 'class-transformer';
+import type { TransformFnParams } from 'class-transformer';
+import {
+  IsArray,
+  IsDateString,
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Min,
+} from 'class-validator';
+import {
+  MedicationIntervalUnit,
+  MedicationPlanType,
+  normalizeMedicationIntervalUnit,
+  normalizeMedicationPlanType,
+} from '../contracts/medication-plan-schedule.contract';
+
+function transformPlanType({ value }: TransformFnParams): unknown {
+  const input: unknown = value;
+  return normalizeMedicationPlanType(input) ?? input;
+}
+
+function transformIntervalUnit({ value }: TransformFnParams): unknown {
+  const input: unknown = value;
+  return normalizeMedicationIntervalUnit(input) ?? input;
+}
 
 export class CreateMedicationPlanDto {
   @IsUUID()
   patient_medication_id: string;
 
-  // date ها در SQL از نوع DATE هستند => در API string (yyyy-mm-dd)
   @IsOptional()
-  @IsString()
+  @IsDateString()
   start_date?: string;
 
   @IsOptional()
-  @IsString()
+  @IsDateString()
   end_date?: string;
 
-  @IsString()
-  plan_type: string; // 'daily' | 'weekly' | 'specific_days' | 'as_needed'
+  @Transform(transformPlanType)
+  @IsEnum(MedicationPlanType)
+  plan_type: MedicationPlanType;
 
   @IsOptional()
   @IsInt()
+  @Min(1)
   frequency_count?: number;
 
   @IsOptional()
-  @IsString()
-  frequency_unit?: string; // 'day'|'week'|'month'
+  @Transform(transformIntervalUnit)
+  @IsEnum(MedicationIntervalUnit)
+  frequency_unit?: MedicationIntervalUnit;
 
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
-  specific_days?: string[]; // ['Mon','Wed']
+  specific_days?: string[];
 
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
-  time_of_day?: string[]; // ['08:00:00']
+  time_of_day?: string[];
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  cycle_on_days?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  cycle_off_days?: number;
 
   @IsOptional()
   @IsString()
-  condition?: string; // 'before_meal' ...
+  condition?: string;
 
   @IsOptional()
   @IsString()

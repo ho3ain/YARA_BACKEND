@@ -17,6 +17,10 @@ import { Medication } from './medication.entity';
 @Index(['medication_id'])
 @Index(['patient_id', 'is_active'])
 @Index(['patient_id', 'medication_id'])
+@Index('UQ_patient_medications_active', ['patient_id', 'medication_id'], {
+  unique: true,
+  where: '"is_active" = true',
+})
 export class PatientMedication {
   @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })
   patient_medication_id: string;

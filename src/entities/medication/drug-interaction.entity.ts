@@ -5,6 +5,7 @@ import {
   ManyToOne,
   PrimaryGeneratedColumn,
   Index,
+  Check,
   CreateDateColumn,
   UpdateDateColumn,
 } from 'typeorm';
@@ -17,7 +18,15 @@ export enum DrugInteractionSeverity {
 }
 
 @Entity('drug_interactions')
-@Index(['medication_a_id', 'medication_b_id'], { unique: true })
+@Index(
+  'UQ_drug_interactions_canonical_pair',
+  ['medication_a_id', 'medication_b_id'],
+  { unique: true },
+)
+@Check(
+  'CHK_drug_interactions_canonical_order',
+  '"medication_a_id" < "medication_b_id"',
+)
 export class DrugInteraction {
   @PrimaryGeneratedColumn('uuid')
   id: string;

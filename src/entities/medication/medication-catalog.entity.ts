@@ -9,6 +9,11 @@ import {
 } from 'typeorm';
 import { MedicationCategory } from './medication-category.entity';
 
+/**
+ * @deprecated `Medication` is the canonical catalog. This entity/table is kept
+ * temporarily for non-destructive legacy backfill and must not gain new runtime
+ * consumers.
+ */
 @Entity({ schema: 'medication', name: 'medication_catalog' })
 @Index(['name'])
 @Index(['category_id'])

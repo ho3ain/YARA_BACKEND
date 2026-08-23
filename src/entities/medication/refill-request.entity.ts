@@ -13,16 +13,18 @@ import { PatientMedication } from './patient-medication.entity';
 import { Pharmacy } from '../pharmacy/pharmacy.entity';
 
 export type RefillRequestStatus =
-  | 'PENDING'
-  | 'APPROVED'
-  | 'REJECTED'
-  | 'FULFILLED';
+  'PENDING' | 'APPROVED' | 'REJECTED' | 'FULFILLED';
 
 @Entity({ schema: 'pharmacy', name: 'refill_requests' })
 @Index(['patient_id'])
 @Index(['patient_medication_id'])
 @Index(['pharmacy_id'])
 @Index(['status'])
+@Index(
+  'UQ_refill_requests_pending_patient_medication',
+  ['patient_medication_id'],
+  { unique: true, where: '"status" = \'PENDING\'' },
+)
 export class RefillRequest {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -33,8 +35,8 @@ export class RefillRequest {
   @Column('uuid')
   patient_medication_id: string;
 
-  // ✅ اجباری برای امنیت و مالکیت داروخانه
-  @Column('uuid')
+  /** Null means unassigned refill opportunity; it may be assigned later. */
+  @Column({ type: 'uuid', nullable: true })
   pharmacy_id: string | null;
 
   @Column({
@@ -64,8 +66,9 @@ export class RefillRequest {
   patientMedication: PatientMedication;
 
   @ManyToOne(() => Pharmacy, (pharmacy) => pharmacy.refill_requests, {
-    onDelete: 'RESTRICT',
+    nullable: true,
+    onDelete: 'SET NULL',
   })
   @JoinColumn({ name: 'pharmacy_id' })
-  pharmacy: Pharmacy;
+  pharmacy: Pharmacy | null;
 }

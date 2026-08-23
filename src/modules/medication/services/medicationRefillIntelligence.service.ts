@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
-import { MedicationInventory } from 'src/entities/medication/medication-inventory.entity';
+import { MedicationInventory } from '../../../entities/medication/medication-inventory.entity';
 import { ReminderCoreService } from '../../reminder-core/services/reminderCore.service';
 import { MedicationRefillPolicyService } from './medicationRefillPolicy.service';
 

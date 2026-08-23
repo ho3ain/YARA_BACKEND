@@ -31,6 +31,8 @@ export class RefillDetectionService {
       return remaining <= thresholdCount || percent <= thresholdPercentage;
     });
 
+    if (!candidates.length) return { success: true, created: 0 };
+
     const ids = candidates.map((i) => i.patient_medication_id);
 
     const existing = await this.refillRequestRepo.find({
@@ -53,8 +55,14 @@ export class RefillDetectionService {
 
     if (!refillEntities.length) return { success: true, created: 0 };
 
-    const created = await this.refillRequestRepo.save(refillEntities);
+    const result = await this.refillRequestRepo
+      .createQueryBuilder()
+      .insert()
+      .into(RefillRequest)
+      .values(refillEntities)
+      .orIgnore()
+      .execute();
 
-    return { success: true, created: created.length };
+    return { success: true, created: result.identifiers.length };
   }
 }

@@ -27,6 +27,7 @@ import { MedicationAdherenceRiskService } from './services/medicationAdherenceRi
 
 // Entities
 import { Medication } from '../../entities/medication/medication.entity';
+import { MedicationCategory } from '../../entities/medication/medication-category.entity';
 import { PatientMedication } from '../../entities/medication/patient-medication.entity';
 import { MedicationPlan } from '../../entities/medication/medication-plan.entity';
 import { MedicationInventory } from '../../entities/medication/medication-inventory.entity';
@@ -44,6 +45,7 @@ import { UserProfileModule } from '../userProfile/userProfile.module';
   imports: [
     TypeOrmModule.forFeature([
       Medication,
+      MedicationCategory,
       PatientMedication,
       MedicationPlan,
       MedicationInventory,

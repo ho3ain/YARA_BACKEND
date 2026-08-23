@@ -9,6 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
 import { DrugInteractionService } from './drugInteraction.service';
+import { DrugInteractionSeverity } from '../../../entities/medication/drug-interaction.entity';
 
 import { Medication } from '../../../entities/medication/medication.entity';
 import { PatientMedication } from '../../../entities/medication/patient-medication.entity';
@@ -32,6 +33,23 @@ export class PatientMedicationService {
 
     private readonly drugInteractionService: DrugInteractionService,
   ) {}
+
+  private isActiveMedicationUniqueViolation(error: unknown): boolean {
+    return (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      error.code === '23505' &&
+      (!('constraint' in error) ||
+        error.constraint === 'UQ_patient_medications_active')
+    );
+  }
+
+  private duplicateActiveMedicationError() {
+    return new ConflictException(
+      'This medication is already active for this patient',
+    );
+  }
 
   async getPatientMedicationOrFail(
     patientId: string,
@@ -103,7 +121,9 @@ export class PatientMedicationService {
         dto.medication_id,
       );
 
-    const highSeverity = interactions.find((i) => i.severity === 'HIGH');
+    const highSeverity = interactions.find(
+      (i) => i.severity === DrugInteractionSeverity.HIGH,
+    );
 
     if (highSeverity) {
       throw new ConflictException(
@@ -118,11 +138,21 @@ export class PatientMedicationService {
       is_active: dto.is_active ?? true,
     });
 
-    const saved = await this.patientMedicationRepo.save(entity);
+    let saved: PatientMedication;
+    try {
+      saved = await this.patientMedicationRepo.save(entity);
+    } catch (error: unknown) {
+      if (this.isActiveMedicationUniqueViolation(error)) {
+        throw this.duplicateActiveMedicationError();
+      }
+      throw error;
+    }
 
     return {
       medication: saved,
-      interactionWarnings: interactions.filter((i) => i.severity !== 'HIGH'),
+      interactionWarnings: interactions.filter(
+        (i) => i.severity !== DrugInteractionSeverity.HIGH,
+      ),
     };
   }
 
@@ -160,7 +190,9 @@ export class PatientMedicationService {
           dto.medication_id,
         );
 
-      const highSeverity = interactions.find((i) => i.severity === 'HIGH');
+      const highSeverity = interactions.find(
+        (i) => i.severity === DrugInteractionSeverity.HIGH,
+      );
 
       if (highSeverity) {
         throw new ConflictException(
@@ -187,7 +219,14 @@ export class PatientMedicationService {
       entity.is_active = dto.is_active;
     }
 
-    return this.patientMedicationRepo.save(entity);
+    try {
+      return await this.patientMedicationRepo.save(entity);
+    } catch (error: unknown) {
+      if (this.isActiveMedicationUniqueViolation(error)) {
+        throw this.duplicateActiveMedicationError();
+      }
+      throw error;
+    }
   }
 
   /**
@@ -307,9 +346,7 @@ export class PatientMedicationService {
     const exists = await qb.getExists();
 
     if (exists) {
-      throw new ConflictException(
-        'This medication is already active for this patient',
-      );
+      throw this.duplicateActiveMedicationError();
     }
   }
 }

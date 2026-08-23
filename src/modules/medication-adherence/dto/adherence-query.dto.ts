@@ -1,4 +1,5 @@
-import { IsOptional, IsDateString, IsInt, Min } from 'class-validator';
+import { IsDateString, IsEnum, IsInt, IsOptional, Min } from 'class-validator';
+import { AdherenceStatus } from '../enums/adherence-status.enum';
 
 export class AdherenceQueryDto {
   @IsOptional()
@@ -8,6 +9,10 @@ export class AdherenceQueryDto {
   @IsOptional()
   @IsDateString()
   to?: string;
+
+  @IsOptional()
+  @IsEnum(AdherenceStatus)
+  status?: AdherenceStatus;
 
   @IsOptional()
   @IsInt()

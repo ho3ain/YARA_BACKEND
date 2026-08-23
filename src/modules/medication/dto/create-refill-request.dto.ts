@@ -4,8 +4,9 @@ export class CreateRefillRequestDto {
   @IsUUID()
   patient_medication_id: string;
 
+  @IsOptional()
   @IsUUID()
-  pharmacy_id: string;
+  pharmacy_id?: string;
 
   @IsOptional()
   @IsString()

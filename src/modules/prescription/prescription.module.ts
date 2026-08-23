@@ -15,8 +15,6 @@ import { RefillManagementService } from './services/refillManagement.service';
 // entities
 import { Prescription } from '../../entities/prescription/prescription.entity';
 import { PrescriptionItem } from '../../entities/prescription/prescription-item.entity';
-import { MedicationCatalog } from '../../entities/medication/medication-catalog.entity';
-import { MedicationCategory } from 'src/entities/medication/medication-category.entity';
 import { PatientMedication } from '../../entities/medication/patient-medication.entity';
 import { MedicationInventory } from '../../entities/medication/medication-inventory.entity';
 import { MedicationPlan } from '../../entities/medication/medication-plan.entity';
@@ -31,8 +29,6 @@ import { UserProfileModule } from '../userProfile/userProfile.module';
     TypeOrmModule.forFeature([
       Prescription,
       PrescriptionItem,
-      MedicationCatalog,
-      MedicationCategory,
       PatientMedication,
       MedicationPlan,
       MedicationInventory,

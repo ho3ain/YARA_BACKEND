@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, LessThanOrEqual, MoreThanOrEqual, Repository } from 'typeorm';
 
-import { MedicationAdherence } from 'src/entities/medication/medication-adherence.entity';
+import { MedicationAdherence } from '../../../entities/medication/medication-adherence.entity';
 import { AdherenceQueryDto } from '../dto/adherence-query.dto';
 import { AdherenceStatus } from '../enums/adherence-status.enum';
 

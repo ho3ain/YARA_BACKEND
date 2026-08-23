@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import { MedicationAdherenceQueryService } from './medicationAdherenceQuery.service';
 import { AdherenceScoreUtil } from '../utils/adherenceScore.util';
-import { MedicationAdherence } from 'src/entities/medication/medication-adherence.entity';
+import { MedicationAdherence } from '../../../entities/medication/medication-adherence.entity';
 import { AdherenceStatus } from '../enums/adherence-status.enum';
 
 @Injectable()

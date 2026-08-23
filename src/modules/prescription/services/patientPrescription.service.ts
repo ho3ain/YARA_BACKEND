@@ -10,6 +10,7 @@ import { Prescription } from '../../../entities/prescription/prescription.entity
 import { PatientMedication } from '../../../entities/medication/patient-medication.entity';
 import { MedicationPlan } from '../../../entities/medication/medication-plan.entity';
 import { MedicationInventory } from '../../../entities/medication/medication-inventory.entity';
+import { MedicationPlanType } from '../../medication/contracts/medication-plan-schedule.contract';
 
 @Injectable()
 export class PatientPrescriptionService {
@@ -82,26 +83,29 @@ export class PatientPrescriptionService {
           manager.create(MedicationPlan, {
             patient_medication_id: patientMedication.patient_medication_id,
             start_date: new Date(),
-            plan_type: 'DEFAULT',
+            plan_type: MedicationPlanType.AS_NEEDED,
             frequency_count: undefined,
-            frequency_unit: 'DAY',
+            frequency_unit: undefined,
             time_of_day: [],
             condition: item.instructions ?? prescription.notes ?? undefined,
             quantity_per_dose: item.dosage ?? undefined,
           }),
         );
 
-        const quantity = Number((item as any).quantity ?? 0);
+        const quantity = Number(item.quantity ?? 0);
 
-        await manager.save(
-          MedicationInventory,
-          manager.create(MedicationInventory, {
-            patient_medication_id: patientMedication.patient_medication_id,
-            initial_count: quantity,
-            remaining_count: quantity,
-            last_updated_count: new Date(),
-          }),
-        );
+        if (Number.isInteger(quantity) && quantity > 0) {
+          await manager.save(
+            MedicationInventory,
+            manager.create(MedicationInventory, {
+              patient_medication_id: patientMedication.patient_medication_id,
+              initial_count: quantity,
+              remaining_count: quantity,
+              refill_threshold: Math.min(5, quantity),
+              last_updated_count: new Date(),
+            }),
+          );
+        }
       }
 
       prescription.status = 'CONVERTED';

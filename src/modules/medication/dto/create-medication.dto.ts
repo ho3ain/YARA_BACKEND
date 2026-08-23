@@ -2,6 +2,7 @@ import {
   IsArray,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   ArrayMaxSize,
 } from 'class-validator';
@@ -10,6 +11,11 @@ export class CreateMedicationDto {
   @IsString()
   @MaxLength(255)
   name: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  generic_name?: string;
 
   @IsOptional()
   @IsString()
@@ -50,4 +56,8 @@ export class CreateMedicationDto {
   @IsString()
   @MaxLength(100)
   category?: string;
+
+  @IsOptional()
+  @IsUUID()
+  category_id?: string;
 }

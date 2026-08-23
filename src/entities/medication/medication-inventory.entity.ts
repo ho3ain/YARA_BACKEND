@@ -14,9 +14,15 @@ import { PatientMedication } from './patient-medication.entity';
 
 @Entity({ schema: 'medication', name: 'medication_inventory' })
 @Index(['patient_medication_id'])
-@Check(`"initial_count" >= 0`)
-@Check(`"remaining_count" >= 0`)
-@Check(`"refill_threshold" >= 0`)
+@Check('CHK_medication_inventory_initial_positive', '"initial_count" >= 1')
+@Check(
+  'CHK_medication_inventory_remaining_range',
+  '"remaining_count" >= 0 AND "remaining_count" <= "initial_count"',
+)
+@Check(
+  'CHK_medication_inventory_threshold_range',
+  '"refill_threshold" >= 0 AND "refill_threshold" <= "initial_count"',
+)
 export class MedicationInventory {
   @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })
   inventory_id: string;

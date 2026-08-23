@@ -1,17 +1,31 @@
 import {
-  Entity,
-  PrimaryColumn,
+  Check,
   Column,
   CreateDateColumn,
-  UpdateDateColumn,
-  ManyToOne,
-  JoinColumn,
+  Entity,
   Index,
+  JoinColumn,
+  ManyToOne,
+  PrimaryColumn,
+  UpdateDateColumn,
 } from 'typeorm';
+import {
+  MedicationIntervalUnit,
+  MedicationPlanType,
+} from '../../modules/medication/contracts/medication-plan-schedule.contract';
 import { PatientMedication } from './patient-medication.entity';
 
+/** Canonical recurring schedule definition; not a dose occurrence. */
 @Entity({ schema: 'medication', name: 'medication_plans' })
 @Index(['patient_medication_id'])
+@Check(
+  'CHK_medication_plan_cycle_on_days',
+  '"cycle_on_days" IS NULL OR "cycle_on_days" > 0',
+)
+@Check(
+  'CHK_medication_plan_cycle_off_days',
+  '"cycle_off_days" IS NULL OR "cycle_off_days" > 0',
+)
 export class MedicationPlan {
   @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })
   plan_id: string;
@@ -26,7 +40,7 @@ export class MedicationPlan {
   end_date: Date | null;
 
   @Column({ type: 'varchar', length: 50, name: 'plan_type' })
-  plan_type: string;
+  plan_type: MedicationPlanType;
 
   @Column({ type: 'integer', nullable: true, name: 'frequency_count' })
   frequency_count: number | null;
@@ -37,7 +51,7 @@ export class MedicationPlan {
     nullable: true,
     name: 'frequency_unit',
   })
-  frequency_unit: string | null;
+  frequency_unit: MedicationIntervalUnit | null;
 
   @Column({
     type: 'varchar',
@@ -56,6 +70,12 @@ export class MedicationPlan {
   })
   time_of_day: string[] | null;
 
+  @Column({ type: 'integer', nullable: true, name: 'cycle_on_days' })
+  cycle_on_days: number | null;
+
+  @Column({ type: 'integer', nullable: true, name: 'cycle_off_days' })
+  cycle_off_days: number | null;
+
   @Column({ type: 'varchar', length: 100, nullable: true, name: 'condition' })
   condition: string | null;
 
@@ -67,11 +87,15 @@ export class MedicationPlan {
   })
   quantity_per_dose: string | null;
 
+  /**
+   * @deprecated Legacy occurrence timestamp retained temporarily for
+   * non-destructive backfill. New runtime logic uses MedicationAdherence.
+   */
+  @Column({ type: 'timestamptz', nullable: true, name: 'expected_at' })
+  expected_at: Date | null;
+
   @CreateDateColumn({ type: 'timestamptz', name: 'created_at' })
   created_at: Date;
-
-  @Column({ type: 'timestamp' })
-  expected_at: Date;
 
   @UpdateDateColumn({ type: 'timestamptz', name: 'updated_at' })
   updated_at: Date;

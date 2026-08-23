@@ -2,8 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { MoreThanOrEqual, Repository } from 'typeorm';
 
-import { MedicationIntakeLog } from 'src/entities/medication/medication-intake-log.entity';
-import { MedicationStreak } from 'src/entities/medication/medication-streak.entity';
+import { MedicationIntakeLog } from '../../../entities/medication/medication-intake-log.entity';
+import { MedicationStreak } from '../../../entities/medication/medication-streak.entity';
 import { MedicationIntakeStatus } from '../utils/medicationIntakeStatus.enum';
 
 @Injectable()

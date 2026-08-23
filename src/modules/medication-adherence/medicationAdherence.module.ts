@@ -2,11 +2,11 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ScheduleModule } from '@nestjs/schedule';
 
-import { MedicationAdherence } from 'src/entities/medication/medication-adherence.entity';
-import { MedicationPlan } from 'src/entities/medication/medication-plan.entity';
-import { MedicationInventory } from 'src/entities/medication/medication-inventory.entity';
+import { MedicationAdherence } from '../../entities/medication/medication-adherence.entity';
+import { MedicationPlan } from '../../entities/medication/medication-plan.entity';
+import { MedicationInventory } from '../../entities/medication/medication-inventory.entity';
 
-import { MedicationAdherenceService } from './services/medicationAdherence.service';
+import { MedicationAdherenceSyncService } from './services/medicationAdherence.service';
 import { MedicationAdherenceAnalyticsService } from './services/medicationAdherenceAnalytics.service';
 import { MedicationAdherenceQueryService } from './services/medicationAdherenceQuery.service';
 import { MedicationAdherenceSchedulerService } from './services/medicationAdherenceScheduler.service';
@@ -26,12 +26,15 @@ import { MedicationAdherenceController } from './controllers/medicationAdherence
   controllers: [MedicationAdherenceController],
 
   providers: [
-    MedicationAdherenceService,
+    MedicationAdherenceSyncService,
     MedicationAdherenceAnalyticsService,
     MedicationAdherenceQueryService,
     MedicationAdherenceSchedulerService,
   ],
 
-  exports: [MedicationAdherenceService, MedicationAdherenceAnalyticsService],
+  exports: [
+    MedicationAdherenceSyncService,
+    MedicationAdherenceAnalyticsService,
+  ],
 })
 export class MedicationAdherenceModule {}

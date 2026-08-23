@@ -64,7 +64,7 @@ export class MedicationCatalogService {
 
     if (q) {
       qb.andWhere(
-        `(m.name ILIKE :q OR m.brand_name ILIKE :q OR m.manufacturer ILIKE :q)`,
+        `(m.name ILIKE :q OR m.generic_name ILIKE :q OR m.brand_name ILIKE :q OR m.manufacturer ILIKE :q)`,
         { q: `%${q}%` },
       );
     }

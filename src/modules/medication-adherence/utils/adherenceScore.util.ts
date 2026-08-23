@@ -1,4 +1,4 @@
-import { MedicationAdherence } from 'src/entities/medication/medication-adherence.entity';
+import { MedicationAdherence } from '../../../entities/medication/medication-adherence.entity';
 import { AdherenceStatus } from '../enums/adherence-status.enum';
 
 export class AdherenceScoreUtil {

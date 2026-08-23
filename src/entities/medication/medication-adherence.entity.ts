@@ -1,14 +1,20 @@
 import {
-  Entity,
-  PrimaryColumn,
   Column,
   CreateDateColumn,
+  Entity,
   Index,
+  JoinColumn,
+  ManyToOne,
+  PrimaryColumn,
 } from 'typeorm';
 import { AdherenceStatus } from '../../modules/medication-adherence/enums/adherence-status.enum';
+import { MedicationPlan } from './medication-plan.entity';
+import { PatientMedication } from './patient-medication.entity';
 
+/** Canonical expected dose occurrence and adherence projection. */
 @Entity({ schema: 'medication', name: 'medication_adherence' })
 @Index(['patient_medication_id'])
+@Index(['medication_plan_id'])
 @Index(['expected_at'])
 @Index(
   'UQ_adherence_patient_expected',
@@ -31,12 +37,17 @@ export class MedicationAdherence {
   @Column({ type: 'timestamptz', nullable: true })
   taken_at: Date | null;
 
-  @Column({
-    type: 'enum',
-    enum: AdherenceStatus,
-  })
+  @Column({ type: 'enum', enum: AdherenceStatus })
   status: AdherenceStatus;
 
   @CreateDateColumn()
   created_at: Date;
+
+  @ManyToOne(() => PatientMedication, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'patient_medication_id' })
+  patient_medication: PatientMedication;
+
+  @ManyToOne(() => MedicationPlan, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'medication_plan_id' })
+  medication_plan: MedicationPlan;
 }

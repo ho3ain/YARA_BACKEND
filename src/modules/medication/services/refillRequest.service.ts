@@ -4,16 +4,13 @@ import {
   Injectable,
   Logger,
 } from '@nestjs/common';
-
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
-
-import { RefillRequest } from '../../../entities/medication/refill-request.entity';
 import { MedicationInventory } from '../../../entities/medication/medication-inventory.entity';
-
+import { RefillRequest } from '../../../entities/medication/refill-request.entity';
+import { ReminderCoreService } from '../../reminder-core/services/reminderCore.service';
 import { CreateRefillRequestDto } from '../dto/create-refill-request.dto';
 import { PatientMedicationService } from './patientMedication.service';
-import { ReminderCoreService } from '../../reminder-core/services/reminderCore.service';
 
 @Injectable()
 export class RefillRequestService {
@@ -22,31 +19,33 @@ export class RefillRequestService {
   constructor(
     @InjectRepository(RefillRequest)
     private readonly refillRequestRepo: Repository<RefillRequest>,
-
     @InjectRepository(MedicationInventory)
     private readonly inventoryRepo: Repository<MedicationInventory>,
-
     private readonly patientMedicationService: PatientMedicationService,
-
     private readonly reminderCore: ReminderCoreService,
-
     private readonly dataSource: DataSource,
   ) {}
+
+  private isPendingUniqueViolation(error: unknown): boolean {
+    return (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      error.code === '23505' &&
+      (!('constraint' in error) ||
+        error.constraint === 'UQ_refill_requests_pending_patient_medication')
+    );
+  }
 
   async createRefillRequest(patientId: string, dto: CreateRefillRequestDto) {
     const pm = await this.patientMedicationService.getPatientMedicationOrFail(
       patientId,
       dto.patient_medication_id,
     );
-
     if (!pm.is_active) {
       throw new BadRequestException(
         'Cannot request refill for inactive medication',
       );
-    }
-
-    if (!dto.pharmacy_id) {
-      throw new BadRequestException('pharmacy_id is required');
     }
 
     const hasPending = await this.refillRequestRepo.exist({
@@ -55,43 +54,47 @@ export class RefillRequestService {
         status: 'PENDING',
       },
     });
-
     if (hasPending) {
       throw new ConflictException(
         'There is already a pending refill request for this medication',
       );
     }
 
-    let saved: RefillRequest;
+    let saved: RefillRequest | null = null;
     let inventoryIdToCancelReminder: string | null = null;
+    try {
+      await this.dataSource.transaction(async (manager) => {
+        saved = await manager.save(
+          RefillRequest,
+          manager.create(RefillRequest, {
+            patient_id: patientId,
+            patient_medication_id: pm.patient_medication_id,
+            pharmacy_id: dto.pharmacy_id ?? null,
+            status: 'PENDING',
+            note: dto.note ?? null,
+          }),
+        );
 
-    await this.dataSource.transaction(async (manager) => {
-      const request = manager.create(RefillRequest, {
-        patient_id: patientId,
-        patient_medication_id: pm.patient_medication_id,
-        pharmacy_id: dto.pharmacy_id,
-        status: 'PENDING',
-        note: dto.note ?? null,
+        const inventory = await manager.findOne(MedicationInventory, {
+          where: { patient_medication_id: pm.patient_medication_id },
+        });
+        if (inventory) {
+          inventory.refill_in_progress = true;
+          inventory.last_updated_count = new Date();
+          await manager.save(MedicationInventory, inventory);
+          inventoryIdToCancelReminder = inventory.inventory_id;
+        }
       });
-
-      saved = await manager.save(RefillRequest, request);
-
-      const inventory = await manager.findOne(MedicationInventory, {
-        where: {
-          patient_medication_id: pm.patient_medication_id,
-        },
-      });
-
-      if (inventory) {
-        inventory.refill_in_progress = true;
-        inventory.last_updated_count = new Date();
-
-        await manager.save(MedicationInventory, inventory);
-
-        inventoryIdToCancelReminder = inventory.inventory_id;
+    } catch (error: unknown) {
+      if (this.isPendingUniqueViolation(error)) {
+        throw new ConflictException(
+          'There is already a pending refill request for this medication',
+        );
       }
-    });
+      throw error;
+    }
 
+    if (!saved) throw new Error('Refill request transaction produced no row');
     if (inventoryIdToCancelReminder) {
       await this.cancelRefillReminderSafely(inventoryIdToCancelReminder);
     } else {
@@ -99,8 +102,7 @@ export class RefillRequestService {
         `No inventory found for patient_medication_id=${pm.patient_medication_id}; refill reminder was not cancelled`,
       );
     }
-
-    return saved!;
+    return saved;
   }
 
   private async cancelRefillReminderSafely(inventoryId: string) {
