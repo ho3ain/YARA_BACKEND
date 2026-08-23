@@ -1,8 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import { NotificationCreatorService } from 'src/modules/notification/services/notificationCreator.service';
-import { NotificationChannel } from 'src/modules/notification/enums/notification-channel.enum';
-import { CreateNotificationDto } from 'src/modules/notification/dto/create-notification.dto';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Patient } from '../../../entities/user-profiles/patient.entity';
+import { NotificationChannel } from '../../notification/enums/notification-channel.enum';
+import { NotificationCreatorService } from '../../notification/services/notificationCreator.service';
+import type { ReminderEventPayloadV1 } from '../contracts/reminder-event.contract';
 
 @Injectable()
 export class MedicationReminderListener {
@@ -10,24 +13,34 @@ export class MedicationReminderListener {
 
   constructor(
     private readonly notificationCreator: NotificationCreatorService,
+    @InjectRepository(Patient)
+    private readonly patientRepo: Repository<Patient>,
   ) {}
 
   @OnEvent('reminder.trigger.medication')
-  async handleMedicationReminder(payload: {
-    reminderId: string;
-    entityId: string;
-    userId: string;
-  }) {
-    this.logger.log(`Processing medication reminder ${payload.reminderId}`);
+  async handleMedicationReminder(payload: ReminderEventPayloadV1) {
+    const patient = await this.patientRepo.findOne({
+      where: { patient_id: payload.subject.patient_id },
+      select: ['patient_id', 'user_id'],
+    });
+    if (!patient?.user_id) {
+      this.logger.warn(
+        `Medication reminder ${payload.reminderId} has no Patient account target`,
+      );
+      return;
+    }
 
-    const dto: CreateNotificationDto = {
-      user_id: payload.userId,
+    await this.notificationCreator.create({
+      user_id: patient.user_id,
       custom_subject: 'Medication Reminder',
       custom_body: 'Time to take your medication.',
       channels: [NotificationChannel.IN_APP, NotificationChannel.PUSH],
       medication_plan_id: payload.entityId,
-    };
-
-    await this.notificationCreator.create(dto);
+      metadata: {
+        reminder_id: payload.reminderId,
+        occurrence_id: payload.occurrence.occurrence_id,
+        event_version: payload.version,
+      },
+    });
   }
 }

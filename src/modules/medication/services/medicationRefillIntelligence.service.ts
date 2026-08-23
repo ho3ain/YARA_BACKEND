@@ -51,7 +51,7 @@ export class MedicationRefillIntelligenceService {
     }
 
     await this.reminderCore.createReminder({
-      user_id: inventory.patient_medication.patient_id,
+      patient_id: inventory.patient_medication.patient_id,
       entity_type: 'medication_refill',
       entity_id: inventory.inventory_id,
       timezone: 'UTC',

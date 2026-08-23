@@ -1,96 +1,119 @@
 import {
   Controller,
-  Get,
-  Post,
-  Param,
   Delete,
-  ParseUUIDPipe,
-  NotFoundException,
+  Get,
   Logger,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Post,
   Put,
+  UseGuards,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-
 import { Reminder } from '../../../entities/reminder/reminder.entity';
+import { AuditService } from '../../audit/services/audit.service';
+import { AuthUser } from '../../auth/decorators/user.decorator';
+import { Roles } from '../../auth/decorators/roles.decorator';
+import { UserRole } from '../../auth/enums/user-role.enum';
+import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
+import { RolesGuard } from '../../auth/guards/roles.guard';
+import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { ReminderCoreService } from '../services/reminderCore.service';
 import { ReminderSchedulerService } from '../services/reminderScheduler.service';
 
 @Controller('admin/reminders')
+@UseGuards(JwtAccessGuard, RolesGuard)
+@Roles(UserRole.ADMIN)
 export class AdminControlController {
   private readonly logger = new Logger(AdminControlController.name);
 
   constructor(
     @InjectRepository(Reminder)
-    private reminderRepo: Repository<Reminder>,
-    private reminderCoreService: ReminderCoreService,
-    private reminderSchedulerService: ReminderSchedulerService,
+    private readonly reminderRepo: Repository<Reminder>,
+    private readonly reminderCore: ReminderCoreService,
+    private readonly scheduler: ReminderSchedulerService,
+    private readonly audit: AuditService,
   ) {}
 
   @Get()
-  async findAll(): Promise<Reminder[]> {
-    this.logger.log('Fetching all reminders');
+  findAll() {
     return this.reminderRepo.find();
   }
 
   @Get(':id')
-  async findOne(@Param('id', ParseUUIDPipe) id: string): Promise<Reminder> {
-    this.logger.log(`Fetching reminder with ID: ${id}`);
-    const reminder = await this.reminderRepo.findOneBy({ reminder_id: id });
-    if (!reminder) {
-      throw new NotFoundException(`Reminder with ID ${id} not found.`);
-    }
-    return reminder;
+  async findOne(@Param('id', ParseUUIDPipe) id: string) {
+    return this.getReminder(id);
   }
 
   @Post(':id/trigger')
-  async triggerReminderManually(
+  async trigger(
+    @AuthUser() actor: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<void> {
-    this.logger.log(`Manually triggering reminder ID: ${id}`);
-    const reminder = await this.reminderRepo.findOneBy({ reminder_id: id });
-    if (!reminder) {
-      throw new NotFoundException(`Reminder with ID ${id} not found.`);
-    }
-
-    // Directly call triggerReminder - guard might be bypassed intentionally
-    await this.reminderCoreService.triggerReminder(reminder);
-    this.logger.log(`Successfully triggered reminder ID: ${id}`);
+  ) {
+    const reminder = await this.getReminder(id);
+    await this.reminderCore.triggerReminder(reminder);
+    await this.logAction(actor, reminder, 'ADMIN_TRIGGER');
+    return { triggered: true };
   }
 
   @Put(':id/cancel')
-  async cancelReminderManually(
+  async cancel(
+    @AuthUser() actor: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<Reminder> {
-    this.logger.log(`Manually cancelling reminder ID: ${id}`);
-    const reminder = await this.reminderRepo.findOneBy({ reminder_id: id });
-    if (!reminder) {
-      throw new NotFoundException(`Reminder with ID ${id} not found.`);
-    }
-
-    reminder.is_active = false;
-    reminder.status = 'cancelled';
-    const updatedReminder = await this.reminderRepo.save(reminder);
-    this.logger.log(`Successfully cancelled reminder ID: ${id}`);
-    return updatedReminder;
+  ) {
+    const reminder = await this.getReminder(id);
+    const result = await this.reminderCore.cancelReminder(reminder);
+    await this.logAction(actor, reminder, 'ADMIN_CANCEL');
+    return result;
   }
 
+  /** Backward-compatible route; deletion is intentionally non-destructive. */
   @Delete(':id')
-  async deleteReminder(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
-    this.logger.log(`Deleting reminder ID: ${id}`);
-    const result = await this.reminderRepo.delete(id);
-    if (result.affected === 0) {
-      throw new NotFoundException(`Reminder with ID ${id} not found.`);
-    }
-    this.logger.log(`Successfully deleted reminder ID: ${id}`);
+  async deleteAsCancel(
+    @AuthUser() actor: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    const reminder = await this.getReminder(id);
+    const result = await this.reminderCore.cancelReminder(reminder);
+    await this.logAction(actor, reminder, 'ADMIN_DELETE_AS_CANCEL');
+    return result;
   }
 
-  // Example: Force re-run scheduler (use with caution)
   @Post('scheduler/run-now')
-  async runSchedulerNow(): Promise<void> {
-    this.logger.warn('Forcing immediate scheduler run.');
-    // This directly calls the cron job method. Be careful in production.
-    await this.reminderSchedulerService.processDueReminders();
-    this.logger.log('Scheduler run initiated.');
+  async runSchedulerNow(@AuthUser() actor: AuthenticatedUser) {
+    const result = await this.scheduler.processDueReminders();
+    await this.audit.log({
+      entityType: 'reminder_scheduler',
+      entityId: actor.user_id,
+      action: 'ADMIN_RUN_SCHEDULER',
+      userId: actor.user_id,
+      payload: result,
+    });
+    return result;
+  }
+
+  private async getReminder(id: string) {
+    const reminder = await this.reminderRepo.findOne({
+      where: { reminder_id: id },
+    });
+    if (!reminder) throw new NotFoundException(`Reminder ${id} not found`);
+    return reminder;
+  }
+
+  private async logAction(
+    actor: AuthenticatedUser,
+    reminder: Reminder,
+    action: string,
+  ) {
+    await this.audit.log({
+      entityType: 'reminder',
+      entityId: reminder.reminder_id,
+      action,
+      userId: actor.user_id,
+      payload: { patient_id: reminder.patient_id },
+    });
+    this.logger.log(`${action} reminder=${reminder.reminder_id}`);
   }
 }

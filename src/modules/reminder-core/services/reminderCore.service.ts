@@ -1,18 +1,27 @@
-// src/modules/reminder-core/services/reminderCore.service.ts
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-
-import { Reminder } from '../../../entities/reminder/reminder.entity';
 import {
   ReminderExecution,
-  ReminderExecutionStatus, // Make sure this enum is correctly imported
+  ReminderExecutionStatus,
 } from '../../../entities/reminder/reminder-execution.entity';
-
+import { ReminderOccurrence } from '../../../entities/reminder/reminder-occurrence.entity';
+import { Reminder } from '../../../entities/reminder/reminder.entity';
+import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
+import { CaregiverPermission } from '../../userProfile/enums/caregiver-permission.enum';
+import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
 import { CreateReminderDto } from '../dto/create-reminder.dto';
-// Adjust the path if ReminderScheduleUtil is in a different location
-import { ReminderScheduleUtil } from '../utils/reminderSchedule.util';
+import { UpdateReminderDto } from '../dto/update-reminder.dto';
+import { ReminderEntityType } from '../enums/reminder-entity-type.enum';
+import { ReminderStatus } from '../enums/reminder-status.enum';
 import { ReminderEventService } from './reminderEvent.service';
+import { ReminderOccurrenceService } from './reminderOccurrence.service';
+import { ReminderScheduleUtil } from '../utils/reminderSchedule.util';
 
 @Injectable()
 export class ReminderCoreService {
@@ -20,170 +29,224 @@ export class ReminderCoreService {
 
   constructor(
     @InjectRepository(Reminder)
-    private reminderRepo: Repository<Reminder>,
-
+    private readonly reminderRepo: Repository<Reminder>,
     @InjectRepository(ReminderExecution)
-    private executionRepo: Repository<ReminderExecution>,
-
-    private reminderEvent: ReminderEventService,
+    private readonly executionRepo: Repository<ReminderExecution>,
+    private readonly reminderEvent: ReminderEventService,
+    private readonly occurrences: ReminderOccurrenceService,
+    private readonly patientAccess: PatientAccessService,
   ) {}
 
-  /**
-   * Finds an active reminder by its entity type and ID.
-   * @param entityType The type of the entity the reminder is associated with.
-   * @param entityId The ID of the entity the reminder is associated with.
-   * @returns The active reminder or null if not found.
-   */
-  async findActiveReminder(
-    entityType: string,
-    entityId: string,
-  ): Promise<Reminder | null> {
-    this.logger.debug(
-      `Finding active reminder for entity: ${entityType}/${entityId}`,
-    );
+  async findActiveReminder(entityType: string, entityId: string) {
     return this.reminderRepo.findOne({
       where: {
         entity_type: entityType,
         entity_id: entityId,
-        is_active: true,
+        status: ReminderStatus.ACTIVE,
       },
     });
   }
 
-  /**
-   * Cancels an active reminder associated with a specific entity.
-   * Sets the reminder to inactive and status to 'cancelled'.
-   * @param entityType The type of the entity.
-   * @param entityId The ID of the entity.
-   * @returns The updated reminder or null if not found.
-   */
-  async cancelReminderByEntity(
-    entityType: string,
-    entityId: string,
-  ): Promise<Reminder | null> {
-    const reminder = await this.findActiveReminder(entityType, entityId);
-
-    if (!reminder) {
-      this.logger.warn(
-        `No active reminder found to cancel for entity: ${entityType}/${entityId}`,
-      );
-      return null;
-    }
-
-    this.logger.log(
-      `Cancelling reminder ${reminder.reminder_id} for entity ${entityType}/${entityId}`,
-    );
-    reminder.is_active = false;
-    // Use the enum for status. Assuming 'cancelled' is a valid string for Reminder entity status.
-    // If Reminder entity also uses an enum for status, use that enum value here.
-    reminder.status = 'cancelled'; // Adjust if Reminder entity uses a specific enum for its status field
-
-    return this.reminderRepo.save(reminder);
-  }
-
-  /**
-   * Creates a new reminder based on the provided DTO.
-   * Calculates the initial next trigger time.
-   * @param dto CreateReminderDto containing reminder details.
-   * @returns The newly created reminder.
-   */
   async createReminder(dto: CreateReminderDto): Promise<Reminder> {
-    this.logger.debug(
-      `Creating new reminder with schedule config: ${JSON.stringify(dto.schedule_config)}`,
-    );
+    if (
+      !Object.values(ReminderEntityType).includes(
+        dto.entity_type as ReminderEntityType,
+      )
+    ) {
+      throw new BadRequestException('Unsupported reminder entity type');
+    }
+    const now = new Date();
+    const schedule = ReminderScheduleUtil.normalize(dto.schedule_config, now);
     const nextTrigger = ReminderScheduleUtil.calculateNextTrigger(
-      dto.schedule_config,
-      dto.timezone || 'UTC', // Default timezone to UTC if not provided
+      schedule,
+      dto.timezone ?? 'UTC',
+      now,
     );
+    const reminder = await this.reminderRepo.save(
+      this.reminderRepo.create({
+        patient_id: dto.patient_id ?? null,
+        created_by_user_id: dto.created_by_user_id ?? null,
+        user_id: dto.user_id ?? null,
+        entity_type: dto.entity_type,
+        entity_id: dto.entity_id,
+        schedule_config: schedule,
+        metadata: dto.metadata ?? null,
+        timezone: dto.timezone ?? 'UTC',
+        next_trigger_at: nextTrigger,
+        is_active: true,
+        status: ReminderStatus.ACTIVE,
+        execution_count: 0,
+      }),
+    );
+    await this.occurrences.generateRange(
+      reminder,
+      now,
+      new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
+    );
+    return reminder;
+  }
 
-    // Use the create method to instantiate a Reminder entity
-    const reminder = this.reminderRepo.create({
+  async createForActor(actor: AuthenticatedUser, dto: CreateReminderDto) {
+    const patient = await this.patientAccess.resolvePatientForActor(
+      actor,
+      dto.patient_id,
+      CaregiverPermission.MANAGE_REMINDERS,
+    );
+    return this.createReminder({
       ...dto,
-      next_trigger_at: nextTrigger,
-      is_active: true, // Default to active when created
-      status: 'scheduled', // Default status, adjust if Reminder entity uses specific enum
-      execution_count: 0, // Initialize execution count
+      patient_id: patient.patient_id,
+      created_by_user_id: actor.user_id,
+      user_id: undefined,
     });
+  }
 
+  async getForActor(actor: AuthenticatedUser, reminderId: string) {
+    const reminder = await this.reminderRepo.findOne({
+      where: { reminder_id: reminderId },
+    });
+    if (!reminder) throw new NotFoundException('Reminder not found');
+    if (!reminder.patient_id) {
+      throw new NotFoundException('Reminder patient ownership is unresolved');
+    }
+    await this.patientAccess.resolvePatientForActor(
+      actor,
+      reminder.patient_id,
+      CaregiverPermission.MANAGE_REMINDERS,
+    );
+    return reminder;
+  }
+
+  async updateForActor(
+    actor: AuthenticatedUser,
+    reminderId: string,
+    dto: UpdateReminderDto,
+  ) {
+    const reminder = await this.getForActor(actor, reminderId);
+    const now = new Date();
+    if (dto.schedule_config) {
+      reminder.schedule_config = ReminderScheduleUtil.normalize(
+        dto.schedule_config,
+        now,
+      );
+    }
+    if (dto.timezone) reminder.timezone = dto.timezone;
+    if (dto.metadata) reminder.metadata = dto.metadata;
+    reminder.next_trigger_at = ReminderScheduleUtil.calculateNextTrigger(
+      reminder.schedule_config,
+      reminder.timezone,
+      now,
+    );
+    await this.occurrences.cancelFuture(reminder.reminder_id, now);
+    const saved = await this.reminderRepo.save(reminder);
+    if (saved.status === ReminderStatus.ACTIVE) {
+      await this.occurrences.generateRange(
+        saved,
+        now,
+        new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
+      );
+    }
+    return saved;
+  }
+
+  async pauseForActor(actor: AuthenticatedUser, reminderId: string) {
+    const reminder = await this.getForActor(actor, reminderId);
+    if (reminder.status === ReminderStatus.PAUSED) return reminder;
+    if (reminder.status === ReminderStatus.CANCELLED) return reminder;
+    reminder.status = ReminderStatus.PAUSED;
+    reminder.is_active = false;
+    reminder.next_trigger_at = null;
+    await this.occurrences.cancelFuture(reminderId);
     return this.reminderRepo.save(reminder);
   }
 
-  /**
-   * Triggers a reminder, creates an execution log, emits an event,
-   * updates reminder timestamps, and calculates the next trigger time.
-   * Marks execution as success or failure.
-   * @param reminder The Reminder entity to trigger.
-   * @throws Error if the reminder event emission fails.
-   */
-  async triggerReminder(reminder: Reminder): Promise<void> {
-    this.logger.log(`Triggering reminder: ${reminder.reminder_id}`);
+  async resumeForActor(actor: AuthenticatedUser, reminderId: string) {
+    const reminder = await this.getForActor(actor, reminderId);
+    if (reminder.status === ReminderStatus.CANCELLED) return reminder;
+    if (reminder.status === ReminderStatus.ACTIVE) return reminder;
+    const now = new Date();
+    reminder.status = ReminderStatus.ACTIVE;
+    reminder.is_active = true;
+    reminder.next_trigger_at = ReminderScheduleUtil.calculateNextTrigger(
+      reminder.schedule_config,
+      reminder.timezone,
+      now,
+    );
+    const saved = await this.reminderRepo.save(reminder);
+    await this.occurrences.generateRange(
+      saved,
+      now,
+      new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
+    );
+    return saved;
+  }
 
-    // Create a new execution record with status 'processing' using the enum
-    const execution = this.executionRepo.create({
-      reminder_id: reminder.reminder_id,
-      triggered_at: new Date(),
-      status: ReminderExecutionStatus.PROCESSING, // Use the enum
-      // execution_id is auto-generated by TypeORM/DB
+  async cancelForActor(actor: AuthenticatedUser, reminderId: string) {
+    const reminder = await this.getForActor(actor, reminderId);
+    return this.cancelReminder(reminder);
+  }
+
+  async cancelReminderByEntity(entityType: string, entityId: string) {
+    const reminder = await this.findActiveReminder(entityType, entityId);
+    if (!reminder) return null;
+    return this.cancelReminder(reminder);
+  }
+
+  async cancelReminder(reminder: Reminder) {
+    if (reminder.status === ReminderStatus.CANCELLED) return reminder;
+    reminder.status = ReminderStatus.CANCELLED;
+    reminder.is_active = false;
+    reminder.next_trigger_at = null;
+    await this.occurrences.cancelFuture(reminder.reminder_id);
+    return this.reminderRepo.save(reminder);
+  }
+
+  async triggerOccurrence(occurrence: ReminderOccurrence) {
+    const reminder = await this.reminderRepo.findOne({
+      where: { reminder_id: occurrence.reminder_id },
     });
-
-    await this.executionRepo.save(execution);
-    this.logger.debug(
-      `Created execution ${execution.execution_id} for reminder ${reminder.reminder_id}`,
+    if (!reminder) throw new NotFoundException('Reminder not found');
+    const attemptNumber =
+      (await this.executionRepo.count({
+        where: { occurrence_id: occurrence.occurrence_id },
+      })) + 1;
+    const execution = await this.executionRepo.save(
+      this.executionRepo.create({
+        reminder_id: reminder.reminder_id,
+        occurrence_id: occurrence.occurrence_id,
+        attempt_number: attemptNumber,
+        triggered_at: new Date(),
+        status: ReminderExecutionStatus.PROCESSING,
+        error_message: null,
+      }),
     );
 
     try {
-      // Emit the reminder event
-      this.reminderEvent.emitReminder(reminder);
-      this.logger.debug(`Emitted reminder event for ${reminder.reminder_id}`);
-
-      // Update reminder properties
+      await this.reminderEvent.emitReminder(reminder, occurrence);
+      execution.status = ReminderExecutionStatus.SUCCESS;
+      await this.executionRepo.save(execution);
       reminder.last_triggered_at = new Date();
-      reminder.execution_count = (reminder.execution_count || 0) + 1; // Ensure it's not undefined
-
-      // Calculate the next trigger time
-      const nextTrigger = ReminderScheduleUtil.calculateNextTrigger(
+      reminder.execution_count += 1;
+      reminder.next_trigger_at = ReminderScheduleUtil.calculateNextTrigger(
         reminder.schedule_config,
-        reminder.timezone || 'UTC', // Use default if not set
-        new Date(), // Calculate based on current time
+        reminder.timezone,
+        new Date(occurrence.due_at.getTime() + 1),
       );
-      reminder.next_trigger_at = nextTrigger;
-
-      // Update reminder status to processing or scheduled if it was just executed
-      // Assuming 'processing' means it's currently being handled, 'scheduled' means waiting for next trigger
-      // If status needs to reflect the result of this *trigger attempt*, you might adjust this.
-      // For now, let's assume the status is updated by FailureStateMachineService after this method returns.
-      // Or, if this method itself handles the final status:
-      // reminder.status = 'success'; // This will be updated later if execution is successful
-
       await this.reminderRepo.save(reminder);
-      this.logger.debug(
-        `Updated reminder ${reminder.reminder_id} with next trigger time and counts.`,
-      );
-
-      // Mark execution as successful
-      execution.status = ReminderExecutionStatus.SUCCESS; // Use the enum
-      await this.executionRepo.save(execution);
-      this.logger.debug(
-        `Marked execution ${execution.execution_id} as SUCCESS.`,
-      );
-    } catch (err) {
-      this.logger.error(
-        `Error during reminder trigger for ${reminder.reminder_id}: ${err?.message}`,
-        err?.stack,
-      );
-
-      // Mark execution as failed
-      execution.status = ReminderExecutionStatus.FAILED; // Use the enum
+      await this.occurrences.markDispatched(occurrence.occurrence_id);
+      return execution;
+    } catch (error: unknown) {
+      execution.status = ReminderExecutionStatus.FAILED;
       execution.error_message =
-        err?.message ?? 'Unknown error occurred during trigger';
-
+        error instanceof Error ? error.message : 'Reminder dispatch failed';
       await this.executionRepo.save(execution);
-      this.logger.debug(
-        `Marked execution ${execution.execution_id} as FAILED.`,
-      );
-
-      // Re-throw the error so higher layers (like FailureStateMachineService) can handle it
-      throw err;
+      await this.occurrences.releaseClaim(occurrence.occurrence_id);
+      throw error;
     }
+  }
+
+  /** Legacy/admin compatibility: create a persistent immediate occurrence. */
+  async triggerReminder(reminder: Reminder) {
+    const occurrence = await this.occurrences.createImmediate(reminder);
+    await this.triggerOccurrence(occurrence);
   }
 }

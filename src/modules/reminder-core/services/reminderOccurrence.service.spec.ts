@@ -1,0 +1,176 @@
+import { ConflictException } from '@nestjs/common';
+import { DataSource, Repository } from 'typeorm';
+import { ReminderOccurrence } from '../../../entities/reminder/reminder-occurrence.entity';
+import { Reminder } from '../../../entities/reminder/reminder.entity';
+import { UserRole } from '../../auth/enums/user-role.enum';
+import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
+import { ReminderScheduleType } from '../contracts/reminder-schedule.contract';
+import { ReminderOccurrenceStatus } from '../enums/reminder-occurrence-status.enum';
+import { ReminderStatus } from '../enums/reminder-status.enum';
+import { ReminderOccurrenceService } from './reminderOccurrence.service';
+
+const actor = { sub: 'u1', user_id: 'u1', role: UserRole.PATIENT };
+const reminder = {
+  reminder_id: 'r1',
+  patient_id: 'p1',
+  created_by_user_id: 'u1',
+  user_id: null,
+  entity_type: 'medication',
+  entity_id: '11111111-1111-4111-8111-111111111111',
+  schedule_config: {
+    type: ReminderScheduleType.ONCE_DAILY,
+    start_at: '2026-08-23T00:00:00Z',
+    times: ['08:00:00'],
+  },
+  timezone: 'UTC',
+  status: ReminderStatus.ACTIVE,
+} as Reminder;
+
+function setup(occurrence?: ReminderOccurrence) {
+  const execute = jest.fn().mockResolvedValue({ identifiers: [{}] });
+  const query = {
+    insert: jest.fn().mockReturnThis(),
+    into: jest.fn().mockReturnThis(),
+    values: jest.fn().mockReturnThis(),
+    orIgnore: jest.fn().mockReturnThis(),
+    execute,
+  };
+  const occurrenceRepo = {
+    createQueryBuilder: jest.fn().mockReturnValue(query),
+    findOne: jest.fn().mockResolvedValue(occurrence ?? null),
+    find: jest.fn().mockResolvedValue([]),
+    save: jest.fn((value: ReminderOccurrence) => Promise.resolve(value)),
+    update: jest.fn().mockResolvedValue({ affected: 1 }),
+    create: jest.fn((value: ReminderOccurrence) => value),
+  };
+  const patientAccess = {
+    resolvePatientForActor: jest.fn().mockResolvedValue({
+      patient_id: 'p1',
+      timezone: 'UTC',
+    }),
+  };
+  const dataSource = { transaction: jest.fn() };
+  const service = new ReminderOccurrenceService(
+    occurrenceRepo as unknown as Repository<ReminderOccurrence>,
+    {
+      find: jest.fn().mockResolvedValue([reminder]),
+    } as unknown as Repository<Reminder>,
+    patientAccess as unknown as PatientAccessService,
+    dataSource as unknown as DataSource,
+  );
+  return {
+    service,
+    occurrenceRepo,
+    patientAccess,
+    query,
+    execute,
+    dataSource,
+  };
+}
+
+describe('ReminderOccurrenceService', () => {
+  it('generates persistent Today occurrences idempotently', async () => {
+    const { service, query } = setup();
+    await expect(
+      service.generateRange(
+        reminder,
+        new Date('2026-08-23T00:00:00Z'),
+        new Date('2026-08-23T23:59:59Z'),
+      ),
+    ).resolves.toBe(1);
+    expect(query.orIgnore).toHaveBeenCalled();
+    expect(query.values).toHaveBeenCalledWith([
+      expect.objectContaining({
+        patient_id: 'p1',
+        reminder_id: 'r1',
+        status: ReminderOccurrenceStatus.DUE,
+      }),
+    ]);
+  });
+
+  it('completes a due occurrence without changing Reminder lifecycle', async () => {
+    const occurrence = {
+      occurrence_id: 'o1',
+      reminder_id: 'r1',
+      patient_id: 'p1',
+      due_at: new Date(),
+      status: ReminderOccurrenceStatus.DUE,
+      reminder,
+    } as ReminderOccurrence;
+    const { service } = setup(occurrence);
+    const result = await service.applyAction(
+      actor,
+      'o1',
+      ReminderOccurrenceStatus.COMPLETED,
+    );
+
+    expect(result.status).toBe(ReminderOccurrenceStatus.COMPLETED);
+    expect(reminder.status).toBe(ReminderStatus.ACTIVE);
+    expect(result.actioned_by_user_id).toBe('u1');
+  });
+
+  it.each([
+    ReminderOccurrenceStatus.COMPLETED,
+    ReminderOccurrenceStatus.SKIPPED,
+    ReminderOccurrenceStatus.MISSED,
+  ])('makes repeated %s action idempotent', async (status) => {
+    const occurrence = {
+      occurrence_id: 'o1',
+      reminder_id: 'r1',
+      patient_id: 'p1',
+      due_at: new Date(),
+      status,
+      reminder,
+    } as ReminderOccurrence;
+    const { service, occurrenceRepo } = setup(occurrence);
+
+    await expect(service.applyAction(actor, 'o1', status)).resolves.toBe(
+      occurrence,
+    );
+    expect(occurrenceRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('rejects conflicting historical action transitions', async () => {
+    const occurrence = {
+      occurrence_id: 'o1',
+      reminder_id: 'r1',
+      patient_id: 'p1',
+      due_at: new Date(),
+      status: ReminderOccurrenceStatus.COMPLETED,
+      reminder,
+    } as ReminderOccurrence;
+    const { service } = setup(occurrence);
+
+    await expect(
+      service.applyAction(actor, 'o1', ReminderOccurrenceStatus.SKIPPED),
+    ).rejects.toThrow(ConflictException);
+  });
+
+  it('cancels only future due occurrences', async () => {
+    const { service, occurrenceRepo } = setup();
+    await service.cancelFuture('r1', new Date('2026-08-23T12:00:00Z'));
+    expect(occurrenceRepo.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reminder_id: 'r1',
+        status: ReminderOccurrenceStatus.DUE,
+      }),
+      { status: ReminderOccurrenceStatus.CANCELLED },
+    );
+  });
+
+  it('claims due occurrences atomically with row locking', async () => {
+    const { service, dataSource } = setup();
+    const claimedOccurrence = { occurrence_id: 'o-claim' };
+    const query = jest.fn().mockResolvedValue([claimedOccurrence]);
+    dataSource.transaction.mockImplementation(
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return
+      (callback) => callback({ query }),
+    );
+
+    await expect(service.claimDue(1)).resolves.toEqual([claimedOccurrence]);
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining('FOR UPDATE SKIP LOCKED'),
+      expect.arrayContaining([ReminderOccurrenceStatus.DUE, 1]),
+    );
+  });
+});

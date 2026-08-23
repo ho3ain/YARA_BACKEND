@@ -40,7 +40,7 @@ export class MedicationMissedDoseService {
         }
 
         await this.reminderCore.createReminder({
-          user_id: log.patient_medication.patient_id,
+          patient_id: log.patient_medication.patient_id,
           entity_type: 'missed_dose',
           entity_id: log.log_id,
           timezone: 'UTC',

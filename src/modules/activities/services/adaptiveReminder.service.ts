@@ -56,11 +56,13 @@ export class AdaptiveReminderService {
 
     if (!reminder) return;
 
-    const config: any = reminder.schedule_config;
+    const config: Record<string, unknown> = reminder.schedule_config;
+    const currentTime =
+      typeof config.time === 'string' ? config.time : undefined;
 
-    if (!config?.time) return;
+    if (!currentTime) return;
 
-    const date = new Date(`1970-01-01T${config.time}`);
+    const date = new Date(`1970-01-01T${currentTime}`);
 
     date.setMinutes(date.getMinutes() + minuteShift);
 
@@ -76,7 +78,9 @@ export class AdaptiveReminderService {
     const dto: CreateReminderDto = {
       entity_type: 'activity_plan',
       entity_id: planId,
-      user_id: reminder.user_id,
+      patient_id: reminder.patient_id ?? undefined,
+      created_by_user_id: reminder.created_by_user_id ?? undefined,
+      user_id: reminder.user_id ?? undefined,
       schedule_config: newConfig,
       timezone: reminder.timezone,
     };

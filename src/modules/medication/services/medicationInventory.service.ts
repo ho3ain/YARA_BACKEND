@@ -184,7 +184,7 @@ export class MedicationInventoryService {
     patientId: string,
   ) {
     await this.reminderCore.createReminder({
-      user_id: patientId,
+      patient_id: patientId,
       entity_type: 'medication_refill',
       entity_id: inventory.inventory_id,
       timezone: 'UTC',

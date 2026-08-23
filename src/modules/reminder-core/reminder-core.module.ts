@@ -1,64 +1,59 @@
 import { Module } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
+import { ConfigModule } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
-import { ConfigModule } from '@nestjs/config';
-
-import { Reminder } from '../../entities/reminder/reminder.entity';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import { ReminderExecution } from '../../entities/reminder/reminder-execution.entity';
-
-// Notification Module
+import { ReminderOccurrence } from '../../entities/reminder/reminder-occurrence.entity';
+import { Reminder } from '../../entities/reminder/reminder.entity';
+import { Patient } from '../../entities/user-profiles/patient.entity';
+import { AuditModule } from '../audit/audit.module';
 import { NotificationModule } from '../notification/notification.module';
-
-// services
-import { ReminderCoreService } from './services/reminderCore.service';
-import { ReminderSchedulerService } from './services/reminderScheduler.service';
-import { ReminderEventService } from './services/reminderEvent.service';
-import { ReminderExecutionGuardService } from './services/reminderExecutionGuard.service';
-import { RetryStrategyService } from './services/retryStrategy.service';
-import { FailureStateMachineService } from './services/failureStateMachine.service';
-import { DeadLetterQueueService } from './services/deadLetterQueue.service';
-import { ConfigurationService } from './services/configuration.service';
-import { MonitoringService } from './services/monitoring.service';
-import { ReminderEscalationService } from './services/reminderEscalation.service';
-
-// controllers
+import { UserProfileModule } from '../userProfile/userProfile.module';
 import { AdminControlController } from './controllers/adminControl.controller';
-
-// listeners
+import { ReminderController } from './controllers/reminder.controller';
 import { MedicationReminderListener } from './listeners/medicationReminder.listener';
+import { ConfigurationService } from './services/configuration.service';
+import { DeadLetterQueueService } from './services/deadLetterQueue.service';
+import { MonitoringService } from './services/monitoring.service';
+import { ReminderCoreService } from './services/reminderCore.service';
+import { ReminderEscalationService } from './services/reminderEscalation.service';
+import { ReminderEventService } from './services/reminderEvent.service';
+import { ReminderOccurrenceService } from './services/reminderOccurrence.service';
+import { ReminderSchedulerService } from './services/reminderScheduler.service';
+import { RetryStrategyService } from './services/retryStrategy.service';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Reminder, ReminderExecution]),
-
-    // Global modules
+    TypeOrmModule.forFeature([
+      Reminder,
+      ReminderOccurrence,
+      ReminderExecution,
+      Patient,
+    ]),
     EventEmitterModule,
     ScheduleModule,
     ConfigModule,
-
     NotificationModule,
+    UserProfileModule,
+    AuditModule,
   ],
-
-  controllers: [AdminControlController],
-
+  controllers: [ReminderController, AdminControlController],
   providers: [
     ReminderCoreService,
+    ReminderOccurrenceService,
     ReminderSchedulerService,
     ReminderEventService,
-    ReminderExecutionGuardService,
     RetryStrategyService,
-    FailureStateMachineService,
     DeadLetterQueueService,
     ConfigurationService,
     MonitoringService,
     ReminderEscalationService,
     MedicationReminderListener,
   ],
-
   exports: [
     ReminderCoreService,
-    FailureStateMachineService,
+    ReminderOccurrenceService,
     DeadLetterQueueService,
     ConfigurationService,
     MonitoringService,
