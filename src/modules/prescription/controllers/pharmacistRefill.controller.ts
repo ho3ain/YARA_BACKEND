@@ -5,31 +5,22 @@ import {
   Param,
   Post,
   Query,
-  Req,
   UseGuards,
   ValidationPipe,
 } from '@nestjs/common';
-import { Request } from 'express';
-
 import { RefillManagementService } from '../services/refillManagement.service';
 import { RefillDetectionService } from '../services/refillDetection.service';
 import { DetectRefillDto } from '../dto/detect-refill.dto';
 import { ManageRefillDto } from '../dto/manage-refill.dto';
-
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { Roles } from '../../auth/decorators/roles.decorator';
-
-interface JwtRequest extends Request {
-  user: {
-    user_id: string;
-    role: string;
-  };
-}
+import { AuthUser } from '../../auth/decorators/user.decorator';
+import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 
 @Controller('pharmacist/refills')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('PHARMACIST')
+@Roles('pharmacist')
 export class PharmacistRefillController {
   constructor(
     private readonly refillService: RefillManagementService,
@@ -45,40 +36,43 @@ export class PharmacistRefillController {
   }
 
   @Get()
-  getRefills(@Req() req: JwtRequest, @Query('status') status?: string) {
+  getRefills(
+    @AuthUser() actor: AuthenticatedUser,
+    @Query('status') status?: string,
+  ) {
     return this.refillService.getPharmacistRefillRequests(
-      req.user.user_id,
+      actor.user_id,
       status,
     );
   }
 
   @Post(':id/approve')
   approveRefill(
-    @Req() req: JwtRequest,
+    @AuthUser() actor: AuthenticatedUser,
     @Param('id') id: string,
     @Body(new ValidationPipe({ whitelist: true, transform: true }))
     dto: ManageRefillDto,
   ) {
-    return this.refillService.approveRefill(req.user.user_id, id, dto.note);
+    return this.refillService.approveRefill(actor.user_id, id, dto.note);
   }
 
   @Post(':id/reject')
   rejectRefill(
-    @Req() req: JwtRequest,
+    @AuthUser() actor: AuthenticatedUser,
     @Param('id') id: string,
     @Body(new ValidationPipe({ whitelist: true, transform: true }))
     dto: ManageRefillDto,
   ) {
-    return this.refillService.rejectRefill(req.user.user_id, id, dto.note);
+    return this.refillService.rejectRefill(actor.user_id, id, dto.note);
   }
 
   @Post(':id/fulfill')
   fulfillRefill(
-    @Req() req: JwtRequest,
+    @AuthUser() actor: AuthenticatedUser,
     @Param('id') id: string,
     @Body(new ValidationPipe({ whitelist: true, transform: true }))
     dto: ManageRefillDto,
   ) {
-    return this.refillService.fulfillRefill(req.user.user_id, id, dto.note);
+    return this.refillService.fulfillRefill(actor.user_id, id, dto.note);
   }
 }

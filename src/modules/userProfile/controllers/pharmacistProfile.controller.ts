@@ -4,6 +4,7 @@ import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { AuthUser } from '../../auth/decorators/user.decorator';
+import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 
 import { PharmacistProfileService } from '../services/pharmacistProfile.service';
 import { UserPreferencesService } from '../services/userSettings.service';
@@ -22,26 +23,26 @@ export class PharmacistProfileController {
   ) {}
 
   @Get('me')
-  getPharmacistMe(@AuthUser() user: any) {
+  getPharmacistMe(@AuthUser() user: AuthenticatedUser) {
     return this.pharmacistService.getPharmacistMe(user.user_id);
   }
 
   @Patch('me')
   updatePharmacistMe(
-    @AuthUser() user: any,
+    @AuthUser() user: AuthenticatedUser,
     @Body() dto: UpdatePharmacistProfileDto,
   ) {
     return this.pharmacistService.updatePharmacistMe(user.user_id, dto);
   }
 
   @Get('notifications')
-  getMyNotificationPreferences(@AuthUser() user: any) {
+  getMyNotificationPreferences(@AuthUser() user: AuthenticatedUser) {
     return this.preferencesService.getNotificationPreferences(user.user_id);
   }
 
   @Patch('notifications')
   updateMyNotificationPreferences(
-    @AuthUser() user: any,
+    @AuthUser() user: AuthenticatedUser,
     @Body() dto: UpdateNotificationPreferencesDto,
   ) {
     return this.preferencesService.updateNotificationPreferences(

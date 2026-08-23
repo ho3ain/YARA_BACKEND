@@ -1,15 +1,16 @@
 import {
-  BadRequestException,
   Controller,
   Get,
   Param,
   ParseUUIDPipe,
-  Req,
+  Query,
   UseGuards,
 } from '@nestjs/common';
-
 import { DrugInteractionService } from '../services/drugInteraction.service';
-
+import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
+import { PatientContextQueryDto } from '../../userProfile/dto/patient-context-query.dto';
+import { AuthUser } from '../../auth/decorators/user.decorator';
+import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
@@ -17,24 +18,22 @@ import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 @Controller('medication/my/interactions')
 @UseGuards(JwtAccessGuard, RolesGuard)
 export class DrugInteractionController {
-  constructor(private readonly service: DrugInteractionService) {}
-
-  private getPatientId(req: any) {
-    const patientId = req.user?.patient_id;
-
-    if (!patientId) {
-      throw new BadRequestException('patient_id is missing from access token');
-    }
-
-    return patientId;
-  }
+  constructor(
+    private readonly service: DrugInteractionService,
+    private readonly patientAccess: PatientAccessService,
+  ) {}
 
   @Get(':medicationId')
   @Roles('patient', 'caregiver', 'pharmacist')
-  check(@Req() req: any, @Param('medicationId', ParseUUIDPipe) id: string) {
-    return this.service.checkInteractionsForNewMedication(
-      this.getPatientId(req),
-      id,
+  async check(
+    @AuthUser() actor: AuthenticatedUser,
+    @Query() context: PatientContextQueryDto,
+    @Param('medicationId', ParseUUIDPipe) id: string,
+  ) {
+    const patientId = await this.patientAccess.resolvePatientIdForActor(
+      actor,
+      context.patient_id,
     );
+    return this.service.checkInteractionsForNewMedication(patientId, id);
   }
 }

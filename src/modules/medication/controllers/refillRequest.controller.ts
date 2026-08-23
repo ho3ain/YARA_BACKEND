@@ -1,38 +1,33 @@
-import {
-  BadRequestException,
-  Body,
-  Controller,
-  Post,
-  Req,
-  UseGuards,
-} from '@nestjs/common';
-
+import { Body, Controller, Post, Query, UseGuards } from '@nestjs/common';
 import { RefillRequestService } from '../services/refillRequest.service';
-
+import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
+import { PatientContextQueryDto } from '../../userProfile/dto/patient-context-query.dto';
+import { AuthUser } from '../../auth/decorators/user.decorator';
+import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
-
 import { CreateRefillRequestDto } from '../dto/create-refill-request.dto';
 
 @Controller('medication/my/refill-requests')
 @UseGuards(JwtAccessGuard, RolesGuard)
 export class RefillRequestController {
-  constructor(private readonly service: RefillRequestService) {}
-
-  private getPatientId(req: any) {
-    const patientId = req.user?.patient_id;
-
-    if (!patientId) {
-      throw new BadRequestException('patient_id is missing from access token');
-    }
-
-    return patientId;
-  }
+  constructor(
+    private readonly service: RefillRequestService,
+    private readonly patientAccess: PatientAccessService,
+  ) {}
 
   @Post()
   @Roles('patient', 'caregiver')
-  create(@Req() req: any, @Body() dto: CreateRefillRequestDto) {
-    return this.service.createRefillRequest(this.getPatientId(req), dto);
+  async create(
+    @AuthUser() actor: AuthenticatedUser,
+    @Query() context: PatientContextQueryDto,
+    @Body() dto: CreateRefillRequestDto,
+  ) {
+    const patientId = await this.patientAccess.resolvePatientIdForActor(
+      actor,
+      context.patient_id,
+    );
+    return this.service.createRefillRequest(patientId, dto);
   }
 }

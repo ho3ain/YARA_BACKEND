@@ -1,6 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
+import { normalizeUserRole } from '../enums/user-role.enum';
+import {
+  AuthenticatedUser,
+  JwtAuthPayload,
+} from '../interfaces/authenticated-user.interface';
 
 @Injectable()
 export class JwtAccessStrategy extends PassportStrategy(
@@ -21,7 +26,16 @@ export class JwtAccessStrategy extends PassportStrategy(
     });
   }
 
-  async validate(payload: any) {
-    return payload;
+  validate(payload: JwtAuthPayload): AuthenticatedUser {
+    const role = normalizeUserRole(payload.role);
+    if (!payload.sub || !role) {
+      throw new UnauthorizedException('Invalid access token identity');
+    }
+
+    return {
+      sub: payload.sub,
+      user_id: payload.sub,
+      role,
+    };
   }
 }

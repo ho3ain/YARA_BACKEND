@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -8,55 +7,72 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
-  Req,
+  Query,
   UseGuards,
 } from '@nestjs/common';
-
 import { MedicationPlanService } from '../services/medicationPlan.service';
-
+import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
+import { PatientContextQueryDto } from '../../userProfile/dto/patient-context-query.dto';
+import { AuthUser } from '../../auth/decorators/user.decorator';
+import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
-
 import { CreateMedicationPlanDto } from '../dto/create-medication-plan.dto';
 import { UpdateMedicationPlanDto } from '../dto/update-medication-plan.dto';
 
 @Controller('medication/my/plans')
 @UseGuards(JwtAccessGuard, RolesGuard)
 export class MedicationPlanController {
-  constructor(private readonly service: MedicationPlanService) {}
+  constructor(
+    private readonly service: MedicationPlanService,
+    private readonly patientAccess: PatientAccessService,
+  ) {}
 
-  private getPatientId(req: any) {
-    const patientId = req.user?.patient_id;
-
-    if (!patientId) {
-      throw new BadRequestException('patient_id is missing from access token');
-    }
-
-    return patientId;
+  private resolvePatientId(
+    actor: AuthenticatedUser,
+    context: PatientContextQueryDto,
+  ) {
+    return this.patientAccess.resolvePatientIdForActor(
+      actor,
+      context.patient_id,
+    );
   }
 
   @Get()
   @Roles('patient', 'caregiver', 'pharmacist')
-  list(@Req() req: any) {
-    return this.service.listMedicationPlans(this.getPatientId(req));
+  async list(
+    @AuthUser() actor: AuthenticatedUser,
+    @Query() context: PatientContextQueryDto,
+  ) {
+    return this.service.listMedicationPlans(
+      await this.resolvePatientId(actor, context),
+    );
   }
 
   @Post()
   @Roles('patient', 'caregiver', 'pharmacist')
-  create(@Req() req: any, @Body() dto: CreateMedicationPlanDto) {
-    return this.service.createMedicationPlan(this.getPatientId(req), dto);
+  async create(
+    @AuthUser() actor: AuthenticatedUser,
+    @Query() context: PatientContextQueryDto,
+    @Body() dto: CreateMedicationPlanDto,
+  ) {
+    return this.service.createMedicationPlan(
+      await this.resolvePatientId(actor, context),
+      dto,
+    );
   }
 
   @Patch(':planId')
   @Roles('patient', 'caregiver', 'pharmacist')
-  update(
-    @Req() req: any,
+  async update(
+    @AuthUser() actor: AuthenticatedUser,
+    @Query() context: PatientContextQueryDto,
     @Param('planId', ParseUUIDPipe) planId: string,
     @Body() dto: UpdateMedicationPlanDto,
   ) {
     return this.service.updateMedicationPlan(
-      this.getPatientId(req),
+      await this.resolvePatientId(actor, context),
       planId,
       dto,
     );
@@ -64,7 +80,14 @@ export class MedicationPlanController {
 
   @Delete(':planId')
   @Roles('patient', 'caregiver', 'pharmacist')
-  delete(@Req() req: any, @Param('planId', ParseUUIDPipe) planId: string) {
-    return this.service.deleteMedicationPlan(this.getPatientId(req), planId);
+  async delete(
+    @AuthUser() actor: AuthenticatedUser,
+    @Query() context: PatientContextQueryDto,
+    @Param('planId', ParseUUIDPipe) planId: string,
+  ) {
+    return this.service.deleteMedicationPlan(
+      await this.resolvePatientId(actor, context),
+      planId,
+    );
   }
 }

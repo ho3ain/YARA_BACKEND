@@ -15,13 +15,17 @@ import { UpdatePharmacyDto } from '../dto/update-pharmacy.dto';
 import { ListPharmaciesQueryDto } from '../dto/list-pharmacies-query.dto';
 
 import { AuthUser } from '../../auth/decorators/user.decorator';
+import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 
 @Controller('pharmacy')
 export class PharmacyController {
   constructor(private readonly pharmacyService: PharmacyManagementService) {}
 
   @Post()
-  async createPharmacy(@AuthUser() user: any, @Body() dto: CreatePharmacyDto) {
+  async createPharmacy(
+    @AuthUser() user: AuthenticatedUser,
+    @Body() dto: CreatePharmacyDto,
+  ) {
     return this.pharmacyService.createPharmacy(user.user_id, dto);
   }
 

@@ -12,6 +12,7 @@ import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { AuthUser } from '../../auth/decorators/user.decorator';
+import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 
 import { CaregiverService } from '../services/caregiver.service';
 import { UserPreferencesService } from '../services/userSettings.service';
@@ -30,31 +31,34 @@ export class CaregiverProfileController {
   ) {}
 
   @Get('me')
-  getCaregiverMe(@AuthUser() user: any) {
+  getCaregiverMe(@AuthUser() user: AuthenticatedUser) {
     return this.caregiverService.getCaregiverMe(user.user_id);
   }
 
   @Patch('me')
   updateCaregiverMe(
-    @AuthUser() user: any,
+    @AuthUser() user: AuthenticatedUser,
     @Body() dto: UpdateCaregiverProfileDto,
   ) {
     return this.caregiverService.updateCaregiverMe(user.user_id, dto);
   }
 
   @Post('invite/accept')
-  acceptInvite(@AuthUser() user: any, @Query('token') token: string) {
+  acceptInvite(
+    @AuthUser() user: AuthenticatedUser,
+    @Query('token') token: string,
+  ) {
     return this.caregiverService.acceptCaregiverInvite(token, user.user_id);
   }
 
   @Get('notifications')
-  getMyNotificationPreferences(@AuthUser() user: any) {
+  getMyNotificationPreferences(@AuthUser() user: AuthenticatedUser) {
     return this.preferencesService.getNotificationPreferences(user.user_id);
   }
 
   @Patch('notifications')
   updateMyNotificationPreferences(
-    @AuthUser() user: any,
+    @AuthUser() user: AuthenticatedUser,
     @Body() dto: UpdateNotificationPreferencesDto,
   ) {
     return this.preferencesService.updateNotificationPreferences(

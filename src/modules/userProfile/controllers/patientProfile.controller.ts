@@ -14,6 +14,7 @@ import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { AuthUser } from '../../auth/decorators/user.decorator';
+import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 
 import { PatientProfileService } from '../services/patientProfile.service';
 import { CaregiverService } from '../services/caregiver.service';
@@ -37,26 +38,37 @@ export class PatientProfileController {
     private readonly preferencesService: UserPreferencesService,
   ) {}
 
+  @Post('me')
+  createPatientMe(
+    @AuthUser() user: AuthenticatedUser,
+    @Body() dto: UpdatePatientProfileDto,
+  ) {
+    return this.patientService.createSelfPatient(user.user_id, dto);
+  }
+
   @Get('me')
-  getPatientMe(@AuthUser() user: any) {
+  getPatientMe(@AuthUser() user: AuthenticatedUser) {
     return this.patientService.getPatientMe(user.user_id);
   }
 
   // ✅ نسخه Enterprise (با completion)
   @Get('me/with-completion')
-  getPatientMeWithCompletion(@AuthUser() user: any) {
+  getPatientMeWithCompletion(@AuthUser() user: AuthenticatedUser) {
     return this.patientService.getPatientProfileWithCompletion(user.user_id);
   }
 
   @Patch('me')
-  updatePatientMe(@AuthUser() user: any, @Body() dto: UpdatePatientProfileDto) {
+  updatePatientMe(
+    @AuthUser() user: AuthenticatedUser,
+    @Body() dto: UpdatePatientProfileDto,
+  ) {
     return this.patientService.updatePatientMe(user.user_id, dto);
   }
 
   // ✅ Pagination اضافه شد
   @Get('caregivers')
   listCaregivers(
-    @AuthUser() user: any,
+    @AuthUser() user: AuthenticatedUser,
     @Query('page') page = 1,
     @Query('limit') limit = 10,
   ) {
@@ -68,7 +80,10 @@ export class PatientProfileController {
   }
 
   @Post('caregivers')
-  addCaregiver(@AuthUser() user: any, @Body() dto: AddPatientCaregiverDto) {
+  addCaregiver(
+    @AuthUser() user: AuthenticatedUser,
+    @Body() dto: AddPatientCaregiverDto,
+  ) {
     return this.caregiverService.addPatientCaregiver(
       user.user_id,
       dto.caregiver_id,
@@ -78,7 +93,7 @@ export class PatientProfileController {
 
   @Patch('caregivers/:caregiverId')
   updateCaregiverPermissions(
-    @AuthUser() user: any,
+    @AuthUser() user: AuthenticatedUser,
     @Param('caregiverId') caregiverId: string,
     @Body() dto: UpdatePatientCaregiverPermissionsDto,
   ) {
@@ -91,7 +106,7 @@ export class PatientProfileController {
 
   @Delete('caregivers/:caregiverId')
   deleteCaregiver(
-    @AuthUser() user: any,
+    @AuthUser() user: AuthenticatedUser,
     @Param('caregiverId') caregiverId: string,
   ) {
     return this.caregiverService.deletePatientCaregiver(
@@ -101,7 +116,10 @@ export class PatientProfileController {
   }
 
   @Post('invite')
-  inviteCaregiver(@AuthUser() user: any, @Body() dto: InviteCaregiverDto) {
+  inviteCaregiver(
+    @AuthUser() user: AuthenticatedUser,
+    @Body() dto: InviteCaregiverDto,
+  ) {
     return this.caregiverService.inviteCaregiver(
       user.user_id,
       dto.email,
@@ -110,13 +128,13 @@ export class PatientProfileController {
   }
 
   @Get('notifications')
-  getMyNotificationPreferences(@AuthUser() user: any) {
+  getMyNotificationPreferences(@AuthUser() user: AuthenticatedUser) {
     return this.preferencesService.getNotificationPreferences(user.user_id);
   }
 
   @Patch('notifications')
   updateMyNotificationPreferences(
-    @AuthUser() user: any,
+    @AuthUser() user: AuthenticatedUser,
     @Body() dto: UpdateNotificationPreferencesDto,
   ) {
     return this.preferencesService.updateNotificationPreferences(

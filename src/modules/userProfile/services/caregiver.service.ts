@@ -129,14 +129,14 @@ export class CaregiverService {
         patient_id: patient.patient_id,
         caregiver_id,
         action: 'ADD_CAREGIVER',
-        performed_by: patient.user_id,
+        performed_by: patient_user_id,
         new_permissions: permissions,
       });
 
-      await this.profileEvents.emitCaregiverAdded({
+      this.profileEvents.emitCaregiverAdded({
         patient_id: patient.patient_id,
         caregiver_id,
-        added_by: patient.user_id,
+        added_by: patient_user_id,
         permissions,
         timestamp: new Date(),
       });
@@ -177,7 +177,7 @@ export class CaregiverService {
         patient_id: patient.patient_id,
         caregiver_id,
         action: 'UPDATE_PERMISSIONS',
-        performed_by: patient.user_id,
+        performed_by: patient_user_id,
         old_permissions,
         new_permissions: permissions,
       });
@@ -213,13 +213,13 @@ export class CaregiverService {
         patient_id: patient.patient_id,
         caregiver_id,
         action: 'REMOVE_CAREGIVER',
-        performed_by: patient.user_id,
+        performed_by: patient_user_id,
       });
 
-      await this.profileEvents.emitCaregiverRemoved({
+      this.profileEvents.emitCaregiverRemoved({
         patient_id: patient.patient_id,
         caregiver_id,
-        removed_by: patient.user_id,
+        removed_by: patient_user_id,
         timestamp: new Date(),
       });
 
@@ -281,13 +281,13 @@ export class CaregiverService {
       await auditRepo.save({
         patient_id: patient.patient_id,
         action: 'INVITE_SENT',
-        performed_by: patient.user_id,
+        performed_by: patient_user_id,
       });
 
-      await this.profileEvents.emitCaregiverInviteSent({
+      this.profileEvents.emitCaregiverInviteSent({
         patient_id: patient.patient_id,
         email,
-        invited_by: patient.user_id,
+        invited_by: patient_user_id,
         invite_id: saved.invite_id,
         timestamp: new Date(),
       });
@@ -358,7 +358,7 @@ export class CaregiverService {
         new_permissions: invite.permissions,
       });
 
-      await this.profileEvents.emitCaregiverInviteAccepted({
+      this.profileEvents.emitCaregiverInviteAccepted({
         patient_id: invite.patient_id,
         caregiver_id: caregiver.caregiver_id,
         invite_id: invite.invite_id,

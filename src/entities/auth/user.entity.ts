@@ -5,6 +5,7 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { UserRole } from '../../modules/auth/enums/user-role.enum';
 
 @Entity({ schema: 'auth', name: 'users' })
 export class User {
@@ -23,8 +24,8 @@ export class User {
   @Column({ type: 'varchar', length: 255, nullable: true })
   salt: string | null;
 
-  @Column({ type: 'varchar', length: 50, default: 'patient' })
-  role: string;
+  @Column({ type: 'varchar', length: 50, default: UserRole.PATIENT })
+  role: UserRole;
 
   @Column({ type: 'varchar', length: 50, default: 'active' })
   status: string;

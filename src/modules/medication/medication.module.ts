@@ -38,6 +38,7 @@ import { PharmacyInventory } from '../../entities/pharmacy/pharmacy-inventory.en
 
 // External modules
 import { ReminderCoreModule } from '../reminder-core/reminder-core.module';
+import { UserProfileModule } from '../userProfile/userProfile.module';
 
 @Module({
   imports: [
@@ -53,6 +54,7 @@ import { ReminderCoreModule } from '../reminder-core/reminder-core.module';
       PharmacyInventory,
     ]),
     ReminderCoreModule,
+    UserProfileModule,
   ],
   controllers: [
     MedicationCatalogController,

@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -9,16 +8,17 @@ import {
   Patch,
   Post,
   Query,
-  Req,
   UseGuards,
 } from '@nestjs/common';
 
 import { PatientMedicationService } from '../services/patientMedication.service';
-
+import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
+import { PatientContextQueryDto } from '../../userProfile/dto/patient-context-query.dto';
+import { AuthUser } from '../../auth/decorators/user.decorator';
+import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
-
 import { CreatePatientMedicationDto } from '../dto/create-patient-medication.dto';
 import { UpdatePatientMedicationDto } from '../dto/update-patient-medication.dto';
 import { PatientMedicationListQueryDto } from '../dto/patient-medication-list-query.dto';
@@ -26,68 +26,93 @@ import { PatientMedicationListQueryDto } from '../dto/patient-medication-list-qu
 @Controller('medication/my')
 @UseGuards(JwtAccessGuard, RolesGuard)
 export class PatientMedicationController {
-  constructor(private readonly service: PatientMedicationService) {}
-
-  private getPatientId(req: any) {
-    const patientId = req.user?.patient_id;
-
-    if (!patientId) {
-      throw new BadRequestException('patient_id is missing from access token');
-    }
-
-    return patientId;
-  }
+  constructor(
+    private readonly service: PatientMedicationService,
+    private readonly patientAccess: PatientAccessService,
+  ) {}
 
   @Get()
   @Roles('patient', 'caregiver', 'pharmacist')
-  list(@Req() req: any, @Query() query: PatientMedicationListQueryDto) {
-    return this.service.listPatientMedications(this.getPatientId(req), query);
+  async list(
+    @AuthUser() actor: AuthenticatedUser,
+    @Query() query: PatientMedicationListQueryDto,
+  ) {
+    const { patient_id, ...filters } = query;
+    const patientId = await this.patientAccess.resolvePatientIdForActor(
+      actor,
+      patient_id,
+    );
+    return this.service.listPatientMedications(patientId, filters);
   }
 
   @Post()
   @Roles('patient', 'caregiver', 'pharmacist')
-  create(@Req() req: any, @Body() dto: CreatePatientMedicationDto) {
-    return this.service.addPatientMedication(this.getPatientId(req), dto);
+  async create(
+    @AuthUser() actor: AuthenticatedUser,
+    @Query() context: PatientContextQueryDto,
+    @Body() dto: CreatePatientMedicationDto,
+  ) {
+    const patientId = await this.patientAccess.resolvePatientIdForActor(
+      actor,
+      context.patient_id,
+    );
+    return this.service.addPatientMedication(patientId, dto);
   }
 
   @Get(':patientMedicationId')
   @Roles('patient', 'caregiver', 'pharmacist')
-  get(
-    @Req() req: any,
+  async get(
+    @AuthUser() actor: AuthenticatedUser,
+    @Query() context: PatientContextQueryDto,
     @Param('patientMedicationId', ParseUUIDPipe) id: string,
   ) {
-    return this.service.getPatientMedicationOrFail(this.getPatientId(req), id);
+    const patientId = await this.patientAccess.resolvePatientIdForActor(
+      actor,
+      context.patient_id,
+    );
+    return this.service.getPatientMedicationOrFail(patientId, id);
   }
 
   @Get(':patientMedicationId/adherence')
   @Roles('patient', 'caregiver', 'pharmacist')
-  getAdherence(
-    @Req() req: any,
+  async getAdherence(
+    @AuthUser() actor: AuthenticatedUser,
+    @Query() context: PatientContextQueryDto,
     @Param('patientMedicationId', ParseUUIDPipe) id: string,
   ) {
-    return this.service.getMedicationAdherence(this.getPatientId(req), id);
+    const patientId = await this.patientAccess.resolvePatientIdForActor(
+      actor,
+      context.patient_id,
+    );
+    return this.service.getMedicationAdherence(patientId, id);
   }
 
   @Patch(':patientMedicationId')
   @Roles('patient', 'caregiver', 'pharmacist')
-  update(
-    @Req() req: any,
+  async update(
+    @AuthUser() actor: AuthenticatedUser,
+    @Query() context: PatientContextQueryDto,
     @Param('patientMedicationId', ParseUUIDPipe) id: string,
     @Body() dto: UpdatePatientMedicationDto,
   ) {
-    return this.service.updatePatientMedication(
-      this.getPatientId(req),
-      id,
-      dto,
+    const patientId = await this.patientAccess.resolvePatientIdForActor(
+      actor,
+      context.patient_id,
     );
+    return this.service.updatePatientMedication(patientId, id, dto);
   }
 
   @Delete(':patientMedicationId')
   @Roles('patient', 'caregiver', 'pharmacist')
-  delete(
-    @Req() req: any,
+  async delete(
+    @AuthUser() actor: AuthenticatedUser,
+    @Query() context: PatientContextQueryDto,
     @Param('patientMedicationId', ParseUUIDPipe) id: string,
   ) {
-    return this.service.deletePatientMedication(this.getPatientId(req), id);
+    const patientId = await this.patientAccess.resolvePatientIdForActor(
+      actor,
+      context.patient_id,
+    );
+    return this.service.deletePatientMedication(patientId, id);
   }
 }

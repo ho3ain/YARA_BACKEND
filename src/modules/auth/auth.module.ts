@@ -8,6 +8,9 @@ import { AuthController } from './auth.controller';
 import { User } from '../../entities/auth/user.entity';
 import { UserSession } from '../../entities/auth/user-session.entity';
 import { UserVerificationToken } from '../../entities/auth/user-verification-token.entity';
+import { JwtAccessStrategy } from './strategies/jwt-access.strategy';
+import { JwtRefreshStrategy } from './strategies/jwt-refresh.strategy';
+import { RolesGuard } from './guards/roles.guard';
 
 @Module({
   imports: [
@@ -26,7 +29,7 @@ import { UserVerificationToken } from '../../entities/auth/user-verification-tok
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService],
-  exports: [AuthService], // Export AuthService if it needs to be used in other modules
+  providers: [AuthService, JwtAccessStrategy, JwtRefreshStrategy, RolesGuard],
+  exports: [AuthService, RolesGuard],
 })
 export class AuthModule {}

@@ -1,47 +1,48 @@
-import { Controller, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
-import { Request } from 'express';
-
+import { Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { PatientPrescriptionService } from '../services/patientPrescription.service';
-
+import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { Roles } from '../../auth/decorators/roles.decorator';
-
-interface JwtRequest extends Request {
-  user: {
-    user_id: string;
-    role: string;
-  };
-}
+import { AuthUser } from '../../auth/decorators/user.decorator';
+import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 
 @Controller('patient/prescriptions')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('PATIENT')
+@Roles('patient')
 export class PatientPrescriptionController {
   constructor(
     private readonly patientPrescriptionService: PatientPrescriptionService,
+    private readonly patientAccess: PatientAccessService,
   ) {}
 
   @Get('my')
-  getMyPrescriptions(@Req() req: JwtRequest) {
-    return this.patientPrescriptionService.getMyPatientPrescriptions(
-      req.user.user_id,
-    );
+  async getMyPrescriptions(@AuthUser() actor: AuthenticatedUser) {
+    const patientId = await this.patientAccess.resolvePatientIdForActor(actor);
+    return this.patientPrescriptionService.getMyPatientPrescriptions(patientId);
   }
 
   @Get(':id')
-  getPatientPrescription(@Req() req: JwtRequest, @Param('id') id: string) {
+  async getPatientPrescription(
+    @AuthUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+  ) {
+    const patientId = await this.patientAccess.resolvePatientIdForActor(actor);
     return this.patientPrescriptionService.getPrescriptionForPatientOrFail(
       id,
-      req.user.user_id,
+      patientId,
     );
   }
 
   @Post(':id/accept')
-  acceptPrescription(@Req() req: JwtRequest, @Param('id') id: string) {
+  async acceptPrescription(
+    @AuthUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+  ) {
+    const patientId = await this.patientAccess.resolvePatientIdForActor(actor);
     return this.patientPrescriptionService.acceptPrescriptionByPatient(
       id,
-      req.user.user_id,
+      patientId,
     );
   }
 }

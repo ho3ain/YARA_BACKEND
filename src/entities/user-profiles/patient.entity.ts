@@ -6,17 +6,22 @@ import {
   UpdateDateColumn,
   ManyToOne,
   JoinColumn,
+  Index,
 } from 'typeorm';
 import { User } from '../auth/user.entity';
 import { PatientStatus } from '../../modules/userProfile/enums/patient-status.enum';
 
 @Entity({ schema: 'user_profiles', name: 'patients' })
+@Index('UQ_patients_user_id', ['user_id'], {
+  unique: true,
+  where: '"user_id" IS NOT NULL',
+})
 export class Patient {
   @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })
   patient_id: string;
 
-  @Column({ type: 'uuid', name: 'user_id' })
-  user_id: string;
+  @Column({ type: 'uuid', name: 'user_id', nullable: true })
+  user_id: string | null;
 
   @Column({ type: 'varchar', length: 100, name: 'first_name' })
   first_name: string;
@@ -62,9 +67,9 @@ export class Patient {
   @UpdateDateColumn({ type: 'timestamptz', name: 'updated_at' })
   updated_at: Date;
 
-  @ManyToOne(() => User, { onDelete: 'CASCADE' })
+  @ManyToOne(() => User, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'user_id' })
-  user: User;
+  user: User | null;
 
   @Column({ type: 'varchar', length: 100, nullable: true, name: 'nickname' })
   nickname: string | null;
@@ -75,7 +80,11 @@ export class Patient {
   @Column({ type: 'varchar', length: 100, nullable: true, name: 'avatar_icon' })
   avatar_icon: string | null;
 
-  @Column({ type: 'boolean', default: true, name: 'is_self' })
+  /**
+   * @deprecated Self ownership is determined by the canonical `user_id`
+   * relation. Kept temporarily for backward-compatible data migration.
+   */
+  @Column({ type: 'boolean', default: false, name: 'is_self' })
   is_self: boolean;
 
   @Column({

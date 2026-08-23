@@ -1,50 +1,56 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Get,
   Param,
   ParseUUIDPipe,
   Post,
-  Req,
+  Query,
   UseGuards,
 } from '@nestjs/common';
-
 import { MedicationInventoryService } from '../services/medicationInventory.service';
-
+import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
+import { PatientContextQueryDto } from '../../userProfile/dto/patient-context-query.dto';
+import { AuthUser } from '../../auth/decorators/user.decorator';
+import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
-
 import { CreateMedicationInventoryDto } from '../dto/create-medication-inventory.dto';
 
 @Controller('medication/my/inventory')
 @UseGuards(JwtAccessGuard, RolesGuard)
 export class MedicationInventoryController {
-  constructor(private readonly service: MedicationInventoryService) {}
-
-  private getPatientId(req: any) {
-    const patientId = req.user?.patient_id;
-
-    if (!patientId) {
-      throw new BadRequestException('patient_id is missing from access token');
-    }
-
-    return patientId;
-  }
+  constructor(
+    private readonly service: MedicationInventoryService,
+    private readonly patientAccess: PatientAccessService,
+  ) {}
 
   @Post()
   @Roles('patient', 'caregiver', 'pharmacist')
-  upsert(@Req() req: any, @Body() dto: CreateMedicationInventoryDto) {
-    return this.service.upsertInventory(this.getPatientId(req), dto);
+  async upsert(
+    @AuthUser() actor: AuthenticatedUser,
+    @Query() context: PatientContextQueryDto,
+    @Body() dto: CreateMedicationInventoryDto,
+  ) {
+    const patientId = await this.patientAccess.resolvePatientIdForActor(
+      actor,
+      context.patient_id,
+    );
+    return this.service.upsertInventory(patientId, dto);
   }
 
   @Get(':patientMedicationId')
   @Roles('patient', 'caregiver', 'pharmacist')
-  get(
-    @Req() req: any,
+  async get(
+    @AuthUser() actor: AuthenticatedUser,
+    @Query() context: PatientContextQueryDto,
     @Param('patientMedicationId', ParseUUIDPipe) id: string,
   ) {
-    return this.service.getInventory(this.getPatientId(req), id);
+    const patientId = await this.patientAccess.resolvePatientIdForActor(
+      actor,
+      context.patient_id,
+    );
+    return this.service.getInventory(patientId, id);
   }
 }

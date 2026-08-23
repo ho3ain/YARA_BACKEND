@@ -4,30 +4,21 @@ import {
   Get,
   Post,
   Query,
-  Req,
   UseGuards,
   ValidationPipe,
 } from '@nestjs/common';
-import { Request } from 'express';
-
 import { PrescriptionManagementService } from '../services/prescriptionManagement.service';
 import { CreatePrescriptionDto } from '../dto/create-prescription.dto';
 import { SearchPrescriptionsDto } from '../dto/search-prescription.dto';
-
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { Roles } from '../../auth/decorators/roles.decorator';
-
-interface JwtRequest extends Request {
-  user: {
-    user_id: string;
-    role: string;
-  };
-}
+import { AuthUser } from '../../auth/decorators/user.decorator';
+import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 
 @Controller('pharmacist/prescriptions')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('PHARMACIST')
+@Roles('pharmacist')
 export class PharmacistPrescriptionController {
   constructor(
     private readonly prescriptionService: PrescriptionManagementService,
@@ -35,21 +26,21 @@ export class PharmacistPrescriptionController {
 
   @Post()
   createPrescription(
-    @Req() req: JwtRequest,
+    @AuthUser() actor: AuthenticatedUser,
     @Body(new ValidationPipe({ whitelist: true, transform: true }))
     dto: CreatePrescriptionDto,
   ) {
-    return this.prescriptionService.createPrescription(req.user.user_id, dto);
+    return this.prescriptionService.createPrescription(actor.user_id, dto);
   }
 
   @Get('search')
   searchPharmacistPrescriptions(
-    @Req() req: JwtRequest,
+    @AuthUser() actor: AuthenticatedUser,
     @Query(new ValidationPipe({ whitelist: true, transform: true }))
     dto: SearchPrescriptionsDto,
   ) {
     return this.prescriptionService.searchPharmacistPrescriptions(
-      req.user.user_id,
+      actor.user_id,
       dto,
     );
   }

@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Get,
@@ -7,51 +6,53 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
-  Req,
   UseGuards,
 } from '@nestjs/common';
-
 import { MedicationIntakeService } from '../services/medicationIntake.service';
-
+import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
+import { PatientContextQueryDto } from '../../userProfile/dto/patient-context-query.dto';
+import { AuthUser } from '../../auth/decorators/user.decorator';
+import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
-
 import { RecordIntakeDto } from '../dto/record-intake.dto';
 import { ListIntakeLogsQueryDto } from '../dto/list-intake-logs-query.dto';
 
 @Controller('medication/my')
 @UseGuards(JwtAccessGuard, RolesGuard)
 export class MedicationIntakeController {
-  constructor(private readonly service: MedicationIntakeService) {}
-
-  private getPatientId(req: any): string {
-    const patientId = req.user?.patient_id;
-
-    if (!patientId) {
-      throw new BadRequestException('patient_id is missing from access token');
-    }
-
-    return patientId;
-  }
+  constructor(
+    private readonly service: MedicationIntakeService,
+    private readonly patientAccess: PatientAccessService,
+  ) {}
 
   @Get('intake-logs/:patientMedicationId')
   @Roles('patient', 'caregiver', 'pharmacist')
-  listLogs(
-    @Req() req: any,
+  async listLogs(
+    @AuthUser() actor: AuthenticatedUser,
     @Param('patientMedicationId', ParseUUIDPipe) patientMedicationId: string,
     @Query() query: ListIntakeLogsQueryDto,
   ) {
-    return this.service.listIntakeLogs(
-      this.getPatientId(req),
-      patientMedicationId,
-      query,
+    const { patient_id, ...filters } = query;
+    const patientId = await this.patientAccess.resolvePatientIdForActor(
+      actor,
+      patient_id,
     );
+    return this.service.listIntakeLogs(patientId, patientMedicationId, filters);
   }
 
   @Post('intake')
   @Roles('patient', 'caregiver')
-  record(@Req() req: any, @Body() dto: RecordIntakeDto) {
-    return this.service.recordIntake(this.getPatientId(req), dto);
+  async record(
+    @AuthUser() actor: AuthenticatedUser,
+    @Query() context: PatientContextQueryDto,
+    @Body() dto: RecordIntakeDto,
+  ) {
+    const patientId = await this.patientAccess.resolvePatientIdForActor(
+      actor,
+      context.patient_id,
+    );
+    return this.service.recordIntake(patientId, dto);
   }
 }

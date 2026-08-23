@@ -22,7 +22,7 @@ import { JwtAccessGuard } from './guards/jwt-access.guard';
 import { JwtRefreshGuard } from './guards/jwt-refresh.guard';
 import { AuthUser } from './decorators/user.decorator';
 
-import { User } from '../../entities/auth/user.entity'; // ✅ اضافه شد
+import type { AuthenticatedUser } from './interfaces/authenticated-user.interface';
 
 @Controller('auth')
 export class AuthController {
@@ -70,11 +70,12 @@ export class AuthController {
   @UseGuards(JwtAccessGuard)
   @Get('me')
   @HttpCode(200)
-  async me(@AuthUser() user: User) {
+  async me(@AuthUser() actor: AuthenticatedUser) {
+    const user = await this.service.getUserById(actor.user_id);
     return {
       user_id: user.user_id,
       email: user.email,
-      role: user.role,
+      role: actor.role,
       onboarding_completed: user.onboarding_completed,
       preferred_language: user.preferred_language,
     };
@@ -83,7 +84,10 @@ export class AuthController {
   @UseGuards(JwtAccessGuard)
   @Post('accept-terms')
   @HttpCode(200)
-  async acceptTerms(@AuthUser() user: User, @Body() dto: AcceptTermsDto) {
+  async acceptTerms(
+    @AuthUser() user: AuthenticatedUser,
+    @Body() dto: AcceptTermsDto,
+  ) {
     if (!dto.termsVersion) {
       throw new UnauthorizedException('Terms version is required.');
     }
@@ -94,7 +98,10 @@ export class AuthController {
   @UseGuards(JwtAccessGuard)
   @Patch('profile')
   @HttpCode(200)
-  async updateUserProfile(@AuthUser() user: User, @Body() dto: UpdateUserDto) {
+  async updateUserProfile(
+    @AuthUser() user: AuthenticatedUser,
+    @Body() dto: UpdateUserDto,
+  ) {
     if (dto.preferred_language !== undefined) {
       await this.service.updateUserLanguage(
         user.user_id,
@@ -109,7 +116,7 @@ export class AuthController {
   @Patch('onboarding-status')
   @HttpCode(200)
   async updateOnboardingStatus(
-    @AuthUser() user: User,
+    @AuthUser() user: AuthenticatedUser,
     @Body() dto: { completed: boolean },
   ) {
     return this.service.updateOnboardingStatus(user.user_id, dto.completed);

@@ -4,6 +4,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
   Min,
 } from 'class-validator';
@@ -12,6 +13,10 @@ import { Transform } from 'class-transformer';
 import { MedicationIntakeStatus } from '../utils/medicationIntakeStatus.enum';
 
 export class ListIntakeLogsQueryDto {
+  @IsOptional()
+  @IsUUID()
+  patient_id?: string;
+
   @IsOptional()
   @IsEnum(MedicationIntakeStatus)
   status?: MedicationIntakeStatus;

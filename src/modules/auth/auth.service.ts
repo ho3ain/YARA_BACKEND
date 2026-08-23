@@ -12,6 +12,8 @@ import { JwtService } from '@nestjs/jwt';
 import { UserSession } from '../../entities/auth/user-session.entity';
 import { UserVerificationToken } from '../../entities/auth/user-verification-token.entity';
 import { User } from '../../entities/auth/user.entity';
+import { UserRole, normalizeUserRole } from './enums/user-role.enum';
+import type { JwtAuthPayload } from './interfaces/authenticated-user.interface';
 
 @Injectable()
 export class AuthService {
@@ -42,6 +44,20 @@ export class AuthService {
     return value;
   }
 
+  private getCanonicalRole(role: unknown): UserRole {
+    const normalized = normalizeUserRole(role);
+    if (!normalized) {
+      throw new UnauthorizedException('Invalid user role');
+    }
+    return normalized;
+  }
+
+  async getUserById(userId: string): Promise<User> {
+    const user = await this.users.findOne({ where: { user_id: userId } });
+    if (!user) throw new UnauthorizedException('User not found');
+    return user;
+  }
+
   async registerPatient(data: {
     email: string;
     phone_number: string;
@@ -64,7 +80,7 @@ export class AuthService {
       phone_number: data.phone_number,
       password_hash,
       salt,
-      role: 'patient',
+      role: UserRole.PATIENT,
       preferred_language: data.preferred_language ?? null,
       onboarding_completed: false,
       terms_accepted_at: null,
@@ -100,7 +116,7 @@ export class AuthService {
       phone_number: data.phone_number,
       password_hash,
       salt,
-      role: 'pharmacist',
+      role: UserRole.PHARMACIST,
     });
 
     await this.users.save(user);
@@ -148,7 +164,7 @@ export class AuthService {
 
     const payload = {
       sub: user.user_id,
-      role: user.role,
+      role: this.getCanonicalRole(user.role),
     };
 
     const access_token = this.jwt.sign(payload, {
@@ -199,13 +215,13 @@ export class AuthService {
     const refreshSecret = this.getJwtSecret('JWT_REFRESH_SECRET');
     const accessSecret = this.getJwtSecret('JWT_ACCESS_SECRET');
 
-    let decoded: any;
+    let decoded: JwtAuthPayload;
 
     try {
-      decoded = this.jwt.verify(refresh_token, {
+      decoded = this.jwt.verify<JwtAuthPayload>(refresh_token, {
         secret: refreshSecret,
       });
-    } catch (error) {
+    } catch {
       await this.sessions.delete({ refresh_token });
       throw new UnauthorizedException('Invalid or expired refresh token');
     }
@@ -222,7 +238,7 @@ export class AuthService {
     await this.sessions.delete({ refresh_token });
 
     const new_refresh_token = this.jwt.sign(
-      { sub: user.user_id, role: user.role },
+      { sub: user.user_id, role: this.getCanonicalRole(user.role) },
       { secret: refreshSecret, expiresIn: '30d' },
     );
 
@@ -236,7 +252,7 @@ export class AuthService {
     );
 
     const access_token = this.jwt.sign(
-      { sub: user.user_id, role: user.role },
+      { sub: user.user_id, role: this.getCanonicalRole(user.role) },
       { secret: accessSecret, expiresIn: '15m' },
     );
 

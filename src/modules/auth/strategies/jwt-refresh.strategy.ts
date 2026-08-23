@@ -1,6 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { Strategy, ExtractJwt } from 'passport-jwt';
+import { normalizeUserRole } from '../enums/user-role.enum';
+import {
+  AuthenticatedUser,
+  JwtAuthPayload,
+} from '../interfaces/authenticated-user.interface';
 
 @Injectable()
 export class JwtRefreshStrategy extends PassportStrategy(
@@ -18,11 +23,20 @@ export class JwtRefreshStrategy extends PassportStrategy(
 
     super({
       jwtFromRequest: ExtractJwt.fromBodyField('refresh_token'),
-      secretOrKey: secret, // ✅ دیگر undefined نیست
+      secretOrKey: secret,
     });
   }
 
-  validate(payload: any) {
-    return payload;
+  validate(payload: JwtAuthPayload): AuthenticatedUser {
+    const role = normalizeUserRole(payload.role);
+    if (!payload.sub || !role) {
+      throw new UnauthorizedException('Invalid refresh token identity');
+    }
+
+    return {
+      sub: payload.sub,
+      user_id: payload.sub,
+      role,
+    };
   }
 }
