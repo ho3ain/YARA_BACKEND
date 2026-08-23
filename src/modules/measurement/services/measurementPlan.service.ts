@@ -1,53 +1,95 @@
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { MeasurementPlan } from 'src/entities/measurement/measurement-plan.entity';
-import { ReminderCoreService } from 'src/modules/reminder-core/services/reminderCore.service';
 import { Repository } from 'typeorm';
+import { MeasurementDefinition } from '../../../entities/measurement/measurement-definition.entity';
+import { MeasurementPlan } from '../../../entities/measurement/measurement-plan.entity';
+import { Patient } from '../../../entities/user-profiles/patient.entity';
+import { ReminderCoreService } from '../../reminder-core/services/reminderCore.service';
 import { CreateMeasurementPlanDto } from '../dto/create-plan.dto';
+import { MeasurementSubjectService } from './measurementSubject.service';
+import { MeasurementUnitConversionService } from './measurementUnitConversion.service';
 import { MeasurementValidationService } from './measurementValidation.service';
 
 @Injectable()
 export class MeasurementPlanService {
   constructor(
     @InjectRepository(MeasurementPlan)
-    private repo: Repository<MeasurementPlan>,
-
-    private validation: MeasurementValidationService,
-
-    private reminderCore: ReminderCoreService,
+    private readonly planRepo: Repository<MeasurementPlan>,
+    @InjectRepository(MeasurementDefinition)
+    private readonly definitionRepo: Repository<MeasurementDefinition>,
+    private readonly validation: MeasurementValidationService,
+    private readonly unitConversion: MeasurementUnitConversionService,
+    private readonly subjectService: MeasurementSubjectService,
+    private readonly reminderCore: ReminderCoreService,
   ) {}
 
-  async create(userId: string, dto: CreateMeasurementPlanDto) {
+  async create(
+    actorUserId: string,
+    patient: Patient,
+    dto: CreateMeasurementPlanDto,
+  ) {
     this.validation.validateFrequency(dto);
-
-    const entity = this.repo.create({
-      ...dto,
-      owner_user_id: userId,
+    await this.subjectService.validateLegacyRecipient(
+      actorUserId,
+      patient.patient_id,
+      dto.recipient_id,
+    );
+    const definition = await this.definitionRepo.findOne({
+      where: { id: dto.measurement_definition_id, is_active: true },
     });
+    if (!definition)
+      throw new NotFoundException('Measurement definition not found');
+    if (!definition.supports_reminder && dto.reminder_enabled) {
+      throw new BadRequestException('Definition does not support reminders');
+    }
+    await this.unitConversion.assertUnitAllowed(
+      definition,
+      dto.selected_unit_code,
+    );
 
-    const saved = await this.repo.save(entity);
+    const saved = await this.planRepo.save(
+      this.planRepo.create({
+        created_by_user_id: actorUserId,
+        patient_id: patient.patient_id,
+        owner_user_id: actorUserId,
+        recipient_id: dto.recipient_id ?? null,
+        measurement_definition_id: definition.id,
+        frequency_type: dto.frequency_type,
+        every_x_days: dto.every_x_days ?? null,
+        week_days: dto.week_days ?? null,
+        times_of_day: dto.times_of_day ?? null,
+        selected_unit_code: dto.selected_unit_code,
+        target_config: dto.target_config ?? null,
+        reminder_enabled: dto.reminder_enabled ?? true,
+      }),
+    );
 
     if (saved.reminder_enabled) {
       await this.reminderCore.createReminder({
-        user_id: userId, // ✅ required field
+        patient_id: patient.patient_id,
+        created_by_user_id: actorUserId,
         entity_type: 'measurement_plan',
         entity_id: saved.id,
         schedule_config: {
           type: saved.frequency_type,
-          times: saved.times_of_day,
-          every_x_days: saved.every_x_days,
-          week_days: saved.week_days,
+          times: saved.times_of_day ?? undefined,
+          every_x_days: saved.every_x_days ?? undefined,
+          week_days: saved.week_days ?? undefined,
         },
-        timezone: 'Asia/Tehran',
+        timezone: patient.timezone,
       });
     }
-
     return saved;
   }
 
-  async list(userId: string) {
-    return this.repo.find({
-      where: { owner_user_id: userId },
+  async list(patientId: string) {
+    return this.planRepo.find({
+      where: { patient_id: patientId },
+      relations: ['measurement_definition'],
       order: { created_at: 'DESC' },
     });
   }

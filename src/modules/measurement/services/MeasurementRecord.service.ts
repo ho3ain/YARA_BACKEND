@@ -1,83 +1,150 @@
-import { Injectable } from '@nestjs/common';
-import { DataSource, Repository } from 'typeorm';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { InjectQueue } from '@nestjs/bullmq';
-import type { Queue } from 'bullmq';
-
-import { MeasurementRecord } from '../../../entities/measurement/measurement-record.entity';
+import { DataSource, Repository } from 'typeorm';
+import { MeasurementDefinition } from '../../../entities/measurement/measurement-definition.entity';
+import { MeasurementPlan } from '../../../entities/measurement/measurement-plan.entity';
 import { MeasurementRecordComponent } from '../../../entities/measurement/measurement-record-component.entity';
-
-import { CreateMeasurementRecordDto } from '../dto/create-record.dto';
-
-import { EncryptionService } from '../../security/services/encryption.service';
+import { MeasurementRecord } from '../../../entities/measurement/measurement-record.entity';
+import { Patient } from '../../../entities/user-profiles/patient.entity';
 import { AuditService } from '../../audit/services/audit.service';
+import { CreateMeasurementRecordDto } from '../dto/create-record.dto';
+import { MeasurementSubjectService } from './measurementSubject.service';
+import { MeasurementUnitConversionService } from './measurementUnitConversion.service';
 
 @Injectable()
 export class MeasurementRecordService {
   constructor(
     private readonly dataSource: DataSource,
-    private readonly encryption: EncryptionService,
     private readonly auditService: AuditService,
-
-    @InjectQueue('measurement-alert')
-    private readonly alertQueue: Queue,
-
     @InjectRepository(MeasurementRecord)
     private readonly recordRepo: Repository<MeasurementRecord>,
-
-    @InjectRepository(MeasurementRecordComponent)
-    private readonly componentRepo: Repository<MeasurementRecordComponent>,
+    @InjectRepository(MeasurementPlan)
+    private readonly planRepo: Repository<MeasurementPlan>,
+    @InjectRepository(MeasurementDefinition)
+    private readonly definitionRepo: Repository<MeasurementDefinition>,
+    private readonly unitConversion: MeasurementUnitConversionService,
+    private readonly subjectService: MeasurementSubjectService,
   ) {}
 
-  async create(userId: string, dto: CreateMeasurementRecordDto) {
-    const savedRecord = await this.dataSource.transaction(async (manager) => {
-      const record = manager.create(MeasurementRecord, {
-        owner_user_id: userId,
-        recipient_id: dto.recipient_id,
-        measurement_definition_id: dto.measurement_definition_id,
-        measurement_plan_id: dto.measurement_plan_id,
-        source: dto.source,
-        entered_unit_code: dto.entered_unit_code,
-        normalized_unit_code: dto.entered_unit_code,
-        recorded_at: new Date(),
-        note: dto.note,
+  async create(
+    actorUserId: string,
+    patient: Patient,
+    dto: CreateMeasurementRecordDto,
+  ) {
+    await this.subjectService.validateLegacyRecipient(
+      actorUserId,
+      patient.patient_id,
+      dto.recipient_id,
+    );
+    const definition = await this.definitionRepo.findOne({
+      where: { id: dto.measurement_definition_id, is_active: true },
+    });
+    if (!definition)
+      throw new NotFoundException('Measurement definition not found');
+
+    let plan: MeasurementPlan | null = null;
+    if (dto.measurement_plan_id) {
+      plan = await this.planRepo.findOne({
+        where: { id: dto.measurement_plan_id },
       });
-
-      const saved = await manager.save(record);
-
-      const components: MeasurementRecordComponent[] = [];
-
-      for (const c of dto.components) {
-        const comp = manager.create(MeasurementRecordComponent, {
-          measurement_record_id: saved.id, // uuid -> string ✅
-          component_key: c.component_key,
-          value: Number(c.value),
-          normalized_value: Number(c.value), // باید number باشد ✅
-        });
-
-        components.push(comp);
+      if (!plan) throw new NotFoundException('Measurement plan not found');
+      if (
+        plan.patient_id !== patient.patient_id ||
+        plan.measurement_definition_id !== definition.id
+      ) {
+        throw new BadRequestException(
+          'Measurement plan does not match Patient/Definition',
+        );
       }
+    }
 
-      await manager.save(MeasurementRecordComponent, components);
+    const normalized = await this.unitConversion.normalizeComponents(
+      definition,
+      dto.entered_unit_code,
+      dto.components,
+    );
 
-      return saved;
-    });
-
-    await this.alertQueue.add('analyze', {
-      recordId: savedRecord.id,
-    });
+    let savedRecord: MeasurementRecord;
+    let savedComponents: MeasurementRecordComponent[];
+    try {
+      const result = await this.dataSource.transaction(async (manager) => {
+        const record = await manager.save(
+          manager.create(MeasurementRecord, {
+            measurement_plan_id: plan?.id ?? null,
+            measurement_definition_id: definition.id,
+            patient_id: patient.patient_id,
+            recorded_by_user_id: actorUserId,
+            owner_user_id: actorUserId,
+            recipient_id: dto.recipient_id ?? null,
+            source: dto.source,
+            entered_unit_code: dto.entered_unit_code,
+            normalized_unit_code: normalized.normalized_unit_code,
+            recorded_at: new Date(),
+            note: dto.note ?? null,
+            legacy_source: null,
+            legacy_source_id: null,
+          }),
+        );
+        const components = normalized.components.map((component) =>
+          manager.create(MeasurementRecordComponent, {
+            measurement_record_id: record.id,
+            component_key: component.component_key,
+            value: component.value,
+            normalized_value: component.normalized_value,
+          }),
+        );
+        const persisted = await manager.save(
+          MeasurementRecordComponent,
+          components,
+        );
+        return { record, components: persisted };
+      });
+      savedRecord = result.record;
+      savedComponents = result.components;
+    } catch (error: unknown) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        error.code === '23505'
+      ) {
+        throw new ConflictException('Duplicate measurement component key');
+      }
+      throw error;
+    }
 
     await this.auditService.log({
       entityType: 'measurement_record',
       entityId: savedRecord.id,
       action: 'create',
-      userId,
+      userId: actorUserId,
       payload: {
-        recipient_id: dto.recipient_id,
-        measurement_definition_id: dto.measurement_definition_id,
+        patient_id: patient.patient_id,
+        measurement_definition_id: definition.id,
       },
     });
+    return { ...savedRecord, components: savedComponents };
+  }
 
-    return savedRecord;
+  async list(patientId: string) {
+    return this.recordRepo.find({
+      where: { patient_id: patientId },
+      relations: ['measurement_definition', 'components'],
+      order: { recorded_at: 'DESC' },
+    });
+  }
+
+  async getForPatient(patientId: string, recordId: string) {
+    const record = await this.recordRepo.findOne({
+      where: { id: recordId, patient_id: patientId },
+      relations: ['measurement_definition', 'components'],
+    });
+    if (!record) throw new NotFoundException('Measurement record not found');
+    return record;
   }
 }

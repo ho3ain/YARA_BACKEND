@@ -19,55 +19,45 @@ export class MeasurementAnalyticsService {
      Basic Aggregations
   ============================== */
 
-  async average(
-    recipientId: string,
-    componentKey: string,
-    from: Date,
-    to: Date,
-  ) {
+  async average(patientId: string, componentKey: string, from: Date, to: Date) {
     const row = await this.componentRepo
       .createQueryBuilder('c')
       .innerJoin(MeasurementRecord, 'r', 'r.id = c.measurement_record_id')
-      .where('r.recipient_id = :recipientId', { recipientId })
+      .where('r.patient_id = :patientId', { patientId })
       .andWhere('c.component_key = :componentKey', { componentKey })
       .andWhere('r.recorded_at BETWEEN :from AND :to', { from, to })
       .select('AVG(c.normalized_value)', 'avg')
-      .getRawOne();
+      .getRawOne<{ avg: string | null }>();
 
-    return row?.avg ? Number(row.avg) : null;
+    return row?.avg !== null && row?.avg !== undefined ? Number(row.avg) : null;
   }
 
-  async minMax(
-    recipientId: string,
-    componentKey: string,
-    from: Date,
-    to: Date,
-  ) {
+  async minMax(patientId: string, componentKey: string, from: Date, to: Date) {
     const row = await this.componentRepo
       .createQueryBuilder('c')
       .innerJoin(MeasurementRecord, 'r', 'r.id = c.measurement_record_id')
-      .where('r.recipient_id = :recipientId', { recipientId })
+      .where('r.patient_id = :patientId', { patientId })
       .andWhere('c.component_key = :componentKey', { componentKey })
       .andWhere('r.recorded_at BETWEEN :from AND :to', { from, to })
       .select('MIN(c.normalized_value)', 'min')
       .addSelect('MAX(c.normalized_value)', 'max')
-      .getRawOne();
+      .getRawOne<{ min: string | null; max: string | null }>();
 
     return {
-      min: row?.min ? Number(row.min) : null,
-      max: row?.max ? Number(row.max) : null,
+      min: row?.min !== null && row?.min !== undefined ? Number(row.min) : null,
+      max: row?.max !== null && row?.max !== undefined ? Number(row.max) : null,
     };
   }
 
-  async countRecords(recipientId: string) {
+  async countRecords(patientId: string) {
     return this.recordRepo.count({
-      where: { recipient_id: recipientId },
+      where: { patient_id: patientId },
     });
   }
 
-  async lastRecord(recipientId: string) {
+  async lastRecord(patientId: string) {
     return this.recordRepo.findOne({
-      where: { recipient_id: recipientId },
+      where: { patient_id: patientId },
       order: { recorded_at: 'DESC' },
     });
   }
@@ -76,11 +66,11 @@ export class MeasurementAnalyticsService {
      Trend Analysis
   ============================== */
 
-  async trend(recipientId: string, componentKey: string, limit = 30) {
+  async trend(patientId: string, componentKey: string, limit = 30) {
     return this.componentRepo
       .createQueryBuilder('c')
       .innerJoin(MeasurementRecord, 'r', 'r.id = c.measurement_record_id')
-      .where('r.recipient_id = :recipientId', { recipientId })
+      .where('r.patient_id = :patientId', { patientId })
       .andWhere('c.component_key = :componentKey', { componentKey })
       .orderBy('r.recorded_at', 'ASC')
       .limit(limit)

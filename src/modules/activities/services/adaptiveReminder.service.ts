@@ -56,7 +56,9 @@ export class AdaptiveReminderService {
 
     if (!reminder) return;
 
-    const config: Record<string, unknown> = reminder.schedule_config;
+    const config: Record<string, unknown> = {
+      ...reminder.schedule_config,
+    };
     const currentTime =
       typeof config.time === 'string' ? config.time : undefined;
 

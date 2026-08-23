@@ -1,19 +1,25 @@
 import {
-  IsUUID,
-  IsEnum,
-  IsOptional,
   IsArray,
-  IsInt,
-  Min,
   IsBoolean,
+  IsEnum,
+  IsInt,
+  IsObject,
+  IsOptional,
   IsString,
+  IsUUID,
+  Min,
 } from 'class-validator';
-
 import { MeasurementFrequencyType } from '../enums/measurement-frequency-type.enum';
 
 export class CreateMeasurementPlanDto {
+  @IsOptional()
   @IsUUID()
-  recipient_id: string;
+  patient_id?: string;
+
+  /** @deprecated Legacy MeasurementRecipient ID. */
+  @IsOptional()
+  @IsUUID()
+  recipient_id?: string;
 
   @IsUUID()
   measurement_definition_id: string;
@@ -32,13 +38,15 @@ export class CreateMeasurementPlanDto {
 
   @IsOptional()
   @IsArray()
+  @IsString({ each: true })
   times_of_day?: string[];
 
   @IsString()
   selected_unit_code: string;
 
   @IsOptional()
-  target_config?: any;
+  @IsObject()
+  target_config?: Record<string, unknown>;
 
   @IsOptional()
   @IsBoolean()
