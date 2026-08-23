@@ -1,8 +1,10 @@
+import { CaregiverPermission } from '../enums/caregiver-permission.enum';
+
 export interface CaregiverAddedEvent {
   patient_id: string;
   caregiver_id: string;
   added_by: string;
-  permissions: string[];
+  permissions: CaregiverPermission[];
   timestamp: Date;
 }
 

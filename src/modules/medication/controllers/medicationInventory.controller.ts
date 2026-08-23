@@ -11,6 +11,7 @@ import {
 import { MedicationInventoryService } from '../services/medicationInventory.service';
 import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
 import { PatientContextQueryDto } from '../../userProfile/dto/patient-context-query.dto';
+import { CaregiverPermission } from '../../userProfile/enums/caregiver-permission.enum';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { Roles } from '../../auth/decorators/roles.decorator';
@@ -36,6 +37,7 @@ export class MedicationInventoryController {
     const patientId = await this.patientAccess.resolvePatientIdForActor(
       actor,
       context.patient_id,
+      CaregiverPermission.EDIT_MEDICATIONS,
     );
     return this.service.upsertInventory(patientId, dto);
   }
@@ -50,6 +52,7 @@ export class MedicationInventoryController {
     const patientId = await this.patientAccess.resolvePatientIdForActor(
       actor,
       context.patient_id,
+      CaregiverPermission.VIEW_MEDICATIONS,
     );
     return this.service.getInventory(patientId, id);
   }

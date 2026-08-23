@@ -9,7 +9,13 @@ import {
 } from 'typeorm';
 import { Patient } from './patient.entity';
 import { Caregiver } from './caregiver.entity';
+import { CaregiverPermission } from '../../modules/userProfile/enums/caregiver-permission.enum';
 
+/**
+ * Canonical Patient–Caregiver authorization relationship.
+ * Future consent, verification, and authorization evidence must attach to
+ * this relationship boundary rather than creating a parallel access model.
+ */
 @Entity({ schema: 'user_profiles', name: 'patient_caregivers' })
 export class PatientCaregiver {
   @PrimaryColumn({ type: 'uuid', name: 'patient_id' })
@@ -19,7 +25,7 @@ export class PatientCaregiver {
   caregiver_id: string;
 
   @Column({ type: 'varchar', array: true, nullable: true })
-  permissions: string[] | null;
+  permissions: CaregiverPermission[] | null;
 
   @CreateDateColumn({ type: 'timestamptz', name: 'created_at' })
   created_at: Date;

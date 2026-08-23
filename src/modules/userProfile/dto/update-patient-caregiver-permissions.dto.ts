@@ -1,8 +1,14 @@
-import { IsArray, IsString, ArrayNotEmpty } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { ArrayNotEmpty, IsArray, IsEnum } from 'class-validator';
+import {
+  CaregiverPermission,
+  normalizeCaregiverPermissionInput,
+} from '../enums/caregiver-permission.enum';
 
 export class UpdatePatientCaregiverPermissionsDto {
+  @Transform(({ value }) => normalizeCaregiverPermissionInput(value))
   @IsArray()
   @ArrayNotEmpty()
-  @IsString({ each: true })
-  permissions: string[];
+  @IsEnum(CaregiverPermission, { each: true })
+  permissions: CaregiverPermission[];
 }

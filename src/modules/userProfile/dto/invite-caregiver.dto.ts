@@ -1,5 +1,10 @@
+import { Transform } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
-import { IsArray, IsEmail, IsOptional, IsString } from 'class-validator';
+import { IsArray, IsEmail, IsEnum, IsOptional } from 'class-validator';
+import {
+  CaregiverPermission,
+  normalizeCaregiverPermissionInput,
+} from '../enums/caregiver-permission.enum';
 
 export class InviteCaregiverDto {
   @ApiProperty({
@@ -10,12 +15,18 @@ export class InviteCaregiverDto {
   email: string;
 
   @ApiProperty({
-    example: ['view_medications', 'manage_prescriptions'],
+    example: [
+      CaregiverPermission.VIEW_MEDICATIONS,
+      CaregiverPermission.MANAGE_REMINDERS,
+    ],
+    enum: CaregiverPermission,
+    isArray: true,
     description: 'Permissions granted to the caregiver',
     required: false,
   })
   @IsOptional()
+  @Transform(({ value }) => normalizeCaregiverPermissionInput(value))
   @IsArray()
-  @IsString({ each: true })
-  permissions?: string[];
+  @IsEnum(CaregiverPermission, { each: true })
+  permissions?: CaregiverPermission[];
 }

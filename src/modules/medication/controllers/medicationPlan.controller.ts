@@ -13,6 +13,7 @@ import {
 import { MedicationPlanService } from '../services/medicationPlan.service';
 import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
 import { PatientContextQueryDto } from '../../userProfile/dto/patient-context-query.dto';
+import { CaregiverPermission } from '../../userProfile/enums/caregiver-permission.enum';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { Roles } from '../../auth/decorators/roles.decorator';
@@ -32,10 +33,12 @@ export class MedicationPlanController {
   private resolvePatientId(
     actor: AuthenticatedUser,
     context: PatientContextQueryDto,
+    permission: CaregiverPermission,
   ) {
     return this.patientAccess.resolvePatientIdForActor(
       actor,
       context.patient_id,
+      permission,
     );
   }
 
@@ -46,7 +49,11 @@ export class MedicationPlanController {
     @Query() context: PatientContextQueryDto,
   ) {
     return this.service.listMedicationPlans(
-      await this.resolvePatientId(actor, context),
+      await this.resolvePatientId(
+        actor,
+        context,
+        CaregiverPermission.VIEW_MEDICATIONS,
+      ),
     );
   }
 
@@ -58,7 +65,11 @@ export class MedicationPlanController {
     @Body() dto: CreateMedicationPlanDto,
   ) {
     return this.service.createMedicationPlan(
-      await this.resolvePatientId(actor, context),
+      await this.resolvePatientId(
+        actor,
+        context,
+        CaregiverPermission.EDIT_MEDICATIONS,
+      ),
       dto,
     );
   }
@@ -72,7 +83,11 @@ export class MedicationPlanController {
     @Body() dto: UpdateMedicationPlanDto,
   ) {
     return this.service.updateMedicationPlan(
-      await this.resolvePatientId(actor, context),
+      await this.resolvePatientId(
+        actor,
+        context,
+        CaregiverPermission.EDIT_MEDICATIONS,
+      ),
       planId,
       dto,
     );
@@ -86,7 +101,11 @@ export class MedicationPlanController {
     @Param('planId', ParseUUIDPipe) planId: string,
   ) {
     return this.service.deleteMedicationPlan(
-      await this.resolvePatientId(actor, context),
+      await this.resolvePatientId(
+        actor,
+        context,
+        CaregiverPermission.EDIT_MEDICATIONS,
+      ),
       planId,
     );
   }

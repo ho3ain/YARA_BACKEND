@@ -14,6 +14,7 @@ import {
 import { PatientMedicationService } from '../services/patientMedication.service';
 import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
 import { PatientContextQueryDto } from '../../userProfile/dto/patient-context-query.dto';
+import { CaregiverPermission } from '../../userProfile/enums/caregiver-permission.enum';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { Roles } from '../../auth/decorators/roles.decorator';
@@ -41,6 +42,7 @@ export class PatientMedicationController {
     const patientId = await this.patientAccess.resolvePatientIdForActor(
       actor,
       patient_id,
+      CaregiverPermission.VIEW_MEDICATIONS,
     );
     return this.service.listPatientMedications(patientId, filters);
   }
@@ -55,6 +57,7 @@ export class PatientMedicationController {
     const patientId = await this.patientAccess.resolvePatientIdForActor(
       actor,
       context.patient_id,
+      CaregiverPermission.EDIT_MEDICATIONS,
     );
     return this.service.addPatientMedication(patientId, dto);
   }
@@ -69,6 +72,7 @@ export class PatientMedicationController {
     const patientId = await this.patientAccess.resolvePatientIdForActor(
       actor,
       context.patient_id,
+      CaregiverPermission.VIEW_MEDICATIONS,
     );
     return this.service.getPatientMedicationOrFail(patientId, id);
   }
@@ -83,6 +87,7 @@ export class PatientMedicationController {
     const patientId = await this.patientAccess.resolvePatientIdForActor(
       actor,
       context.patient_id,
+      CaregiverPermission.VIEW_MEDICATIONS,
     );
     return this.service.getMedicationAdherence(patientId, id);
   }
@@ -98,6 +103,7 @@ export class PatientMedicationController {
     const patientId = await this.patientAccess.resolvePatientIdForActor(
       actor,
       context.patient_id,
+      CaregiverPermission.EDIT_MEDICATIONS,
     );
     return this.service.updatePatientMedication(patientId, id, dto);
   }
@@ -112,6 +118,7 @@ export class PatientMedicationController {
     const patientId = await this.patientAccess.resolvePatientIdForActor(
       actor,
       context.patient_id,
+      CaregiverPermission.EDIT_MEDICATIONS,
     );
     return this.service.deletePatientMedication(patientId, id);
   }

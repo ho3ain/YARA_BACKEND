@@ -9,6 +9,27 @@ export enum CaregiverPermission {
   EDIT_MEASUREMENTS = 'edit_measurements',
 
   MANAGE_REMINDERS = 'manage_reminders',
-
   MANAGE_CAREGIVERS = 'manage_caregivers',
+}
+
+/** Normalize legacy casing without accepting unknown permission names. */
+export function normalizeCaregiverPermission(
+  value: unknown,
+): CaregiverPermission | null {
+  if (typeof value !== 'string') return null;
+
+  const normalized = value.trim().toLowerCase();
+  return Object.values(CaregiverPermission).includes(
+    normalized as CaregiverPermission,
+  )
+    ? (normalized as CaregiverPermission)
+    : null;
+}
+
+export function normalizeCaregiverPermissionInput(value: unknown): unknown {
+  if (!Array.isArray(value)) return value;
+  const permissions: unknown[] = value;
+  return permissions.map((permission) => {
+    return normalizeCaregiverPermission(permission) ?? permission;
+  });
 }

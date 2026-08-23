@@ -9,7 +9,10 @@ import { PatientCaregiver } from '../../../entities/user-profiles/patient-caregi
 import { Patient } from '../../../entities/user-profiles/patient.entity';
 import { Caregiver } from '../../../entities/user-profiles/caregiver.entity';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
-import { CaregiverPermission } from '../enums/caregiver-permission.enum';
+import {
+  CaregiverPermission,
+  normalizeCaregiverPermission,
+} from '../enums/caregiver-permission.enum';
 
 @Injectable()
 export class PatientAccessService {
@@ -30,6 +33,7 @@ export class PatientAccessService {
   async resolvePatientForActor(
     actor: AuthenticatedUser,
     requestedPatientId?: string,
+    requiredPermission?: CaregiverPermission,
   ): Promise<Patient> {
     if (!requestedPatientId) {
       const selfPatient = await this.patientRepo.findOne({
@@ -55,22 +59,42 @@ export class PatientAccessService {
       throw new ForbiddenException('Actor has no access to this patient');
     }
 
-    await this.ensureCaregiverLinked(
+    const relationship = await this.ensureCaregiverLinked(
       patient.patient_id,
       caregiver.caregiver_id,
     );
+
+    if (requiredPermission) {
+      this.assertPermission(relationship, requiredPermission);
+    }
+
     return patient;
   }
 
   async resolvePatientIdForActor(
     actor: AuthenticatedUser,
     requestedPatientId?: string,
+    requiredPermission?: CaregiverPermission,
   ): Promise<string> {
     const patient = await this.resolvePatientForActor(
       actor,
       requestedPatientId,
+      requiredPermission,
     );
     return patient.patient_id;
+  }
+
+  private assertPermission(
+    relationship: PatientCaregiver,
+    permission: CaregiverPermission,
+  ): void {
+    const permissions = (relationship.permissions ?? [])
+      .map(normalizeCaregiverPermission)
+      .filter((value): value is CaregiverPermission => value !== null);
+
+    if (!permissions.includes(permission)) {
+      throw new ForbiddenException(`Missing permission: ${permission}`);
+    }
   }
 
   async ensureCaregiverPermission(
@@ -90,10 +114,7 @@ export class PatientAccessService {
       throw new ForbiddenException('Caregiver does not have access');
     }
 
-    if (!relation.permissions?.includes(permission)) {
-      throw new ForbiddenException(`Missing permission: ${permission}`);
-    }
-
+    this.assertPermission(relation, permission);
     return true;
   }
 

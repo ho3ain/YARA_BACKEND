@@ -5,6 +5,7 @@ import { Patient } from '../../../entities/user-profiles/patient.entity';
 import { Caregiver } from '../../../entities/user-profiles/caregiver.entity';
 import { PatientCaregiver } from '../../../entities/user-profiles/patient-caregiver.entity';
 import { UserRole } from '../../auth/enums/user-role.enum';
+import { CaregiverPermission } from '../enums/caregiver-permission.enum';
 
 const actor = { sub: 'user-1', user_id: 'user-1', role: UserRole.PATIENT };
 
@@ -49,6 +50,54 @@ describe('PatientAccessService subject resolution', () => {
     await expect(service.resolvePatientForActor(actor, 'p2')).resolves.toBe(
       patient,
     );
+  });
+
+  it('accepts a legacy-cased stored permission for a managed Patient', async () => {
+    const patient = { patient_id: 'p2', user_id: null } as Patient;
+    (patientRepo.findOne as jest.Mock).mockResolvedValue(patient);
+    (caregiverRepo.findOne as jest.Mock).mockResolvedValue({
+      caregiver_id: 'c1',
+      user_id: 'user-1',
+    });
+    (relationRepo.findOne as jest.Mock).mockResolvedValue({
+      patient_id: 'p2',
+      caregiver_id: 'c1',
+      permissions: ['VIEW_MEDICATIONS'],
+      deleted_at: null,
+    });
+
+    await expect(
+      service.resolvePatientForActor(
+        actor,
+        'p2',
+        CaregiverPermission.VIEW_MEDICATIONS,
+      ),
+    ).resolves.toBe(patient);
+  });
+
+  it('rejects a managed Patient operation without the required permission', async () => {
+    (patientRepo.findOne as jest.Mock).mockResolvedValue({
+      patient_id: 'p2',
+      user_id: null,
+    });
+    (caregiverRepo.findOne as jest.Mock).mockResolvedValue({
+      caregiver_id: 'c1',
+      user_id: 'user-1',
+    });
+    (relationRepo.findOne as jest.Mock).mockResolvedValue({
+      patient_id: 'p2',
+      caregiver_id: 'c1',
+      permissions: [CaregiverPermission.VIEW_PROFILE],
+      deleted_at: null,
+    });
+
+    await expect(
+      service.resolvePatientForActor(
+        actor,
+        'p2',
+        CaregiverPermission.EDIT_MEDICATIONS,
+      ),
+    ).rejects.toThrow(ForbiddenException);
   });
 
   it('rejects access to another Patient without a relationship', async () => {
