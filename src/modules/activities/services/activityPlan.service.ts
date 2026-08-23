@@ -1,161 +1,166 @@
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource } from 'typeorm';
-
+import { Repository } from 'typeorm';
 import { ActivityPlan } from '../../../entities/activity/activity-plan.entity';
 import { ActivityReminderLink } from '../../../entities/activity/activity-reminder-link.entity';
-
-import { CreateActivityPlanDto } from '../dto/createActivityPlan.dto';
-import { ActivityFrequencyType } from '../enums/activity-frequency-type.enum';
-
+import { ActivityTemplate } from '../../../entities/activity/activity-template.entity';
+import { Patient } from '../../../entities/user-profiles/patient.entity';
+import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { ReminderCoreService } from '../../reminder-core/services/reminderCore.service';
-import { CreateReminderDto } from '../../reminder-core/dto/create-reminder.dto';
+import { CreateActivityPlanDto } from '../dto/createActivityPlan.dto';
+import { UpdateActivityPlanDto } from '../dto/updateActivityPlan.dto';
+import { ActivityFrequencyType } from '../enums/activity-frequency-type.enum';
+import { ActivitySubjectService } from './activitySubject.service';
 
 @Injectable()
 export class ActivityPlanService {
   constructor(
     @InjectRepository(ActivityPlan)
-    private planRepo: Repository<ActivityPlan>,
-
+    private readonly planRepo: Repository<ActivityPlan>,
     @InjectRepository(ActivityReminderLink)
-    private reminderLinkRepo: Repository<ActivityReminderLink>,
-
-    private reminderCore: ReminderCoreService,
-    private dataSource: DataSource,
+    private readonly linkRepo: Repository<ActivityReminderLink>,
+    @InjectRepository(ActivityTemplate)
+    private readonly templateRepo: Repository<ActivityTemplate>,
+    private readonly reminderCore: ReminderCoreService,
+    private readonly subjectService: ActivitySubjectService,
   ) {}
 
-  async createPlan(dto: CreateActivityPlanDto) {
-    return this.dataSource.transaction(async (manager) => {
-      const plan = manager.create(ActivityPlan, {
-        user_id: dto.user_id,
-        profile_id: dto.profile_id,
+  async createPlan(
+    actor: AuthenticatedUser,
+    patient: Patient,
+    dto: CreateActivityPlanDto,
+  ) {
+    this.subjectService.validateLegacyProfile(
+      patient.patient_id,
+      dto.profile_id,
+    );
+    if (
+      dto.template_id &&
+      !(await this.templateRepo.exist({ where: { id: dto.template_id } }))
+    ) {
+      throw new NotFoundException('Activity template not found');
+    }
+    const plan = await this.planRepo.save(
+      this.planRepo.create({
+        patient_id: patient.patient_id,
+        created_by_user_id: actor.user_id,
+        user_id: actor.user_id,
+        profile_id: dto.profile_id ?? null,
         template_id: dto.template_id ?? null,
         custom_name: dto.custom_name ?? null,
         frequency_type: dto.frequency_type,
         frequency_config: dto.frequency_config ?? null,
         active: true,
-      });
+      }),
+    );
+    await this.ensureReminder(actor, patient, plan);
+    return plan;
+  }
 
-      const savedPlan = await manager.save(plan);
-
-      const reminderIds = await this.generateReminders(savedPlan);
-
-      const links: ActivityReminderLink[] = [];
-
-      for (const reminderId of reminderIds) {
-        links.push(
-          manager.create(ActivityReminderLink, {
-            activity_plan_id: savedPlan.id,
-            reminder_id: reminderId,
-          }),
-        );
-      }
-
-      if (links.length) {
-        await manager.save(ActivityReminderLink, links);
-      }
-
-      return savedPlan;
+  async updatePlan(
+    actor: AuthenticatedUser,
+    patient: Patient,
+    planId: string,
+    dto: UpdateActivityPlanDto,
+  ) {
+    const plan = await this.getOwnedPlan(patient.patient_id, planId);
+    if (dto.frequency_type) plan.frequency_type = dto.frequency_type;
+    if (dto.frequency_config) plan.frequency_config = dto.frequency_config;
+    if (dto.active !== undefined) plan.active = dto.active;
+    const saved = await this.planRepo.save(plan);
+    const link = await this.linkRepo.findOne({
+      where: { activity_plan_id: planId },
     });
-  }
 
-  // اضافه شده برای رفع ارور کنترلر (Property 'getStats' does not exist)
-  async getStats(id: string) {
-    const plan = await this.planRepo.findOne({ where: { id } });
-    if (!plan) return null;
-
-    return {
-      plan_id: id,
-      active: plan.active,
-      frequency: plan.frequency_type,
-      // در آینده می‌توانید آمارهای پیچیده‌تر را اینجا اضافه کنید
-    };
-  }
-
-  private async generateReminders(plan: ActivityPlan): Promise<string[]> {
-    if (plan.frequency_type === ActivityFrequencyType.AS_NEEDED) {
-      return [];
+    if (link) {
+      if (dto.active === false)
+        await this.reminderCore.pauseForActor(actor, link.reminder_id);
+      else if (dto.active === true)
+        await this.reminderCore.resumeForActor(actor, link.reminder_id);
+      if (dto.frequency_type || dto.frequency_config) {
+        await this.reminderCore.updateForActor(actor, link.reminder_id, {
+          schedule_config: this.toReminderSchedule(saved),
+        });
+      }
+    } else if (saved.active) {
+      await this.ensureReminder(actor, patient, saved);
     }
-
-    const config = plan.frequency_config || {};
-    const reminderIds: string[] = [];
-
-    switch (plan.frequency_type) {
-      case ActivityFrequencyType.DAILY:
-        for (const time of config.reminder_times || []) {
-          const reminderId = await this.createReminder(
-            {
-              type: 'daily',
-              time,
-            },
-            plan,
-          );
-          reminderIds.push(reminderId);
-        }
-        break;
-
-      case ActivityFrequencyType.WEEKLY_DAYS:
-        for (const day of config.days_of_week || []) {
-          for (const time of config.reminder_times || []) {
-            const reminderId = await this.createReminder(
-              {
-                type: 'weekly',
-                day,
-                time,
-              },
-              plan,
-            );
-            reminderIds.push(reminderId);
-          }
-        }
-        break;
-
-      case ActivityFrequencyType.EVERY_X_DAYS:
-        const intervalReminderId = await this.createReminder(
-          {
-            type: 'interval',
-            interval_days: config.interval_days,
-            time: config.reminder_times?.[0],
-          },
-          plan,
-        );
-        reminderIds.push(intervalReminderId);
-        break;
-
-      case ActivityFrequencyType.X_TIMES_PER_DAY:
-        const times = config.times_per_day || 1;
-        for (let i = 0; i < times; i++) {
-          const reminderId = await this.createReminder(
-            {
-              type: 'distributed_daily',
-              index: i,
-              total: times,
-            },
-            plan,
-          );
-          reminderIds.push(reminderId);
-        }
-        break;
-    }
-
-    return reminderIds;
+    return saved;
   }
 
-  private async createReminder(
-    payload: any,
+  async getStats(patientId: string, id: string) {
+    const plan = await this.getOwnedPlan(patientId, id);
+    return { plan_id: id, active: plan.active, frequency: plan.frequency_type };
+  }
+
+  async getOwnedPlan(patientId: string, planId: string) {
+    const plan = await this.planRepo.findOne({
+      where: { id: planId, patient_id: patientId },
+    });
+    if (!plan) throw new NotFoundException('Activity plan not found');
+    return plan;
+  }
+
+  private async ensureReminder(
+    actor: AuthenticatedUser,
+    patient: Patient,
     plan: ActivityPlan,
-  ): Promise<string> {
-    // اصلاح شده بر اساس DTO جدید شما (بدون profile_id)
-    const dto: CreateReminderDto = {
-      user_id: plan.user_id,
+  ) {
+    if (plan.frequency_type === ActivityFrequencyType.AS_NEEDED) return null;
+    const existing = await this.linkRepo.findOne({
+      where: { activity_plan_id: plan.id },
+    });
+    if (existing) return existing;
+    const reminder = await this.reminderCore.createForActor(actor, {
+      patient_id: patient.patient_id,
+      created_by_user_id: actor.user_id,
       entity_type: 'activity_plan',
       entity_id: plan.id,
-      schedule_config: payload,
-      timezone: 'UTC',
-    };
+      schedule_config: this.toReminderSchedule(plan),
+      timezone: patient.timezone,
+    });
+    return this.linkRepo.save(
+      this.linkRepo.create({
+        activity_plan_id: plan.id,
+        reminder_id: reminder.reminder_id,
+      }),
+    );
+  }
 
-    const reminder = await this.reminderCore.createReminder(dto);
-
-    return reminder.reminder_id;
+  private toReminderSchedule(plan: ActivityPlan): Record<string, unknown> {
+    const config = plan.frequency_config ?? {};
+    const times = Array.isArray(config.reminder_times)
+      ? config.reminder_times.filter(
+          (value): value is string => typeof value === 'string',
+        )
+      : [];
+    switch (plan.frequency_type) {
+      case ActivityFrequencyType.DAILY:
+        return { type: 'daily', times };
+      case ActivityFrequencyType.WEEKLY_DAYS:
+        return {
+          type: 'specific_days',
+          specific_days: config.days_of_week,
+          times,
+        };
+      case ActivityFrequencyType.EVERY_X_DAYS:
+        return {
+          type: 'interval',
+          interval_count: config.interval_days,
+          interval_unit: 'day',
+        };
+      case ActivityFrequencyType.X_TIMES_PER_DAY:
+        if (!times.length)
+          throw new BadRequestException(
+            'reminder_times required for x_times_per_day',
+          );
+        return { type: 'multiple_times_daily', times };
+      case ActivityFrequencyType.AS_NEEDED:
+        return { type: 'as_needed' };
+    }
   }
 }

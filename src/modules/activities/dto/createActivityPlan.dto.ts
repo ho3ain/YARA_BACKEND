@@ -1,15 +1,17 @@
+import {
+  IsEnum,
+  IsObject,
+  IsOptional,
+  IsString,
+  IsUUID,
+} from 'class-validator';
 import { ActivityFrequencyType } from '../enums/activity-frequency-type.enum';
 
 export class CreateActivityPlanDto {
-  user_id: string;
-
-  profile_id: string;
-
-  template_id?: string;
-
-  custom_name?: string;
-
-  frequency_type: ActivityFrequencyType;
-
-  frequency_config?: any;
+  @IsOptional() @IsUUID() patient_id?: string;
+  /** @deprecated */ @IsOptional() @IsUUID() profile_id?: string;
+  @IsOptional() @IsUUID() template_id?: string;
+  @IsOptional() @IsString() custom_name?: string;
+  @IsEnum(ActivityFrequencyType) frequency_type: ActivityFrequencyType;
+  @IsOptional() @IsObject() frequency_config?: Record<string, unknown>;
 }

@@ -1,13 +1,30 @@
-import { Controller, Post, Body } from '@nestjs/common';
+import { Body, Controller, Post, UseGuards } from '@nestjs/common';
+import { AuthUser } from '../../auth/decorators/user.decorator';
+import { Roles } from '../../auth/decorators/roles.decorator';
+import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
+import { RolesGuard } from '../../auth/guards/roles.guard';
+import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
+import { CaregiverPermission } from '../../userProfile/enums/caregiver-permission.enum';
+import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
 import { LogActivityDto } from '../dto/logActivity.dto';
 import { ActivityLogService } from '../services/activityLog.service';
 
 @Controller('activities/logs')
+@UseGuards(JwtAccessGuard, RolesGuard)
+@Roles('patient', 'caregiver')
 export class ActivityLogController {
-  constructor(private logService: ActivityLogService) {}
+  constructor(
+    private readonly logs: ActivityLogService,
+    private readonly access: PatientAccessService,
+  ) {}
 
   @Post()
-  log(@Body() dto: LogActivityDto) {
-    return this.logService.logActivity(dto);
+  async log(@AuthUser() actor: AuthenticatedUser, @Body() dto: LogActivityDto) {
+    const patient = await this.access.resolvePatientForActor(
+      actor,
+      dto.patient_id,
+      CaregiverPermission.EDIT_ACTIVITIES,
+    );
+    return this.logs.logActivity(actor, patient, dto);
   }
 }

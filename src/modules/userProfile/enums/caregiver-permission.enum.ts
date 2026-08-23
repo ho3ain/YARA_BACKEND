@@ -8,6 +8,9 @@ export enum CaregiverPermission {
   VIEW_MEASUREMENTS = 'view_measurements',
   EDIT_MEASUREMENTS = 'edit_measurements',
 
+  VIEW_ACTIVITIES = 'view_activities',
+  EDIT_ACTIVITIES = 'edit_activities',
+
   MANAGE_REMINDERS = 'manage_reminders',
   MANAGE_CAREGIVERS = 'manage_caregivers',
 }
