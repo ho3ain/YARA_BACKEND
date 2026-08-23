@@ -1,74 +1,79 @@
-import { Controller, Get, Param, Query, ParseUUIDPipe } from '@nestjs/common';
-
+import {
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { AuthUser } from '../../auth/decorators/user.decorator';
+import { Roles } from '../../auth/decorators/roles.decorator';
+import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
+import { RolesGuard } from '../../auth/guards/roles.guard';
+import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
+import { AdherenceQueryDto } from '../dto/adherence-query.dto';
+import { MedicationAdherenceAccessService } from '../services/medicationAdherenceAccess.service';
 import { MedicationAdherenceAnalyticsService } from '../services/medicationAdherenceAnalytics.service';
 import { MedicationAdherenceQueryService } from '../services/medicationAdherenceQuery.service';
-import { AdherenceQueryDto } from '../dto/adherence-query.dto';
 
 @Controller('medication-adherence')
+@UseGuards(JwtAccessGuard, RolesGuard)
+@Roles('patient', 'caregiver', 'pharmacist')
 export class MedicationAdherenceController {
   constructor(
     private readonly analyticsService: MedicationAdherenceAnalyticsService,
     private readonly queryService: MedicationAdherenceQueryService,
+    private readonly accessService: MedicationAdherenceAccessService,
   ) {}
 
-  /**
-   * خلاصه وضعیت پایبندی + امتیاز + استریک
-   */
   @Get(':patientMedicationId/summary')
   async getSummary(
-    @Param('patientMedicationId', new ParseUUIDPipe())
-    patientMedicationId: string,
+    @AuthUser() actor: AuthenticatedUser,
+    @Param('patientMedicationId', ParseUUIDPipe) patientMedicationId: string,
   ) {
+    await this.accessService.ensureReadAccess(actor, patientMedicationId);
     return this.analyticsService.getAdherenceSummary(patientMedicationId);
   }
 
-  /**
-   * تایم‌لاین کامل پایبندی با فیلتر و صفحه‌بندی
-   * مناسب برای تقویم یا جدول
-   */
   @Get(':patientMedicationId/timeline')
   async getTimeline(
-    @Param('patientMedicationId', new ParseUUIDPipe())
-    patientMedicationId: string,
+    @AuthUser() actor: AuthenticatedUser,
+    @Param('patientMedicationId', ParseUUIDPipe) patientMedicationId: string,
     @Query() query: AdherenceQueryDto,
   ) {
+    await this.accessService.ensureReadAccess(actor, patientMedicationId);
     return this.queryService.getPatientAdherence(patientMedicationId, query);
   }
 
-  /**
-   * گزارش هفتگی
-   */
   @Get(':patientMedicationId/weekly-report')
   async getWeeklyReport(
-    @Param('patientMedicationId', new ParseUUIDPipe())
-    patientMedicationId: string,
+    @AuthUser() actor: AuthenticatedUser,
+    @Param('patientMedicationId', ParseUUIDPipe) patientMedicationId: string,
   ) {
+    await this.accessService.ensureReadAccess(actor, patientMedicationId);
     return this.analyticsService.getWeeklyReport(patientMedicationId);
   }
 
-  /**
-   * گزارش ماهانه
-   */
   @Get(':patientMedicationId/monthly-report')
   async getMonthlyReport(
-    @Param('patientMedicationId', new ParseUUIDPipe())
-    patientMedicationId: string,
+    @AuthUser() actor: AuthenticatedUser,
+    @Param('patientMedicationId', ParseUUIDPipe) patientMedicationId: string,
   ) {
+    await this.accessService.ensureReadAccess(actor, patientMedicationId);
     return this.analyticsService.getMonthlyReport(patientMedicationId);
   }
 
-  /**
-   * فقط آمار سریع (برای کارت داشبورد)
-   */
   @Get(':patientMedicationId/status-counts')
   async getStatusCounts(
-    @Param('patientMedicationId', new ParseUUIDPipe())
-    patientMedicationId: string,
+    @AuthUser() actor: AuthenticatedUser,
+    @Param('patientMedicationId', ParseUUIDPipe) patientMedicationId: string,
     @Query() query: AdherenceQueryDto,
   ) {
-    const from = query.from ? new Date(query.from) : undefined;
-    const to = query.to ? new Date(query.to) : undefined;
-
-    return this.queryService.getStatusCounts(patientMedicationId, from, to);
+    await this.accessService.ensureReadAccess(actor, patientMedicationId);
+    return this.queryService.getStatusCounts(
+      patientMedicationId,
+      query.from ? new Date(query.from) : undefined,
+      query.to ? new Date(query.to) : undefined,
+    );
   }
 }

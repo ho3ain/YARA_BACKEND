@@ -40,6 +40,7 @@ import { PharmacyInventory } from '../../entities/pharmacy/pharmacy-inventory.en
 // External modules
 import { ReminderCoreModule } from '../reminder-core/reminder-core.module';
 import { UserProfileModule } from '../userProfile/userProfile.module';
+import { MedicationAdherenceModule } from '../medication-adherence/medicationAdherence.module';
 
 @Module({
   imports: [
@@ -57,6 +58,7 @@ import { UserProfileModule } from '../userProfile/userProfile.module';
     ]),
     ReminderCoreModule,
     UserProfileModule,
+    MedicationAdherenceModule,
   ],
   controllers: [
     MedicationCatalogController,

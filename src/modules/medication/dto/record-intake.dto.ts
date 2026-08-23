@@ -1,19 +1,32 @@
+import { Transform } from 'class-transformer';
+import type { TransformFnParams } from 'class-transformer';
 import {
-  IsUUID,
-  IsOptional,
-  IsEnum,
   IsDateString,
+  IsEnum,
   IsNumber,
-  Min,
+  IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
+  Min,
 } from 'class-validator';
+import {
+  MedicationIntakeStatus,
+  normalizeMedicationIntakeStatus,
+} from '../utils/medicationIntakeStatus.enum';
 
-import { MedicationIntakeStatus } from '../utils/medicationIntakeStatus.enum';
+function transformIntakeStatus({ value }: TransformFnParams): unknown {
+  const input: unknown = value;
+  return normalizeMedicationIntakeStatus(input) ?? input;
+}
 
 export class RecordIntakeDto {
   @IsUUID()
   patient_medication_id: string;
+
+  @IsOptional()
+  @IsUUID()
+  medication_plan_id?: string;
 
   @IsOptional()
   @IsDateString()
@@ -28,6 +41,7 @@ export class RecordIntakeDto {
   expected_at?: string;
 
   @IsOptional()
+  @Transform(transformIntakeStatus)
   @IsEnum(MedicationIntakeStatus)
   status?: MedicationIntakeStatus;
 

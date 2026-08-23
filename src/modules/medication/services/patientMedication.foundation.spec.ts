@@ -1,7 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { Medication } from '../../../entities/medication/medication.entity';
-import { MedicationIntakeLog } from '../../../entities/medication/medication-intake-log.entity';
+import { MedicationAdherenceAnalyticsService } from '../../medication-adherence/services/medicationAdherenceAnalytics.service';
 import { PatientMedication } from '../../../entities/medication/patient-medication.entity';
 import { DrugInteractionService } from './drugInteraction.service';
 import { PatientMedicationService } from './patientMedication.service';
@@ -27,10 +27,10 @@ describe('PatientMedication active uniqueness', () => {
     const service = new PatientMedicationService(
       patientMedicationRepo as unknown as Repository<PatientMedication>,
       medicationRepo as unknown as Repository<Medication>,
-      {} as Repository<MedicationIntakeLog>,
       {
         checkInteractionsForNewMedication: jest.fn().mockResolvedValue([]),
       } as unknown as DrugInteractionService,
+      {} as MedicationAdherenceAnalyticsService,
     );
 
     await expect(

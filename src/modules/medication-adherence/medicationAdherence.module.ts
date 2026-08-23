@@ -1,15 +1,17 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
-
 import { MedicationAdherence } from '../../entities/medication/medication-adherence.entity';
 import { MedicationPlan } from '../../entities/medication/medication-plan.entity';
-import { MedicationInventory } from '../../entities/medication/medication-inventory.entity';
+import { MedicationIntakeLog } from '../../entities/medication/medication-intake-log.entity';
+import { PatientMedication } from '../../entities/medication/patient-medication.entity';
 
 import { MedicationAdherenceSyncService } from './services/medicationAdherence.service';
 import { MedicationAdherenceAnalyticsService } from './services/medicationAdherenceAnalytics.service';
 import { MedicationAdherenceQueryService } from './services/medicationAdherenceQuery.service';
 import { MedicationAdherenceSchedulerService } from './services/medicationAdherenceScheduler.service';
+import { MedicationOccurrenceReconciliationService } from './services/medicationOccurrenceReconciliation.service';
+import { MedicationAdherenceAccessService } from './services/medicationAdherenceAccess.service';
+import { UserProfileModule } from '../userProfile/userProfile.module';
 
 import { MedicationAdherenceController } from './controllers/medicationAdherence.controller';
 
@@ -18,9 +20,10 @@ import { MedicationAdherenceController } from './controllers/medicationAdherence
     TypeOrmModule.forFeature([
       MedicationAdherence,
       MedicationPlan,
-      MedicationInventory,
+      MedicationIntakeLog,
+      PatientMedication,
     ]),
-    ScheduleModule.forRoot(),
+    UserProfileModule,
   ],
 
   controllers: [MedicationAdherenceController],
@@ -30,11 +33,14 @@ import { MedicationAdherenceController } from './controllers/medicationAdherence
     MedicationAdherenceAnalyticsService,
     MedicationAdherenceQueryService,
     MedicationAdherenceSchedulerService,
+    MedicationOccurrenceReconciliationService,
+    MedicationAdherenceAccessService,
   ],
 
   exports: [
     MedicationAdherenceSyncService,
     MedicationAdherenceAnalyticsService,
+    MedicationOccurrenceReconciliationService,
   ],
 })
 export class MedicationAdherenceModule {}

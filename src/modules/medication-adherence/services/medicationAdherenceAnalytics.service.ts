@@ -32,8 +32,35 @@ export class MedicationAdherenceAnalyticsService {
       taken: counts.taken,
       missed: counts.missed,
       late: counts.late,
+      skipped: counts.skipped,
+      pending: counts.pending,
       score,
       current_streak: AdherenceScoreUtil.calculateCurrentStreak(latestRecords),
+      level: this.determinePatientLevel(score),
+    };
+  }
+
+  async getPeriodSummary(patientMedicationId: string, from: Date, to: Date) {
+    const [records, counts] = await Promise.all([
+      this.adherenceQueryService.getRecordsBetweenDates(
+        patientMedicationId,
+        from,
+        to,
+      ),
+      this.adherenceQueryService.getStatusCounts(patientMedicationId, from, to),
+    ]);
+    const score = AdherenceScoreUtil.calculateScore(
+      counts.taken,
+      counts.missed,
+      counts.late,
+    );
+    return {
+      patient_medication_id: patientMedicationId,
+      from,
+      to,
+      ...counts,
+      score,
+      current_streak: AdherenceScoreUtil.calculateCurrentStreak(records),
       level: this.determinePatientLevel(score),
     };
   }
@@ -73,6 +100,8 @@ export class MedicationAdherenceAnalyticsService {
       taken: counts.taken,
       missed: counts.missed,
       late: counts.late,
+      skipped: counts.skipped,
+      pending: counts.pending,
       score,
       level: this.determinePatientLevel(score),
       daily_breakdown: this.groupByDay(records),
@@ -114,6 +143,8 @@ export class MedicationAdherenceAnalyticsService {
       taken: counts.taken,
       missed: counts.missed,
       late: counts.late,
+      skipped: counts.skipped,
+      pending: counts.pending,
       score,
       level: this.determinePatientLevel(score),
       daily_breakdown: this.groupByDay(records),
@@ -145,6 +176,8 @@ export class MedicationAdherenceAnalyticsService {
         taken: number;
         missed: number;
         late: number;
+        skipped: number;
+        pending: number;
         score: number;
       }
     > = {};
@@ -159,6 +192,8 @@ export class MedicationAdherenceAnalyticsService {
           taken: 0,
           missed: 0,
           late: 0,
+          skipped: 0,
+          pending: 0,
           score: 100,
         };
       }
@@ -175,6 +210,12 @@ export class MedicationAdherenceAnalyticsService {
 
       if (record.status === AdherenceStatus.LATE) {
         result[date].late++;
+      }
+      if (record.status === AdherenceStatus.SKIPPED) {
+        result[date].skipped++;
+      }
+      if (record.status === AdherenceStatus.PENDING) {
+        result[date].pending++;
       }
 
       result[date].score = AdherenceScoreUtil.calculateScore(

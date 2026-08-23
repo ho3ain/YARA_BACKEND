@@ -1,61 +1,33 @@
 import { Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { MoreThanOrEqual, Repository } from 'typeorm';
-
-import { MedicationIntakeLog } from '../../../entities/medication/medication-intake-log.entity';
-import { MedicationStreak } from '../../../entities/medication/medication-streak.entity';
-import { MedicationIntakeStatus } from '../utils/medicationIntakeStatus.enum';
+import { MedicationAdherenceAnalyticsService } from '../../medication-adherence/services/medicationAdherenceAnalytics.service';
 
 @Injectable()
 export class MedicationAdherenceRiskService {
   constructor(
-    @InjectRepository(MedicationIntakeLog)
-    private readonly intakeRepo: Repository<MedicationIntakeLog>,
-
-    @InjectRepository(MedicationStreak)
-    private readonly streakRepo: Repository<MedicationStreak>,
+    private readonly adherenceAnalytics: MedicationAdherenceAnalyticsService,
   ) {}
 
   async evaluateRisk(patientMedicationId: string) {
-    const since = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
-
-    const logs = await this.intakeRepo.find({
-      where: {
-        patient_medication_id: patientMedicationId,
-        expected_at: MoreThanOrEqual(since),
-      },
-    });
-
-    const total = logs.length;
-    const taken = logs.filter(
-      (l) => l.status === MedicationIntakeStatus.TAKEN,
-    ).length;
-    const missed = logs.filter(
-      (l) => l.status === MedicationIntakeStatus.MISSED,
-    ).length;
-
-    const adherence = total === 0 ? 0 : taken / total;
-
-    const streak = await this.streakRepo.findOne({
-      where: { patient_medication_id: patientMedicationId },
-    });
-
-    let risk: 'LOW' | 'MEDIUM' | 'HIGH' = 'LOW';
-
-    if (adherence < 0.6) risk = 'HIGH';
-    else if (adherence < 0.8) risk = 'MEDIUM';
-
-    if (streak && streak.current_streak === 0) {
-      risk = 'HIGH';
-    }
+    const to = new Date();
+    const from = new Date(to.getTime() - 14 * 24 * 60 * 60 * 1000);
+    const summary = await this.adherenceAnalytics.getPeriodSummary(
+      patientMedicationId,
+      from,
+      to,
+    );
+    let risk: 'LOW' | 'MEDIUM' | 'HIGH' =
+      summary.score < 60 ? 'HIGH' : summary.score < 80 ? 'MEDIUM' : 'LOW';
+    if (summary.current_streak === 0 && summary.total > 0) risk = 'HIGH';
 
     return {
       patient_medication_id: patientMedicationId,
-      adherence_rate: adherence,
-      total_logs: total,
-      missed_doses: missed,
+      adherence_rate: summary.score / 100,
+      total_occurrences: summary.total,
+      missed_doses: summary.missed,
+      late_doses: summary.late,
+      skipped_doses: summary.skipped,
       risk_level: risk,
-      current_streak: streak?.current_streak ?? 0,
+      current_streak: summary.current_streak,
     };
   }
 }

@@ -17,6 +17,7 @@ import { ListIntakeLogsQueryDto } from '../dto/list-intake-logs-query.dto';
 import { PatientMedicationService } from './patientMedication.service';
 import { MedicationStreakService } from './medicationStreak.service';
 import { MedicationDepletionService } from './medicationDepletion.service';
+import { MedicationAdherenceSyncService } from '../../medication-adherence/services/medicationAdherence.service';
 
 @Injectable()
 export class MedicationIntakeService {
@@ -31,6 +32,8 @@ export class MedicationIntakeService {
     private readonly streakService: MedicationStreakService,
 
     private readonly depletionService: MedicationDepletionService,
+
+    private readonly adherenceSyncService: MedicationAdherenceSyncService,
   ) {}
 
   async recordIntake(patientId: string, dto: RecordIntakeDto) {
@@ -45,13 +48,20 @@ export class MedicationIntakeService {
 
     const mappedStatus = dto.status ?? MedicationIntakeStatus.TAKEN;
 
-    const takenAt = dto.taken_at ? new Date(dto.taken_at) : new Date();
+    const takenAt =
+      mappedStatus === MedicationIntakeStatus.TAKEN
+        ? dto.taken_at
+          ? new Date(dto.taken_at)
+          : new Date()
+        : dto.taken_at
+          ? new Date(dto.taken_at)
+          : null;
 
     const expectedAt = dto.expected_at
       ? new Date(dto.expected_at)
       : dto.scheduled_time
         ? new Date(dto.scheduled_time)
-        : takenAt;
+        : (takenAt ?? new Date());
 
     const scheduledTime = dto.scheduled_time
       ? new Date(dto.scheduled_time)
@@ -74,6 +84,7 @@ export class MedicationIntakeService {
 
         const createdLog = manager.create(MedicationIntakeLog, {
           patient_medication_id: pm.patient_medication_id,
+          medication_plan_id: dto.medication_plan_id ?? null,
           taken_at: takenAt,
           expected_at: expectedAt,
           scheduled_time: scheduledTime,
@@ -102,7 +113,7 @@ export class MedicationIntakeService {
               inventory.remaining_count - decrementAmount,
             );
 
-            inventory.last_taken_at = createdLog.taken_at;
+            inventory.last_taken_at = createdLog.taken_at ?? takenAt;
 
             await manager.save(inventory);
           }
@@ -112,7 +123,21 @@ export class MedicationIntakeService {
       },
     );
 
-    if (mappedStatus === MedicationIntakeStatus.TAKEN) {
+    let adherenceStatus: string | null = null;
+    try {
+      const projection = await this.adherenceSyncService.syncFromIntake(log);
+      adherenceStatus =
+        projection.synced && 'status' in projection
+          ? (projection.status ?? null)
+          : null;
+    } catch (error) {
+      this.logger.error(
+        `Adherence projection sync failed for intake ${log.log_id}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
+
+    if (mappedStatus === MedicationIntakeStatus.TAKEN && log.taken_at) {
       try {
         await this.streakService.recordDose(
           pm.patient_medication_id,
@@ -135,7 +160,7 @@ export class MedicationIntakeService {
       );
     }
 
-    return log;
+    return { ...log, adherence_status: adherenceStatus };
   }
 
   async listIntakeLogs(

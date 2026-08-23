@@ -13,8 +13,7 @@ import { DrugInteractionSeverity } from '../../../entities/medication/drug-inter
 
 import { Medication } from '../../../entities/medication/medication.entity';
 import { PatientMedication } from '../../../entities/medication/patient-medication.entity';
-import { MedicationIntakeLog } from '../../../entities/medication/medication-intake-log.entity';
-import { MedicationIntakeStatus } from '../utils/medicationIntakeStatus.enum';
+import { MedicationAdherenceAnalyticsService } from '../../medication-adherence/services/medicationAdherenceAnalytics.service';
 
 import { CreatePatientMedicationDto } from '../dto/create-patient-medication.dto';
 import { UpdatePatientMedicationDto } from '../dto/update-patient-medication.dto';
@@ -28,10 +27,9 @@ export class PatientMedicationService {
     @InjectRepository(Medication)
     private readonly medicationRepo: Repository<Medication>,
 
-    @InjectRepository(MedicationIntakeLog)
-    private readonly intakeLogRepo: Repository<MedicationIntakeLog>,
-
     private readonly drugInteractionService: DrugInteractionService,
+
+    private readonly adherenceAnalytics: MedicationAdherenceAnalyticsService,
   ) {}
 
   private isActiveMedicationUniqueViolation(error: unknown): boolean {
@@ -249,79 +247,38 @@ export class PatientMedicationService {
     return { deleted: true };
   }
 
-  /**
-   * Simple adherence analytics
-   */
+  /** Canonical adherence analytics delegated to MedicationAdherence projection. */
   async getMedicationAdherence(
     patientId: string,
     patientMedicationId: string,
     days = 30,
   ) {
     await this.getPatientMedicationOrFail(patientId, patientMedicationId);
-
     const numericDays = Number(days);
-
     if (!Number.isFinite(numericDays)) {
       throw new BadRequestException('days must be a valid number');
     }
-
     const safeDays = Math.min(Math.max(Math.floor(numericDays), 1), 365);
-    const since = new Date(Date.now() - safeDays * 24 * 60 * 60 * 1000);
-
-    const logs = await this.intakeLogRepo
-      .createQueryBuilder('log')
-      .where('log.patient_medication_id = :pm', { pm: patientMedicationId })
-      .andWhere('log.expected_at >= :since', { since })
-      .orderBy('log.expected_at', 'ASC')
-      .getMany();
-
-    const total = logs.length;
-
-    const taken = logs.filter(
-      (l) => l.status === MedicationIntakeStatus.TAKEN,
-    ).length;
-
-    const missed = logs.filter(
-      (l) => l.status === MedicationIntakeStatus.MISSED,
-    ).length;
-
-    const skipped = logs.filter(
-      (l) => l.status === MedicationIntakeStatus.SKIPPED,
-    ).length;
-
-    const adherence_rate =
-      total === 0 ? 0 : Number(((taken / total) * 100).toFixed(2));
-
-    let adherence_status: 'EXCELLENT' | 'GOOD' | 'FAIR' | 'POOR';
-
-    if (adherence_rate >= 95) {
-      adherence_status = 'EXCELLENT';
-    } else if (adherence_rate >= 80) {
-      adherence_status = 'GOOD';
-    } else if (adherence_rate >= 60) {
-      adherence_status = 'FAIR';
-    } else {
-      adherence_status = 'POOR';
-    }
-
-    let risk_level: 'LOW' | 'MEDIUM' | 'HIGH';
-
-    if (adherence_rate >= 80) {
-      risk_level = 'LOW';
-    } else if (adherence_rate >= 60) {
-      risk_level = 'MEDIUM';
-    } else {
-      risk_level = 'HIGH';
-    }
+    const to = new Date();
+    const from = new Date(to.getTime() - safeDays * 24 * 60 * 60 * 1000);
+    const summary = await this.adherenceAnalytics.getPeriodSummary(
+      patientMedicationId,
+      from,
+      to,
+    );
+    const risk_level =
+      summary.score >= 80 ? 'LOW' : summary.score >= 60 ? 'MEDIUM' : 'HIGH';
 
     return {
       period_days: safeDays,
-      total_logs: total,
-      taken,
-      missed,
-      skipped,
-      adherence_rate,
-      adherence_status,
+      total_logs: summary.total,
+      taken: summary.taken,
+      late: summary.late,
+      missed: summary.missed,
+      skipped: summary.skipped,
+      pending: summary.pending,
+      adherence_rate: summary.score,
+      adherence_status: summary.level,
       risk_level,
     };
   }

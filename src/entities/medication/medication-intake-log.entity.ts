@@ -1,26 +1,29 @@
 import {
-  Entity,
-  PrimaryColumn,
   Column,
   CreateDateColumn,
-  ManyToOne,
-  JoinColumn,
+  Entity,
   Index,
+  JoinColumn,
+  ManyToOne,
+  PrimaryColumn,
 } from 'typeorm';
-
-import { PatientMedication } from './patient-medication.entity';
 import { MedicationIntakeStatus } from '../../modules/medication/utils/medicationIntakeStatus.enum';
+import { MedicationPlan } from './medication-plan.entity';
+import { PatientMedication } from './patient-medication.entity';
 
+/**
+ * Operational source of truth for recorded medication actions.
+ * Adherence is a rebuildable projection and must not replace this log.
+ */
 @Entity({ schema: 'medication', name: 'medication_intake_logs' })
 @Index(['patient_medication_id'])
+@Index(['medication_plan_id'])
 @Index(['taken_at'])
 @Index(['expected_at'])
 @Index(
   'UQ_medication_intake_patient_expected',
   ['patient_medication_id', 'expected_at'],
-  {
-    unique: true,
-  },
+  { unique: true },
 )
 export class MedicationIntakeLog {
   @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })
@@ -29,9 +32,14 @@ export class MedicationIntakeLog {
   @Column({ type: 'uuid', name: 'patient_medication_id' })
   patient_medication_id: string;
 
-  @Column({ type: 'timestamptz', name: 'taken_at' })
-  taken_at: Date;
+  @Column({ type: 'uuid', nullable: true, name: 'medication_plan_id' })
+  medication_plan_id: string | null;
 
+  /** Actual intake time; null for operational MISSED/SKIPPED actions. */
+  @Column({ type: 'timestamptz', name: 'taken_at', nullable: true })
+  taken_at: Date | null;
+
+  /** Expected occurrence key used to rebuild the adherence projection. */
   @Column({ type: 'timestamptz', name: 'expected_at' })
   expected_at: Date;
 
@@ -42,11 +50,7 @@ export class MedicationIntakeLog {
   })
   scheduled_time: Date | null;
 
-  @Column({
-    type: 'enum',
-    enum: MedicationIntakeStatus,
-    name: 'status',
-  })
+  @Column({ type: 'enum', enum: MedicationIntakeStatus, name: 'status' })
   status: MedicationIntakeStatus;
 
   @Column({
@@ -56,11 +60,7 @@ export class MedicationIntakeLog {
   })
   dose_taken: number | null;
 
-  @Column({
-    type: 'text',
-    name: 'note',
-    nullable: true,
-  })
+  @Column({ type: 'text', name: 'note', nullable: true })
   note: string | null;
 
   @CreateDateColumn({ type: 'timestamptz', name: 'created_at' })
@@ -69,4 +69,8 @@ export class MedicationIntakeLog {
   @ManyToOne(() => PatientMedication, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'patient_medication_id' })
   patient_medication: PatientMedication;
+
+  @ManyToOne(() => MedicationPlan, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'medication_plan_id' })
+  medication_plan: MedicationPlan | null;
 }

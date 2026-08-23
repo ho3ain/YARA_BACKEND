@@ -97,6 +97,8 @@ export class MedicationAdherenceQueryService {
     taken: number;
     missed: number;
     late: number;
+    skipped: number;
+    pending: number;
     total: number;
   }> {
     const qb = this.adherenceRepo
@@ -122,6 +124,8 @@ export class MedicationAdherenceQueryService {
     let taken = 0;
     let missed = 0;
     let late = 0;
+    let skipped = 0;
+    let pending = 0;
 
     for (const row of rows) {
       const count = Number(row.count);
@@ -137,13 +141,21 @@ export class MedicationAdherenceQueryService {
       if (row.status === AdherenceStatus.LATE) {
         late = count;
       }
+      if (row.status === AdherenceStatus.SKIPPED) {
+        skipped = count;
+      }
+      if (row.status === AdherenceStatus.PENDING) {
+        pending = count;
+      }
     }
 
     return {
       taken,
       missed,
       late,
-      total: taken + missed + late,
+      skipped,
+      pending,
+      total: taken + missed + late + skipped + pending,
     };
   }
 }
