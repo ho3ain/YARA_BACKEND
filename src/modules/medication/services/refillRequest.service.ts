@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  InternalServerErrorException,
   Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -94,7 +95,14 @@ export class RefillRequestService {
       throw error;
     }
 
-    if (!saved) throw new Error('Refill request transaction produced no row');
+    if (!saved) {
+      // PH3-QA-01: Was `throw new Error(...)`. Internal data
+      // inconsistency — should surface as 500, not generic 500
+      // via Nest's default error handler.
+      throw new InternalServerErrorException(
+        'Refill request transaction produced no row',
+      );
+    }
     if (inventoryIdToCancelReminder) {
       await this.cancelRefillReminderSafely(inventoryIdToCancelReminder);
     } else {
