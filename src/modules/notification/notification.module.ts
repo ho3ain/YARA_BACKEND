@@ -19,11 +19,13 @@ import { NotificationAttemptLoggerService } from './services/notificationAttempt
 import { NotificationRoutingService } from './services/notificationRouting.service';
 import { NotificationFailureHandlerService } from './services/notificationFailureHandler.service';
 import { NotificationOrchestratorService } from './services/notificationOrchestrator.service';
+import { NotificationClaimService } from './services/notificationClaim.service';
+import { NotificationPreferenceReconciliationService } from './services/notificationPreferenceReconciliation.service';
 
 // Providers (Channels)
 import { EmailProviderService } from './providers/emailProvider.service';
 import { PushProviderService } from './providers/pushProvider.service';
-import { SmsProviderService } from './providers/smsProvider.service'; // ✅ اضافه شد
+import { SmsProviderService } from './providers/smsProvider.service';
 
 // Enterprise Infrastructure
 import { NotificationDedupService } from './services/notificationDedup.service';
@@ -39,8 +41,14 @@ import { NotificationTemplate } from '../../entities/notification/notification-t
 import { NotificationPreferences } from '../../entities/notification/notification-preferences.entity';
 import { NotificationAttempt } from '../../entities/notification/notification-attempt.entity';
 import { User } from '../../entities/auth/user.entity';
+import { Patient } from '../../entities/user-profiles/patient.entity';
 import { MedicationPlan } from '../../entities/medication/medication-plan.entity';
 import { PatientMedication } from '../../entities/medication/patient-medication.entity';
+import { Reminder } from '../../entities/reminder/reminder.entity';
+import { ReminderOccurrence } from '../../entities/reminder/reminder-occurrence.entity';
+
+// Legacy preference model (NOT-002 reconciliation only)
+import { NotificationPreferences as LegacyUserProfilePreferences } from '../../entities/user-profiles/notification-preferences.entity';
 
 // Queue
 import { NOTIFICATION_QUEUE } from './queues/notification.queue';
@@ -57,8 +65,12 @@ import { NOTIFICATION_QUEUE } from './queues/notification.queue';
       NotificationPreferences,
       NotificationAttempt,
       User,
+      Patient,
       MedicationPlan,
       PatientMedication,
+      Reminder,
+      ReminderOccurrence,
+      LegacyUserProfilePreferences,
     ]),
   ],
 
@@ -81,6 +93,8 @@ import { NOTIFICATION_QUEUE } from './queues/notification.queue';
     NotificationRoutingService,
     NotificationFailureHandlerService,
     NotificationOrchestratorService,
+    NotificationClaimService,
+    NotificationPreferenceReconciliationService,
 
     // Enterprise Layer
     NotificationDedupService,
@@ -90,7 +104,7 @@ import { NOTIFICATION_QUEUE } from './queues/notification.queue';
     // Providers
     EmailProviderService,
     PushProviderService,
-    SmsProviderService, // ✅ حتماً باید اینجا باشد تا Dispatcher بتواند از آن استفاده کند
+    SmsProviderService,
 
     // Worker
     NotificationWorker,
@@ -104,6 +118,9 @@ import { NOTIFICATION_QUEUE } from './queues/notification.queue';
     NotificationRoutingService,
     NotificationFailureHandlerService,
     NotificationOrchestratorService,
+    NotificationClaimService,
+    NotificationPreferenceReconciliationService,
+    NotificationStatusService,
   ],
 })
 export class NotificationModule {}

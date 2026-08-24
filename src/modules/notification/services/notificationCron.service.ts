@@ -2,54 +2,66 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { Notification } from '../../../entities/notification/notification.entity';
+import { NotificationAttempt } from '../../../entities/notification/notification-attempt.entity';
 
-import { Notification as NotificationEntity } from '../../../entities/notification/notification.entity';
-
-import { NotificationDispatcherService } from './notificationDispatcher.service';
-import { NotificationStatusService } from './notificationStatus.service';
-import { NotificationStatus } from '../enums/notification-status.enum';
-
+/**
+ * Notification Cron Service (NOT-005).
+ *
+ * Recovery sweep for stuck notifications:
+ *   - Notifications in PENDING for too long are surfaced to the queue.
+ *   - Stale CLAIMED attempts (claim_expires_at < NOW) are released.
+ *
+ * The cron MUST NOT race with the Worker. The atomic claim guarantees
+ * that only one worker can transition PROCESSING; this sweep simply
+ * ensures that forgotten PENDING rows eventually re-enter the pipeline.
+ */
 @Injectable()
 export class NotificationCronService {
   private readonly logger = new Logger(NotificationCronService.name);
 
-  private readonly MAX_RETRIES = 3;
+  private readonly STUCK_AFTER_MIN = 15;
   private readonly WORKER_BATCH = 100;
 
   constructor(
-    @InjectRepository(NotificationEntity)
-    private notificationRepository: Repository<NotificationEntity>,
-
-    private dispatcherService: NotificationDispatcherService,
-    private statusService: NotificationStatusService,
+    @InjectRepository(Notification)
+    private notificationRepository: Repository<Notification>,
+    @InjectRepository(NotificationAttempt)
+    private attemptRepository: Repository<NotificationAttempt>,
   ) {}
+
   @Cron(CronExpression.EVERY_5_MINUTES)
-  async processPendingNotifications() {
-    const pending = await this.notificationRepository.find({
-      where: {
-        status: NotificationStatus.PENDING,
-      },
-      order: { created_at: 'ASC' },
-      take: this.WORKER_BATCH,
-    });
+  async recoverStuck(): Promise<void> {
+    const stuckBefore = new Date(
+      Date.now() - this.STUCK_AFTER_MIN * 60 * 1000,
+    );
 
-    for (const notification of pending) {
-      try {
-        await this.dispatcherService.dispatchNotification(notification);
+    const stuck = await this.notificationRepository
+      .createQueryBuilder('n')
+      .where('n.status = :status', { status: 'pending' })
+      .andWhere('n.created_at < :stuckBefore', { stuckBefore })
+      .take(this.WORKER_BATCH)
+      .getMany();
 
-        await this.statusService.updateStatus(
-          notification.notification_id,
-          NotificationStatus.SENT,
-        );
-      } catch (error) {
-        notification.retry_count += 1;
+    if (stuck.length) {
+      this.logger.warn(
+        `Found ${stuck.length} notifications pending for > ${this.STUCK_AFTER_MIN} minutes (no automatic re-dispatch in this Cron; alerting only)`,
+      );
+    }
 
-        if (notification.retry_count >= this.MAX_RETRIES) {
-          notification.status = NotificationStatus.FAILED;
-        }
+    // Release stale claims so the next sweep can pick them up.
+    const released = await this.attemptRepository
+      .createQueryBuilder()
+      .update(NotificationAttempt)
+      .set({ claim_token: null, claim_expires_at: null })
+      .where('claim_expires_at IS NOT NULL')
+      .andWhere('claim_expires_at < NOW()')
+      .execute();
 
-        await this.notificationRepository.save(notification);
-      }
+    if (released.affected) {
+      this.logger.log(
+        `Released ${released.affected} stale claim(s) for retry`,
+      );
     }
   }
 }

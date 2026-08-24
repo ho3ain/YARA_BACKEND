@@ -1,15 +1,20 @@
 import {
   Entity,
-  PrimaryGeneratedColumn,
+  PrimaryColumn,
   Column,
   Index,
   ManyToOne,
+  OneToMany,
   JoinColumn,
   CreateDateColumn,
+  UpdateDateColumn,
+  Check,
 } from 'typeorm';
 
 import { User } from '../auth/user.entity';
+import { Patient } from '../user-profiles/patient.entity';
 import { NotificationTemplate } from './notification-template.entity';
+import { NotificationAttempt } from './notification-attempt.entity';
 
 import { NotificationChannel } from '../../modules/notification/enums/notification-channel.enum';
 import { NotificationStatus } from '../../modules/notification/enums/notification-status.enum';
@@ -28,20 +33,55 @@ export enum NotificationType {
   MARKETING = 'MARKETING',
 }
 
+/**
+ * Canonical Notification entity (NOT-003, NOT-004).
+ *
+ * Notification is a downstream consumer of Reminder Core, Medication,
+ * Symptom, Activity, and other domains. It references those domains
+ * via explicit optional FK columns (no polymorphism).
+ *
+ * Ownership:
+ *   - `user_id` (Actor): the recipient's User record.
+ *   - `patient_id` (Subject): the Patient whose health event triggered
+ *     this notification. Required for clinical notifications, optional
+ *     for system/marketing notifications.
+ *
+ * The `user_id` and `patient_id` are NOT enforced equal: a Caregiver may
+ * receive a notification about a Patient they have access to.
+ *
+ * Reminder/Medication references:
+ *   - `reminder_id`         → reminder that triggered the notification
+ *   - `reminder_occurrence_id` → the specific occurrence
+ *   - `medication_plan_id`  → optional medication context
+ *   - `patient_medication_id` → optional medication instance
+ */
 @Entity({ schema: 'notification', name: 'notifications' })
 @Index(['user_id'])
+@Index(['patient_id'])
 @Index(['status', 'created_at'])
+@Index(['reminder_id'])
+@Index(['reminder_occurrence_id'])
 @Index(['medication_plan_id'])
 @Index(['patient_medication_id'])
 @Index(['priority'])
+@Index(['channel', 'status'])
+@Check(
+  'CHK_notification_patient_or_system',
+  '"patient_id" IS NOT NULL OR "type" IN (\'SYSTEM\', \'MARKETING\')',
+)
 export class Notification {
-  @PrimaryGeneratedColumn('uuid')
+  @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })
   notification_id: string;
 
-  @Column({ type: 'uuid' })
+  /** Actor (recipient User). */
+  @Column({ type: 'uuid', name: 'user_id' })
   user_id: string;
 
-  @Column({ type: 'uuid', nullable: true })
+  /** Subject (Patient). Required for clinical notifications. */
+  @Column({ type: 'uuid', nullable: true, name: 'patient_id' })
+  patient_id: string | null;
+
+  @Column({ type: 'uuid', nullable: true, name: 'template_id' })
   template_id: string | null;
 
   @Column({ type: 'varchar', length: 255, nullable: true })
@@ -78,7 +118,7 @@ export class Notification {
   type: NotificationType;
 
   @Column({ type: 'jsonb', nullable: true })
-  metadata: any | null;
+  metadata: Record<string, unknown> | null;
 
   @Column({ type: 'timestamptz', nullable: true })
   sent_at: Date | null;
@@ -89,23 +129,73 @@ export class Notification {
   @Column({ type: 'timestamptz', nullable: true })
   read_at: Date | null;
 
-  @Column({ type: 'uuid', nullable: true })
+  /** Reminder (NOT-004): canonical Reminder that produced this notification. */
+  @Column({ type: 'uuid', nullable: true, name: 'reminder_id' })
+  reminder_id: string | null;
+
+  @Column({ type: 'uuid', nullable: true, name: 'reminder_occurrence_id' })
+  reminder_occurrence_id: string | null;
+
+  /** Medication context (NOT-004). */
+  @Column({ type: 'uuid', nullable: true, name: 'medication_plan_id' })
   medication_plan_id: string | null;
 
-  @Column({ type: 'uuid', nullable: true })
+  @Column({ type: 'uuid', nullable: true, name: 'patient_medication_id' })
   patient_medication_id: string | null;
 
-  @Column({ default: 0 })
+  /** Symptom/Mood context. */
+  @Column({ type: 'uuid', nullable: true, name: 'symptom_plan_id' })
+  symptom_plan_id: string | null;
+
+  /** Activity context. */
+  @Column({ type: 'uuid', nullable: true, name: 'activity_plan_id' })
+  activity_plan_id: string | null;
+
+  @Column({ type: 'uuid', nullable: true, name: 'measurement_plan_id' })
+  measurement_plan_id: string | null;
+
+  @Column({ type: 'int', default: 0 })
   retry_count: number;
+
+  /**
+   * Idempotency key. A null value disables idempotency for this row.
+   * Set by callers when the producer wants exactly-once semantics
+   * (e.g. reminder-triggered dispatch). A unique index on this column
+   * (when present) enforces at-most-once creation.
+   */
+  @Column({
+    type: 'varchar',
+    length: 200,
+    nullable: true,
+    name: 'idempotency_key',
+  })
+  idempotency_key: string | null;
 
   @CreateDateColumn({ type: 'timestamptz' })
   created_at: Date;
+
+  @UpdateDateColumn({ type: 'timestamptz' })
+  updated_at: Date;
+
+  // ----------------------
+  // Relations
+  // ----------------------
 
   @ManyToOne(() => User, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'user_id' })
   user: User;
 
-  @ManyToOne(() => NotificationTemplate, { onDelete: 'SET NULL' })
+  @ManyToOne(() => Patient, { onDelete: 'CASCADE', nullable: true })
+  @JoinColumn({ name: 'patient_id' })
+  patient: Patient | null;
+
+  @ManyToOne(() => NotificationTemplate, {
+    onDelete: 'SET NULL',
+    nullable: true,
+  })
   @JoinColumn({ name: 'template_id' })
   template: NotificationTemplate | null;
+
+  @OneToMany(() => NotificationAttempt, (attempt) => attempt.notification)
+  attempts: NotificationAttempt[];
 }

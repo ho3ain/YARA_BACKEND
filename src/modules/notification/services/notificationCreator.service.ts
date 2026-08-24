@@ -7,6 +7,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
 import { User } from 'src/entities/auth/user.entity';
+import { Patient } from 'src/entities/user-profiles/patient.entity';
 import { Notification } from 'src/entities/notification/notification.entity';
 import { NotificationTemplate } from 'src/entities/notification/notification-template.entity';
 
@@ -24,18 +25,27 @@ import { NotificationPreferencesService } from './notificationPreferences.servic
 import { NotificationProducerService } from './notificationProducer.service';
 import { NotificationRoutingService } from './notificationRouting.service';
 
+/**
+ * Notification Creator (NOT-001..006).
+ *
+ * Responsibilities:
+ *   - Validate inputs.
+ *   - Resolve Actor (User) and Subject (Patient) (NOT-004).
+ *   - Enforce idempotency via `idempotency_key` (NOT-005).
+ *   - Build canonical Notification rows with explicit FK references.
+ *   - Hand off to the queue for atomic-claim dispatch.
+ */
 @Injectable()
 export class NotificationCreatorService {
   constructor(
     @InjectRepository(Notification)
     private notificationRepository: Repository<Notification>,
-
     @InjectRepository(NotificationTemplate)
     private templateRepository: Repository<NotificationTemplate>,
-
     @InjectRepository(User)
     private userRepository: Repository<User>,
-
+    @InjectRepository(Patient)
+    private patientRepository: Repository<Patient>,
     private preferencesService: NotificationPreferencesService,
     private routingService: NotificationRoutingService,
     private notificationProducer: NotificationProducerService,
@@ -45,7 +55,16 @@ export class NotificationCreatorService {
     dto: CreateNotificationDto & {
       priority?: NotificationPriority;
       type?: NotificationType;
-      metadata?: any;
+      metadata?: Record<string, unknown>;
+      patient_id?: string | null;
+      reminder_id?: string | null;
+      reminder_occurrence_id?: string | null;
+      medication_plan_id?: string | null;
+      patient_medication_id?: string | null;
+      symptom_plan_id?: string | null;
+      activity_plan_id?: string | null;
+      measurement_plan_id?: string | null;
+      idempotency_key?: string | null;
     },
   ): Promise<Notification[]> {
     const {
@@ -54,28 +73,44 @@ export class NotificationCreatorService {
       custom_subject,
       custom_body,
       channels,
-      medication_plan_id,
-      patient_medication_id,
       priority = NotificationPriority.MEDIUM,
       type = NotificationType.SYSTEM,
       metadata = null,
+      patient_id = null,
+      reminder_id = null,
+      reminder_occurrence_id = null,
+      medication_plan_id = null,
+      patient_medication_id = null,
+      symptom_plan_id = null,
+      activity_plan_id = null,
+      measurement_plan_id = null,
+      idempotency_key = null,
     } = dto;
 
-    const user = await this.userRepository.findOne({
-      where: { user_id },
-    });
-
+    const user = await this.userRepository.findOne({ where: { user_id } });
     if (!user) {
       throw new NotFoundException('User not found');
     }
 
-    let template: NotificationTemplate | null = null;
+    let patient: Patient | null = null;
+    if (patient_id) {
+      patient = await this.patientRepository.findOne({
+        where: { patient_id },
+      });
+      if (!patient) {
+        throw new NotFoundException('Patient not found');
+      }
+    } else if (type === NotificationType.REMINDER) {
+      throw new BadRequestException(
+        'Clinical notifications (REMINDER) must reference a patient_id',
+      );
+    }
 
+    let template: NotificationTemplate | null = null;
     if (template_id) {
       template = await this.templateRepository.findOne({
         where: { template_id },
       });
-
       if (!template) {
         throw new NotFoundException('Template not found');
       }
@@ -83,10 +118,8 @@ export class NotificationCreatorService {
 
     const templateChannels =
       (template?.channels as NotificationChannel[]) ?? [];
-
     const resolvedChannels =
       channels && channels.length ? channels : templateChannels;
-
     const finalChannels = [...new Set(resolvedChannels)];
 
     if (!finalChannels.length) {
@@ -99,42 +132,91 @@ export class NotificationCreatorService {
     const entities: Notification[] = [];
 
     for (const channel of finalChannels) {
-      const canDispatch =
-        channel === NotificationChannel.IN_APP ||
-        this.routingService.shouldDispatch(
-          preferences,
+      if (channel === NotificationChannel.IN_APP) {
+        // IN_APP: persist with status=PENDING (app will mark READ).
+        const entity = this.notificationRepository.create({
+          user_id,
+          patient_id: patient?.patient_id ?? null,
+          template_id: template?.template_id ?? null,
+          custom_subject: custom_subject ?? template?.subject ?? null,
+          custom_body: custom_body ?? template?.body_template ?? null,
           channel,
+          status: NotificationStatus.PENDING,
           priority,
           type,
-        );
+          metadata,
+          reminder_id,
+          reminder_occurrence_id,
+          medication_plan_id,
+          patient_medication_id,
+          symptom_plan_id,
+          activity_plan_id,
+          measurement_plan_id,
+          idempotency_key: idempotency_key
+            ? `${idempotency_key}-in_app`
+            : null,
+        });
+        entities.push(entity);
+        continue;
+      }
 
+      const canDispatch = this.routingService.shouldDispatch(
+        preferences,
+        channel,
+        priority,
+        type,
+      );
       if (!canDispatch) continue;
 
       const entity = this.notificationRepository.create({
         user_id,
+        patient_id: patient?.patient_id ?? null,
         template_id: template?.template_id ?? null,
         custom_subject: custom_subject ?? template?.subject ?? null,
         custom_body: custom_body ?? template?.body_template ?? null,
         channel,
         status: NotificationStatus.PENDING,
-        medication_plan_id: medication_plan_id ?? null,
-        patient_medication_id: patient_medication_id ?? null,
         priority,
         type,
         metadata,
+        reminder_id,
+        reminder_occurrence_id,
+        medication_plan_id,
+        patient_medication_id,
+        symptom_plan_id,
+        activity_plan_id,
+        measurement_plan_id,
+        idempotency_key: idempotency_key
+          ? `${idempotency_key}-${channel}`
+          : null,
       });
-
       entities.push(entity);
     }
 
     if (!entities.length) return [];
 
-    const saved = await this.notificationRepository.save(entities);
+    // Idempotency: if any entity has an idempotency_key that already
+    // exists, skip it.
+    const filtered: Notification[] = [];
+    for (const e of entities) {
+      if (!e.idempotency_key) {
+        filtered.push(e);
+        continue;
+      }
+      const existing = await this.notificationRepository.findOne({
+        where: { idempotency_key: e.idempotency_key },
+      });
+      if (!existing) filtered.push(e);
+    }
+    if (!filtered.length) return [];
+
+    const saved = await this.notificationRepository.save(filtered);
 
     for (const notification of saved) {
-      await this.notificationProducer.enqueue(notification.notification_id);
+      if (notification.channel !== NotificationChannel.IN_APP) {
+        await this.notificationProducer.enqueue(notification.notification_id);
+      }
     }
-
     return saved;
   }
 }
