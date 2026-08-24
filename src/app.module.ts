@@ -17,6 +17,7 @@ import { PharmacyModule } from './modules/pharmacy/pharmacy.module';
 import { PrescriptionModule } from './modules/prescription/prescription.module';
 import { MeasurementModule } from './modules/measurement/mesurement.module';
 import { ActivityModule } from './modules/activities/activity.module';
+import { SymptomModule } from './modules/symptom/symptom.module';
 
 import { SecurityModule } from './modules/security/security.module';
 import { DbContextMiddleware } from './modules/security/middleware/db-context.middleware';
@@ -86,6 +87,7 @@ import { LoggingModule } from './utils/logging.module';
     PrescriptionModule,
     MeasurementModule,
     ActivityModule,
+    SymptomModule,
   ],
 
   providers: [

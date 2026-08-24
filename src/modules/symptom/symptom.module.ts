@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { BullModule } from '@nestjs/bullmq';
 
 import { Symptom } from '../../entities/symptom/symptom.entity';
 import { SymptomCategory } from '../../entities/symptom/symptomCategory.entity';
@@ -9,28 +8,33 @@ import { SymptomPlan } from '../../entities/symptom/symptomPlan.entity';
 import { SymptomPlanItem } from '../../entities/symptom/symptomPlanItem.entity';
 import { SymptomLog } from '../../entities/symptom/symptomLog.entity';
 import { SymptomLogItem } from '../../entities/symptom/symptomLogItem.entity';
+import { SymptomReminderLink } from '../../entities/symptom/symptom-reminder-link.entity';
+
+import { PatientSymptom } from '../../entities/tracking/patient-symptom.entity';
+import { PatientHealthLog } from '../../entities/tracking/patient-health-log.entity';
+import { Patient } from '../../entities/user-profiles/patient.entity';
 
 import { SymptomCatalogService } from './services/symptomCatalog.service';
 import { SymptomPlanService } from './services/symptomPlan.service';
 import { SymptomLogService } from './services/symptomLog.service';
+import { SymptomSubjectService } from './services/symptomSubject.service';
+import { SymptomLegacyMappingService } from './services/symptomLegacyMapping.service';
 
 import { SymptomAggregationService } from './analytics/symptomAggregation.service';
 import { SymptomTrendService } from './analytics/symptomTrend.service';
 import { SymptomInsightService } from './analytics/symptomInsight.service';
 import { SymptomCorrelationService } from './analytics/symptomCorrelation.service';
-
 import { SymptomRuleEngineService } from './analytics/symptomRuleEngine.service';
 import { SymptomRiskService } from './analytics/symptomRisk.service';
 import { SymptomAlertService } from './analytics/symptomAlert.service';
 import { SymptomRecommendationService } from './analytics/symptomRecommendation.service';
-
 import { WeeklyHealthReportService } from './analytics/weeklyHealthReport.service';
-
-import { SymptomWorker } from './workers/symptom.worker';
-import { SymptomReminderListener } from './listener/symptomReminder.listener';
 
 import { SymptomController } from './controllers/symptom.controller';
 import { SymptomLogController } from './controllers/symptomLog.controller';
+
+import { ReminderCoreModule } from '../reminder-core/reminder-core.module';
+import { UserProfileModule } from '../userProfile/userProfile.module';
 
 @Module({
   imports: [
@@ -42,34 +46,36 @@ import { SymptomLogController } from './controllers/symptomLog.controller';
       SymptomPlanItem,
       SymptomLog,
       SymptomLogItem,
+      SymptomReminderLink,
+      PatientSymptom,
+      PatientHealthLog,
+      Patient,
     ]),
 
-    // BullModule.registerQueue({
-    //   name: 'symptom-analytics',
-    // }),
+    ReminderCoreModule,
+    UserProfileModule,
   ],
 
   controllers: [SymptomController, SymptomLogController],
 
   providers: [
+    // Core
     SymptomCatalogService,
     SymptomPlanService,
     SymptomLogService,
+    SymptomSubjectService,
+    SymptomLegacyMappingService,
 
+    // Analytics
     SymptomAggregationService,
     SymptomTrendService,
     SymptomInsightService,
     SymptomCorrelationService,
-
     SymptomRuleEngineService,
     SymptomRiskService,
     SymptomAlertService,
     SymptomRecommendationService,
-
     WeeklyHealthReportService,
-
-    SymptomWorker,
-    SymptomReminderListener,
   ],
 
   exports: [
