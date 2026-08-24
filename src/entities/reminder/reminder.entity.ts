@@ -18,6 +18,16 @@ import { Patient } from '../user-profiles/patient.entity';
 @Index(['next_trigger_at'])
 @Index(['patient_id', 'status'])
 @Index(['entity_type', 'entity_id'])
+// PH1-CONC-003: Prevent duplicate ACTIVE Reminders for the same
+// (entity_type, entity_id) pair. This is the database-level guard
+// against the read-then-write race in ReminderSyncService and the
+// canonical safety net for routine/symptom/activity/etc. scheduling.
+// Only applies to active rows; cancelled/expired reminders can be
+// recreated.
+@Index('UQ_reminder_active_entity', ['entity_type', 'entity_id'], {
+  unique: true,
+  where: '"status" = \'ACTIVE\'',
+})
 export class Reminder {
   @PrimaryGeneratedColumn('uuid')
   reminder_id: string;

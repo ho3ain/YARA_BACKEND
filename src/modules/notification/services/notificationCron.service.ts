@@ -99,10 +99,19 @@ export class NotificationCronService {
     }
 
     // 3. Release stale claims so the next sweep can pick them up.
+    //    PH1-CONC-005: We also reset `status` to 'PROCESSING' (or
+    //    back to 'CLAIMED' — we use 'PROCESSING' which is the
+    //    canonical "ready to be re-claimed" status per
+    //    NotificationClaimService.tryClaim). This ensures the
+    //    tryClaim WHERE clause matches on the next attempt.
     const released = await this.attemptRepository
       .createQueryBuilder()
       .update(NotificationAttempt)
-      .set({ claim_token: null, claim_expires_at: null })
+      .set({
+        status: 'PROCESSING',
+        claim_token: null,
+        claim_expires_at: null,
+      })
       .where('claim_expires_at IS NOT NULL')
       .andWhere('claim_expires_at < NOW()')
       .execute();

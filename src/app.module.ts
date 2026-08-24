@@ -121,8 +121,19 @@ export class AppModule implements NestModule {
     // Database context (always)
     consumer.apply(DbContextMiddleware).forRoutes('*');
 
-    // Idempotency: apply only to mutation routes. The middleware
-    // is a no-op when the `idempotency-key` header is absent.
+    // Idempotency: apply to mutation routes that opt-in via the
+    // `idempotency-key` header. The middleware is a no-op when the
+    // header is absent. Coverage scope (Phase 1 / PH1-SEC-003):
+    //   - prescriptions/*  (idempotency_key on entity, Epic 10)
+    //   - pharmacy/*       (idempotency_key on entity, Epic 10)
+    //   - symptoms/*       (one-log-per-day DB unique, Epic 8)
+    //   - routines/*       (UQ_routine_task_occurrence, Epic 11)
+    //   - notifications/*  (idempotency_key on entity, Epic 9)
+    //   - medication/*     (PatientMedication partial unique, Epic 3)
+    //   - measurement/*    (unique component key, Epic 6)
+    // Other modules (auth, userProfile, reminder-core, activities)
+    // either do not need idempotency (read-mostly) or rely on
+    // server-side request semantics (login/refresh).
     consumer
       .apply(IdempotencyMiddleware)
       .forRoutes(
@@ -131,6 +142,8 @@ export class AppModule implements NestModule {
         'symptoms/*',
         'routines/*',
         'notifications/*',
+        'medication/*',
+        'measurement/*',
       );
   }
 }
