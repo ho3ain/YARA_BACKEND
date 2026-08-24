@@ -1,4 +1,4 @@
-import { Controller, Get, Put, Body, UseGuards, Req } from '@nestjs/common';
+import { Controller, Get, Put, Body, UseGuards } from '@nestjs/common';
 
 import { NotificationPreferencesService } from '../services/notificationPreferences.service';
 
@@ -10,6 +10,8 @@ import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { UserRole } from '../../auth/enums/user-role.enum';
+import { AuthUser } from '../../auth/decorators/user.decorator';
+import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 
 @Controller('notifications/preferences')
 @UseGuards(JwtAccessGuard, RolesGuard)
@@ -20,18 +22,20 @@ export class NotificationPreferencesController {
 
   @Get('me')
   @Roles(UserRole.PATIENT, UserRole.ADMIN)
-  async getMyPreferences(@Req() req): Promise<NotificationPreferences> {
-    return this.preferencesService.getUserPreferences(req.user.user_id);
+  async getMyPreferences(
+    @AuthUser() actor: AuthenticatedUser,
+  ): Promise<NotificationPreferences> {
+    return this.preferencesService.getUserPreferences(actor.user_id);
   }
 
   @Put('me')
   @Roles(UserRole.PATIENT, UserRole.ADMIN)
   async updateMyPreferences(
-    @Req() req,
+    @AuthUser() actor: AuthenticatedUser,
     @Body() dto: UpdateNotificationPreferencesDto,
   ): Promise<NotificationPreferences> {
     return this.preferencesService.updateNotificationPreferences(
-      req.user.user_id,
+      actor.user_id,
       dto,
     );
   }
