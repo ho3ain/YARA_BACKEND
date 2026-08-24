@@ -1,33 +1,39 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
-// controllers
 import { PharmacyController } from './controllers/pharmacy.controller';
 import { PharmacyBranchController } from './controllers/pharmacy-branch.controller';
 import { PharmacyPrescriptionController } from './controllers/pharmacy-prescription.controller';
 
-// services
 import { PharmacyManagementService } from './services/pharmacyManagement.service';
 import { PharmacyBranchService } from './services/pharmacyBranch.service';
 import { PharmacyPrescriptionService } from './services/pharmacyPrescription.service';
 import { PrescriptionStatusService } from './services/prescriptionStatus.service';
 
-// entities
 import { Pharmacy } from '../../entities/pharmacy/pharmacy.entity';
 import { PharmacyBranch } from '../../entities/pharmacy/pharmacy-branch.entity';
+import { PharmacyInventory } from '../../entities/pharmacy/pharmacy-inventory.entity';
 import { Prescription } from '../../entities/prescription/prescription.entity';
-import { Medication } from '../../entities/medication/medication.entity';
 import { PrescriptionItem } from '../../entities/prescription/prescription-item.entity';
+import { Medication } from '../../entities/medication/medication.entity';
+import { Pharmacist } from '../../entities/user-profiles/pharmacist.entity';
+
+import { PrescriptionModule } from '../prescription/prescription.module';
+import { UserProfileModule } from '../userProfile/userProfile.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([
       Pharmacy,
       PharmacyBranch,
+      PharmacyInventory,
       Prescription,
-      Medication,
       PrescriptionItem,
+      Medication,
+      Pharmacist,
     ]),
+    PrescriptionModule,
+    UserProfileModule,
   ],
   controllers: [
     PharmacyController,

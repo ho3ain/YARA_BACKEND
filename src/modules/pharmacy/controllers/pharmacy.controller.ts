@@ -6,7 +6,9 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 
 import { PharmacyManagementService } from '../services/pharmacyManagement.service';
 
@@ -16,12 +18,24 @@ import { ListPharmaciesQueryDto } from '../dto/list-pharmacies-query.dto';
 
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
+import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
+import { RolesGuard } from '../../auth/guards/roles.guard';
+import { Roles } from '../../auth/decorators/roles.decorator';
+import { UserRole } from '../../auth/enums/user-role.enum';
 
+@ApiTags('pharmacy')
+@ApiBearerAuth()
 @Controller('pharmacy')
+@UseGuards(JwtAccessGuard, RolesGuard)
 export class PharmacyController {
   constructor(private readonly pharmacyService: PharmacyManagementService) {}
 
+  /**
+   * Create a pharmacy. Only ADMIN or PHARMACIST may create. The
+   * canonical owner identity is `Pharmacist.pharmacist_id` (PHA-001).
+   */
   @Post()
+  @Roles(UserRole.ADMIN, UserRole.PHARMACIST)
   async createPharmacy(
     @AuthUser() user: AuthenticatedUser,
     @Body() dto: CreatePharmacyDto,
@@ -30,20 +44,28 @@ export class PharmacyController {
   }
 
   @Patch(':pharmacy_id')
+  @Roles(UserRole.ADMIN, UserRole.PHARMACIST)
   async updatePharmacy(
-    @Param('pharmacy_id') pharmacy_id: string,
+    @AuthUser() user: AuthenticatedUser,
+    @Param('pharmacy_id') pharmacyId: string,
     @Body() dto: UpdatePharmacyDto,
   ) {
-    return this.pharmacyService.updatePharmacy(pharmacy_id, dto);
+    return this.pharmacyService.updatePharmacy(user.user_id, pharmacyId, dto);
   }
 
+  /**
+   * List pharmacies. The list is open to any authenticated user
+   * (e.g. for patient-side search). Sensitive details are not
+   * exposed through this endpoint.
+   */
   @Get()
-  async listPharmacies(@Query() query: ListPharmaciesQueryDto) {
+  @Roles(UserRole.PATIENT, UserRole.PHARMACIST, UserRole.ADMIN, UserRole.CAREGIVER)
+  async list(@Query() query: ListPharmaciesQueryDto) {
     return this.pharmacyService.listPharmacies(
       query.search,
       query.is_active,
-      query.page ?? 1,
-      query.limit ?? 20,
+      query.page,
+      query.limit,
     );
   }
 }

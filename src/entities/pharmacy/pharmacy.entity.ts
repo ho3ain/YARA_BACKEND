@@ -8,34 +8,62 @@ import {
   OneToMany,
   ManyToOne,
   JoinColumn,
+  Check,
 } from 'typeorm';
 
 import { Pharmacist } from '../user-profiles/pharmacist.entity';
 import { Prescription } from '../prescription/prescription.entity';
 import { RefillRequest } from '../medication/refill-request.entity';
 
+/**
+ * Pharmacy entity.
+ *
+ * PHA-001: Canonical ownership is `owner_pharmacist_id` → `Pharmacist.pharmacist_id`.
+ * The previous `owner_id` → `Pharmacist.user_id` link is preserved as
+ * `@deprecated` for backfill. New code MUST use `owner_pharmacist_id`.
+ *
+ * PHA-003: Pharmacy is the canonical owner of PharmacyBranch and
+ * PharmacyInventory. Cross-pharmacy access is impossible by construction
+ * because the inventory row has its own `pharmacy_id` FK.
+ */
 @Entity({ schema: 'pharmacy', name: 'pharmacies' })
 @Index(['name'])
 @Index(['license_number'])
-@Index(['owner_id'])
+@Index(['owner_pharmacist_id'])
 export class Pharmacy {
   @PrimaryGeneratedColumn('uuid', {
     name: 'pharmacy_id',
   })
   pharmacy_id: string;
 
-  @Column({
-    type: 'uuid',
-    nullable: false,
-  })
-  owner_id: string;
+  /**
+   * Canonical ownership: PHA-001.
+   * The pharmacist who owns this pharmacy.
+   */
+  @Column({ type: 'uuid', name: 'owner_pharmacist_id' })
+  owner_pharmacist_id: string;
 
   @ManyToOne(() => Pharmacist, {
     onDelete: 'RESTRICT',
     nullable: false,
   })
-  @JoinColumn({ name: 'owner_id', referencedColumnName: 'user_id' })
+  @JoinColumn({
+    name: 'owner_pharmacist_id',
+    referencedColumnName: 'pharmacist_id',
+  })
   owner: Pharmacist;
+
+  /**
+   * @deprecated PHA-001. Retained for backfill. Use `owner_pharmacist_id`.
+   * The previous JoinColumn referenced `Pharmacist.user_id`; that was
+   * incorrect because User identity is not the same as Pharmacist
+   * domain identity. The new canonical column is `owner_pharmacist_id`.
+   */
+  @Column({
+    type: 'uuid',
+    nullable: true,
+  })
+  owner_id: string | null;
 
   @Column({
     type: 'varchar',
@@ -111,4 +139,10 @@ export class Pharmacy {
 
   @OneToMany(() => RefillRequest, (refillRequest) => refillRequest.pharmacy)
   refill_requests: RefillRequest[];
+
+  @OneToMany(
+    () => require('../pharmacy/pharmacy-inventory.entity').PharmacyInventory,
+    (inv: any) => inv.pharmacy,
+  )
+  inventory: any[];
 }

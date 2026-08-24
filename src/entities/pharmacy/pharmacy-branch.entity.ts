@@ -10,6 +10,13 @@ import {
 } from 'typeorm';
 import { Pharmacy } from './pharmacy.entity';
 
+/**
+ * PharmacyBranch.
+ *
+ * PHA-003: A branch is owned by exactly one Pharmacy. The pharmacy_id
+ * FK is required. Cross-branch queries must respect the parent
+ * pharmacy scope.
+ */
 @Entity({ schema: 'pharmacy', name: 'pharmacy_branches' })
 @Index(['pharmacy_id'])
 export class PharmacyBranch {
@@ -52,7 +59,7 @@ export class PharmacyBranch {
   @UpdateDateColumn({ type: 'timestamptz', name: 'updated_at' })
   updated_at: Date;
 
-  @ManyToOne(() => Pharmacy, { onDelete: 'CASCADE' })
+  @ManyToOne(() => Pharmacy, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'pharmacy_id' })
   pharmacy: Pharmacy;
 }

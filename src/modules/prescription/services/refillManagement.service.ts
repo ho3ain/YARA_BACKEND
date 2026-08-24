@@ -19,7 +19,7 @@ export class RefillManagementService {
 
   async getPharmacistRefillRequests(pharmacistUserId: string, status?: string) {
     const pharmacist =
-      await this.pharmacistContext.getPharmacist(pharmacistUserId);
+      await this.pharmacistContext.getPharmacistByUserId(pharmacistUserId);
 
     const qb = this.refillRequestRepo
       .createQueryBuilder('rr')
@@ -43,7 +43,7 @@ export class RefillManagementService {
     note?: string,
   ) {
     const pharmacist =
-      await this.pharmacistContext.getPharmacist(pharmacistUserId);
+      await this.pharmacistContext.getPharmacistByUserId(pharmacistUserId);
 
     const refill = await this.refillRequestRepo.findOne({
       where: { id: refillId },
@@ -69,7 +69,7 @@ export class RefillManagementService {
     note?: string,
   ) {
     const pharmacist =
-      await this.pharmacistContext.getPharmacist(pharmacistUserId);
+      await this.pharmacistContext.getPharmacistByUserId(pharmacistUserId);
 
     const refill = await this.refillRequestRepo.findOne({
       where: { id: refillId },
@@ -95,7 +95,7 @@ export class RefillManagementService {
     note?: string,
   ) {
     const pharmacist =
-      await this.pharmacistContext.getPharmacist(pharmacistUserId);
+      await this.pharmacistContext.getPharmacistByUserId(pharmacistUserId);
 
     const refill = await this.refillRequestRepo.findOne({
       where: { id: refillId },

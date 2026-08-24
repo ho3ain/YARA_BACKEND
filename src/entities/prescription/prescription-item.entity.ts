@@ -7,14 +7,37 @@ import {
   ManyToOne,
   JoinColumn,
   Index,
+  Check,
 } from 'typeorm';
 
-import { Prescription } from '../prescription/prescription.entity';
+import { Prescription } from './prescription.entity';
 import { Medication } from '../medication/medication.entity';
 
+/**
+ * PrescriptionItem.
+ *
+ * PRE-008: Quantity invariants are enforced at DTO, service, and DB.
+ *
+ * Invariants:
+ *   - quantity > 0
+ *   - filled_quantity >= 0
+ *   - filled_quantity <= quantity
+ *   - is_filled ⇒ filled_quantity = quantity
+ *   - remaining = quantity - filled_quantity
+ */
 @Entity({ schema: 'prescription', name: 'prescription_items' })
 @Index(['prescription_id'])
 @Index(['medication_id'])
+@Check('CHK_prescription_item_quantity_positive', '"quantity" > 0')
+@Check('CHK_prescription_item_filled_nonneg', '"filled_quantity" >= 0')
+@Check(
+  'CHK_prescription_item_filled_le_quantity',
+  '"filled_quantity" <= "quantity"',
+)
+@Check(
+  'CHK_prescription_item_is_filled_consistent',
+  '("is_filled" = false) OR ("filled_quantity" = "quantity")',
+)
 export class PrescriptionItem {
   @PrimaryGeneratedColumn('uuid', {
     name: 'prescription_item_id',
@@ -35,7 +58,10 @@ export class PrescriptionItem {
   })
   custom_name: string | null;
 
-  @Column({ type: 'integer', name: 'quantity' })
+  @Column({
+    type: 'integer',
+    name: 'quantity',
+  })
   quantity: number;
 
   @Column({
@@ -96,7 +122,7 @@ export class PrescriptionItem {
   })
   @JoinColumn({
     name: 'prescription_id',
-    referencedColumnName: 'prescription_id', // ✅ FIX
+    referencedColumnName: 'prescription_id',
   })
   prescription: Prescription;
 

@@ -6,32 +6,21 @@ import {
   Prescription,
   PrescriptionStatus,
 } from '../../../entities/prescription/prescription.entity';
+import { PrescriptionStateMachineService } from '../../prescription/services/prescriptionStateMachine.service';
 
+/**
+ * Legacy adapter for the Pharmacy-side prescription status
+ * service. The canonical state machine is now
+ * PrescriptionStateMachineService (PRE-004). This service
+ * delegates to it.
+ */
 @Injectable()
 export class PrescriptionStatusService {
   constructor(
     @InjectRepository(Prescription)
     private readonly prescriptionRepo: Repository<Prescription>,
+    private readonly stateMachine: PrescriptionStateMachineService,
   ) {}
-
-  private validateStatusTransition(
-    current: PrescriptionStatus,
-    next: PrescriptionStatus,
-  ) {
-    const transitions: Record<PrescriptionStatus, PrescriptionStatus[]> = {
-      PENDING: ['ACCEPTED', 'REJECTED', 'CANCELLED'],
-      ACCEPTED: ['CONVERTED', 'CANCELLED'],
-      REJECTED: [],
-      CONVERTED: [],
-      CANCELLED: [],
-    };
-
-    if (!transitions[current]?.includes(next)) {
-      throw new BadRequestException(
-        `Invalid status transition: ${current} -> ${next}`,
-      );
-    }
-  }
 
   async updatePrescriptionStatus(
     prescription_id: string,
@@ -40,15 +29,11 @@ export class PrescriptionStatusService {
     const prescription = await this.prescriptionRepo.findOne({
       where: { prescription_id },
     });
-
     if (!prescription) {
       throw new BadRequestException('Prescription not found');
     }
-
-    this.validateStatusTransition(prescription.status, nextStatus);
-
+    this.stateMachine.assertTransition(prescription.status, nextStatus);
     prescription.status = nextStatus;
-
     return this.prescriptionRepo.save(prescription);
   }
 
@@ -60,17 +45,12 @@ export class PrescriptionStatusService {
     const prescription = await this.prescriptionRepo.findOne({
       where: { prescription_id },
     });
-
     if (!prescription) {
       throw new BadRequestException('Prescription not found');
     }
-
-    this.validateStatusTransition(prescription.status, 'REJECTED');
-
+    this.stateMachine.assertTransition(prescription.status, 'REJECTED');
     prescription.status = 'REJECTED';
-
     prescription.notes = `${prescription.notes ?? ''}\nRejected reason: ${reason}`;
-
     return this.prescriptionRepo.save(prescription);
   }
 
