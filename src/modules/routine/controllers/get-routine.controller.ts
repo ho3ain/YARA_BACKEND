@@ -1,12 +1,28 @@
-import { Controller, Get, Param } from '@nestjs/common';
+import { Controller, Get, Param, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+
 import { GetRoutineService } from '../services/get-routine.service';
 
+import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
+import { RolesGuard } from '../../auth/guards/roles.guard';
+import { AuthUser } from '../../auth/decorators/user.decorator';
+import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
+import { Roles } from '../../auth/decorators/roles.decorator';
+import { UserRole } from '../../auth/enums/user-role.enum';
+
+@ApiTags('routine')
+@ApiBearerAuth()
 @Controller('routines')
+@UseGuards(JwtAccessGuard, RolesGuard)
 export class GetRoutineController {
   constructor(private service: GetRoutineService) {}
 
   @Get(':id')
-  async get(@Param('id') id: string) {
-    return this.service.execute(id);
+  @Roles(UserRole.PATIENT, UserRole.CAREGIVER, UserRole.ADMIN)
+  async get(
+    @AuthUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+  ) {
+    return this.service.execute(actor, id);
   }
 }

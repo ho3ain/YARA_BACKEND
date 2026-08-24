@@ -27,10 +27,24 @@ import { RoutineSchedulerService } from './services/routine-scheduler.service';
 import { ReminderSyncService } from './services/reminder-sync.service';
 import { RoutineValidatorService } from './services/routine-validator.service';
 import { ActivateRoutineService } from './services/activate-routine.service';
+import { CompleteTaskService } from './services/complete-task.service';
+import { AdherenceService } from './services/adherence.service';
+import { RoutineMonitorService } from './services/routine-monitor.service';
+import { TaskGeneratorService } from './services/task-generator.service';
+
+import { ReminderCoreModule } from '../reminder-core/reminder-core.module';
+import { UserProfileModule } from '../userProfile/userProfile.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Routine, RoutineBlock, RoutineItem, RoutineTask]),
+    TypeOrmModule.forFeature([
+      Routine,
+      RoutineBlock,
+      RoutineItem,
+      RoutineTask,
+    ]),
+    ReminderCoreModule,
+    UserProfileModule,
   ],
 
   controllers: [
@@ -42,22 +56,35 @@ import { ActivateRoutineService } from './services/activate-routine.service';
   ],
 
   providers: [
+    // Create / write
     CreateRoutineService,
     CreateBlockService,
     CreateItemService,
     DeleteItemService,
+    ActivateRoutineService,
 
+    // Read
     GetRoutineService,
     ListRoutinesService,
 
+    // Scheduling / execution
     ScheduleResolverService,
     TimelineBuilderService,
     RoutineSchedulerService,
-
+    TaskGeneratorService,
+    CompleteTaskService,
+    AdherenceService,
+    RoutineMonitorService,
     ReminderSyncService,
 
+    // Validation
     RoutineValidatorService,
-    ActivateRoutineService,
+  ],
+
+  exports: [
+    RoutineSchedulerService,
+    ReminderSyncService,
+    TaskGeneratorService,
   ],
 })
 export class RoutineModule {}

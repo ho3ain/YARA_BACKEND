@@ -7,6 +7,16 @@ import { RoutineStatus } from '../enums/routine-status.enum';
 import { ScheduleResolverService } from './schedule-resolver.service';
 import { TimelineBuilderService } from './timeline-builder.service';
 
+/**
+ * RoutineSchedulerService.
+ *
+ * This service computes the timeline of RoutineItems that should
+ * occur today for an actor. It does NOT generate Reminder
+ * occurrences directly — that is delegated to the canonical
+ * Reminder Core via ReminderSyncService when a RoutineItem is
+ * created/updated. This method is read-only and is safe to call
+ * from a controller.
+ */
 @Injectable()
 export class RoutineSchedulerService {
   constructor(

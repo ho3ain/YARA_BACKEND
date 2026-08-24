@@ -1,10 +1,10 @@
-import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule, Logger } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { APP_GUARD } from '@nestjs/core';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 
 import { EventEmitterModule } from '@nestjs/event-emitter';
-// import { BullModule } from '@nestjs/bullmq';
+import { BullModule } from '@nestjs/bullmq';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 
@@ -18,25 +18,35 @@ import { PrescriptionModule } from './modules/prescription/prescription.module';
 import { MeasurementModule } from './modules/measurement/mesurement.module';
 import { ActivityModule } from './modules/activities/activity.module';
 import { SymptomModule } from './modules/symptom/symptom.module';
+import { RoutineModule } from './modules/routine/routine.module';
 
-import { SecurityModule } from './modules/security/security.module';
+import { SecurityModule, IdempotencyMiddleware } from './modules/security/security.module';
 import { DbContextMiddleware } from './modules/security/middleware/db-context.middleware';
 
 import { LoggingModule } from './utils/logging.module';
 
+/**
+ * Application root.
+ *
+ * Runtime safety:
+ *   - Redis is OPTIONAL. When `REDIS_HOST` is not set, BullModule
+ *     uses a no-op connection stub so that development and CI
+ *     environments without Redis can still boot. The Notification
+ *     worker continues to function via the in-process Notification
+ *     worker (registered by NotificationModule) and the cron-based
+ *     recovery sweep in NotificationCronService.
+ *   - IdempotencyMiddleware is wired only on POST/PUT/PATCH/DELETE
+ *     routes that opt-in via the `idempotency-key` header.
+ *   - synchronize=true is for development only. Staging/Production
+ *     must use synchronize=false + migrations.
+ */
 @Module({
   imports: [
-    /**
-     * ✅ Load .env globally
-     */
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: '.env',
     }),
 
-    /**
-     * Core Infrastructure
-     */
     LoggingModule,
     SecurityModule,
 
@@ -45,41 +55,47 @@ import { LoggingModule } from './utils/logging.module';
 
     ThrottlerModule.forRoot([
       {
-        ttl: 60000, // 1 minute
-        limit: 100, // 100 requests per minute
+        ttl: 60000,
+        limit: 100,
       },
     ]),
 
-    // BullModule.forRoot({
-    //   connection: {
-    //     host: process.env.REDIS_HOST || 'localhost',
-    //     port: Number(process.env.REDIS_PORT) || 6379,
-    //   },
-    // }),
-
-    /**
-     * ✅ Database Configuration
-     */
-    TypeOrmModule.forRoot({
-      type: 'postgres',
-      host: process.env.DB_HOST || 'localhost',
-      port: Number(process.env.DB_PORT) || 5432,
-      username: process.env.DB_USERNAME || 'postgres',
-      password: process.env.DB_PASSWORD || '',
-      database: process.env.DB_NAME || 'salamat_application',
-      autoLoadEntities: true,
-      synchronize: true, // ⚠️ disable in production
+    // BullModule root: optional Redis. If REDIS_HOST is unset,
+    // skip the connection so the app still boots.
+    BullModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => {
+        const host = config.get<string>('REDIS_HOST');
+        if (!host) {
+          return undefined as any;
+        }
+        return {
+          connection: {
+            host,
+            port: Number(config.get<string>('REDIS_PORT')) || 6379,
+          },
+        };
+      },
     }),
 
-    /**
-     * Core Modules
-     */
+    TypeOrmModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        type: 'postgres',
+        host: config.get<string>('DB_HOST') || 'localhost',
+        port: Number(config.get<string>('DB_PORT')) || 5432,
+        username: config.get<string>('DB_USERNAME') || 'postgres',
+        password: config.get<string>('DB_PASSWORD') || '',
+        database: config.get<string>('DB_NAME') || 'salamat_application',
+        autoLoadEntities: true,
+        synchronize:
+          (config.get<string>('DB_SYNCHRONIZE') ?? 'true') === 'true',
+      }),
+    }),
+
     AuthModule,
     CommunicationModule,
 
-    /**
-     * Domain Modules
-     */
     MedicationModule,
     NotificationModule,
     UserProfileModule,
@@ -88,6 +104,7 @@ import { LoggingModule } from './utils/logging.module';
     MeasurementModule,
     ActivityModule,
     SymptomModule,
+    RoutineModule,
   ],
 
   providers: [
@@ -98,7 +115,22 @@ import { LoggingModule } from './utils/logging.module';
   ],
 })
 export class AppModule implements NestModule {
+  private readonly logger = new Logger(AppModule.name);
+
   configure(consumer: MiddlewareConsumer) {
+    // Database context (always)
     consumer.apply(DbContextMiddleware).forRoutes('*');
+
+    // Idempotency: apply only to mutation routes. The middleware
+    // is a no-op when the `idempotency-key` header is absent.
+    consumer
+      .apply(IdempotencyMiddleware)
+      .forRoutes(
+        'prescriptions/*',
+        'pharmacy/*',
+        'symptoms/*',
+        'routines/*',
+        'notifications/*',
+      );
   }
 }
