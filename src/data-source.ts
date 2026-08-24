@@ -1,0 +1,228 @@
+/**
+ * TypeORM DataSource for CLI operations (Phase 2 / DBMIG-002).
+ *
+ * This file is the single source of truth for TypeORM CLI commands:
+ *   - `npm run migration:generate`
+ *   - `npm run migration:run`
+ *   - `npm run migration:revert`
+ *   - `npm run migration:show`
+ *
+ * The runtime app uses the async `TypeOrmModule.forRootAsync` in
+ * `app.module.ts`; this DataSource exists ONLY so the TypeORM CLI
+ * can discover entities and migrations from a single, stable entry
+ * point.
+ *
+ * Phase 2 contract (DBCFG-001, DBMIG-001..002):
+ *   - synchronize: ALWAYS false at the DataSource level. Migration
+ *     is the only path for non-Development schema changes.
+ *   - entities: explicit list (not autoLoadEntities) so the CLI can
+ *     discover them without booting the NestJS app.
+ *   - migrations: `src/migrations/*.ts` (dev via ts-node) and
+ *     `dist/migrations/*.js` (production).
+ *
+ * Environment contract:
+ *   - DB_HOST, DB_PORT, DB_USERNAME, DB_PASSWORD, DB_NAME: required.
+ *   - DB_SYNCHRONIZE: ignored here (always false at DataSource level).
+ *
+ * For Development, the application can still use
+ * `synchronize: true` via `app.module.ts` so the inner loop remains
+ * fast; the DataSource stays `synchronize: false` to enforce the
+ * "migrations are the only path" rule for CLI operations.
+ *
+ * IMPORTANT — entity selection rationale:
+ *   - Canonical entities are imported from their canonical location
+ *     (e.g. `entities/notification/notification-preferences.entity`).
+ *   - Legacy duplicates that were deprecated in earlier Epics
+ *     (e.g. `entities/user-profiles/notification-preferences.entity`)
+ *     are NOT imported here. This matches the canonical model
+ *     registered in `app.module.ts` and prevents accidental
+ *     schema re-introduction of legacy tables.
+ */
+import 'reflect-metadata';
+import * as dotenv from 'dotenv';
+import { DataSource, DataSourceOptions } from 'typeorm';
+
+import { ActivityDailyStats } from './entities/activity/activity-daily-stats.entity';
+import { ActivityLog } from './entities/activity/activity-log.entity';
+import { ActivityPlan } from './entities/activity/activity-plan.entity';
+import { ActivityReminderLink } from './entities/activity/activity-reminder-link.entity';
+import { ActivityTemplate } from './entities/activity/activity-template.entity';
+import { ReminderInteraction } from './entities/activity/reminder-interaction.entity';
+import { MedicalAuditLog } from './entities/audit/medical-audit-log.entity';
+import { UserSession } from './entities/auth/user-session.entity';
+import { UserVerificationToken } from './entities/auth/user-verification-token.entity';
+import { User } from './entities/auth/user.entity';
+import { ChatConversation } from './entities/communication/chat-conversation.entity';
+import { ChatMessage } from './entities/communication/chat-message.entity';
+import { ConversationParticipant } from './entities/communication/conversation-participant.entity';
+import { MeasurementDefinition } from './entities/measurement/measurement-definition.entity';
+import { MeasurementPlan } from './entities/measurement/measurement-plan.entity';
+import { MeasurementRecipient } from './entities/measurement/measurement-recipient.entity';
+import { MeasurementRecordComponent } from './entities/measurement/measurement-record-component.entity';
+import { MeasurementRecord } from './entities/measurement/measurement-record.entity';
+import { MeasurementUnit } from './entities/measurement/measurement-unit.entity';
+import { DrugInteraction } from './entities/medication/drug-interaction.entity';
+import { MedicationAdherence } from './entities/medication/medication-adherence.entity';
+import { MedicationCatalog } from './entities/medication/medication-catalog.entity';
+import { MedicationCategory } from './entities/medication/medication-category.entity';
+import { MedicationIntakeLog } from './entities/medication/medication-intake-log.entity';
+import { MedicationInventory } from './entities/medication/medication-inventory.entity';
+import { MedicationPlan } from './entities/medication/medication-plan.entity';
+import { MedicationStreak } from './entities/medication/medication-streak.entity';
+import { Medication } from './entities/medication/medication.entity';
+import { PatientMedication } from './entities/medication/patient-medication.entity';
+import { RefillRequest } from './entities/medication/refill-request.entity';
+import { NotificationAttempt } from './entities/notification/notification-attempt.entity';
+// Canonical (Epic 9 / STAB-11). Legacy `user-profiles/notification-preferences`
+// is intentionally NOT imported.
+import { NotificationPreferences } from './entities/notification/notification-preferences.entity';
+import { NotificationTemplate } from './entities/notification/notification-template.entity';
+import { Notification } from './entities/notification/notification.entity';
+import { PharmacyBranch } from './entities/pharmacy/pharmacy-branch.entity';
+import { PharmacyInventory } from './entities/pharmacy/pharmacy-inventory.entity';
+import { Pharmacy } from './entities/pharmacy/pharmacy.entity';
+import { PrescriptionItem } from './entities/prescription/prescription-item.entity';
+import { Prescription } from './entities/prescription/prescription.entity';
+import { ApiIdempotencyKey } from './entities/public/idempotency-key.entity';
+import { ReminderExecution } from './entities/reminder/reminder-execution.entity';
+import { ReminderOccurrence } from './entities/reminder/reminder-occurrence.entity';
+import { Reminder } from './entities/reminder/reminder.entity';
+import { RoutineBlock } from './entities/routine/routine-block.entity';
+import { RoutineItem } from './entities/routine/routine-item.entity';
+import { RoutineTask } from './entities/routine/routine-tasks.entity';
+import { Routine } from './entities/routine/routine.entity';
+import { SymptomReminderLink } from './entities/symptom/symptom-reminder-link.entity';
+import { Symptom } from './entities/symptom/symptom.entity';
+import { SymptomAlias } from './entities/symptom/symptomAlias.entity';
+import { SymptomCategory } from './entities/symptom/symptomCategory.entity';
+import { SymptomLog } from './entities/symptom/symptomLog.entity';
+import { SymptomLogItem } from './entities/symptom/symptomLogItem.entity';
+import { SymptomPlan } from './entities/symptom/symptomPlan.entity';
+import { SymptomPlanItem } from './entities/symptom/symptomPlanItem.entity';
+import { PatientHealthLog } from './entities/tracking/patient-health-log.entity';
+import { PatientSymptom } from './entities/tracking/patient-symptom.entity';
+import { PatientVital } from './entities/tracking/patient-vital.entity';
+import { CaregiverInvite } from './entities/user-profiles/caregiver-invite.entity';
+import { Caregiver } from './entities/user-profiles/caregiver.entity';
+import { PatientCaregiverAuditLog } from './entities/user-profiles/patient-caregiver-audit-logs.entity';
+import { PatientCaregiver } from './entities/user-profiles/patient-caregiver.entity';
+import { Patient } from './entities/user-profiles/patient.entity';
+import { Pharmacist } from './entities/user-profiles/pharmacist.entity';
+
+dotenv.config();
+
+/**
+ * Centralised entity list. Keeping this list explicit (rather than
+ * `autoLoadEntities: true`) lets the TypeORM CLI discover all
+ * entities without booting the NestJS app, which is essential for
+ * `migration:generate` and `migration:run` in CI.
+ */
+export const ENTITIES = [
+  ActivityDailyStats,
+  ActivityLog,
+  ActivityPlan,
+  ActivityReminderLink,
+  ActivityTemplate,
+  ReminderInteraction,
+  MedicalAuditLog,
+  UserSession,
+  UserVerificationToken,
+  User,
+  ChatConversation,
+  ChatMessage,
+  ConversationParticipant,
+  MeasurementDefinition,
+  MeasurementPlan,
+  MeasurementRecipient,
+  MeasurementRecordComponent,
+  MeasurementRecord,
+  MeasurementUnit,
+  DrugInteraction,
+  MedicationAdherence,
+  MedicationCatalog,
+  MedicationCategory,
+  MedicationIntakeLog,
+  MedicationInventory,
+  MedicationPlan,
+  MedicationStreak,
+  Medication,
+  PatientMedication,
+  RefillRequest,
+  NotificationAttempt,
+  NotificationPreferences,
+  NotificationTemplate,
+  Notification,
+  PharmacyBranch,
+  PharmacyInventory,
+  Pharmacy,
+  PrescriptionItem,
+  Prescription,
+  ApiIdempotencyKey,
+  ReminderExecution,
+  ReminderOccurrence,
+  Reminder,
+  RoutineBlock,
+  RoutineItem,
+  RoutineTask,
+  Routine,
+  SymptomReminderLink,
+  Symptom,
+  SymptomAlias,
+  SymptomCategory,
+  SymptomLog,
+  SymptomLogItem,
+  SymptomPlan,
+  SymptomPlanItem,
+  PatientHealthLog,
+  PatientSymptom,
+  PatientVital,
+  CaregiverInvite,
+  Caregiver,
+  PatientCaregiverAuditLog,
+  PatientCaregiver,
+  Patient,
+  Pharmacist,
+];
+
+export const dataSourceOptions: DataSourceOptions = {
+  type: 'postgres',
+  host: process.env.DB_HOST ?? 'localhost',
+  port: Number(process.env.DB_PORT) || 5432,
+  username: process.env.DB_USERNAME ?? 'postgres',
+  password: process.env.DB_PASSWORD ?? '',
+  database: process.env.DB_NAME ?? 'salamat_application',
+
+  // Phase 2 / DBCFG-001: synchronize is FORCED to false at the
+  // DataSource level so that no CLI command can ever bypass
+  // migrations. The runtime app keeps `synchronize: true` for
+  // Development only; this is enforced in `app.module.ts`.
+  synchronize: false,
+
+  entities: ENTITIES,
+
+  // Migrations are stored in `src/migrations/` (development) or
+  // `dist/migrations/` (production). The TypeORM CLI looks for
+  // `*.ts` files in dev and `*.js` in prod.
+  migrations: [__dirname + '/migrations/*.{ts,js}'],
+
+  // Migrations table name (canonical, predictable).
+  migrationsTableName: 'typeorm_migrations',
+
+  // Logging: keep CLI output readable. Use 'error' for prod,
+  // override via env if needed.
+  logging:
+    process.env.DB_LOGGING === 'true' ? 'all' : ['error', 'migration', 'schema'],
+
+  // Connection pool defaults. Phase 2 / DBCONN-01.
+  extra: {
+    max: Number(process.env.DB_POOL_MAX) || 10,
+    idleTimeoutMillis: Number(process.env.DB_POOL_IDLE_MS) || 30000,
+    connectionTimeoutMillis: Number(process.env.DB_POOL_ACQUIRE_MS) || 5000,
+    // Statement timeout (ms) — prevents runaway queries.
+    statement_timeout:
+      Number(process.env.DB_STATEMENT_TIMEOUT_MS) || 30000,
+  },
+};
+
+const dataSource = new DataSource(dataSourceOptions);
+export default dataSource;

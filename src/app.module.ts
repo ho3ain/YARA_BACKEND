@@ -88,8 +88,23 @@ import { LoggingModule } from './utils/logging.module';
         password: config.get<string>('DB_PASSWORD') || '',
         database: config.get<string>('DB_NAME') || 'salamat_application',
         autoLoadEntities: true,
+        // DBCFG-001: synchronize is controlled by env. Development
+        // defaults to true; Staging/Production MUST set
+        // DB_SYNCHRONIZE=false. Migrations are the only path
+        // for non-Development schema changes.
         synchronize:
           (config.get<string>('DB_SYNCHRONIZE') ?? 'true') === 'true',
+        // DBCONN-01: Connection pool + timeouts.
+        extra: {
+          max: Number(config.get<string>('DB_POOL_MAX')) || 10,
+          idleTimeoutMillis:
+            Number(config.get<string>('DB_POOL_IDLE_MS')) || 30000,
+          connectionTimeoutMillis:
+            Number(config.get<string>('DB_POOL_ACQUIRE_MS')) || 5000,
+          // Statement timeout (ms) — prevents runaway queries.
+          statement_timeout:
+            Number(config.get<string>('DB_STATEMENT_TIMEOUT_MS')) || 30000,
+        },
       }),
     }),
 
