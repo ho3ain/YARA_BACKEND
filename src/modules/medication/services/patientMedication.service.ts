@@ -100,40 +100,60 @@ export class PatientMedicationService {
     patientId: string,
     dto: CreatePatientMedicationDto,
   ) {
-    const medication = await this.medicationRepo.findOne({
-      where: { medication_id: dto.medication_id },
-    });
+    if (dto.medication_id) {
+      const medication = await this.medicationRepo.findOne({
+        where: { medication_id: dto.medication_id },
+      });
 
-    if (!medication) {
-      throw new NotFoundException('Medication not found');
-    }
+      if (!medication) {
+        throw new NotFoundException('Medication not found');
+      }
 
-    await this.ensureActiveMedicationIsNotDuplicate(
-      patientId,
-      dto.medication_id,
-    );
-
-    const interactions =
-      await this.drugInteractionService.checkInteractionsForNewMedication(
+      await this.ensureActiveMedicationIsNotDuplicate(
         patientId,
         dto.medication_id,
       );
 
-    const highSeverity = interactions.find(
-      (i) => i.severity === DrugInteractionSeverity.HIGH,
-    );
+      const interactions =
+        await this.drugInteractionService.checkInteractionsForNewMedication(
+          patientId,
+          dto.medication_id,
+        );
 
-    if (highSeverity) {
-      throw new ConflictException(
-        'This medication has a severe interaction with an existing medication',
+      const highSeverity = interactions.find(
+        (i) => i.severity === DrugInteractionSeverity.HIGH,
       );
+
+      if (highSeverity) {
+        throw new ConflictException(
+          'This medication has a severe interaction with an existing medication',
+        );
+      }
+    } else if (dto.custom_name) {
+      // Check duplicate custom medication
+      const existing = await this.patientMedicationRepo
+        .createQueryBuilder('pm')
+        .where('pm.patient_id = :patientId', { patientId })
+        .andWhere('pm.is_active = true')
+        .andWhere('pm.medication_id IS NULL')
+        .andWhere('LOWER(pm.custom_name) = LOWER(:custom_name)', { custom_name: dto.custom_name })
+        .getOne();
+
+      if (existing) {
+        throw new ConflictException('Patient already has an active custom medication with this name');
+      }
+    } else {
+      throw new ConflictException('Either medication_id or custom_name must be provided');
     }
 
     const entity = this.patientMedicationRepo.create({
       patient_id: patientId,
-      medication_id: dto.medication_id,
+      medication_id: dto.medication_id || null,
       custom_name: dto.custom_name ?? null,
       is_active: dto.is_active ?? true,
+      condition_state: dto.condition_state || 'CATALOG',
+      condition_id: dto.condition_id || null,
+      condition_custom: dto.condition_custom || null,
     });
 
     let saved: PatientMedication;
@@ -168,50 +188,76 @@ export class PatientMedicationService {
       dto.medication_id !== undefined &&
       dto.medication_id !== entity.medication_id
     ) {
-      const medication = await this.medicationRepo.findOne({
-        where: { medication_id: dto.medication_id },
-      });
+      if (dto.medication_id) {
+        const medication = await this.medicationRepo.findOne({
+          where: { medication_id: dto.medication_id },
+        });
 
-      if (!medication) {
-        throw new NotFoundException('Medication not found');
-      }
+        if (!medication) {
+          throw new NotFoundException('Medication not found');
+        }
 
-      await this.ensureActiveMedicationIsNotDuplicate(
-        patientId,
-        dto.medication_id,
-        patientMedicationId,
-      );
-
-      const interactions =
-        await this.drugInteractionService.checkInteractionsForNewMedication(
+        await this.ensureActiveMedicationIsNotDuplicate(
           patientId,
           dto.medication_id,
+          patientMedicationId,
         );
 
-      const highSeverity = interactions.find(
-        (i) => i.severity === DrugInteractionSeverity.HIGH,
-      );
+        const interactions =
+          await this.drugInteractionService.checkInteractionsForNewMedication(
+            patientId,
+            dto.medication_id,
+          );
 
-      if (highSeverity) {
-        throw new ConflictException(
-          'This medication has a severe interaction with an existing medication',
+        const highSeverity = interactions.find(
+          (i) => i.severity === DrugInteractionSeverity.HIGH,
         );
+
+        if (highSeverity) {
+          throw new ConflictException(
+            'This medication has a severe interaction with an existing medication',
+          );
+        }
       }
-
-      entity.medication_id = dto.medication_id;
+      entity.medication_id = dto.medication_id || null;
     }
 
     if (dto.custom_name !== undefined) {
-      entity.custom_name = dto.custom_name;
+      entity.custom_name = dto.custom_name || null;
+    }
+
+    if (dto.condition_state !== undefined) {
+      entity.condition_state = dto.condition_state;
+    }
+    if (dto.condition_id !== undefined) {
+      entity.condition_id = dto.condition_id || null;
+    }
+    if (dto.condition_custom !== undefined) {
+      entity.condition_custom = dto.condition_custom || null;
     }
 
     if (dto.is_active !== undefined) {
       if (dto.is_active === true) {
-        await this.ensureActiveMedicationIsNotDuplicate(
-          patientId,
-          entity.medication_id,
-          patientMedicationId,
-        );
+        if (entity.medication_id) {
+          await this.ensureActiveMedicationIsNotDuplicate(
+            patientId,
+            entity.medication_id,
+            patientMedicationId,
+          );
+        } else if (entity.custom_name) {
+          const existing = await this.patientMedicationRepo
+            .createQueryBuilder('pm')
+            .where('pm.patient_id = :patientId', { patientId })
+            .andWhere('pm.is_active = true')
+            .andWhere('pm.medication_id IS NULL')
+            .andWhere('LOWER(pm.custom_name) = LOWER(:custom_name)', { custom_name: entity.custom_name })
+            .andWhere('pm.patient_medication_id != :id', { id: patientMedicationId })
+            .getOne();
+
+          if (existing) {
+            throw new ConflictException('Patient already has an active custom medication with this name');
+          }
+        }
       }
 
       entity.is_active = dto.is_active;

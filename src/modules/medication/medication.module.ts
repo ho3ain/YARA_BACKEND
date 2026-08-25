@@ -10,6 +10,7 @@ import { MedicationIntakeController } from './controllers/medicationIntake.contr
 import { DrugInteractionController } from './controllers/drugInteraction.controller';
 import { RefillRequestController } from './controllers/refillRequest.controller';
 import { PharmacyMedicationController } from './controllers/pharmacyMedication.controller';
+import { MedicalConditionController } from './controllers/medicalCondition.controller';
 
 // Services
 import { MedicationCatalogService } from './services/medicationCatalog.service';
@@ -24,6 +25,7 @@ import { MedicationDepletionService } from './services/medicationDepletion.servi
 import { MedicationRefillIntelligenceService } from './services/medicationRefillIntelligence.service';
 import { MedicationRefillPolicyService } from './services/medicationRefillPolicy.service';
 import { MedicationAdherenceRiskService } from './services/medicationAdherenceRisk.service';
+import { MedicalConditionService } from './services/medicalCondition.service';
 
 // Entities
 import { Medication } from '../../entities/medication/medication.entity';
@@ -36,6 +38,7 @@ import { MedicationStreak } from '../../entities/medication/medication-streak.en
 import { DrugInteraction } from '../../entities/medication/drug-interaction.entity';
 import { RefillRequest } from '../../entities/medication/refill-request.entity';
 import { PharmacyInventory } from '../../entities/pharmacy/pharmacy-inventory.entity';
+import { MedicalCondition } from '../../entities/medication/medical-condition.entity';
 
 // External modules
 import { ReminderCoreModule } from '../reminder-core/reminder-core.module';
@@ -55,6 +58,7 @@ import { MedicationAdherenceModule } from '../medication-adherence/medicationAdh
       DrugInteraction,
       RefillRequest,
       PharmacyInventory,
+      MedicalCondition,
     ]),
     ReminderCoreModule,
     UserProfileModule,
@@ -69,6 +73,7 @@ import { MedicationAdherenceModule } from '../medication-adherence/medicationAdh
     DrugInteractionController,
     RefillRequestController,
     PharmacyMedicationController,
+    MedicalConditionController,
   ],
   providers: [
     MedicationCatalogService,
@@ -83,6 +88,7 @@ import { MedicationAdherenceModule } from '../medication-adherence/medicationAdh
     MedicationAdherenceRiskService,
     DrugInteractionService,
     RefillRequestService,
+    MedicalConditionService,
   ],
   exports: [
     MedicationCatalogService,
@@ -97,6 +103,7 @@ import { MedicationAdherenceModule } from '../medication-adherence/medicationAdh
     MedicationAdherenceRiskService,
     DrugInteractionService,
     RefillRequestService,
+    MedicalConditionService,
   ],
 })
 export class MedicationModule {}

@@ -12,14 +12,18 @@ import {
 import { Patient } from '../user-profiles/patient.entity';
 import { Medication } from './medication.entity';
 
+import { MedicalCondition } from './medical-condition.entity';
+
 @Entity({ schema: 'medication', name: 'patient_medications' })
 @Index(['patient_id'])
 @Index(['medication_id'])
 @Index(['patient_id', 'is_active'])
-@Index(['patient_id', 'medication_id'])
+// UQ_patient_medications_active needs to be modified or handled carefully.
+// If medication_id is nullable, unique constraint on (patient_id, medication_id) might not work exactly as intended if we want uniqueness for custom_name as well.
+// But for now, we'll keep the DB schema updates simple and follow the plan.
 @Index('UQ_patient_medications_active', ['patient_id', 'medication_id'], {
   unique: true,
-  where: '"is_active" = true',
+  where: '"is_active" = true AND "medication_id" IS NOT NULL',
 })
 export class PatientMedication {
   @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })
@@ -28,11 +32,20 @@ export class PatientMedication {
   @Column({ type: 'uuid', name: 'patient_id' })
   patient_id: string;
 
-  @Column({ type: 'uuid', name: 'medication_id' })
-  medication_id: string;
+  @Column({ type: 'uuid', nullable: true, name: 'medication_id' })
+  medication_id: string | null;
 
   @Column({ type: 'varchar', length: 255, nullable: true, name: 'custom_name' })
   custom_name: string | null;
+
+  @Column({ type: 'varchar', length: 50, default: 'CATALOG', name: 'condition_state' })
+  condition_state: 'CATALOG' | 'PREFER_NOT_TO_SAY' | 'OTHER';
+
+  @Column({ type: 'uuid', nullable: true, name: 'condition_id' })
+  condition_id: string | null;
+
+  @Column({ type: 'varchar', length: 255, nullable: true, name: 'condition_custom' })
+  condition_custom: string | null;
 
   @Column({ type: 'boolean', default: true, name: 'is_active' })
   is_active: boolean;
@@ -47,7 +60,11 @@ export class PatientMedication {
   @JoinColumn({ name: 'patient_id' })
   patient: Patient;
 
-  @ManyToOne(() => Medication, { onDelete: 'RESTRICT' })
+  @ManyToOne(() => Medication, { nullable: true, onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'medication_id' })
-  medication: Medication;
+  medication: Medication | null;
+
+  @ManyToOne(() => MedicalCondition, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'condition_id' })
+  condition: MedicalCondition | null;
 }
