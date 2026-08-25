@@ -55,6 +55,9 @@ import { User } from './entities/auth/user.entity';
 import { ChatConversation } from './entities/communication/chat-conversation.entity';
 import { ChatMessage } from './entities/communication/chat-message.entity';
 import { ConversationParticipant } from './entities/communication/conversation-participant.entity';
+import { Connection } from './entities/connection/connection.entity';
+import { ConnectionAudit } from './entities/connection/connectionAudit.entity';
+import { ConnectionRequest } from './entities/connection/connectionRequest.entity';
 import { MeasurementDefinition } from './entities/measurement/measurement-definition.entity';
 import { MeasurementPlan } from './entities/measurement/measurement-plan.entity';
 import { MeasurementRecipient } from './entities/measurement/measurement-recipient.entity';
@@ -131,6 +134,9 @@ export const ENTITIES = [
   ChatConversation,
   ChatMessage,
   ConversationParticipant,
+  Connection,
+  ConnectionAudit,
+  ConnectionRequest,
   MeasurementDefinition,
   MeasurementPlan,
   MeasurementRecipient,

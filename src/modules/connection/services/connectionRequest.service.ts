@@ -1,0 +1,435 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  GoneException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource, LessThan, Repository } from 'typeorm';
+import { ConnectionRequest } from '../entities/connectionRequest.entity';
+import {
+  ConnectionRequestStatus,
+} from '../enums/connection-request-status.enum';
+import {
+  ConnectionTargetType,
+  ConnectionType,
+} from '../enums/connection-type.enum';
+import { ConnectionAuditService } from './connectionAudit.service';
+import { ConnectionCodeService } from './connectionCode.service';
+
+/**
+ * Service response shape for connection request creation.
+ *
+ * Includes the plaintext code and qr_ref (returned ONCE at creation).
+ */
+export interface CreatedConnectionRequest {
+  id: string;
+  connection_type: ConnectionType;
+  target_type: ConnectionTargetType;
+  requested_permissions: string[];
+  code: string;             // PLAINTEXT — returned only here
+  qr_ref: string;           // PLAINTEXT — returned only here
+  expires_at: string;
+  status: ConnectionRequestStatus;
+  created_at: string;
+}
+
+/**
+ * Lookup result: connection request + non-sensitive requester identity.
+ */
+export interface LookupResult {
+  connection_request: {
+    id: string;
+    connection_type: ConnectionType;
+    target_type: ConnectionTargetType;
+    requested_permissions: string[];
+    expires_at: string;
+    status: ConnectionRequestStatus;
+  };
+  requester_identity: {
+    display_name: string;
+    avatar_url?: string;
+    account_type: 'patient' | 'caregiver' | 'doctor' | 'pharmacy';
+  };
+}
+
+export interface AuthenticatedActor {
+  user_id: string;
+  role: 'patient' | 'caregiver' | 'pharmacist' | 'doctor' | 'admin' | 'support';
+}
+
+export interface ResolvedActor {
+  account_id: string;
+  person_id: string;
+  person_type: 'patient' | 'caregiver' | 'pharmacist' | 'doctor';
+}
+
+@Injectable()
+export class ConnectionRequestService {
+  private readonly logger = new Logger(ConnectionRequestService.name);
+  private readonly TTL_MINUTES: number;
+  private readonly MAX_ACTIVE_REQUESTS_PER_USER = 5;
+
+  constructor(
+    @InjectRepository(ConnectionRequest)
+    private readonly requestRepo: Repository<ConnectionRequest>,
+    private readonly dataSource: DataSource,
+    private readonly codeService: ConnectionCodeService,
+    private readonly auditService: ConnectionAuditService,
+    configService: ConfigService,
+  ) {
+    this.TTL_MINUTES = Number(
+      configService.get<string>('CONNECTION_CODE_TTL_MINUTES') ?? '10',
+    );
+  }
+
+  /**
+   * Create a new ConnectionRequest.
+   *
+   * - Generates a 6-digit code and an opaque QR ref
+   * - Hashes both for storage
+   * - Returns the plaintext values ONCE (caller must display them immediately)
+   */
+  async create(
+    actor: ResolvedActor,
+    connectionType: ConnectionType,
+    targetType: ConnectionTargetType,
+    requestedPermissions: string[],
+  ): Promise<CreatedConnectionRequest> {
+    // 1. Enforce max active requests per user
+    const activeCount = await this.requestRepo.count({
+      where: {
+        requester_account_id: actor.account_id,
+        status: ConnectionRequestStatus.PENDING,
+      },
+    });
+    if (activeCount >= this.MAX_ACTIVE_REQUESTS_PER_USER) {
+      throw new ConflictException(
+        `You have ${activeCount} pending connection requests. Please wait or cancel one before creating a new one.`,
+      );
+    }
+
+    // 2. Generate plaintext values
+    const code = this.codeService.generateCode();
+    const qrRef = this.codeService.generateQrRef();
+    const codeHash = this.codeService.hash(code);
+    const qrRefHash = this.codeService.hash(qrRef);
+    const expiresAt = new Date(Date.now() + this.TTL_MINUTES * 60_000);
+
+    // 3. Save (code_hash + qr_ref_hash only)
+    const request = this.requestRepo.create({
+      requester_account_id: actor.account_id,
+      requester_person_id: actor.person_id,
+      connection_type: connectionType,
+      target_type: targetType,
+      requested_permissions: requestedPermissions,
+      code_hash: codeHash,
+      qr_ref_hash: qrRefHash,
+      expires_at: expiresAt,
+      consumed_at: null,
+      status: ConnectionRequestStatus.PENDING,
+    });
+    const saved = await this.requestRepo.save(request);
+
+    // 4. Audit
+    await this.auditService.record(
+      'CONNECTION_REQUEST_CREATED',
+      actor.account_id,
+      {
+        connectionRequestId: saved.id,
+        metadata: {
+          connection_type: connectionType,
+          target_type: targetType,
+          permissions_count: requestedPermissions.length,
+          expires_at: expiresAt.toISOString(),
+        },
+      },
+    );
+
+    return {
+      id: saved.id,
+      connection_type: connectionType,
+      target_type: targetType,
+      requested_permissions: requestedPermissions,
+      code,
+      qr_ref: qrRef,
+      expires_at: expiresAt.toISOString(),
+      status: ConnectionRequestStatus.PENDING,
+      created_at: saved.created_at.toISOString(),
+    };
+  }
+
+  /**
+   * Look up a ConnectionRequest by code or qr_ref.
+   *
+   * Returns non-sensitive requester identity.
+   * Throws:
+   *   - 404 NOT_FOUND if not found
+   *   - 410 GONE if expired or consumed
+   *   - 403 FORBIDDEN if self-lookup
+   *   - 400 BAD_REQUEST if neither code nor qr_ref provided
+   */
+  async lookup(
+    actor: AuthenticatedActor,
+    code?: string,
+    qrRef?: string,
+  ): Promise<LookupResult> {
+    if (!code && !qrRef) {
+      throw new BadRequestException(
+        'Either code or qr_ref must be provided',
+      );
+    }
+
+    // Find by hash
+    const hash = code
+      ? this.codeService.hash(code)
+      : this.codeService.hash(qrRef!);
+
+    const whereCondition = code
+      ? { code_hash: hash }
+      : { qr_ref_hash: hash };
+
+    const request = await this.requestRepo.findOne({
+      where: whereCondition,
+    });
+
+    if (!request) {
+      await this.auditService.record('CONNECTION_LOOKUP_FAILED', actor.user_id, {
+        metadata: { lookup_type: code ? 'code' : 'qr_ref' },
+      });
+      throw new NotFoundException('Connection request not found');
+    }
+
+    // Self-connection check
+    if (request.requester_account_id === actor.user_id) {
+      throw new ForbiddenException(
+        'You cannot connect to your own account',
+      );
+    }
+
+    // Status checks
+    if (request.status !== ConnectionRequestStatus.PENDING) {
+      throw new GoneException(
+        `This connection request is ${request.status} and cannot be used`,
+      );
+    }
+    if (request.expires_at.getTime() < Date.now()) {
+      // Mark as expired (lazy)
+      await this.requestRepo.update(
+        { id: request.id },
+        { status: ConnectionRequestStatus.EXPIRED },
+      );
+      await this.auditService.record(
+        'CONNECTION_EXPIRED',
+        actor.user_id,
+        { connectionRequestId: request.id },
+      );
+      throw new GoneException('This connection request has expired');
+    }
+
+    // Audit
+    await this.auditService.record(
+      code ? 'CONNECTION_CODE_USED' : 'CONNECTION_QR_SCANNED',
+      actor.user_id,
+      { connectionRequestId: request.id },
+    );
+
+    // Return non-sensitive identity. The real identity resolution is
+    // delegated to the controller, which can enrich from Patient/Caregiver
+    // services.
+    return {
+      connection_request: {
+        id: request.id,
+        connection_type: request.connection_type,
+        target_type: request.target_type,
+        requested_permissions: request.requested_permissions,
+        expires_at: request.expires_at.toISOString(),
+        status: request.status,
+      },
+      requester_identity: {
+        display_name: 'کاربر', // Placeholder — enriched by controller
+        avatar_url: undefined,
+        account_type: 'patient',
+      },
+    };
+  }
+
+  async getById(id: string): Promise<ConnectionRequest> {
+    const request = await this.requestRepo.findOne({ where: { id } });
+    if (!request) {
+      throw new NotFoundException('Connection request not found');
+    }
+    return request;
+  }
+
+  /**
+   * Accept a ConnectionRequest.
+   *
+   * Uses a transaction to atomically:
+   *   1. Lock the request row
+   *   2. Validate (status pending, not expired, not self)
+   *   3. Mark as accepted (consumed)
+   *   4. Caller will then create Connection in same transaction
+   */
+  async acceptInTransaction(
+    requestId: string,
+    acceptorAccountId: string,
+  ): Promise<ConnectionRequest> {
+    return this.dataSource.transaction(async (manager) => {
+      const request = await manager
+        .createQueryBuilder(ConnectionRequest, 'cr')
+        .setLock('pessimistic_write')
+        .where('cr.id = :id', { id: requestId })
+        .getOne();
+
+      if (!request) {
+        throw new NotFoundException('Connection request not found');
+      }
+      if (request.requester_account_id === acceptorAccountId) {
+        throw new ForbiddenException(
+          'You cannot accept your own connection request',
+        );
+      }
+      if (request.status !== ConnectionRequestStatus.PENDING) {
+        throw new GoneException(
+          `This connection request is ${request.status} and cannot be accepted`,
+        );
+      }
+      if (request.expires_at.getTime() < Date.now()) {
+        await manager.update(
+          ConnectionRequest,
+          { id: request.id },
+          { status: ConnectionRequestStatus.EXPIRED },
+        );
+        throw new GoneException('This connection request has expired');
+      }
+
+      await manager.update(
+        ConnectionRequest,
+        { id: request.id },
+        {
+          status: ConnectionRequestStatus.ACCEPTED,
+          consumed_at: new Date(),
+        },
+      );
+      return { ...request, status: ConnectionRequestStatus.ACCEPTED, consumed_at: new Date() };
+    });
+  }
+
+  async reject(requestId: string, actorAccountId: string): Promise<void> {
+    const request = await this.getById(requestId);
+    if (request.requester_account_id === actorAccountId) {
+      throw new ForbiddenException(
+        'You cannot reject your own connection request',
+      );
+    }
+    if (request.status !== ConnectionRequestStatus.PENDING) {
+      throw new GoneException(
+        `This connection request is already ${request.status}`,
+      );
+    }
+    await this.requestRepo.update(
+      { id: requestId },
+      { status: ConnectionRequestStatus.REJECTED },
+    );
+    await this.auditService.record(
+      'CONNECTION_REJECTED',
+      actorAccountId,
+      { connectionRequestId: requestId },
+    );
+  }
+
+  async revoke(requestId: string, actorAccountId: string): Promise<void> {
+    const request = await this.getById(requestId);
+    if (request.requester_account_id !== actorAccountId) {
+      throw new ForbiddenException(
+        'Only the requester can revoke a connection request',
+      );
+    }
+    if (request.status !== ConnectionRequestStatus.PENDING) {
+      throw new GoneException(
+        `This connection request is already ${request.status}`,
+      );
+    }
+    await this.requestRepo.update(
+      { id: requestId },
+      { status: ConnectionRequestStatus.REVOKED },
+    );
+    await this.auditService.record(
+      'CONNECTION_REVOKED',
+      actorAccountId,
+      { connectionRequestId: requestId },
+    );
+  }
+
+  /**
+   * Regenerate: revoke current, create new.
+   * Returns the new request (with new code + qr_ref).
+   */
+  async regenerate(
+    requestId: string,
+    actor: ResolvedActor,
+  ): Promise<CreatedConnectionRequest> {
+    const old = await this.getById(requestId);
+    if (old.requester_account_id !== actor.account_id) {
+      throw new ForbiddenException(
+        'Only the requester can regenerate a connection request',
+      );
+    }
+    if (old.status !== ConnectionRequestStatus.PENDING) {
+      throw new GoneException(
+        `This connection request is ${old.status} and cannot be regenerated`,
+      );
+    }
+    // Revoke old
+    await this.requestRepo.update(
+      { id: requestId },
+      { status: ConnectionRequestStatus.REVOKED },
+    );
+    await this.auditService.record(
+      'CONNECTION_REVOKED',
+      actor.account_id,
+      {
+        connectionRequestId: requestId,
+        metadata: { reason: 'regenerated' },
+      },
+    );
+    // Create new (audit "regenerated" as well)
+    const created = await this.create(
+      actor,
+      old.connection_type,
+      old.target_type,
+      old.requested_permissions,
+    );
+    await this.auditService.record(
+      'CONNECTION_REGENERATED',
+      actor.account_id,
+      {
+        connectionRequestId: created.id,
+        metadata: { previous_request_id: requestId },
+      },
+    );
+    return created;
+  }
+
+  /**
+   * Cleanup: mark expired requests as EXPIRED.
+   * Should be called periodically (cron).
+   */
+  async cleanupExpired(): Promise<number> {
+    const result = await this.requestRepo
+      .createQueryBuilder()
+      .update(ConnectionRequest)
+      .set({ status: ConnectionRequestStatus.EXPIRED })
+      .where('status = :pending', {
+        pending: ConnectionRequestStatus.PENDING,
+      })
+      .andWhere('expires_at < :now', { now: new Date() })
+      .execute();
+    return result.affected || 0;
+  }
+}

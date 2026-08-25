@@ -1,0 +1,48 @@
+import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { Connection } from './entities/connection.entity';
+import { ConnectionAudit } from './entities/connectionAudit.entity';
+import { ConnectionRequest } from './entities/connectionRequest.entity';
+import { ConnectionAuditService } from './services/connectionAudit.service';
+import { ConnectionCodeService } from './services/connectionCode.service';
+import { ConnectionRequestService } from './services/connectionRequest.service';
+import { ConnectionService } from './services/connection.service';
+import { ConnectionController } from './controllers/connection.controller';
+import { ConnectionRequestController } from './controllers/connectionRequest.controller';
+import { ConnectionRolesGuard } from './guards/connection-roles.guard';
+
+/**
+ * ConnectionModule — Generic Connection System (V1.1.0 additive).
+ *
+ * V1 use case: Caregiver.
+ * V1.1+ will add: Doctor, Pharmacy, Family, Clinic, Treatment Team.
+ *
+ * Architecture:
+ *   - 3 entities: ConnectionRequest, Connection, ConnectionAudit
+ *   - 4 services: Code, Request, Connection, Audit
+ *   - 2 controllers: ConnectionRequest (lifecycle), Connection (post-accept)
+ *   - 1 guard: roles (light; primary authorization is at service layer)
+ *
+ * Security:
+ *   - Code/QR ref hashed in DB (SHA-256)
+ *   - Constant-time comparison
+ *   - Rate limiting on /lookup (5 per minute per account)
+ *   - Single-use enforcement
+ *   - TTL enforced (default 10 min, configurable)
+ *   - Self-connection rejected
+ *   - Duplicate connection rejected
+ *   - All events audited
+ */
+@Module({
+  imports: [TypeOrmModule.forFeature([Connection, ConnectionRequest, ConnectionAudit])],
+  controllers: [ConnectionController, ConnectionRequestController],
+  providers: [
+    ConnectionCodeService,
+    ConnectionRequestService,
+    ConnectionService,
+    ConnectionAuditService,
+    ConnectionRolesGuard,
+  ],
+  exports: [ConnectionService, ConnectionRequestService, ConnectionCodeService],
+})
+export class ConnectionModule {}

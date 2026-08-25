@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Salamat API
-  version: 1.0.0
+  version: 1.1.0
   description: |
     Salamat Backend API (V1).
 
@@ -41,6 +41,8 @@ tags:
     description: Authentication & user session
   - name: userProfile
     description: Patient, caregiver, pharmacist profile management
+  - name: connection
+    description: Generic connection system (V1.1.0) — Caregiver as first use case
   - name: medication
     description: Medication catalog, plans, intake, inventory, refills
   - name: medication-adherence
@@ -2413,6 +2415,272 @@ paths:
         '200':
           description: Preferences updated
 
+
+  # ======================================================================
+  # Connection (V1.1.0 — Generic)
+  # ======================================================================
+  /connection-requests:
+    post:
+      tags: [connection]
+      summary: Create a connection request (returns 6-digit code + QR ref)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateConnectionRequestDto'
+      responses:
+        '201':
+          description: Connection request created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectionRequestResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    get:
+      tags: [connection]
+      summary: Get a connection request by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Connection request details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectionRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /connection-requests/lookup:
+    get:
+      tags: [connection]
+      summary: Look up a connection request by 6-digit code or QR ref
+      description: |
+        Receiver (Caregiver) provides either `code` (6-digit) or `qr_ref` (opaque).
+        Returns non-sensitive requester identity for confirmation before accept.
+        Rate-limited to 5 per minute per account.
+      parameters:
+        - name: code
+          in: query
+          schema: { type: string, pattern: '^[0-9]{6}$' }
+        - name: qr_ref
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Connection request found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectionRequestLookupResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          $ref: '#/components/responses/Gone'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /connection-requests/{id}/regenerate:
+    post:
+      tags: [connection]
+      summary: Regenerate a connection request (revokes old, creates new)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '201':
+          description: New connection request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectionRequestResponse'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          $ref: '#/components/responses/Gone'
+
+  /connection-requests/{id}:
+    delete:
+      tags: [connection]
+      summary: Revoke a pending connection request (requester only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Revoked
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          $ref: '#/components/responses/Gone'
+
+  /connection-requests/{id}/accept:
+    post:
+      tags: [connection]
+      summary: Accept a connection request (creates Connection)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Connection established
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Connection'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Gone'
+
+  /connection-requests/{id}/reject:
+    post:
+      tags: [connection]
+      summary: Reject a connection request
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Rejected
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          $ref: '#/components/responses/Gone'
+
+  /connections:
+    get:
+      tags: [connection]
+      summary: List connections (filtered by type, status, paginated)
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [caregiver, doctor, pharmacy, family_member, clinic, treatment_team]
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, revoked]
+      responses:
+        '200':
+          description: List of connections
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Connection'
+                  page: { type: integer }
+                  limit: { type: integer }
+                  total: { type: integer }
+                  total_pages: { type: integer }
+
+  /connections/{id}:
+    get:
+      tags: [connection]
+      summary: Get a connection by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Connection details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Connection'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [connection]
+      summary: Revoke a connection (data owner only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Revoked
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /connections/{id}/permissions:
+    patch:
+      tags: [connection]
+      summary: Update connection permissions (data owner only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateConnectionPermissionsDto'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Connection'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   # ======================================================================
   # Communication (NOT IMPLEMENTED)
   # ======================================================================
@@ -2501,6 +2769,13 @@ components:
             $ref: '#/components/schemas/ErrorResponse'
     NotImplemented:
       description: Endpoint stubbed (V1.1+)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+    Gone:
+      description: Resource is no longer available (e.g. expired code)
       content:
         application/json:
           schema:
@@ -3564,3 +3839,110 @@ components:
         permissions:
           type: array
           items: { type: string }
+    # ---------- Connection (V1.1.0) ----------
+    CreateConnectionRequestDto:
+      type: object
+      required: [connection_type, target_type, requested_permissions]
+      properties:
+        connection_type:
+          type: string
+          enum: [caregiver]
+          default: caregiver
+        target_type:
+          type: string
+          enum: [patient]
+          default: patient
+        requested_permissions:
+          type: array
+          minItems: 1
+          items: { type: string }
+
+    ConnectionRequestResponse:
+      type: object
+      required: [id, connection_type, target_type, requested_permissions, code, qr_ref, expires_at, status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        connection_type:
+          type: string
+          enum: [caregiver, doctor, pharmacy, family_member, clinic, treatment_team]
+        target_type:
+          type: string
+          enum: [patient]
+        requested_permissions:
+          type: array
+          items: { type: string }
+        code:
+          type: string
+          description: '6-digit numeric code (PLAIN, returned ONLY at creation)'
+          example: '482731'
+        qr_ref:
+          type: string
+          description: 'Opaque base64url reference for QR scanning (PLAIN, returned ONLY at creation)'
+        expires_at: { type: string, format: date-time }
+        status:
+          type: string
+          enum: [pending, accepted, rejected, expired, revoked]
+        created_at: { type: string, format: date-time }
+
+    ConnectionRequestLookupResponse:
+      type: object
+      required: [connection_request, requester_identity]
+      properties:
+        connection_request:
+          type: object
+          required: [id, connection_type, target_type, requested_permissions, expires_at, status]
+          properties:
+            id: { type: string, format: uuid }
+            connection_type:
+              type: string
+              enum: [caregiver, doctor, pharmacy, family_member, clinic, treatment_team]
+            target_type:
+              type: string
+              enum: [patient]
+            requested_permissions:
+              type: array
+              items: { type: string }
+            expires_at: { type: string, format: date-time }
+            status:
+              type: string
+              enum: [pending]
+        requester_identity:
+          type: object
+          required: [display_name, account_type]
+          properties:
+            display_name: { type: string }
+            avatar_url: { type: string, nullable: true }
+            account_type:
+              type: string
+              enum: [patient, caregiver, doctor, pharmacy]
+
+    UpdateConnectionPermissionsDto:
+      type: object
+      required: [permissions]
+      properties:
+        permissions:
+          type: array
+          minItems: 1
+          items: { type: string }
+
+    Connection:
+      type: object
+      required: [id, requester_person_id, acceptor_account_id, acceptor_person_id, target_person_id, connection_type, permissions, status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        requester_person_id: { type: string, format: uuid }
+        acceptor_account_id: { type: string, format: uuid }
+        acceptor_person_id: { type: string, format: uuid }
+        target_person_id: { type: string, format: uuid }
+        connection_type:
+          type: string
+          enum: [caregiver, doctor, pharmacy, family_member, clinic, treatment_team]
+        permissions:
+          type: array
+          items: { type: string }
+        status:
+          type: string
+          enum: [active, revoked]
+        created_at: { type: string, format: date-time }
+        revoked_at: { type: string, format: date-time, nullable: true }
+
