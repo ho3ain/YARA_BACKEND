@@ -1,0 +1,97 @@
+# OpenAPI Contract Validation
+# Phase 4F / P4-CONTRACT-VALIDATION-04
+#
+# This workflow runs on every PR and push to main. It enforces the V1.0.0 API
+# contract by running three independent checks:
+#   1. openapi:lint        - validates the spec structure and references
+#   2. openapi:validate-paths - cross-checks spec paths against source code
+#   3. openapi:diff        - compares PR branch spec to main baseline (breaking-change detection)
+#
+# If any check fails, the PR is blocked from merging. To intentionally introduce
+# a breaking change, update the baseline (openapi/openapi-v1.baseline.yaml) and
+# document it in openapi/CHANGELOG.md.
+
+name: OpenAPI Contract Lint
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - 'openapi/**'
+      - 'src/modules/**/controllers/**'
+      - 'src/modules/**/dto/**'
+      - 'scripts/openapi-*.py'
+      - '.github/workflows/contract-lint.yml'
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - 'openapi/**'
+      - 'src/modules/**/controllers/**'
+      - 'src/modules/**/dto/**'
+      - 'scripts/openapi-*.py'
+      - '.github/workflows/contract-lint.yml'
+
+jobs:
+  contract-lint:
+    name: Lint OpenAPI spec
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # full history for diff against main
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install PyYAML
+        run: pip install pyyaml
+
+      - name: Lint OpenAPI spec
+        run: python3 scripts/openapi-lint.py
+
+      - name: Cross-check paths against source
+        run: python3 scripts/openapi-validate-paths.py
+
+      - name: Diff against baseline (PR only)
+        if: github.event_name == 'pull_request'
+        run: |
+          if [ -f openapi/openapi-v1.baseline.yaml ]; then
+            echo "Comparing PR spec to baseline..."
+            python3 scripts/openapi-diff.py \
+              --baseline openapi/openapi-v1.baseline.yaml \
+              --current openapi/openapi-v1.yaml \
+              --output /tmp/openapi-diff.md
+            echo "---DIFF REPORT---"
+            cat /tmp/openapi-diff.md
+          else
+            echo "No baseline found at openapi/openapi-v1.baseline.yaml; skipping diff."
+            echo "To enable diff, run: npm run openapi:baseline"
+          fi
+
+      - name: Diff against main branch
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch origin main
+          git show origin/main:openapi/openapi-v1.yaml > /tmp/main-spec.yaml 2>/dev/null || {
+            echo "No spec on main; skipping cross-branch diff."
+            exit 0
+          }
+          python3 scripts/openapi-diff.py \
+            --baseline /tmp/main-spec.yaml \
+            --current openapi/openapi-v1.yaml \
+            --output /tmp/main-diff.md
+          echo "---DIFF vs MAIN---"
+          cat /tmp/main-diff.md
+
+      - name: Upload diff report (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: openapi-diff-report
+          path: /tmp/openapi-diff.md
+          if-no-files-found: ignore

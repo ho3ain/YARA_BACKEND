@@ -296,23 +296,6 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-    get:
-      tags: [routine]
-      summary: List routines (today)
-      parameters:
-        - $ref: '#/components/parameters/PageParam'
-        - $ref: '#/components/parameters/LimitParam'
-      responses:
-        '200':
-          description: List of routines for today
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Routine'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
 
   /routines/{id}:
     get:
@@ -606,6 +589,23 @@ paths:
         '200':
           description: PatientMedication deleted
 
+  /medication/my/{patientMedicationId}/adherence:
+    get:
+      tags: [medication]
+      summary: Get adherence summary for a PatientMedication
+      parameters:
+        - name: patientMedicationId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Adherence summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdherenceReport'
+
   /medication/my/intake:
     post:
       tags: [medication]
@@ -761,7 +761,7 @@ paths:
                 items:
                   $ref: '#/components/schemas/DrugInteraction'
 
-  /medication/intake-logs/{patientMedicationId}:
+  /medication/my/intake-logs/{patientMedicationId}:
     get:
       tags: [medication]
       summary: List intake logs for a PatientMedication
@@ -783,7 +783,7 @@ paths:
   /medication/stats:
     get:
       tags: [medication]
-      summary: [STUB] Get pharmacy dashboard stats
+      summary: '[STUB] Get pharmacy dashboard stats'
       description: '**Not implemented in V1.** Returns 501 Not Implemented.'
       responses:
         '501':
@@ -1304,21 +1304,6 @@ paths:
   # Reminder
   # ======================================================================
   /reminders:
-    get:
-      tags: [reminder-core]
-      summary: List reminders
-      parameters:
-        - $ref: '#/components/parameters/PageParam'
-        - $ref: '#/components/parameters/LimitParam'
-      responses:
-        '200':
-          description: List of reminders
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Reminder'
     post:
       tags: [reminder-core]
       summary: Create a reminder
@@ -1506,7 +1491,7 @@ paths:
   /admin/reminders:
     get:
       tags: [reminder-core-admin]
-      summary: Admin: list all reminders
+      summary: 'Admin: list all reminders'
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/LimitParam'
@@ -1523,7 +1508,7 @@ paths:
   /admin/reminders/{id}:
     get:
       tags: [reminder-core-admin]
-      summary: Admin: get a reminder
+      summary: 'Admin: get a reminder'
       parameters:
         - name: id
           in: path
@@ -1534,7 +1519,7 @@ paths:
           description: Reminder details
     delete:
       tags: [reminder-core-admin]
-      summary: Admin: delete a reminder
+      summary: 'Admin: delete a reminder'
       parameters:
         - name: id
           in: path
@@ -1547,7 +1532,7 @@ paths:
   /admin/reminders/{id}/trigger:
     post:
       tags: [reminder-core-admin]
-      summary: Admin: manually trigger a reminder
+      summary: 'Admin: manually trigger a reminder'
       parameters:
         - name: id
           in: path
@@ -1560,7 +1545,7 @@ paths:
   /admin/reminders/{id}/cancel:
     put:
       tags: [reminder-core-admin]
-      summary: Admin: cancel a reminder
+      summary: 'Admin: cancel a reminder'
       parameters:
         - name: id
           in: path
@@ -1573,7 +1558,7 @@ paths:
   /admin/reminders/scheduler/run-now:
     post:
       tags: [reminder-core-admin]
-      summary: Admin: run the reminder scheduler immediately
+      summary: 'Admin: run the reminder scheduler immediately'
       responses:
         '200':
           description: Scheduler ran
@@ -1703,7 +1688,7 @@ paths:
   /admin/notifications:
     post:
       tags: [notification-admin]
-      summary: Admin: create a notification
+      summary: 'Admin: create a notification'
       requestBody:
         required: true
         content:
@@ -2060,6 +2045,85 @@ paths:
                 items:
                   type: object
 
+  /pharmacist/refills:
+    get:
+      tags: [prescription]
+      summary: List pharmacist refill queue
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: List of pending refills
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+
+  /pharmacist/refills/{id}/approve:
+    post:
+      tags: [prescription]
+      summary: Approve a refill request
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Refill approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefillRequest'
+
+  /pharmacist/refills/{id}/reject:
+    post:
+      tags: [prescription]
+      summary: Reject a refill request
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  maxLength: 1000
+      responses:
+        '200':
+          description: Refill rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefillRequest'
+
+  /pharmacist/refills/{id}/fulfill:
+    post:
+      tags: [prescription]
+      summary: Fulfill a refill request
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Refill fulfilled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefillRequest'
+
   # ======================================================================
   # User Profile
   # ======================================================================
@@ -2358,8 +2422,8 @@ paths:
       summary: '[STUB] Communication endpoints (not implemented in V1)'
       description: '**The CommunicationController is an empty stub.** No endpoints are exposed in V1. This documentation is a placeholder.'
       responses:
-        '404':
-          $ref: '#/components/responses/NotFound'
+        '501':
+          $ref: '#/components/responses/NotImplemented'
 
 components:
   securitySchemes:
