@@ -17,7 +17,7 @@ import { FilterNotificationDto } from '../dto/filter-notification.dto';
 
 import { Notification as NotificationEntity } from '../../../entities/notification/notification.entity';
 
-import { ApiTags } from '@nestjs/swagger';
+import {ApiTags, ApiBearerAuth} from '@nestjs/swagger';
 
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
@@ -35,12 +35,14 @@ export class NotificationController {
     private readonly statusService: NotificationStatusService,
   ) {}
 
+  @ApiBearerAuth('bearer')
   @Get('unread-count')
   @Roles(UserRole.PATIENT, UserRole.ADMIN)
   async getUnreadCount(@AuthUser() actor: AuthenticatedUser) {
     return this.queryService.getUnreadCount(actor.user_id);
   }
 
+  @ApiBearerAuth('bearer')
   @Get()
   @Roles(UserRole.PATIENT, UserRole.ADMIN)
   async findAll(

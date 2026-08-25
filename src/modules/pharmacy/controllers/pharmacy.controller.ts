@@ -34,6 +34,7 @@ export class PharmacyController {
    * Create a pharmacy. Only ADMIN or PHARMACIST may create. The
    * canonical owner identity is `Pharmacist.pharmacist_id` (PHA-001).
    */
+  @ApiBearerAuth('bearer')
   @Post()
   @Roles(UserRole.ADMIN, UserRole.PHARMACIST)
   async createPharmacy(
@@ -43,6 +44,7 @@ export class PharmacyController {
     return this.pharmacyService.createPharmacy(user.user_id, dto);
   }
 
+  @ApiBearerAuth('bearer')
   @Patch(':pharmacy_id')
   @Roles(UserRole.ADMIN, UserRole.PHARMACIST)
   async updatePharmacy(

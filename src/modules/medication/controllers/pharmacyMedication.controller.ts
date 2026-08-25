@@ -9,11 +9,13 @@ import {
   Patch,
   UseGuards,
 } from '@nestjs/common';
+import {ApiTags, ApiBearerAuth} from '@nestjs/swagger';
 
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 
+@ApiTags('medication')
 @Controller('medication')
 @UseGuards(JwtAccessGuard, RolesGuard)
 export class PharmacyMedicationController {
@@ -23,6 +25,7 @@ export class PharmacyMedicationController {
    * instead of a misleading 200 with a placeholder body.
    * Tracked for V1.1 / out-of-scope.
    */
+  @ApiBearerAuth('bearer')
   @Get('stats')
   @Roles('pharmacist')
   getDashboardStats(): never {
@@ -35,6 +38,7 @@ export class PharmacyMedicationController {
    * Stub: pharmacy analytics — temporarily disabled after refactor.
    * Returns 501 Not Implemented. Tracked for V1.1.
    */
+  @ApiBearerAuth('bearer')
   @Get('pharmacy/analytics')
   @Roles('pharmacist')
   getPharmacyAnalytics(): never {

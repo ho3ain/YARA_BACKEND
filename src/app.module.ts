@@ -23,6 +23,8 @@ import { RoutineModule } from './modules/routine/routine.module';
 import { SecurityModule, IdempotencyMiddleware } from './modules/security/security.module';
 import { DbContextMiddleware } from './modules/security/middleware/db-context.middleware';
 
+import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
+
 import { LoggingModule } from './utils/logging.module';
 
 /**
@@ -133,6 +135,12 @@ export class AppModule implements NestModule {
   private readonly logger = new Logger(AppModule.name);
 
   configure(consumer: MiddlewareConsumer) {
+    // Phase 4C / P4-ERROR-02: Request ID middleware (global).
+    // Generates or echoes X-Request-Id header for every request.
+    // The ID is available in the request, the response header,
+    // and in the error response body (correlation_id).
+    consumer.apply(RequestIdMiddleware).forRoutes('*');
+
     // Database context (always)
     consumer.apply(DbContextMiddleware).forRoutes('*');
 

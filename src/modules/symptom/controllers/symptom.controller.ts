@@ -37,18 +37,21 @@ export class SymptomController {
     private readonly patientAccess: PatientAccessService,
   ) {}
 
+  @ApiBearerAuth('bearer')
   @Get('catalog')
   @Roles(UserRole.PATIENT, UserRole.ADMIN, UserRole.CAREGIVER)
   async getCatalog() {
     return this.catalogService.findAll();
   }
 
+  @ApiBearerAuth('bearer')
   @Get('catalog/search')
   @Roles(UserRole.PATIENT, UserRole.ADMIN, UserRole.CAREGIVER)
   async search(@Query('q') query: string) {
     return this.catalogService.search(query);
   }
 
+  @ApiBearerAuth('bearer')
   @Post('plans')
   @Roles(UserRole.PATIENT, UserRole.CAREGIVER, UserRole.ADMIN)
   async createPlan(

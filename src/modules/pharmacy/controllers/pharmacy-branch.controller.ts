@@ -30,6 +30,7 @@ export class PharmacyBranchController {
    * PHA-003: the branch is scoped to a Pharmacy; cross-pharmacy
    * creation is rejected by the service.
    */
+  @ApiBearerAuth('bearer')
   @Post()
   @Roles(UserRole.ADMIN, UserRole.PHARMACIST)
   async createBranch(
@@ -39,6 +40,7 @@ export class PharmacyBranchController {
     return this.branchService.createBranch(user.user_id, dto);
   }
 
+  @ApiBearerAuth('bearer')
   @Get('by-pharmacy/:pharmacy_id')
   @Roles(UserRole.PATIENT, UserRole.PHARMACIST, UserRole.ADMIN, UserRole.CAREGIVER)
   async listBranchesByPharmacy(

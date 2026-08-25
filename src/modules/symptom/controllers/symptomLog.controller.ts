@@ -35,6 +35,7 @@ export class SymptomLogController {
     private readonly patientAccess: PatientAccessService,
   ) {}
 
+  @ApiBearerAuth('bearer')
   @Post()
   @Roles(UserRole.PATIENT, UserRole.CAREGIVER, UserRole.ADMIN)
   async createLog(

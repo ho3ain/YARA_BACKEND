@@ -1,0 +1,3502 @@
+openapi: 3.0.3
+info:
+  title: Salamat API
+  version: 1.0.0
+  description: |
+    Salamat Backend API (V1).
+
+    ## Authentication
+    All protected endpoints require `Authorization: Bearer <jwt_access_token>`.
+
+    ## Idempotency
+    Mutating endpoints (POST/PUT/PATCH/DELETE) support the `Idempotency-Key` header
+    for safe retries. Same key + same endpoint = cached response replay.
+
+    ## Request Tracing
+    The `X-Request-Id` header is echoed back in the response and included
+    in the error body as `correlation_id` for support ticket correlation.
+
+    ## Versioning
+    V1 endpoints are stable. Breaking changes require V2.
+
+    ## Notes
+    - This spec is hand-curated based on Phase 4A-4C inventory + DTOs.
+    - Full auto-generated spec requires `npm run openapi:build` with a live DB.
+    - See `docs/api/*.md` for detailed contracts.
+  contact:
+    name: Salamat Backend Team
+  license:
+    name: UNLICENSED
+
+servers:
+  - url: https://api.example.com
+    description: Production
+  - url: https://staging-api.example.com
+    description: Staging
+  - url: http://localhost:3000
+    description: Local development
+
+tags:
+  - name: auth
+    description: Authentication & user session
+  - name: userProfile
+    description: Patient, caregiver, pharmacist profile management
+  - name: medication
+    description: Medication catalog, plans, intake, inventory, refills
+  - name: medication-adherence
+    description: Adherence reports and timeline
+  - name: measurement
+    description: Measurements catalog, plans, records
+  - name: activity
+    description: Activity plans and logs
+  - name: symptom
+    description: Symptom plans and logs
+  - name: routine
+    description: Routine plans, blocks, items, tasks
+  - name: reminder-core
+    description: Reminders today, history, lifecycle
+  - name: reminder-core-admin
+    description: Admin reminder controls
+  - name: notification
+    description: Notifications and preferences
+  - name: notification-admin
+    description: Admin notification controls
+  - name: pharmacy
+    description: Pharmacy and branch management
+  - name: prescription
+    description: Prescription management (pharmacist + patient)
+  - name: communication
+    description: Communication (not implemented in V1)
+
+security:
+  - bearer: []
+
+paths:
+  # ======================================================================
+  # Auth (hand-curated subset)
+  # ======================================================================
+  /auth/register/patient:
+    post:
+      tags: [auth]
+      summary: Register a new patient
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterDto'
+      responses:
+        '201':
+          description: Patient registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /auth/register/pharmacist:
+    post:
+      tags: [auth]
+      summary: Register a new pharmacist
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterDto'
+      responses:
+        '201':
+          description: Pharmacist registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /auth/login:
+    post:
+      tags: [auth]
+      summary: Login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginDto'
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /auth/refresh:
+    post:
+      tags: [auth]
+      summary: Refresh tokens
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenDto'
+      responses:
+        '200':
+          description: New tokens issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/me:
+    get:
+      tags: [auth]
+      summary: Get current authenticated user
+      responses:
+        '200':
+          description: Current user info
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthUser'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/logout:
+    post:
+      tags: [auth]
+      summary: Logout (stateless in V1)
+      responses:
+        '200':
+          description: Logout acknowledged
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+
+  /auth/accept-terms:
+    post:
+      tags: [auth]
+      summary: Accept terms and conditions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptTermsDto'
+      responses:
+        '200':
+          description: Terms accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/profile:
+    patch:
+      tags: [auth]
+      summary: Update current user profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserDto'
+      responses:
+        '200':
+          description: Profile updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/onboarding-status:
+    patch:
+      tags: [auth]
+      summary: Update onboarding status
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [step, completed]
+              properties:
+                step:
+                  type: integer
+                  minimum: 1
+                completed:
+                  type: boolean
+      responses:
+        '200':
+          description: Onboarding status updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  onboarding_status:
+                    type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # ======================================================================
+  # Routine
+  # ======================================================================
+  /routines:
+    post:
+      tags: [routine]
+      summary: Create a routine
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRoutineDto'
+      responses:
+        '201':
+          description: Routine created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Routine'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    get:
+      tags: [routine]
+      summary: List routines (today)
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: List of routines for today
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Routine'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /routines/{id}:
+    get:
+      tags: [routine]
+      summary: Get a routine by id
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Routine with blocks and items
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoutineWithBlocks'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /routines/{routineId}/blocks:
+    post:
+      tags: [routine]
+      summary: Add a block to a routine
+      parameters:
+        - name: routineId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBlockDto'
+      responses:
+        '201':
+          description: Block created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoutineBlock'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /blocks/{blockId}/items:
+    post:
+      tags: [routine]
+      summary: Add an item to a block
+      parameters:
+        - name: blockId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateItemDto'
+      responses:
+        '201':
+          description: Item created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoutineItem'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /routines/today:
+    get:
+      tags: [routine]
+      summary: Get today's routines for current user
+      responses:
+        '200':
+          description: Today's routines
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Routine'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # ======================================================================
+  # Medication
+  # ======================================================================
+  /medication/catalog:
+    get:
+      tags: [medication]
+      summary: List medication catalog
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: brand
+          in: query
+          schema: { type: string }
+        - name: dosageForm
+          in: query
+          schema: { type: string }
+        - name: orderBy
+          in: query
+          schema:
+            type: string
+            enum: [name, brand_name, dosage_form, strength, created_at, updated_at]
+        - name: orderDir
+          in: query
+          schema: { type: string, enum: [ASC, DESC] }
+      responses:
+        '200':
+          description: List of medications
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Medication'
+    post:
+      tags: [medication]
+      summary: Create a medication (pharmacist only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMedicationDto'
+      responses:
+        '201':
+          description: Medication created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Medication'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /medication/catalog/{medicationId}:
+    get:
+      tags: [medication]
+      summary: Get a medication by id
+      parameters:
+        - name: medicationId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Medication details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Medication'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [medication]
+      summary: Update a medication (pharmacist only)
+      parameters:
+        - name: medicationId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMedicationDto'
+      responses:
+        '200':
+          description: Medication updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Medication'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    delete:
+      tags: [medication]
+      summary: Delete a medication (pharmacist only)
+      parameters:
+        - name: medicationId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Medication deleted
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /medication/my:
+    get:
+      tags: [medication]
+      summary: List patient medications
+      parameters:
+        - name: patient_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: is_active
+          in: query
+          schema: { type: boolean }
+        - name: medication_id
+          in: query
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: List of PatientMedications
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PatientMedication'
+    post:
+      tags: [medication]
+      summary: Create a PatientMedication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePatientMedicationDto'
+      responses:
+        '201':
+          description: PatientMedication created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientMedication'
+
+  /medication/my/{patientMedicationId}:
+    get:
+      tags: [medication]
+      summary: Get a PatientMedication
+      parameters:
+        - name: patientMedicationId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: PatientMedication details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientMedication'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [medication]
+      summary: Update a PatientMedication
+      parameters:
+        - name: patientMedicationId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePatientMedicationDto'
+      responses:
+        '200':
+          description: PatientMedication updated
+    delete:
+      tags: [medication]
+      summary: Delete (deactivate) a PatientMedication
+      parameters:
+        - name: patientMedicationId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: PatientMedication deleted
+
+  /medication/my/intake:
+    post:
+      tags: [medication]
+      summary: Record medication intake
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordIntakeDto'
+      responses:
+        '201':
+          description: Intake recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicationIntakeLog'
+
+  /medication/my/refill-requests:
+    post:
+      tags: [medication]
+      summary: Create a refill request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRefillRequestDto'
+      responses:
+        '201':
+          description: Refill request created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefillRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /medication/my/plans:
+    get:
+      tags: [medication]
+      summary: List medication plans
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: List of plans
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MedicationPlan'
+    post:
+      tags: [medication]
+      summary: Create a medication plan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMedicationPlanDto'
+      responses:
+        '201':
+          description: Plan created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicationPlan'
+
+  /medication/my/plans/{planId}:
+    patch:
+      tags: [medication]
+      summary: Update a medication plan
+      parameters:
+        - name: planId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMedicationPlanDto'
+      responses:
+        '200':
+          description: Plan updated
+    delete:
+      tags: [medication]
+      summary: Delete a medication plan
+      parameters:
+        - name: planId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Plan deleted
+
+  /medication/my/inventory:
+    post:
+      tags: [medication]
+      summary: Create medication inventory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMedicationInventoryDto'
+      responses:
+        '201':
+          description: Inventory created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicationInventory'
+
+  /medication/my/inventory/{patientMedicationId}:
+    get:
+      tags: [medication]
+      summary: Get medication inventory
+      parameters:
+        - name: patientMedicationId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Inventory details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicationInventory'
+
+  /medication/my/interactions/{medicationId}:
+    get:
+      tags: [medication]
+      summary: Get drug interactions for a medication
+      parameters:
+        - name: medicationId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: List of interactions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DrugInteraction'
+
+  /medication/intake-logs/{patientMedicationId}:
+    get:
+      tags: [medication]
+      summary: List intake logs for a PatientMedication
+      parameters:
+        - name: patientMedicationId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: List of intake logs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MedicationIntakeLog'
+
+  /medication/stats:
+    get:
+      tags: [medication]
+      summary: [STUB] Get pharmacy dashboard stats
+      description: '**Not implemented in V1.** Returns 501 Not Implemented.'
+      responses:
+        '501':
+          $ref: '#/components/responses/NotImplemented'
+
+  /medication/pharmacy/analytics:
+    get:
+      tags: [medication]
+      summary: '[STUB] Get pharmacy analytics'
+      description: '**Not implemented in V1.** Returns 501 Not Implemented.'
+      responses:
+        '501':
+          $ref: '#/components/responses/NotImplemented'
+
+  /medication/pharmacy/inventory/{id}:
+    patch:
+      tags: [medication]
+      summary: '[STUB] Update pharmacy stock'
+      description: '**Not implemented in V1.** Returns 501 Not Implemented.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '501':
+          $ref: '#/components/responses/NotImplemented'
+
+  # ======================================================================
+  # Medication Adherence
+  # ======================================================================
+  /medication-adherence/{patientMedicationId}/summary:
+    get:
+      tags: [medication-adherence]
+      summary: Get adherence summary
+      parameters:
+        - name: patientMedicationId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Adherence summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdherenceReport'
+
+  /medication-adherence/{patientMedicationId}/timeline:
+    get:
+      tags: [medication-adherence]
+      summary: Get adherence timeline
+      parameters:
+        - name: patientMedicationId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Timeline entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+
+  /medication-adherence/{patientMedicationId}/weekly-report:
+    get:
+      tags: [medication-adherence]
+      summary: Get weekly adherence report
+      parameters:
+        - name: patientMedicationId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Weekly report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdherenceReport'
+
+  /medication-adherence/{patientMedicationId}/monthly-report:
+    get:
+      tags: [medication-adherence]
+      summary: Get monthly adherence report
+      parameters:
+        - name: patientMedicationId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Monthly report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdherenceReport'
+
+  /medication-adherence/{patientMedicationId}/status-counts:
+    get:
+      tags: [medication-adherence]
+      summary: Get status counts
+      parameters:
+        - name: patientMedicationId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Status counts
+          content:
+            application/json:
+              schema:
+                type: object
+
+  # ======================================================================
+  # Measurement
+  # ======================================================================
+  /measurement/catalog:
+    get:
+      tags: [measurement]
+      summary: List measurement definitions
+      responses:
+        '200':
+          description: List of definitions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MeasurementDefinition'
+
+  /measurement/catalog/popular:
+    get:
+      tags: [measurement]
+      summary: List popular measurement definitions
+      responses:
+        '200':
+          description: List of popular definitions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MeasurementDefinition'
+
+  /measurement/catalog/search:
+    get:
+      tags: [measurement]
+      summary: Search measurement definitions
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Search results (max 20)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MeasurementDefinition'
+
+  /measurement/plans:
+    get:
+      tags: [measurement]
+      summary: List measurement plans
+      parameters:
+        - name: patient_id
+          in: query
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: List of plans
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MeasurementPlan'
+    post:
+      tags: [measurement]
+      summary: Create a measurement plan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMeasurementPlanDto'
+      responses:
+        '201':
+          description: Plan created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeasurementPlan'
+
+  /measurement/records:
+    get:
+      tags: [measurement]
+      summary: List measurement records
+      parameters:
+        - name: patient_id
+          in: query
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: List of records
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MeasurementRecord'
+    post:
+      tags: [measurement]
+      summary: Create a measurement record
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMeasurementRecordDto'
+      responses:
+        '201':
+          description: Record created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeasurementRecord'
+
+  /measurement/records/{id}:
+    get:
+      tags: [measurement]
+      summary: Get a measurement record
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Record details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeasurementRecord'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ======================================================================
+  # Activity
+  # ======================================================================
+  /activities/plans:
+    post:
+      tags: [activity]
+      summary: Create an activity plan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateActivityPlanDto'
+      responses:
+        '201':
+          description: Plan created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityPlan'
+
+  /activities/plans/{id}:
+    patch:
+      tags: [activity]
+      summary: Update an activity plan
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateActivityPlanDto'
+      responses:
+        '200':
+          description: Plan updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityPlan'
+
+  /activities/plans/{id}/stats:
+    get:
+      tags: [activity]
+      summary: Get activity stats for a plan
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Daily stats
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityDailyStats'
+
+  /activities/logs:
+    post:
+      tags: [activity]
+      summary: Log an activity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogActivityDto'
+      responses:
+        '201':
+          description: Log created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityLog'
+
+  # ======================================================================
+  # Symptom
+  # ======================================================================
+  /symptoms/catalog:
+    get:
+      tags: [symptom]
+      summary: Get symptom catalog
+      responses:
+        '200':
+          description: List of symptom definitions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SymptomDefinition'
+
+  /symptoms/catalog/search:
+    get:
+      tags: [symptom]
+      summary: Search symptom catalog
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Search results
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SymptomDefinition'
+
+  /symptoms/plans:
+    get:
+      tags: [symptom]
+      summary: List symptom plans
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: List of plans
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SymptomPlan'
+    post:
+      tags: [symptom]
+      summary: Create a symptom plan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSymptomPlanDto'
+      responses:
+        '201':
+          description: Plan created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SymptomPlan'
+
+  /symptoms/plans/{id}:
+    get:
+      tags: [symptom]
+      summary: Get a symptom plan
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Plan details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SymptomPlan'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [symptom]
+      summary: Update a symptom plan
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSymptomPlanDto'
+      responses:
+        '200':
+          description: Plan updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SymptomPlan'
+
+  /symptoms/plans/{id}/deactivate:
+    patch:
+      tags: [symptom]
+      summary: Deactivate a symptom plan
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Plan deactivated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SymptomPlan'
+
+  /symptom-logs:
+    post:
+      tags: [symptom]
+      summary: Log symptoms
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSymptomLogDto'
+      responses:
+        '201':
+          description: Log created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SymptomLog'
+
+  /symptom-logs/recent:
+    get:
+      tags: [symptom]
+      summary: Get recent symptom logs
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Recent logs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SymptomLog'
+
+  /symptom-logs/{id}:
+    get:
+      tags: [symptom]
+      summary: Get a symptom log
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Log details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SymptomLog'
+
+  # ======================================================================
+  # Reminder
+  # ======================================================================
+  /reminders:
+    get:
+      tags: [reminder-core]
+      summary: List reminders
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: List of reminders
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Reminder'
+    post:
+      tags: [reminder-core]
+      summary: Create a reminder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReminderDto'
+      responses:
+        '201':
+          description: Reminder created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reminder'
+
+  /reminders/today:
+    get:
+      tags: [reminder-core]
+      summary: Get today's reminders
+      parameters:
+        - name: patient_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: date
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Today's reminders
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Reminder'
+
+  /reminders/history:
+    get:
+      tags: [reminder-core]
+      summary: Get reminder history
+      parameters:
+        - name: patient_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Historical reminders
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Reminder'
+
+  /reminders/{id}:
+    get:
+      tags: [reminder-core]
+      summary: Get a reminder
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Reminder details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reminder'
+    patch:
+      tags: [reminder-core]
+      summary: Update a reminder
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateReminderDto'
+      responses:
+        '200':
+          description: Reminder updated
+
+  /reminders/{id}/pause:
+    post:
+      tags: [reminder-core]
+      summary: Pause a reminder
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Reminder paused
+
+  /reminders/{id}/resume:
+    post:
+      tags: [reminder-core]
+      summary: Resume a paused reminder
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Reminder resumed
+
+  /reminders/{id}/cancel:
+    post:
+      tags: [reminder-core]
+      summary: Cancel a reminder
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Reminder cancelled
+
+  /reminders/occurrences/{id}/complete:
+    post:
+      tags: [reminder-core]
+      summary: Mark reminder occurrence as completed
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                taken_at:
+                  type: string
+                  format: date-time
+      responses:
+        '200':
+          description: Occurrence completed
+
+  /reminders/occurrences/{id}/skip:
+    post:
+      tags: [reminder-core]
+      summary: Skip reminder occurrence
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Occurrence skipped
+
+  /reminders/occurrences/{id}/miss:
+    post:
+      tags: [reminder-core]
+      summary: Mark reminder occurrence as missed
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Occurrence marked as missed
+
+  /admin/reminders:
+    get:
+      tags: [reminder-core-admin]
+      summary: Admin: list all reminders
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: List of reminders (admin)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Reminder'
+
+  /admin/reminders/{id}:
+    get:
+      tags: [reminder-core-admin]
+      summary: Admin: get a reminder
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Reminder details
+    delete:
+      tags: [reminder-core-admin]
+      summary: Admin: delete a reminder
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Reminder deleted
+
+  /admin/reminders/{id}/trigger:
+    post:
+      tags: [reminder-core-admin]
+      summary: Admin: manually trigger a reminder
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Reminder triggered
+
+  /admin/reminders/{id}/cancel:
+    put:
+      tags: [reminder-core-admin]
+      summary: Admin: cancel a reminder
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Reminder cancelled
+
+  /admin/reminders/scheduler/run-now:
+    post:
+      tags: [reminder-core-admin]
+      summary: Admin: run the reminder scheduler immediately
+      responses:
+        '200':
+          description: Scheduler ran
+
+  # ======================================================================
+  # Notification
+  # ======================================================================
+  /notifications:
+    get:
+      tags: [notification]
+      summary: List notifications for current user
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: user_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          schema: { type: string }
+        - name: start_date
+          in: query
+          schema: { type: string, format: date }
+        - name: end_date
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: List of notifications
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Notification'
+
+  /notifications/unread-count:
+    get:
+      tags: [notification]
+      summary: Get unread notification count
+      responses:
+        '200':
+          description: Unread count
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count:
+                    type: integer
+
+  /notifications/{id}:
+    get:
+      tags: [notification]
+      summary: Get a notification
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Notification details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /notifications/{id}/status:
+    put:
+      tags: [notification]
+      summary: Update notification status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateNotificationStatusDto'
+      responses:
+        '200':
+          description: Status updated
+
+  /notifications/{id}/read:
+    put:
+      tags: [notification]
+      summary: Mark notification as read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Notification marked as read
+
+  /notifications/preferences/me:
+    get:
+      tags: [notification]
+      summary: Get current user's notification preferences
+      responses:
+        '200':
+          description: Notification preferences
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPreferences'
+    put:
+      tags: [notification]
+      summary: Update current user's notification preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateNotificationPreferencesDto'
+      responses:
+        '200':
+          description: Preferences updated
+
+  /admin/notifications:
+    post:
+      tags: [notification-admin]
+      summary: Admin: create a notification
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateNotificationDto'
+      responses:
+        '201':
+          description: Notification created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+
+  # ======================================================================
+  # Pharmacy
+  # ======================================================================
+  /pharmacy:
+    get:
+      tags: [pharmacy]
+      summary: List pharmacies
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: is_active
+          in: query
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: List of pharmacies
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Pharmacy'
+    post:
+      tags: [pharmacy]
+      summary: Create a pharmacy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePharmacyDto'
+      responses:
+        '201':
+          description: Pharmacy created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pharmacy'
+
+  /pharmacy/{pharmacy_id}:
+    patch:
+      tags: [pharmacy]
+      summary: Update a pharmacy
+      parameters:
+        - name: pharmacy_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePharmacyDto'
+      responses:
+        '200':
+          description: Pharmacy updated
+
+  /pharmacy/branch:
+    post:
+      tags: [pharmacy]
+      summary: Create a pharmacy branch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePharmacyBranchDto'
+      responses:
+        '201':
+          description: Branch created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PharmacyBranch'
+
+  /pharmacy/branch/by-pharmacy/{pharmacy_id}:
+    get:
+      tags: [pharmacy]
+      summary: Get branches for a pharmacy
+      parameters:
+        - name: pharmacy_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: List of branches
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PharmacyBranch'
+
+  /pharmacy/prescription:
+    post:
+      tags: [pharmacy]
+      summary: Create a prescription (with items)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePrescriptionDto'
+      responses:
+        '201':
+          description: Prescription created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Prescription'
+
+  /pharmacy/prescription/{prescription_id}:
+    get:
+      tags: [pharmacy]
+      summary: Get a prescription
+      parameters:
+        - name: prescription_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Prescription details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Prescription'
+
+  /pharmacy/prescription/{prescription_id}/status:
+    patch:
+      tags: [pharmacy]
+      summary: Update prescription status (state machine)
+      parameters:
+        - name: prescription_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [PENDING, ACCEPTED, REJECTED, CONVERTED, CANCELLED, EXPIRED, FILLED]
+      responses:
+        '200':
+          description: Status updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Prescription'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /pharmacy/prescription/{prescription_id}/approve:
+    patch:
+      tags: [pharmacy]
+      summary: Approve a prescription (PENDING → ACCEPTED)
+      parameters:
+        - name: prescription_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Prescription approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Prescription'
+
+  /pharmacy/prescription/{prescription_id}/reject:
+    patch:
+      tags: [pharmacy]
+      summary: Reject a prescription
+      parameters:
+        - name: prescription_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  maxLength: 1000
+      responses:
+        '200':
+          description: Prescription rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Prescription'
+
+  /pharmacy/prescription/{prescription_id}/confirm:
+    patch:
+      tags: [pharmacy]
+      summary: Confirm a prescription (ACCEPTED → CONVERTED)
+      parameters:
+        - name: prescription_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Prescription confirmed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Prescription'
+
+  # ======================================================================
+  # Prescription
+  # ======================================================================
+  /patient/prescriptions/my:
+    get:
+      tags: [prescription]
+      summary: Get current patient's prescriptions
+      responses:
+        '200':
+          description: List of prescriptions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Prescription'
+
+  /patient/prescriptions/{id}:
+    get:
+      tags: [prescription]
+      summary: Get a prescription (patient view)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Prescription details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Prescription'
+
+  /patient/prescriptions/{id}/accept:
+    post:
+      tags: [prescription]
+      summary: Patient accepts a prescription
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Prescription accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Prescription'
+
+  /pharmacist/prescriptions:
+    post:
+      tags: [prescription]
+      summary: Create a prescription (pharmacist)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePrescriptionDto'
+      responses:
+        '201':
+          description: Prescription created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Prescription'
+
+  /pharmacist/prescriptions/search:
+    get:
+      tags: [prescription]
+      summary: Search prescriptions
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: status
+          in: query
+          schema: { type: string }
+        - name: patientId
+          in: query
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Search results
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Prescription'
+
+  /pharmacist/refills/detect:
+    post:
+      tags: [prescription]
+      summary: Detect refill needs
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DetectRefillDto'
+      responses:
+        '200':
+          description: Refill detection results
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+
+  # ======================================================================
+  # User Profile
+  # ======================================================================
+  /patient/profile/me:
+    post:
+      tags: [userProfile]
+      summary: Create patient self-profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [first_name, last_name]
+              properties:
+                first_name: { type: string, maxLength: 100 }
+                last_name: { type: string, maxLength: 100 }
+                date_of_birth: { type: string, format: date }
+                gender: { type: string, maxLength: 50 }
+                profile_picture_url: { type: string }
+                preferred_language: { type: string, minLength: 2, maxLength: 10 }
+                timezone: { type: string, maxLength: 50 }
+      responses:
+        '201':
+          description: Profile created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Patient'
+    get:
+      tags: [userProfile]
+      summary: Get current patient profile
+      responses:
+        '200':
+          description: Patient profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Patient'
+    patch:
+      tags: [userProfile]
+      summary: Update current patient profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePatientProfileDto'
+      responses:
+        '200':
+          description: Patient updated
+
+  /patient/profile/me/with-completion:
+    get:
+      tags: [userProfile]
+      summary: Get current patient profile with completion percentage
+      responses:
+        '200':
+          description: Patient with completion
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Patient'
+                  - type: object
+                    properties:
+                      completion_percentage:
+                        type: number
+                        format: float
+
+  /patient/profile/caregivers:
+    get:
+      tags: [userProfile]
+      summary: List caregivers
+      responses:
+        '200':
+          description: List of caregivers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PatientCaregiver'
+    post:
+      tags: [userProfile]
+      summary: Add a caregiver
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddPatientCaregiverDto'
+      responses:
+        '201':
+          description: Caregiver added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientCaregiver'
+
+  /patient/profile/caregivers/{caregiverId}:
+    patch:
+      tags: [userProfile]
+      summary: Update caregiver permissions
+      parameters:
+        - name: caregiverId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePatientCaregiverPermissionsDto'
+      responses:
+        '200':
+          description: Permissions updated
+    delete:
+      tags: [userProfile]
+      summary: Revoke caregiver (soft delete)
+      parameters:
+        - name: caregiverId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Caregiver revoked
+
+  /patient/profile/invite:
+    post:
+      tags: [userProfile]
+      summary: Invite a caregiver by email
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InviteCaregiverDto'
+      responses:
+        '201':
+          description: Invitation sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaregiverInvite'
+
+  /patient/profile/notifications:
+    get:
+      tags: [userProfile]
+      summary: Get patient notification preferences
+      responses:
+        '200':
+          description: Notification preferences
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPreferences'
+    patch:
+      tags: [userProfile]
+      summary: Update patient notification preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateNotificationPreferencesDto'
+      responses:
+        '200':
+          description: Preferences updated
+
+  /caregiver/profile/me:
+    get:
+      tags: [userProfile]
+      summary: Get current caregiver profile
+      responses:
+        '200':
+          description: Caregiver profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Caregiver'
+    patch:
+      tags: [userProfile]
+      summary: Update current caregiver profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCaregiverProfileDto'
+      responses:
+        '200':
+          description: Caregiver updated
+
+  /caregiver/profile/invite/accept:
+    post:
+      tags: [userProfile]
+      summary: Accept a caregiver invite
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [invite_token]
+              properties:
+                invite_token: { type: string }
+      responses:
+        '201':
+          description: PatientCaregiver created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientCaregiver'
+
+  /caregiver/profile/notifications:
+    get:
+      tags: [userProfile]
+      summary: Get caregiver notification preferences
+      responses:
+        '200':
+          description: Notification preferences
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPreferences'
+    patch:
+      tags: [userProfile]
+      summary: Update caregiver notification preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateNotificationPreferencesDto'
+      responses:
+        '200':
+          description: Preferences updated
+
+  /pharmacist/profile/me:
+    get:
+      tags: [userProfile]
+      summary: Get current pharmacist profile
+      responses:
+        '200':
+          description: Pharmacist profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pharmacist'
+    patch:
+      tags: [userProfile]
+      summary: Update current pharmacist profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePharmacistProfileDto'
+      responses:
+        '200':
+          description: Pharmacist updated
+
+  /pharmacist/profile/notifications:
+    get:
+      tags: [userProfile]
+      summary: Get pharmacist notification preferences
+      responses:
+        '200':
+          description: Notification preferences
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPreferences'
+    patch:
+      tags: [userProfile]
+      summary: Update pharmacist notification preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateNotificationPreferencesDto'
+      responses:
+        '200':
+          description: Preferences updated
+
+  # ======================================================================
+  # Communication (NOT IMPLEMENTED)
+  # ======================================================================
+  /communication:
+    get:
+      tags: [communication]
+      summary: '[STUB] Communication endpoints (not implemented in V1)'
+      description: '**The CommunicationController is an empty stub.** No endpoints are exposed in V1. This documentation is a placeholder.'
+      responses:
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 'JWT access token. Obtain via POST /auth/login or POST /auth/refresh.'
+    idempotency-key:
+      type: apiKey
+      in: header
+      name: Idempotency-Key
+      description: 'Optional. Client-generated UUID for idempotent retries. Same key + same endpoint = cached response.'
+    x-request-id:
+      type: apiKey
+      in: header
+      name: X-Request-Id
+      description: 'Optional. Frontend can supply for end-to-end tracing. Server generates UUID if absent.'
+
+  parameters:
+    PageParam:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+      description: Page number (1-based)
+    LimitParam:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+      description: Page size
+
+  responses:
+    BadRequest:
+      description: Bad request (validation failed, malformed input)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Missing or invalid authentication token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Authenticated but not allowed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: State conflict, unique constraint violation
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    RateLimited:
+      description: Too many requests (rate limit)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotImplemented:
+      description: Endpoint stubbed (V1.1+)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+    # ---------- Auth DTOs ----------
+    LoginDto:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, example: patient@example.com }
+        password: { type: string, format: password, minLength: 8, example: 'P@ssw0rd!' }
+
+    RegisterDto:
+      type: object
+      required: [email, phone_number, password]
+      properties:
+        email: { type: string, format: email, example: patient@example.com }
+        phone_number: { type: string, pattern: '^\+[1-9]\d{1,14}$', example: '+989123456789' }
+        password: { type: string, format: password, minLength: 8 }
+
+    RefreshTokenDto:
+      type: object
+      required: [refresh_token]
+      properties:
+        refresh_token: { type: string, description: 'Refresh token from /auth/login' }
+
+    AcceptTermsDto:
+      type: object
+      required: [termsVersion]
+      properties:
+        termsVersion: { type: string, example: 'v1.2.0' }
+
+    UpdateUserDto:
+      type: object
+      properties:
+        preferred_language: { type: string, minLength: 2, maxLength: 10, example: 'fa' }
+
+    LoginResponse:
+      type: object
+      required: [access_token, refresh_token, user]
+      properties:
+        access_token: { type: string, description: 'JWT access token (15m)' }
+        refresh_token: { type: string, description: 'JWT refresh token (30d)' }
+        user: { $ref: '#/components/schemas/AuthUser' }
+
+    AuthUser:
+      type: object
+      required: [user_id, email, role]
+      properties:
+        user_id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        role:
+          type: string
+          enum: [patient, caregiver, pharmacist, doctor, admin, support]
+        onboarding_completed: { type: boolean }
+        preferred_language: { type: string }
+
+    # ---------- Error Response ----------
+    ErrorResponse:
+      type: object
+      required: [code, message, status, correlation_id, path, timestamp]
+      properties:
+        code: { type: string, description: 'Machine-readable error code (e.g. NOT_FOUND, CONFLICT)' }
+        message: { type: string, description: 'Human-readable message' }
+        status: { type: integer, description: 'HTTP status code' }
+        correlation_id: { type: string, format: uuid, description: 'Request trace ID' }
+        path: { type: string, description: 'Request path that produced the error' }
+        timestamp: { type: string, format: date-time, description: 'When the error was generated' }
+        details:
+          type: object
+          description: 'Optional context (e.g. validation_errors)'
+          properties:
+            validation_errors:
+              type: array
+              items: { type: string }
+
+    # ---------- Medication ----------
+    Medication:
+      type: object
+      required: [medication_id, name]
+      properties:
+        medication_id: { type: string, format: uuid }
+        name: { type: string, maxLength: 255 }
+        generic_name: { type: string, maxLength: 255 }
+        description: { type: string }
+        brand_name: { type: string, maxLength: 255 }
+        manufacturer: { type: string, maxLength: 255 }
+        dosage_form: { type: string, maxLength: 100 }
+        strength: { type: string, maxLength: 100 }
+        image_url: { type: string, maxLength: 255 }
+        warnings:
+          type: array
+          maxItems: 20
+          items: { type: string }
+        category: { type: string, maxLength: 100 }
+        category_id: { type: string, format: uuid }
+
+    CreateMedicationDto:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 255 }
+        generic_name: { type: string, maxLength: 255 }
+        description: { type: string }
+        brand_name: { type: string, maxLength: 255 }
+        manufacturer: { type: string, maxLength: 255 }
+        dosage_form: { type: string, maxLength: 100 }
+        strength: { type: string, maxLength: 100 }
+        image_url: { type: string, maxLength: 255 }
+        warnings:
+          type: array
+          maxItems: 20
+          items: { type: string }
+        category: { type: string, maxLength: 100 }
+        category_id: { type: string, format: uuid }
+
+    UpdateMedicationDto:
+      type: object
+      properties:
+        name: { type: string, maxLength: 255 }
+        generic_name: { type: string, maxLength: 255 }
+        description: { type: string }
+        brand_name: { type: string, maxLength: 255 }
+        manufacturer: { type: string, maxLength: 255 }
+        dosage_form: { type: string, maxLength: 100 }
+        strength: { type: string, maxLength: 100 }
+        image_url: { type: string, maxLength: 255 }
+        warnings:
+          type: array
+          maxItems: 20
+          items: { type: string }
+        category: { type: string, maxLength: 100 }
+        category_id: { type: string, format: uuid }
+
+    DrugInteraction:
+      type: object
+      properties:
+        medication_a_id: { type: string, format: uuid }
+        medication_b_id: { type: string, format: uuid }
+        severity: { type: string, enum: [mild, moderate, severe] }
+        description: { type: string }
+
+    PatientMedication:
+      type: object
+      required: [patient_medication_id, medication_id, is_active]
+      properties:
+        patient_medication_id: { type: string, format: uuid }
+        medication_id: { type: string, format: uuid }
+        patient_id: { type: string, format: uuid }
+        custom_name: { type: string }
+        is_active: { type: boolean, default: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    CreatePatientMedicationDto:
+      type: object
+      required: [medication_id]
+      properties:
+        medication_id: { type: string, format: uuid }
+        custom_name: { type: string }
+        is_active: { type: boolean, default: true }
+
+    UpdatePatientMedicationDto:
+      type: object
+      properties:
+        custom_name: { type: string }
+        is_active: { type: boolean }
+        medication_id: { type: string, format: uuid }
+
+    MedicationIntakeLog:
+      type: object
+      required: [intake_log_id, patient_medication_id, status]
+      properties:
+        intake_log_id: { type: string, format: uuid }
+        patient_medication_id: { type: string, format: uuid }
+        medication_plan_id: { type: string, format: uuid }
+        scheduled_time: { type: string, format: date-time }
+        taken_at: { type: string, format: date-time }
+        expected_at: { type: string, format: date-time }
+        status:
+          type: string
+          enum: [TAKEN, SKIPPED, LATE, SNOOZED, MISSED]
+        dose_taken: { type: number, minimum: 0 }
+        note: { type: string, maxLength: 1000 }
+
+    RecordIntakeDto:
+      type: object
+      required: [patient_medication_id]
+      properties:
+        patient_medication_id: { type: string, format: uuid }
+        medication_plan_id: { type: string, format: uuid }
+        scheduled_time: { type: string, format: date-time }
+        taken_at: { type: string, format: date-time }
+        expected_at: { type: string, format: date-time }
+        status:
+          type: string
+          enum: [TAKEN, SKIPPED, LATE, SNOOZED, MISSED]
+        dose_taken: { type: number, minimum: 0 }
+        note: { type: string, maxLength: 1000 }
+
+    RefillRequest:
+      type: object
+      required: [refill_request_id, patient_medication_id, status]
+      properties:
+        refill_request_id: { type: string, format: uuid }
+        patient_medication_id: { type: string, format: uuid }
+        pharmacy_id: { type: string, format: uuid, nullable: true }
+        status:
+          type: string
+          enum: [PENDING, APPROVED, REJECTED, COMPLETED]
+        note: { type: string, maxLength: 1000 }
+        created_at: { type: string, format: date-time }
+
+    CreateRefillRequestDto:
+      type: object
+      required: [patient_medication_id]
+      properties:
+        patient_medication_id: { type: string, format: uuid }
+        pharmacy_id: { type: string, format: uuid, nullable: true }
+        note: { type: string, maxLength: 1000 }
+
+    MedicationPlan:
+      type: object
+      required: [plan_id, patient_medication_id, plan_type]
+      properties:
+        plan_id: { type: string, format: uuid }
+        patient_medication_id: { type: string, format: uuid }
+        plan_type:
+          type: string
+          enum: [DAILY, WEEKLY_DAYS, INTERVAL, CYCLIC, AS_NEEDED, MULTIPLE_TIMES_DAILY]
+        start_date: { type: string, format: date }
+        end_date: { type: string, format: date, nullable: true }
+        frequency_count: { type: integer, minimum: 1 }
+        frequency_unit:
+          type: string
+          enum: [DAY, HOUR, WEEK]
+        specific_days:
+          type: array
+          items: { type: string }
+        time_of_day:
+          type: array
+          items: { type: string, pattern: '^\d{2}:\d{2}$' }
+        cycle_on_days: { type: integer, minimum: 1 }
+        cycle_off_days: { type: integer, minimum: 1 }
+        condition: { type: string }
+        quantity_per_dose: { type: string }
+
+    CreateMedicationPlanDto:
+      type: object
+      required: [patient_medication_id, plan_type]
+      properties:
+        patient_medication_id: { type: string, format: uuid }
+        start_date: { type: string, format: date }
+        end_date: { type: string, format: date }
+        plan_type:
+          type: string
+          enum: [DAILY, WEEKLY_DAYS, INTERVAL, CYCLIC, AS_NEEDED, MULTIPLE_TIMES_DAILY]
+        frequency_count: { type: integer, minimum: 1 }
+        frequency_unit:
+          type: string
+          enum: [DAY, HOUR, WEEK]
+        specific_days:
+          type: array
+          items: { type: string }
+        time_of_day:
+          type: array
+          items: { type: string }
+        cycle_on_days: { type: integer, minimum: 1 }
+        cycle_off_days: { type: integer, minimum: 1 }
+        condition: { type: string }
+        quantity_per_dose: { type: string }
+
+    UpdateMedicationPlanDto:
+      type: object
+      properties:
+        plan_type: { type: string }
+        frequency_count: { type: integer, minimum: 1 }
+        frequency_unit: { type: string }
+        specific_days:
+          type: array
+          items: { type: string }
+        time_of_day:
+          type: array
+          items: { type: string }
+        cycle_on_days: { type: integer, minimum: 1 }
+        cycle_off_days: { type: integer, minimum: 1 }
+        condition: { type: string }
+        quantity_per_dose: { type: string }
+
+    MedicationInventory:
+      type: object
+      required: [inventory_id, patient_medication_id, initial_count, remaining_count]
+      properties:
+        inventory_id: { type: string, format: uuid }
+        patient_medication_id: { type: string, format: uuid }
+        initial_count: { type: integer, minimum: 1 }
+        remaining_count: { type: integer, minimum: 0 }
+        refill_threshold: { type: integer, minimum: 0 }
+        refill_in_progress: { type: boolean }
+        last_updated_count: { type: string, format: date-time }
+
+    CreateMedicationInventoryDto:
+      type: object
+      required: [patient_medication_id, initial_count]
+      properties:
+        patient_medication_id: { type: string, format: uuid }
+        initial_count: { type: integer, minimum: 1 }
+        remaining_count: { type: integer, minimum: 0 }
+        refill_threshold: { type: integer, minimum: 0 }
+
+    AdherenceReport:
+      type: object
+      required: [taken, missed, late, total, score]
+      properties:
+        taken: { type: integer, example: 24 }
+        missed: { type: integer, example: 2 }
+        late: { type: integer, example: 3 }
+        total: { type: integer, example: 30 }
+        score:
+          type: integer
+          minimum: 0
+          maximum: 100
+
+    # ---------- Measurement ----------
+    MeasurementDefinition:
+      type: object
+      required: [measurement_definition_id, display_name]
+      properties:
+        measurement_definition_id: { type: string, format: uuid }
+        display_name: { type: string }
+        slug: { type: string }
+        description: { type: string }
+        is_active: { type: boolean }
+        is_popular: { type: boolean }
+
+    MeasurementPlan:
+      type: object
+      required: [plan_id, patient_id, measurement_definition_id, frequency_type]
+      properties:
+        plan_id: { type: string, format: uuid }
+        patient_id: { type: string, format: uuid }
+        measurement_definition_id: { type: string, format: uuid }
+        frequency_type:
+          type: string
+          enum: [DAILY, WEEKLY_DAYS, INTERVAL, AS_NEEDED]
+        every_x_days: { type: integer, minimum: 1, maximum: 365 }
+        week_days:
+          type: array
+          items: { type: integer }
+        times_of_day:
+          type: array
+          items: { type: string }
+        selected_unit_code: { type: string }
+        target_config:
+          type: object
+        reminder_enabled: { type: boolean }
+
+    CreateMeasurementPlanDto:
+      type: object
+      required: [measurement_definition_id, frequency_type, selected_unit_code]
+      properties:
+        patient_id: { type: string, format: uuid }
+        measurement_definition_id: { type: string, format: uuid }
+        frequency_type: { type: string }
+        every_x_days: { type: integer, minimum: 1, maximum: 365 }
+        week_days:
+          type: array
+          items: { type: integer }
+        times_of_day:
+          type: array
+          items: { type: string }
+        selected_unit_code: { type: string }
+        target_config:
+          type: object
+        reminder_enabled: { type: boolean }
+
+    MeasurementRecord:
+      type: object
+      required: [record_id, measurement_definition_id, source, components]
+      properties:
+        record_id: { type: string, format: uuid }
+        patient_id: { type: string, format: uuid }
+        measurement_definition_id: { type: string, format: uuid }
+        measurement_plan_id: { type: string, format: uuid }
+        source:
+          type: string
+          enum: [MANUAL, DEVICE, IMPORTED]
+        entered_unit_code: { type: string }
+        note: { type: string, maxLength: 1000 }
+        components:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [component_key, value]
+            properties:
+              component_key: { type: string }
+              value: { type: number }
+        created_at: { type: string, format: date-time }
+
+    CreateMeasurementRecordDto:
+      type: object
+      required: [measurement_definition_id, source, entered_unit_code, components]
+      properties:
+        patient_id: { type: string, format: uuid }
+        measurement_definition_id: { type: string, format: uuid }
+        measurement_plan_id: { type: string, format: uuid }
+        source: { type: string }
+        entered_unit_code: { type: string }
+        note: { type: string, maxLength: 1000 }
+        components:
+          type: array
+          minItems: 1
+          items:
+            type: object
+
+    # ---------- Activity ----------
+    ActivityPlan:
+      type: object
+      properties:
+        plan_id: { type: string, format: uuid }
+        patient_id: { type: string, format: uuid }
+        template_id: { type: string, format: uuid }
+        custom_name: { type: string, maxLength: 255 }
+        frequency_type:
+          type: string
+          enum: [DAILY, WEEKLY_DAYS, EVERY_X_DAYS, X_TIMES_PER_DAY, AS_NEEDED]
+        frequency_config:
+          type: object
+        is_active: { type: boolean }
+
+    CreateActivityPlanDto:
+      type: object
+      required: [frequency_type]
+      properties:
+        patient_id: { type: string, format: uuid }
+        template_id: { type: string, format: uuid }
+        custom_name: { type: string, maxLength: 255 }
+        frequency_type: { type: string }
+        frequency_config:
+          type: object
+
+    UpdateActivityPlanDto:
+      type: object
+      properties:
+        frequency_type: { type: string }
+        frequency_config:
+          type: object
+        active: { type: boolean }
+
+    ActivityLog:
+      type: object
+      required: [log_id, activity_plan_id]
+      properties:
+        log_id: { type: string, format: uuid }
+        activity_plan_id: { type: string, format: uuid }
+        patient_id: { type: string, format: uuid }
+        value: { type: number }
+        unit: { type: string }
+        status:
+          type: string
+          enum: [COMPLETED, SKIPPED, PARTIAL]
+        logged_at: { type: string, format: date-time }
+
+    LogActivityDto:
+      type: object
+      required: [activity_plan_id]
+      properties:
+        activity_plan_id: { type: string, format: uuid }
+        patient_id: { type: string, format: uuid }
+        value: { type: number }
+        unit: { type: string }
+        status: { type: string }
+
+    ActivityDailyStats:
+      type: object
+      properties:
+        stats_id: { type: string, format: uuid }
+        patient_id: { type: string, format: uuid }
+        activity_plan_id: { type: string, format: uuid }
+        date: { type: string, format: date }
+        total_value: { type: number }
+        completion_count: { type: integer }
+        skipped_count: { type: integer }
+        missed_count: { type: integer }
+        expected_count: { type: integer }
+        completed: { type: boolean }
+
+    # ---------- Symptom ----------
+    SymptomDefinition:
+      type: object
+      properties:
+        symptom_id: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
+        description: { type: string }
+        category: { type: string }
+
+    SymptomPlan:
+      type: object
+      required: [plan_id, frequency_type, start_date]
+      properties:
+        plan_id: { type: string, format: uuid }
+        patient_id: { type: string, format: uuid }
+        frequency_type:
+          type: string
+          enum: [DAILY, WEEKLY, AS_NEEDED, CUSTOM]
+        frequency_config:
+          type: object
+        default_baseline:
+          type: integer
+          minimum: 0
+          maximum: 10
+        start_date: { type: string, format: date }
+        end_date: { type: string, format: date, nullable: true }
+        is_active: { type: boolean }
+
+    CreateSymptomPlanDto:
+      type: object
+      required: [frequency_type, start_date, symptoms]
+      properties:
+        patient_id: { type: string, format: uuid }
+        frequency_type: { type: string }
+        frequency_config:
+          type: object
+        default_baseline: { type: integer, minimum: 0, maximum: 10 }
+        start_date: { type: string, format: date }
+        end_date: { type: string, format: date }
+        symptoms:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [symptom_id]
+            properties:
+              symptom_id: { type: string, format: uuid }
+              baseline: { type: integer, minimum: 0, maximum: 10 }
+
+    UpdateSymptomPlanDto:
+      type: object
+      properties:
+        frequency_type: { type: string }
+        frequency_config:
+          type: object
+        default_baseline: { type: integer, minimum: 0, maximum: 10 }
+        active: { type: boolean }
+
+    SymptomLog:
+      type: object
+      required: [log_id, plan_id, items]
+      properties:
+        log_id: { type: string, format: uuid }
+        plan_id: { type: string, format: uuid }
+        patient_id: { type: string, format: uuid }
+        log_day: { type: string, format: date }
+        mood_score:
+          type: integer
+          minimum: 0
+          maximum: 10
+        note: { type: string, maxLength: 2000 }
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [symptom_id, severity]
+            properties:
+              symptom_id: { type: string, format: uuid }
+              severity: { type: integer, minimum: 0, maximum: 10 }
+
+    CreateSymptomLogDto:
+      type: object
+      required: [plan_id, items]
+      properties:
+        plan_id: { type: string, format: uuid }
+        mood_score: { type: integer, minimum: 0, maximum: 10 }
+        note: { type: string, maxLength: 2000 }
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+
+    # ---------- Routine ----------
+    Routine:
+      type: object
+      required: [id, patient_id, title, status]
+      properties:
+        id: { type: string, format: uuid }
+        patient_id: { type: string, format: uuid }
+        owner_user_id: { type: string, format: uuid }
+        title: { type: string, maxLength: 150 }
+        description: { type: string, maxLength: 2000 }
+        start_date: { type: string, format: date, nullable: true }
+        end_date: { type: string, format: date, nullable: true }
+        timezone: { type: string, maxLength: 50 }
+        is_template: { type: boolean }
+        status:
+          type: string
+          enum: [DRAFT, ACTIVE, PAUSED, COMPLETED, ARCHIVED]
+
+    CreateRoutineDto:
+      type: object
+      required: [patient_id, title]
+      properties:
+        patient_id: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 150 }
+        description: { type: string, maxLength: 2000 }
+        start_date: { type: string, format: date }
+        end_date: { type: string, format: date }
+        timezone: { type: string, maxLength: 50 }
+        is_template: { type: boolean, default: false }
+
+    UpdateRoutineDto:
+      type: object
+      properties:
+        title: { type: string, maxLength: 150 }
+        description: { type: string, maxLength: 2000 }
+        start_date: { type: string, format: date }
+        end_date: { type: string, format: date }
+
+    RoutineWithBlocks:
+      allOf:
+        - $ref: '#/components/schemas/Routine'
+        - type: object
+          properties:
+            blocks:
+              type: array
+              items:
+                $ref: '#/components/schemas/RoutineBlock'
+
+    RoutineBlock:
+      type: object
+      required: [id, routine_id, title]
+      properties:
+        id: { type: string, format: uuid }
+        routine_id: { type: string, format: uuid }
+        title: { type: string, maxLength: 150 }
+        order_index: { type: integer, minimum: 0 }
+
+    CreateBlockDto:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 150 }
+        order_index: { type: integer, minimum: 0 }
+
+    RoutineItem:
+      type: object
+      required: [id, block_id, item_type, schedule_type, schedule_config]
+      properties:
+        id: { type: string, format: uuid }
+        block_id: { type: string, format: uuid }
+        item_type: { type: string }
+        reference_id: { type: string, format: uuid, nullable: true }
+        schedule_type: { type: string }
+        schedule_config:
+          type: object
+        duration_minutes: { type: integer, minimum: 1, maximum: 1440 }
+        instructions: { type: string, maxLength: 1000 }
+        order_index: { type: integer, minimum: 0 }
+
+    CreateItemDto:
+      type: object
+      required: [item_type, schedule_type, schedule_config]
+      properties:
+        item_type: { type: string }
+        reference_id: { type: string, format: uuid }
+        schedule_type: { type: string }
+        schedule_config:
+          type: object
+        duration_minutes: { type: integer, minimum: 1, maximum: 1440 }
+        instructions: { type: string, maxLength: 1000 }
+        order_index: { type: integer, minimum: 0 }
+
+    # ---------- Reminder ----------
+    Reminder:
+      type: object
+      required: [reminder_id, entity_type, entity_id, status]
+      properties:
+        reminder_id: { type: string, format: uuid }
+        patient_id: { type: string, format: uuid, nullable: true }
+        created_by_user_id: { type: string, format: uuid, nullable: true }
+        entity_type: { type: string }
+        entity_id: { type: string, format: uuid }
+        schedule_config:
+          type: object
+        metadata:
+          type: object
+        timezone: { type: string, maxLength: 50 }
+        status:
+          type: string
+          enum: [ACTIVE, PAUSED, CANCELLED, EXPIRED]
+        next_trigger_at: { type: string, format: date-time, nullable: true }
+        last_triggered_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    CreateReminderDto:
+      type: object
+      required: [entity_type, entity_id, schedule_config]
+      properties:
+        patient_id: { type: string, format: uuid }
+        created_by_user_id: { type: string, format: uuid }
+        entity_type: { type: string }
+        entity_id: { type: string, format: uuid }
+        schedule_config:
+          type: object
+        metadata:
+          type: object
+        timezone: { type: string, maxLength: 50 }
+
+    UpdateReminderDto:
+      type: object
+      properties:
+        schedule_config:
+          type: object
+        metadata:
+          type: object
+        timezone: { type: string, maxLength: 50 }
+
+    # ---------- Notification ----------
+    Notification:
+      type: object
+      required: [notification_id, user_id, channel, status]
+      properties:
+        notification_id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        template_id: { type: string, format: uuid, nullable: true }
+        custom_subject: { type: string, nullable: true }
+        custom_body: { type: string, nullable: true }
+        channel:
+          type: string
+          enum: [SMS, EMAIL, PUSH, IN_APP]
+        status:
+          type: string
+          enum: [pending, queued, sent, failed, dead_lettered]
+        medication_plan_id: { type: string, format: uuid, nullable: true }
+        patient_medication_id: { type: string, format: uuid, nullable: true }
+        created_at: { type: string, format: date-time }
+        sent_at: { type: string, format: date-time, nullable: true }
+        delivered_at: { type: string, format: date-time, nullable: true }
+
+    CreateNotificationDto:
+      type: object
+      required: [user_id]
+      properties:
+        user_id: { type: string, format: uuid }
+        template_id: { type: string, format: uuid }
+        custom_subject: { type: string }
+        custom_body: { type: string }
+        channels:
+          type: array
+          items:
+            type: string
+            enum: [SMS, EMAIL, PUSH, IN_APP]
+        medication_plan_id: { type: string, format: uuid }
+        patient_medication_id: { type: string, format: uuid }
+
+    NotificationResponse:
+      type: object
+      required: [notification_id, user_id, channel, status, created_at]
+      properties:
+        notification_id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        custom_subject: { type: string, nullable: true }
+        custom_body: { type: string, nullable: true }
+        channel: { type: string, enum: [SMS, EMAIL, PUSH, IN_APP] }
+        status: { type: string }
+        created_at: { type: string, format: date-time }
+        sent_at: { type: string, format: date-time, nullable: true }
+        delivered_at: { type: string, format: date-time, nullable: true }
+
+    UpdateNotificationStatusDto:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [pending, queued, sent, failed, dead_lettered, read]
+
+    UpdateNotificationPreferencesDto:
+      type: object
+      properties:
+        email_enabled: { type: boolean }
+        push_enabled: { type: boolean }
+        sms_enabled: { type: boolean }
+
+    NotificationPreferences:
+      type: object
+      properties:
+        user_id: { type: string, format: uuid }
+        email_enabled: { type: boolean, default: true }
+        push_enabled: { type: boolean, default: true }
+        sms_enabled: { type: boolean, default: false }
+
+    # ---------- Prescription ----------
+    Prescription:
+      type: object
+      required: [prescription_id, patient_id, status, items]
+      properties:
+        prescription_id: { type: string, format: uuid }
+        patient_id: { type: string, format: uuid }
+        pharmacy_id: { type: string, format: uuid, nullable: true }
+        doctor_name: { type: string, maxLength: 200 }
+        doctor_license: { type: string, maxLength: 100 }
+        prescription_date: { type: string, format: date }
+        status:
+          type: string
+          enum: [PENDING, ACCEPTED, REJECTED, CONVERTED, CANCELLED, EXPIRED, FILLED]
+        notes: { type: string, maxLength: 2000 }
+        idempotency_key: { type: string, maxLength: 200 }
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/PrescriptionItem'
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    PrescriptionItem:
+      type: object
+      required: [medication_id, quantity, dosage]
+      properties:
+        medication_id: { type: string, format: uuid }
+        quantity: { type: integer, minimum: 1 }
+        dosage: { type: string, maxLength: 100 }
+        frequency_per_day: { type: integer, minimum: 1 }
+        duration_days: { type: integer, minimum: 1 }
+        suggested_times:
+          type: array
+          maxItems: 10
+          items: { type: string }
+        instructions: { type: string, maxLength: 2000 }
+        duration: { type: string, maxLength: 100 }
+
+    CreatePrescriptionDto:
+      type: object
+      required: [patient_id, prescription_date, items]
+      properties:
+        patient_id: { type: string, format: uuid }
+        pharmacy_id: { type: string, format: uuid, nullable: true }
+        doctor_name: { type: string, maxLength: 200 }
+        doctor_license: { type: string, maxLength: 100 }
+        prescription_date: { type: string, format: date }
+        notes: { type: string, maxLength: 2000 }
+        idempotency_key: { type: string, maxLength: 200 }
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/PrescriptionItem'
+
+    DetectRefillDto:
+      type: object
+      properties:
+        thresholdPercentage: { type: number, minimum: 1, maximum: 100, default: 20 }
+        thresholdCount: { type: number, minimum: 0, default: 5 }
+        patientId: { type: string, format: uuid }
+
+    # ---------- Pharmacy ----------
+    Pharmacy:
+      type: object
+      required: [pharmacy_id, name, license_number]
+      properties:
+        pharmacy_id: { type: string, format: uuid }
+        name: { type: string, maxLength: 255 }
+        address: { type: string }
+        phone_number: { type: string }
+        email: { type: string, format: email }
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+        license_number: { type: string, maxLength: 100 }
+        is_active: { type: boolean }
+
+    CreatePharmacyDto:
+      type: object
+      required: [name, license_number]
+      properties:
+        name: { type: string, maxLength: 255 }
+        address: { type: string }
+        phone_number: { type: string }
+        email: { type: string, format: email }
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+        license_number: { type: string, maxLength: 100 }
+        is_active: { type: boolean }
+
+    UpdatePharmacyDto:
+      type: object
+      properties:
+        name: { type: string, maxLength: 255 }
+        address: { type: string }
+        phone_number: { type: string }
+        email: { type: string, format: email }
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+        is_active: { type: boolean }
+
+    PharmacyBranch:
+      type: object
+      required: [branch_id, pharmacy_id, branch_name]
+      properties:
+        branch_id: { type: string, format: uuid }
+        pharmacy_id: { type: string, format: uuid }
+        branch_name: { type: string, maxLength: 255 }
+        address: { type: string }
+        phone_number: { type: string }
+        latitude: { type: number }
+        longitude: { type: number }
+
+    CreatePharmacyBranchDto:
+      type: object
+      required: [pharmacy_id, branch_name]
+      properties:
+        pharmacy_id: { type: string, format: uuid }
+        branch_name: { type: string, maxLength: 255 }
+        address: { type: string }
+        phone_number: { type: string }
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+
+    # ---------- User Profile ----------
+    Patient:
+      type: object
+      required: [patient_id, first_name, last_name]
+      properties:
+        patient_id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        first_name: { type: string, maxLength: 100 }
+        last_name: { type: string, maxLength: 100 }
+        date_of_birth: { type: string, format: date }
+        gender: { type: string, maxLength: 50 }
+        profile_picture_url: { type: string }
+        preferred_language: { type: string, minLength: 2, maxLength: 10 }
+        timezone: { type: string, maxLength: 50 }
+        nickname: { type: string, maxLength: 50 }
+        avatar_color: { type: string, maxLength: 20 }
+        avatar_icon: { type: string, maxLength: 50 }
+
+    UpdatePatientProfileDto:
+      type: object
+      properties:
+        first_name: { type: string, maxLength: 100 }
+        last_name: { type: string, maxLength: 100 }
+        date_of_birth: { type: string, format: date }
+        gender: { type: string, maxLength: 50 }
+        profile_picture_url: { type: string }
+        preferred_language: { type: string, minLength: 2, maxLength: 10 }
+        timezone: { type: string, maxLength: 50 }
+        nickname: { type: string, maxLength: 50 }
+        avatar_color: { type: string, maxLength: 20 }
+        avatar_icon: { type: string, maxLength: 50 }
+
+    Caregiver:
+      type: object
+      required: [caregiver_id, first_name, last_name]
+      properties:
+        caregiver_id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        first_name: { type: string, maxLength: 100 }
+        last_name: { type: string, maxLength: 100 }
+        relationship_to_patient: { type: string, maxLength: 100 }
+        profile_picture_url: { type: string }
+
+    UpdateCaregiverProfileDto:
+      type: object
+      properties:
+        first_name: { type: string, maxLength: 100 }
+        last_name: { type: string, maxLength: 100 }
+        relationship_to_patient: { type: string, maxLength: 100 }
+        profile_picture_url: { type: string }
+
+    Pharmacist:
+      type: object
+      required: [pharmacist_id, first_name, last_name]
+      properties:
+        pharmacist_id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        first_name: { type: string, maxLength: 100 }
+        last_name: { type: string, maxLength: 100 }
+        license_number: { type: string, maxLength: 100 }
+        profile_picture_url: { type: string }
+        pharmacy_id: { type: string, format: uuid, nullable: true }
+
+    UpdatePharmacistProfileDto:
+      type: object
+      properties:
+        first_name: { type: string, maxLength: 100 }
+        last_name: { type: string, maxLength: 100 }
+        license_number: { type: string, maxLength: 100 }
+        profile_picture_url: { type: string }
+        pharmacy_id: { type: string, format: uuid, nullable: true }
+
+    PatientCaregiver:
+      type: object
+      required: [patient_caregiver_id, patient_id, caregiver_id, permissions]
+      properties:
+        patient_caregiver_id: { type: string, format: uuid }
+        patient_id: { type: string, format: uuid }
+        caregiver_id: { type: string, format: uuid }
+        permissions:
+          type: array
+          items:
+            type: string
+            enum:
+              - VIEW_ROUTINES
+              - EDIT_ROUTINES
+              - VIEW_MEDICATIONS
+              - EDIT_MEDICATIONS
+              - VIEW_SYMPToms
+              - EDIT_SYMPToms
+              - VIEW_ACTIVITIES
+              - EDIT_ACTIVITIES
+              - VIEW_MEASUREMENTS
+              - EDIT_MEASUREMENTS
+              - VIEW_REMINDERS
+              - EDIT_REMINDERS
+              - VIEW_PRESCRIPTIONS
+        deleted_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+
+    AddPatientCaregiverDto:
+      type: object
+      required: [caregiver_id, permissions]
+      properties:
+        caregiver_id: { type: string, format: uuid }
+        permissions:
+          type: array
+          minItems: 1
+          items: { type: string }
+
+    UpdatePatientCaregiverPermissionsDto:
+      type: object
+      required: [permissions]
+      properties:
+        permissions:
+          type: array
+          minItems: 1
+          items: { type: string }
+
+    CaregiverInvite:
+      type: object
+      required: [invite_id, email, permissions]
+      properties:
+        invite_id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        permissions:
+          type: array
+          items: { type: string }
+        expires_at: { type: string, format: date-time }
+        accepted_at: { type: string, format: date-time, nullable: true }
+
+    InviteCaregiverDto:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email }
+        permissions:
+          type: array
+          items: { type: string }

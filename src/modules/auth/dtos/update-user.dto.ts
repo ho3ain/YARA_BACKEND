@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import {
   IsString,
   IsOptional,
@@ -19,6 +20,11 @@ import { Type } from 'class-transformer';
 // }
 
 export class UpdateUserDto {
+  @ApiProperty({
+    description: 'User preferred language (ISO 639-1 code)',
+    example: 'fa',
+    required: false,
+  })
   @IsString()
   @IsOptional() // زبان ترجیحی اختیاری است
   readonly preferred_language?: string;

@@ -10,6 +10,7 @@ import {
   Put,
   UseGuards,
 } from '@nestjs/common';
+import {ApiTags, ApiBearerAuth} from '@nestjs/swagger';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Reminder } from '../../../entities/reminder/reminder.entity';
@@ -23,6 +24,7 @@ import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user
 import { ReminderCoreService } from '../services/reminderCore.service';
 import { ReminderSchedulerService } from '../services/reminderScheduler.service';
 
+@ApiTags('reminder-core-admin')
 @Controller('admin/reminders')
 @UseGuards(JwtAccessGuard, RolesGuard)
 @Roles(UserRole.ADMIN)
@@ -37,11 +39,13 @@ export class AdminControlController {
     private readonly audit: AuditService,
   ) {}
 
+  @ApiBearerAuth('bearer')
   @Get()
   findAll() {
     return this.reminderRepo.find();
   }
 
+  @ApiBearerAuth('bearer')
   @Get(':id')
   async findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.getReminder(id);

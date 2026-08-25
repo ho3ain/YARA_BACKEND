@@ -1,7 +1,9 @@
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { App } from 'supertest/types';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -68,6 +70,64 @@ async function bootstrap() {
       forbidNonWhitelisted: false,
     }),
   );
+
+  // Phase 4C / P4-ERROR-01: Global exception filter.
+  // Standardizes ALL error responses to the shape:
+  //   { code, message, status, correlation_id, path, timestamp, details? }
+  app.useGlobalFilters(new AllExceptionsFilter());
+
+  // Phase 4D / P4-OPENAPI-01: Swagger / OpenAPI bootstrap.
+  // The spec is available at GET /api/docs (JSON: /api/docs-json).
+  // In production, this should be behind admin auth (Phase 4F).
+  const swaggerConfig = new DocumentBuilder()
+    .setTitle('Salamat API')
+    .setDescription(
+      'Salamat Backend API (V1). ' +
+        'Auth: Bearer JWT. ' +
+        'Idempotency: `Idempotency-Key` header on mutations. ' +
+        'Request tracing: `X-Request-Id` header (echoed in response). ' +
+        'See /docs/api/*.md for full contract.',
+    )
+    .setVersion('1.0.0')
+    .addBearerAuth(
+      {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+        description: 'JWT access token from /auth/login or /auth/refresh',
+      },
+      'bearer',
+    )
+    .addApiKey(
+      { type: 'apiKey', name: 'Idempotency-Key', in: 'header' },
+      'idempotency-key',
+    )
+    .addApiKey(
+      { type: 'apiKey', name: 'X-Request-Id', in: 'header' },
+      'x-request-id',
+    )
+    .addTag('auth', 'Authentication & user session')
+    .addTag('userProfile', 'Patient, caregiver, pharmacist profile management')
+    .addTag('medication', 'Medication catalog, plans, intake, inventory, refills')
+    .addTag('measurement', 'Measurements: catalog, plans, records')
+    .addTag('activity', 'Activity plans and logs')
+    .addTag('symptom', 'Symptom plans and logs')
+    .addTag('routine', 'Routine plans, blocks, items, tasks')
+    .addTag('reminder-core', 'Reminders: today, history, lifecycle')
+    .addTag('reminder-core-admin', 'Admin reminder controls')
+    .addTag('notification', 'Notifications and preferences')
+    .addTag('notification-admin', 'Admin notification controls')
+    .addTag('pharmacy', 'Pharmacy and branch management')
+    .addTag('prescription', 'Prescription management (pharmacist + patient)')
+    .addTag('medication-adherence', 'Adherence reports and timeline')
+    .build();
+
+  const document = SwaggerModule.createDocument(app, swaggerConfig);
+  SwaggerModule.setup('api/docs', app, document, {
+    swaggerOptions: {
+      persistAuthorization: true,
+    },
+  });
 
   // DBCONN-02: Graceful shutdown. When the process receives
   // SIGTERM (Kubernetes pod termination, Docker stop, Ctrl+C),

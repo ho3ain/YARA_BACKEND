@@ -21,6 +21,7 @@ import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user
 export class NotificationAdminController {
   constructor(private readonly creatorService: NotificationCreatorService) {}
 
+  @ApiBearerAuth('bearer')
   @Post()
   @ApiOperation({ summary: 'Create a new notification manually (Admin only)' })
   @ApiResponse({

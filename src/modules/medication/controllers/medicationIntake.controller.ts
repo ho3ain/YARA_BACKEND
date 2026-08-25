@@ -8,6 +8,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import {ApiTags, ApiBearerAuth} from '@nestjs/swagger';
 import { MedicationIntakeService } from '../services/medicationIntake.service';
 import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
 import { PatientContextQueryDto } from '../../userProfile/dto/patient-context-query.dto';
@@ -20,6 +21,7 @@ import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 import { RecordIntakeDto } from '../dto/record-intake.dto';
 import { ListIntakeLogsQueryDto } from '../dto/list-intake-logs-query.dto';
 
+@ApiTags('medication')
 @Controller('medication/my')
 @UseGuards(JwtAccessGuard, RolesGuard)
 export class MedicationIntakeController {
@@ -28,6 +30,7 @@ export class MedicationIntakeController {
     private readonly patientAccess: PatientAccessService,
   ) {}
 
+  @ApiBearerAuth('bearer')
   @Get('intake-logs/:patientMedicationId')
   @Roles('patient', 'caregiver', 'pharmacist')
   async listLogs(

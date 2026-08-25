@@ -10,6 +10,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import {ApiTags, ApiBearerAuth} from '@nestjs/swagger';
 
 import { PatientMedicationService } from '../services/patientMedication.service';
 import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
@@ -24,6 +25,7 @@ import { CreatePatientMedicationDto } from '../dto/create-patient-medication.dto
 import { UpdatePatientMedicationDto } from '../dto/update-patient-medication.dto';
 import { PatientMedicationListQueryDto } from '../dto/patient-medication-list-query.dto';
 
+@ApiTags('medication')
 @Controller('medication/my')
 @UseGuards(JwtAccessGuard, RolesGuard)
 export class PatientMedicationController {
@@ -32,6 +34,7 @@ export class PatientMedicationController {
     private readonly patientAccess: PatientAccessService,
   ) {}
 
+  @ApiBearerAuth('bearer')
   @Get()
   @Roles('patient', 'caregiver', 'pharmacist')
   async list(

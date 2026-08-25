@@ -22,11 +22,13 @@ export class PharmacistProfileController {
     private readonly preferencesService: UserPreferencesService,
   ) {}
 
+  @ApiBearerAuth('bearer')
   @Get('me')
   getPharmacistMe(@AuthUser() user: AuthenticatedUser) {
     return this.pharmacistService.getPharmacistMe(user.user_id);
   }
 
+  @ApiBearerAuth('bearer')
   @Patch('me')
   updatePharmacistMe(
     @AuthUser() user: AuthenticatedUser,

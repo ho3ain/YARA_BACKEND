@@ -1,4 +1,5 @@
 import { Body, Controller, Post, UseGuards } from '@nestjs/common';
+import {ApiTags, ApiBearerAuth} from '@nestjs/swagger';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
@@ -9,6 +10,7 @@ import { PatientAccessService } from '../../userProfile/services/patientAccess.s
 import { LogActivityDto } from '../dto/logActivity.dto';
 import { ActivityLogService } from '../services/activityLog.service';
 
+@ApiTags('activity')
 @Controller('activities/logs')
 @UseGuards(JwtAccessGuard, RolesGuard)
 @Roles('patient', 'caregiver')
@@ -18,6 +20,7 @@ export class ActivityLogController {
     private readonly access: PatientAccessService,
   ) {}
 
+  @ApiBearerAuth('bearer')
   @Post()
   async log(@AuthUser() actor: AuthenticatedUser, @Body() dto: LogActivityDto) {
     const patient = await this.access.resolvePatientForActor(

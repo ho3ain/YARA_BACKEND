@@ -7,6 +7,7 @@ import {
   UseGuards,
   ValidationPipe,
 } from '@nestjs/common';
+import {ApiTags, ApiBearerAuth} from '@nestjs/swagger';
 import { PrescriptionManagementService } from '../services/prescriptionManagement.service';
 import { CreatePrescriptionDto } from '../dto/create-prescription.dto';
 import { SearchPrescriptionsDto } from '../dto/search-prescription.dto';
@@ -16,6 +17,7 @@ import { Roles } from '../../auth/decorators/roles.decorator';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 
+@ApiTags('prescription')
 @Controller('pharmacist/prescriptions')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('pharmacist')

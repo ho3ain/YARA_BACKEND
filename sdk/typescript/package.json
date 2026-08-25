@@ -1,0 +1,21 @@
+{
+  "name": "@salamat/api-sdk",
+  "version": "1.0.0",
+  "description": "TypeScript SDK for the Salamat Backend API (V1).",
+  "main": "index.ts",
+  "types": "index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "salamat",
+    "api",
+    "sdk",
+    "typescript",
+    "healthcare"
+  ],
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=18"
+  }
+}

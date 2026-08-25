@@ -8,6 +8,7 @@ import {
   UseGuards,
   ValidationPipe,
 } from '@nestjs/common';
+import {ApiTags, ApiBearerAuth} from '@nestjs/swagger';
 import { RefillManagementService } from '../services/refillManagement.service';
 import { RefillDetectionService } from '../services/refillDetection.service';
 import { DetectRefillDto } from '../dto/detect-refill.dto';
@@ -18,6 +19,7 @@ import { Roles } from '../../auth/decorators/roles.decorator';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 
+@ApiTags('prescription')
 @Controller('pharmacist/refills')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('pharmacist')

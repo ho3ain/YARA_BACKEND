@@ -30,11 +30,13 @@ export class CaregiverProfileController {
     private readonly preferencesService: UserPreferencesService,
   ) {}
 
+  @ApiBearerAuth('bearer')
   @Get('me')
   getCaregiverMe(@AuthUser() user: AuthenticatedUser) {
     return this.caregiverService.getCaregiverMe(user.user_id);
   }
 
+  @ApiBearerAuth('bearer')
   @Patch('me')
   updateCaregiverMe(
     @AuthUser() user: AuthenticatedUser,

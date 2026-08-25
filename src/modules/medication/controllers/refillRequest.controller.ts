@@ -1,4 +1,5 @@
 import { Body, Controller, Post, Query, UseGuards } from '@nestjs/common';
+import {ApiTags, ApiBearerAuth} from '@nestjs/swagger';
 import { RefillRequestService } from '../services/refillRequest.service';
 import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
 import { PatientContextQueryDto } from '../../userProfile/dto/patient-context-query.dto';
@@ -10,6 +11,7 @@ import { RolesGuard } from '../../auth/guards/roles.guard';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 import { CreateRefillRequestDto } from '../dto/create-refill-request.dto';
 
+@ApiTags('medication')
 @Controller('medication/my/refill-requests')
 @UseGuards(JwtAccessGuard, RolesGuard)
 export class RefillRequestController {
@@ -18,6 +20,7 @@ export class RefillRequestController {
     private readonly patientAccess: PatientAccessService,
   ) {}
 
+  @ApiBearerAuth('bearer')
   @Post()
   @Roles('patient', 'caregiver')
   async create(

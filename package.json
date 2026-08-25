@@ -25,7 +25,8 @@
     "migration:run": "npm run typeorm -- migration:run",
     "migration:revert": "npm run typeorm -- migration:revert",
     "migration:show": "npm run typeorm -- migration:show",
-    "audit:inventory-orphans": "ts-node scripts/audit-inventory-orphan-rows.ts"
+    "audit:inventory-orphans": "ts-node scripts/audit-inventory-orphan-rows.ts",
+    "openapi:generate": "ts-node scripts/generate-openapi-spec.ts"
   },
   "dependencies": {
     "@nestjs/bull": "^11.0.4",

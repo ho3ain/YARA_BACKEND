@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import type { TransformFnParams } from 'class-transformer';
 import {
@@ -28,55 +29,124 @@ function transformIntervalUnit({ value }: TransformFnParams): unknown {
 }
 
 export class CreateMedicationPlanDto {
+  @ApiProperty({
+    description: 'The PatientMedication this plan belongs to',
+    example: '550e8400-e29b-41d4-a716-446655440000',
+    format: 'uuid',
+  })
   @IsUUID()
   patient_medication_id: string;
 
+  @ApiProperty({
+    description: 'Plan start date (ISO-8601 date string)',
+    example: '2026-01-15',
+    required: false,
+    format: 'date',
+  })
   @IsOptional()
   @IsDateString()
   start_date?: string;
 
+  @ApiProperty({
+    description: 'Plan end date (ISO-8601 date string)',
+    example: '2026-07-15',
+    required: false,
+    format: 'date',
+  })
   @IsOptional()
   @IsDateString()
   end_date?: string;
 
+  @ApiProperty({
+    description: 'Type of medication plan schedule',
+    enum: MedicationPlanType,
+    example: MedicationPlanType.DAILY,
+  })
   @Transform(transformPlanType)
   @IsEnum(MedicationPlanType)
   plan_type: MedicationPlanType;
 
+  @ApiProperty({
+    description:
+      'Frequency count (e.g. 3 for "3 times per day", or 4 for "every 4 hours")',
+    example: 3,
+    required: false,
+    minimum: 1,
+  })
   @IsOptional()
   @IsInt()
   @Min(1)
   frequency_count?: number;
 
+  @ApiProperty({
+    description: 'Frequency unit',
+    enum: MedicationIntervalUnit,
+    example: MedicationIntervalUnit.DAY,
+    required: false,
+  })
   @IsOptional()
   @Transform(transformIntervalUnit)
   @IsEnum(MedicationIntervalUnit)
   frequency_unit?: MedicationIntervalUnit;
 
+  @ApiProperty({
+    description: 'Specific days of the week (for WEEKLY_DAYS plan type)',
+    example: ['MON', 'WED', 'FRI'],
+    required: false,
+    type: [String],
+  })
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
   specific_days?: string[];
 
+  @ApiProperty({
+    description: 'Time of day in HH:mm format (24-hour)',
+    example: ['08:00', '14:00', '20:00'],
+    required: false,
+    type: [String],
+  })
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
   time_of_day?: string[];
 
+  @ApiProperty({
+    description: 'Cycle on days (for CYCLIC plan type)',
+    example: 21,
+    required: false,
+    minimum: 1,
+  })
   @IsOptional()
   @IsInt()
   @Min(1)
   cycle_on_days?: number;
 
+  @ApiProperty({
+    description: 'Cycle off days (for CYCLIC plan type)',
+    example: 7,
+    required: false,
+    minimum: 1,
+  })
   @IsOptional()
   @IsInt()
   @Min(1)
   cycle_off_days?: number;
 
+  @ApiProperty({
+    description: 'Condition for taking medication (e.g. "when blood sugar > 180")',
+    example: 'when blood sugar > 180',
+    required: false,
+  })
   @IsOptional()
   @IsString()
   condition?: string;
 
+  @ApiProperty({
+    description: 'Quantity per dose (e.g. "1 tablet", "5ml")',
+    example: '1 tablet',
+    required: false,
+  })
   @IsOptional()
   @IsString()
   quantity_per_dose?: string;

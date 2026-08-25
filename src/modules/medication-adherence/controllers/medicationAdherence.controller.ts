@@ -6,6 +6,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import {ApiTags, ApiBearerAuth} from '@nestjs/swagger';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
@@ -16,6 +17,7 @@ import { MedicationAdherenceAccessService } from '../services/medicationAdherenc
 import { MedicationAdherenceAnalyticsService } from '../services/medicationAdherenceAnalytics.service';
 import { MedicationAdherenceQueryService } from '../services/medicationAdherenceQuery.service';
 
+@ApiTags('medication-adherence')
 @Controller('medication-adherence')
 @UseGuards(JwtAccessGuard, RolesGuard)
 @Roles('patient', 'caregiver', 'pharmacist')
@@ -26,6 +28,7 @@ export class MedicationAdherenceController {
     private readonly accessService: MedicationAdherenceAccessService,
   ) {}
 
+  @ApiBearerAuth('bearer')
   @Get(':patientMedicationId/summary')
   async getSummary(
     @AuthUser() actor: AuthenticatedUser,
@@ -35,6 +38,7 @@ export class MedicationAdherenceController {
     return this.analyticsService.getAdherenceSummary(patientMedicationId);
   }
 
+  @ApiBearerAuth('bearer')
   @Get(':patientMedicationId/timeline')
   async getTimeline(
     @AuthUser() actor: AuthenticatedUser,

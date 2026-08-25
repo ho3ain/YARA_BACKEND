@@ -1,4 +1,5 @@
 import { Controller, Get, Put, Body, UseGuards } from '@nestjs/common';
+import {ApiTags, ApiBearerAuth} from '@nestjs/swagger';
 
 import { NotificationPreferencesService } from '../services/notificationPreferences.service';
 
@@ -13,6 +14,7 @@ import { UserRole } from '../../auth/enums/user-role.enum';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 
+@ApiTags('notification')
 @Controller('notifications/preferences')
 @UseGuards(JwtAccessGuard, RolesGuard)
 export class NotificationPreferencesController {
@@ -20,6 +22,7 @@ export class NotificationPreferencesController {
     private readonly preferencesService: NotificationPreferencesService,
   ) {}
 
+  @ApiBearerAuth('bearer')
   @Get('me')
   @Roles(UserRole.PATIENT, UserRole.ADMIN)
   async getMyPreferences(
@@ -28,6 +31,7 @@ export class NotificationPreferencesController {
     return this.preferencesService.getUserPreferences(actor.user_id);
   }
 
+  @ApiBearerAuth('bearer')
   @Put('me')
   @Roles(UserRole.PATIENT, UserRole.ADMIN)
   async updateMyPreferences(

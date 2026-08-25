@@ -9,6 +9,7 @@ import {
   HttpCode,
   UnauthorizedException,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 
 import { AuthService } from './auth.service';
@@ -24,6 +25,7 @@ import { AuthUser } from './decorators/user.decorator';
 
 import type { AuthenticatedUser } from './interfaces/authenticated-user.interface';
 
+@ApiTags('auth')
 @Controller('auth')
 export class AuthController {
   constructor(private service: AuthService) {}
@@ -57,6 +59,7 @@ export class AuthController {
   }
 
   @UseGuards(JwtRefreshGuard)
+  @ApiBearerAuth('bearer')
   @Post('refresh')
   @HttpCode(200)
   async refresh(@Body() dto: RefreshTokenDto, @Req() req: Request) {
@@ -68,6 +71,7 @@ export class AuthController {
   }
 
   @UseGuards(JwtAccessGuard)
+  @ApiBearerAuth('bearer')
   @Get('me')
   @HttpCode(200)
   async me(@AuthUser() actor: AuthenticatedUser) {
@@ -82,6 +86,7 @@ export class AuthController {
   }
 
   @UseGuards(JwtAccessGuard)
+  @ApiBearerAuth('bearer')
   @Post('accept-terms')
   @HttpCode(200)
   async acceptTerms(
@@ -96,6 +101,7 @@ export class AuthController {
   }
 
   @UseGuards(JwtAccessGuard)
+  @ApiBearerAuth('bearer')
   @Patch('profile')
   @HttpCode(200)
   async updateUserProfile(
@@ -113,6 +119,7 @@ export class AuthController {
   }
 
   @UseGuards(JwtAccessGuard)
+  @ApiBearerAuth('bearer')
   @Patch('onboarding-status')
   @HttpCode(200)
   async updateOnboardingStatus(
@@ -122,6 +129,7 @@ export class AuthController {
     return this.service.updateOnboardingStatus(user.user_id, dto.completed);
   }
 
+  @ApiBearerAuth('bearer')
   @Post('logout')
   @HttpCode(200)
   logout(@Body() dto: RefreshTokenDto) {

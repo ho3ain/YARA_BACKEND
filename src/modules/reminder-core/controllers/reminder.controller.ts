@@ -9,6 +9,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import {ApiTags, ApiBearerAuth} from '@nestjs/swagger';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
@@ -25,6 +26,7 @@ import { ReminderOccurrenceStatus } from '../enums/reminder-occurrence-status.en
 import { ReminderCoreService } from '../services/reminderCore.service';
 import { ReminderOccurrenceService } from '../services/reminderOccurrence.service';
 
+@ApiTags('reminder-core')
 @Controller('reminders')
 @UseGuards(JwtAccessGuard, RolesGuard)
 @Roles('patient', 'caregiver')
@@ -34,11 +36,13 @@ export class ReminderController {
     private readonly occurrences: ReminderOccurrenceService,
   ) {}
 
+  @ApiBearerAuth('bearer')
   @Post()
   create(@AuthUser() actor: AuthenticatedUser, @Body() dto: CreateReminderDto) {
     return this.reminders.createForActor(actor, dto);
   }
 
+  @ApiBearerAuth('bearer')
   @Get('today')
   today(
     @AuthUser() actor: AuthenticatedUser,

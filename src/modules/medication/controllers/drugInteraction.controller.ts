@@ -6,6 +6,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import {ApiTags, ApiBearerAuth} from '@nestjs/swagger';
 import { DrugInteractionService } from '../services/drugInteraction.service';
 import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
 import { PatientContextQueryDto } from '../../userProfile/dto/patient-context-query.dto';
@@ -16,6 +17,7 @@ import { Roles } from '../../auth/decorators/roles.decorator';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 
+@ApiTags('medication')
 @Controller('medication/my/interactions')
 @UseGuards(JwtAccessGuard, RolesGuard)
 export class DrugInteractionController {
@@ -24,6 +26,7 @@ export class DrugInteractionController {
     private readonly patientAccess: PatientAccessService,
   ) {}
 
+  @ApiBearerAuth('bearer')
   @Get(':medicationId')
   @Roles('patient', 'caregiver', 'pharmacist')
   async check(

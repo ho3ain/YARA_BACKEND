@@ -38,6 +38,7 @@ export class PatientProfileController {
     private readonly preferencesService: UserPreferencesService,
   ) {}
 
+  @ApiBearerAuth('bearer')
   @Post('me')
   createPatientMe(
     @AuthUser() user: AuthenticatedUser,
@@ -46,6 +47,7 @@ export class PatientProfileController {
     return this.patientService.createSelfPatient(user.user_id, dto);
   }
 
+  @ApiBearerAuth('bearer')
   @Get('me')
   getPatientMe(@AuthUser() user: AuthenticatedUser) {
     return this.patientService.getPatientMe(user.user_id);

@@ -9,6 +9,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import {ApiTags, ApiBearerAuth} from '@nestjs/swagger';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
@@ -21,6 +22,7 @@ import { CreateActivityPlanDto } from '../dto/createActivityPlan.dto';
 import { UpdateActivityPlanDto } from '../dto/updateActivityPlan.dto';
 import { ActivityPlanService } from '../services/activityPlan.service';
 
+@ApiTags('activity')
 @Controller('activities/plans')
 @UseGuards(JwtAccessGuard, RolesGuard)
 @Roles('patient', 'caregiver')
@@ -30,6 +32,7 @@ export class ActivityPlanController {
     private readonly access: PatientAccessService,
   ) {}
 
+  @ApiBearerAuth('bearer')
   @Post()
   async create(
     @AuthUser() actor: AuthenticatedUser,

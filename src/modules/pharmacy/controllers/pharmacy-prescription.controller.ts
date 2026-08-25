@@ -51,6 +51,7 @@ export class PharmacyPrescriptionController {
    * Create a prescription. The canonical path goes through
    * PrescriptionManagementService (PRE-001).
    */
+  @ApiBearerAuth('bearer')
   @Post()
   async createPrescription(
     @AuthUser() user: AuthenticatedUser,

@@ -1,4 +1,5 @@
 import { Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import {ApiTags, ApiBearerAuth} from '@nestjs/swagger';
 import { PatientPrescriptionService } from '../services/patientPrescription.service';
 import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
@@ -7,6 +8,7 @@ import { Roles } from '../../auth/decorators/roles.decorator';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 
+@ApiTags('prescription')
 @Controller('patient/prescriptions')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('patient')
