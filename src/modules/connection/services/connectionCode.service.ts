@@ -31,8 +31,12 @@ export class ConnectionCodeService {
   /**
    * Constant-time comparison of a plaintext value against a stored hash.
    * Returns true on match, false on mismatch.
+   * Defensive: handles null/undefined/non-string inputs gracefully.
    */
   verify(plaintext: string, storedHash: string): boolean {
+    if (typeof storedHash !== 'string' || typeof plaintext !== 'string') {
+      return false;
+    }
     const candidate = this.hash(plaintext);
     if (candidate.length !== storedHash.length) {
       return false;
