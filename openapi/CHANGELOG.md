@@ -5,9 +5,64 @@
 > Every PR that modifies `openapi/openapi-v1.yaml` MUST add an entry here.
 > CI will fail if a contract change lacks a changelog entry.
 
-**Current version:** V1.0.0
-**Current baseline:** `openapi/openapi-v1.baseline.yaml`
+**Current version:** V1.1.0
+**Current baseline:** `openapi/openapi-v1.baseline.yaml` (still V1.0.0; V1.1.0 did not require baseline update per `openapi:diff` additive rule)
 **Format:** [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)
+
+---
+
+## [V1.1.0] - 2026-08-25 — GENERIC CONNECTION SYSTEM (ADDITIVE, NO BREAKING CHANGE)
+
+### Added
+
+- **Tag:** `connection` (1 new tag)
+- **10 new paths** under `/connection-requests` and `/connections`:
+  - `POST /connection-requests` — Create connection request (returns 6-digit code + QR ref + TTL)
+  - `GET /connection-requests/:id` — Get connection request by ID (requester only)
+  - `POST /connection-requests/lookup` — Resolve connection request by code XOR qr_ref (acceptor-side; throttled 5/60s)
+  - `POST /connection-requests/:id/accept` — Accept connection request (creates Connection atomically)
+  - `POST /connection-requests/:id/reject` — Reject connection request
+  - `POST /connection-requests/:id/revoke` — Revoke connection request (requester only)
+  - `POST /connection-requests/:id/regenerate` — Regenerate code + qr_ref (requester only; resets TTL)
+  - `GET /connections` — List connections (paginated, filterable by type/status)
+  - `GET /connections/:id` — Get connection by ID (participants + data owner)
+  - `PATCH /connections/:id/permissions` — Update connection permissions (data owner only)
+  - `DELETE /connections/:id` — Revoke connection (data owner only)
+- **4 new schemas:**
+  - `ConnectionRequestResponse`
+  - `ConnectionRequestLookupResponse`
+  - `Connection`
+  - `CreateConnectionRequestDto`
+  - `UpdateConnectionPermissionsBody`
+- **1 new response:** `Gone` (HTTP 410) for consumed/expired codes
+- **ConnectionType enum:** `CAREGIVER | DOCTOR | PHARMACY | FAMILY_MEMBER | CLINIC | TREATMENT_TEAM`
+  - V1 exposes only `CAREGIVER` (backend enforced via `V1_ENABLED_CONNECTION_TYPES`)
+- **ConnectionStatus enum:** `ACTIVE | REVOKED`
+- **ConnectionRequestStatus enum:** `PENDING | ACCEPTED | REJECTED | EXPIRED | REVOKED`
+
+### Changed
+
+- `info.version` bumped from `1.0.0` to `1.1.0` (additive, no breaking change).
+- All existing V1.0.0 paths/schemas/responses preserved unchanged (backward-compatible).
+
+### Security Decisions (durable)
+
+- 6-digit code: SHA-256 hashed in DB; never returned in plaintext after create.
+- QR payload: opaque reference (NOT the code); hashed in DB.
+- TTL: 10 minutes (configurable via `CONNECTION_CODE_TTL_MINUTES`).
+- Single-use, rate-limited (Throttle 5/60s on lookup), brute-force protected.
+- Self-connection rejected, duplicate connection rejected.
+- Pessimistic write lock on accept (prevents concurrent accept race).
+- Constant-time compare via `crypto.timingSafeEqual`.
+- Permission enforcement server-side (data owner only).
+- All lifecycle events audited (no tokens/codes/health data in audit metadata).
+
+### Notes
+
+- **CaregiverInvite (legacy) preserved unchanged** for V1.0.0 backward compatibility (deprecated, not removed).
+- Email/SMS-based connection channels are NOT in V1.1.0 (deferred to V1.2+).
+- 12 unit tests for `ConnectionCodeService` shipped but not run in CI (DB-less).
+- Verification Gate (integration tests / E2E) NOT executed before push.
 
 ---
 
