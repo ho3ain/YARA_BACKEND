@@ -32,15 +32,20 @@ export class MedicationReminderListener {
 
     await this.notificationCreator.create({
       user_id: patient.user_id,
-      custom_subject: 'Medication Reminder',
-      custom_body: 'Time to take your medication.',
+      patient_id: patient.patient_id,
+      custom_subject: 'یادآور سلامت',
+      custom_body: 'زمان انجام یکی از یادآورهای شما فرا رسیده است.',
       channels: [NotificationChannel.IN_APP, NotificationChannel.PUSH],
       medication_plan_id: payload.entityId,
       metadata: {
+        entity_type: 'medication',
         reminder_id: payload.reminderId,
         occurrence_id: payload.occurrence.occurrence_id,
+        deep_link: `salamat://today/reminder/${payload.occurrence.occurrence_id}`,
         event_version: payload.version,
       },
+      idempotency_key: `reminder-medication-${payload.occurrence.occurrence_id}`,
     });
   }
 }
+
