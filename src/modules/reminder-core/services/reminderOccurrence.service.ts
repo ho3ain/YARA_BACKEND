@@ -85,6 +85,13 @@ export class ReminderOccurrenceService {
       CaregiverPermission.MANAGE_REMINDERS,
     );
 
+    // Client Wins ONLY IF state is still pending/due.
+    if (occurrence.status !== ReminderOccurrenceStatus.DUE && occurrence.status !== ReminderOccurrenceStatus.PENDING) {
+      throw new ConflictException(
+        'Cannot update occurrence: it is already ' + occurrence.status,
+      );
+    }
+
     if (dto.override_time !== undefined) {
       occurrence.override_time = dto.override_time ? new Date(dto.override_time) : null;
     }
@@ -266,8 +273,11 @@ export class ReminderOccurrenceService {
     );
 
     if (occurrence.status === targetStatus) return occurrence;
-    if (occurrence.status !== ReminderOccurrenceStatus.DUE) {
+    if (occurrence.status !== ReminderOccurrenceStatus.DUE && occurrence.status !== ReminderOccurrenceStatus.PENDING) {
       throw new ConflictException(
+        'Cannot apply action: occurrence is already ' + occurrence.status,
+      );
+    }
         `Cannot change occurrence from ${occurrence.status} to ${targetStatus}`,
       );
     }

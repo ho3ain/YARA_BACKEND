@@ -7,13 +7,13 @@ import { RegisterDeviceDto } from '../dtos/register-device.dto';
 import { UserDeviceService } from '../services/user-device.service';
 
 @ApiTags('devices')
-@Controller('devices')
+@Controller('user/devices')
 @UseGuards(JwtAccessGuard)
 export class UserDeviceController {
   constructor(private readonly deviceService: UserDeviceService) {}
 
   @ApiBearerAuth('bearer')
-  @Post('register')
+  @Post()
   async register(
     @AuthUser() user: AuthenticatedUser,
     @Body() dto: RegisterDeviceDto,
