@@ -6,7 +6,7 @@ import { Roles } from '../../auth/decorators/roles.decorator';
 import { ActivityTemplateService } from '../services/activityTemplate.service';
 
 @ApiTags('activity')
-@Controller('activities/templates')
+@Controller('activities/catalog')
 @UseGuards(JwtAccessGuard, RolesGuard)
 @Roles('patient', 'caregiver', 'doctor', 'admin')
 export class ActivityTemplateController {
