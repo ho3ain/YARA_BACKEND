@@ -236,10 +236,14 @@ export class ReminderOccurrenceService {
       requestedPatientId,
       CaregiverPermission.MANAGE_REMINDERS,
     );
+    
+    // We should make sure occurrences for this range are generated if it's future
+    await this.generatePatientRange(patient.patient_id, from, to);
+
     return this.occurrenceRepo.find({
       where: { patient_id: patient.patient_id, due_at: Between(from, to) },
       relations: ['reminder'],
-      order: { due_at: 'DESC' },
+      order: { due_at: 'ASC' },
     });
   }
 
