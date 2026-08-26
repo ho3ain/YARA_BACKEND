@@ -19,6 +19,8 @@ import { ActivityStatsService } from './services/activityStats.service';
 import { ActivitySubjectService } from './services/activitySubject.service';
 import { ActivityTemplateService } from './services/activityTemplate.service';
 
+import { ActivityTemplateController } from './controllers/activityTemplate.controller';
+
 @Module({
   imports: [
     TypeOrmModule.forFeature([
@@ -33,7 +35,7 @@ import { ActivityTemplateService } from './services/activityTemplate.service';
     UserProfileModule,
     ReminderCoreModule,
   ],
-  controllers: [ActivityPlanController, ActivityLogController],
+  controllers: [ActivityPlanController, ActivityLogController, ActivityTemplateController],
   providers: [
     ActivityPlanService,
     ActivityLogService,

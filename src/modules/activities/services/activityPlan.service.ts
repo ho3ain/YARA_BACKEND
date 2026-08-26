@@ -115,12 +115,35 @@ export class ActivityPlanService {
       where: { activity_plan_id: plan.id },
     });
     if (existing) return existing;
+
+    // Fetch template to embed metadata for offline execution in the frontend
+    let metadata: any = null;
+    if (plan.template_id) {
+      const template = await this.templateRepo.findOne({ where: { id: plan.template_id } });
+      if (template) {
+        metadata = {
+          title: plan.custom_name || template.name,
+          metric_type: template.metric_type,
+          unit: template.default_unit,
+          template_id: template.id
+        };
+      }
+    } else if (plan.custom_name) {
+      metadata = {
+        title: plan.custom_name,
+        metric_type: 'completion', // fallback
+      };
+    }
+
     const reminder = await this.reminderCore.createForActor(actor, {
       patient_id: patient.patient_id,
       created_by_user_id: actor.user_id,
       entity_type: 'activity_plan',
       entity_id: plan.id,
-      schedule_config: this.toReminderSchedule(plan),
+      schedule_config: {
+        ...this.toReminderSchedule(plan),
+        metadata,
+      },
       timezone: patient.timezone,
     });
     return this.linkRepo.save(
