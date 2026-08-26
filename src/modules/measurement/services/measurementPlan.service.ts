@@ -81,6 +81,12 @@ export class MeasurementPlanService {
           week_days: saved.week_days ?? undefined,
         },
         timezone: patient.timezone,
+        metadata: {
+          title: definition.display_name,
+          value_type: definition.value_type,
+          definition_id: definition.id,
+          unit_code: dto.selected_unit_code
+        }
       });
     }
     return saved;
