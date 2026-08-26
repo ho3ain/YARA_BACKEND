@@ -196,12 +196,29 @@ export class SymptomPlanService {
       where: { plan_id: plan.plan_id },
     });
     if (existing) return existing;
+
+    const items = await this.itemRepo.find({
+      where: { plan_id: plan.plan_id },
+      relations: ['symptom'],
+    });
+
+    const symptomsMetadata = items.map((item) => ({
+      id: item.symptom_id,
+      name: item.symptom.name,
+    }));
+
     const reminder = await this.reminderCore.createForActor(actor, {
       patient_id: patient.patient_id,
       created_by_user_id: actor.user_id,
       entity_type: 'symptom_plan',
       entity_id: plan.plan_id,
-      schedule_config: this.toReminderSchedule(plan),
+      schedule_config: {
+        ...this.toReminderSchedule(plan),
+        metadata: {
+          title: 'بررسی علائم',
+          symptoms: symptomsMetadata,
+        },
+      },
       timezone: patient.timezone ?? 'UTC',
     });
     return this.linkRepo.save(
