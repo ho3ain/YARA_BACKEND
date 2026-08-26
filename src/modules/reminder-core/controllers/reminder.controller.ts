@@ -26,6 +26,9 @@ import { ReminderOccurrenceStatus } from '../enums/reminder-occurrence-status.en
 import { ReminderCoreService } from '../services/reminderCore.service';
 import { ReminderOccurrenceService } from '../services/reminderOccurrence.service';
 
+import { UpdateReminderOccurrenceDto } from '../dto/update-reminder-occurrence.dto';
+import { ReminderPerformanceQueryDto } from '../dto/reminder-performance-query.dto';
+
 @ApiTags('reminder-core')
 @Controller('reminders')
 @UseGuards(JwtAccessGuard, RolesGuard)
@@ -35,6 +38,42 @@ export class ReminderController {
     private readonly reminders: ReminderCoreService,
     private readonly occurrences: ReminderOccurrenceService,
   ) {}
+
+  @ApiBearerAuth('bearer')
+  @Get('performance')
+  performance(
+    @AuthUser() actor: AuthenticatedUser,
+    @Query() query: ReminderPerformanceQueryDto,
+  ) {
+    return this.occurrences.getPerformanceForActor(
+      actor,
+      query.patient_id,
+      query.from,
+      query.to,
+    );
+  }
+
+  @ApiBearerAuth('bearer')
+  @Get('streak')
+  streak(
+    @AuthUser() actor: AuthenticatedUser,
+    @Query() query: ReminderPerformanceQueryDto,
+  ) {
+    return this.occurrences.getStreakForActor(
+      actor,
+      query.patient_id,
+    );
+  }
+
+  @ApiBearerAuth('bearer')
+  @Patch('occurrences/:id')
+  updateOccurrence(
+    @AuthUser() actor: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateReminderOccurrenceDto,
+  ) {
+    return this.occurrences.updateOccurrenceForActor(actor, id, dto);
+  }
 
   @ApiBearerAuth('bearer')
   @Post()

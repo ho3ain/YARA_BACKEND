@@ -49,6 +49,15 @@ export class ReminderOccurrence {
   @Column({ type: 'text', nullable: true })
   action_reason: string | null;
 
+  @Column({ type: 'timestamptz', nullable: true })
+  override_time: Date | null;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  override_dose: string | null;
+
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  note: string | null;
+
   @Column({ type: 'uuid', nullable: true })
   claim_token: string | null;
 

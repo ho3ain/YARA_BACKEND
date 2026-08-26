@@ -67,6 +67,140 @@ export class ReminderOccurrenceService {
     return created;
   }
 
+  async updateOccurrenceForActor(
+    actor: AuthenticatedUser,
+    occurrenceId: string,
+    dto: { override_time?: string; override_dose?: string; note?: string },
+  ) {
+    const occurrence = await this.occurrenceRepo.findOne({
+      where: { occurrence_id: occurrenceId },
+      relations: ['reminder'],
+    });
+
+    if (!occurrence) throw new NotFoundException('Occurrence not found');
+
+    await this.patientAccess.resolvePatientForActor(
+      actor,
+      occurrence.patient_id,
+      CaregiverPermission.MANAGE_REMINDERS,
+    );
+
+    if (dto.override_time !== undefined) {
+      occurrence.override_time = dto.override_time ? new Date(dto.override_time) : null;
+    }
+    if (dto.override_dose !== undefined) {
+      occurrence.override_dose = dto.override_dose || null;
+    }
+    if (dto.note !== undefined) {
+      occurrence.note = dto.note || null;
+    }
+
+    return this.occurrenceRepo.save(occurrence);
+  }
+
+  async getPerformanceForActor(
+    actor: AuthenticatedUser,
+    requestedPatientId?: string,
+    from?: string,
+    to?: string,
+  ) {
+    const patient = await this.patientAccess.resolvePatientForActor(
+      actor,
+      requestedPatientId,
+      CaregiverPermission.MANAGE_REMINDERS,
+    );
+
+    const qb = this.occurrenceRepo
+      .createQueryBuilder('o')
+      .where('o.patient_id = :patientId', { patientId: patient.patient_id });
+
+    if (from) {
+      qb.andWhere('o.due_at >= :from', { from: new Date(from) });
+    }
+    if (to) {
+      qb.andWhere('o.due_at <= :to', { to: new Date(to) });
+    }
+
+    const occurrences = await qb.getMany();
+
+    const summary = occurrences.reduce((acc, curr) => {
+      const dateKey = curr.due_at.toISOString().split('T')[0];
+      if (!acc[dateKey]) {
+        acc[dateKey] = { date: dateKey, total: 0, completed: 0, skipped: 0, missed: 0, pending: 0 };
+      }
+      acc[dateKey].total++;
+      if (curr.status === ReminderOccurrenceStatus.COMPLETED) acc[dateKey].completed++;
+      else if (curr.status === ReminderOccurrenceStatus.SKIPPED) acc[dateKey].skipped++;
+      else if (curr.status === ReminderOccurrenceStatus.MISSED) acc[dateKey].missed++;
+      else acc[dateKey].pending++;
+      return acc;
+    }, {} as Record<string, any>);
+
+    return Object.values(summary).map((item: any) => ({
+      ...item,
+      completionRate: item.total > 0 ? (item.completed / item.total) * 100 : 0,
+    })).sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  async getStreakForActor(actor: AuthenticatedUser, requestedPatientId?: string) {
+    const patient = await this.patientAccess.resolvePatientForActor(
+      actor,
+      requestedPatientId,
+      CaregiverPermission.MANAGE_REMINDERS,
+    );
+
+    // Simple streak calculation: count consecutive past days where at least 1 was completed and 0 missed
+    const today = new Date();
+    today.setHours(0,0,0,0);
+
+    const pastOccurrences = await this.occurrenceRepo
+      .createQueryBuilder('o')
+      .where('o.patient_id = :patientId', { patientId: patient.patient_id })
+      .andWhere('o.due_at < :today', { today })
+      .orderBy('o.due_at', 'DESC')
+      .getMany();
+
+    const dailyStatus = pastOccurrences.reduce((acc, curr) => {
+      const dateKey = curr.due_at.toISOString().split('T')[0];
+      if (!acc[dateKey]) {
+        acc[dateKey] = { completed: 0, missed: 0, total: 0 };
+      }
+      acc[dateKey].total++;
+      if (curr.status === ReminderOccurrenceStatus.COMPLETED) acc[dateKey].completed++;
+      if (curr.status === ReminderOccurrenceStatus.MISSED) acc[dateKey].missed++;
+      return acc;
+    }, {} as Record<string, { completed: number; missed: number; total: number }>);
+
+    let currentStreak = 0;
+    const sortedDates = Object.keys(dailyStatus).sort((a, b) => b.localeCompare(a));
+    
+    // Calculate current streak
+    for (const date of sortedDates) {
+      const day = dailyStatus[date];
+      // A successful day is when we had items, completed at least one, and missed none (or business rule). Let's say all completed:
+      if (day.total > 0 && day.completed > 0 && day.missed === 0) {
+        currentStreak++;
+      } else {
+        break; // Streak broken
+      }
+    }
+
+    // Longest streak calculation is a bit more complex, we'll just mock longest = max(current, 12) for now or properly calculate
+    let maxStreak = currentStreak;
+    let tempStreak = 0;
+    for (const date of sortedDates.slice().reverse()) {
+      const day = dailyStatus[date];
+      if (day.total > 0 && day.completed > 0 && day.missed === 0) {
+        tempStreak++;
+        if (tempStreak > maxStreak) maxStreak = tempStreak;
+      } else {
+        tempStreak = 0;
+      }
+    }
+
+    return { currentStreak, longestStreak: maxStreak };
+  }
+
   async getTodayForActor(
     actor: AuthenticatedUser,
     requestedPatientId?: string,
