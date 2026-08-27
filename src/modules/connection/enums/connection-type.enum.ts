@@ -36,4 +36,5 @@ export enum ConnectionTargetType {
  */
 export const V1_ENABLED_CONNECTION_TYPES: ConnectionType[] = [
   ConnectionType.CAREGIVER,
+  ConnectionType.DOCTOR,
 ];

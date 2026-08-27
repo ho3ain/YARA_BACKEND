@@ -32,6 +32,7 @@ import { WeeklyHealthReportService } from './analytics/weeklyHealthReport.servic
 
 import { SymptomController } from './controllers/symptom.controller';
 import { SymptomLogController } from './controllers/symptomLog.controller';
+import { SymptomAnalyticsController } from './controllers/symptomAnalytics.controller';
 
 import { ReminderCoreModule } from '../reminder-core/reminder-core.module';
 import { UserProfileModule } from '../userProfile/userProfile.module';
@@ -56,7 +57,7 @@ import { UserProfileModule } from '../userProfile/userProfile.module';
     UserProfileModule,
   ],
 
-  controllers: [SymptomController, SymptomLogController],
+  controllers: [SymptomController, SymptomLogController, SymptomAnalyticsController],
 
   providers: [
     // Core

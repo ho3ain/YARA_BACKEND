@@ -20,6 +20,7 @@ import { ActivitySubjectService } from './services/activitySubject.service';
 import { ActivityTemplateService } from './services/activityTemplate.service';
 
 import { ActivityTemplateController } from './controllers/activityTemplate.controller';
+import { ActivityAnalyticsController } from './controllers/activityAnalytics.controller';
 
 @Module({
   imports: [
@@ -35,7 +36,7 @@ import { ActivityTemplateController } from './controllers/activityTemplate.contr
     UserProfileModule,
     ReminderCoreModule,
   ],
-  controllers: [ActivityPlanController, ActivityLogController, ActivityTemplateController],
+  controllers: [ActivityPlanController, ActivityLogController, ActivityTemplateController, ActivityAnalyticsController],
   providers: [
     ActivityPlanService,
     ActivityLogService,

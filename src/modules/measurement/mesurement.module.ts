@@ -21,6 +21,8 @@ import { MeasurementSubjectService } from './services/measurementSubject.service
 import { MeasurementUnitConversionService } from './services/measurementUnitConversion.service';
 import { MeasurementValidationService } from './services/measurementValidation.service';
 
+import { MeasurementAnalyticsController } from './controllers/measurementAnalytics.controller';
+
 @Module({
   imports: [
     TypeOrmModule.forFeature([
@@ -49,6 +51,7 @@ import { MeasurementValidationService } from './services/measurementValidation.s
     MeasurementRecordController,
     MeasurementCatalogController,
     MeasurementPlanController,
+    MeasurementAnalyticsController,
   ],
   exports: [
     MeasurementPlanService,
