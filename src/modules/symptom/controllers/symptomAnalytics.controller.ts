@@ -52,16 +52,12 @@ export class SymptomAnalyticsController {
       CaregiverPermission.VIEW_SYMPTOMS,
     );
 
-    // Using repository directly here to support arbitrary date bounds, 
-    // since the existing getWeeklyAggregation was hardcoded to 7 days.
-    const logs = await this.logRepo.find({
-      where: {
-        patient_id: patient.patient_id,
-        logged_at: Between(new Date(from), new Date(to)),
-      },
-      relations: ['items', 'items.symptom'],
-      order: { logged_at: 'ASC' },
-    });
+    // Resolving through the unified aggregation service instead of direct repo bypass
+    const logs = await this.aggregationService.getAggregationByDateRange(
+      patient.patient_id,
+      new Date(from),
+      new Date(to)
+    );
 
     return logs.map(log => ({
       id: log.log_id,

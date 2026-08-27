@@ -100,6 +100,17 @@ export class ConnectionRequestService {
     targetType: ConnectionTargetType,
     requestedPermissions: string[],
   ): Promise<CreatedConnectionRequest> {
+    
+    // Strict Backend Enforcement: If the requested connection is a DOCTOR, enforce Read-Only boundaries.
+    if (connectionType === ConnectionType.DOCTOR) {
+      const allowedReadPermissions = ['view_measurements', 'view_symptoms', 'view_adherence', 'view_activities'];
+      const hasUnauthorizedPermissions = requestedPermissions.some(p => !allowedReadPermissions.includes(p));
+      
+      if (hasUnauthorizedPermissions) {
+        throw new ForbiddenException('Doctor connections are strictly limited to read-only progress permissions.');
+      }
+    }
+
     // 1. Enforce max active requests per user
     const activeCount = await this.requestRepo.count({
       where: {

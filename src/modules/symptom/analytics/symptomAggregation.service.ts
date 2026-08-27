@@ -37,17 +37,14 @@ export class SymptomAggregationService {
     return sum / items.length;
   }
 
-  async getWeeklyAggregation(profileId: string) {
-    const end = new Date();
-    const start = new Date();
-    start.setDate(end.getDate() - 7);
-
+  async getAggregationByDateRange(patientId: string, start: Date, end: Date) {
     return this.logRepo.find({
       where: {
-        profile_id: profileId,
+        patient_id: patientId,
         logged_at: Between(start, end),
       },
-      relations: ['items'],
+      relations: ['items', 'items.symptom'],
+      order: { logged_at: 'ASC' },
     });
   }
 }
