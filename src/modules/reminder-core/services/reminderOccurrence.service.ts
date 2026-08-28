@@ -332,7 +332,7 @@ export class ReminderOccurrenceService {
   async claimDue(limit = 50): Promise<ReminderOccurrence[]> {
     const claimToken = randomUUID();
     return this.dataSource.transaction(async (manager) => {
-      return manager.query(
+      const rawResults = await manager.query(
         `
         WITH candidates AS (
           SELECT occurrence_id
@@ -350,10 +350,28 @@ export class ReminderOccurrenceService {
         SET claim_token = $3, claimed_at = NOW(), updated_at = NOW()
         FROM candidates
         WHERE occurrence.occurrence_id = candidates.occurrence_id
-        RETURNING occurrence.*
+        RETURNING occurrence.occurrence_id
         `,
         [ReminderOccurrenceStatus.DUE, limit, claimToken],
       );
+
+      // In Postgres, RETURNING might be wrapped in an array depending on pg driver.
+      // Normalize raw extraction safely.
+      const rows = Array.isArray(rawResults) && Array.isArray(rawResults[0]) 
+        ? rawResults[0] 
+        : rawResults;
+
+      const ids = rows?.map((r: any) => r.occurrence_id).filter(Boolean);
+
+      if (!ids || ids.length === 0) {
+        return [];
+      }
+
+      // Fetch the actual TypeORM entities to ensure all properties are properly mapped
+      // and instantiated securely instead of relying on raw JSON outputs.
+      return manager.getRepository(ReminderOccurrence).find({
+        where: { claim_token: claimToken },
+      });
     });
   }
 

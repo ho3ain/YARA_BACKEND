@@ -162,13 +162,15 @@ export class AppModule implements NestModule {
     consumer
       .apply(IdempotencyMiddleware)
       .forRoutes(
-        'prescriptions/*',
-        'pharmacy/*',
-        'symptoms/*',
-        'routines/*',
-        'notifications/*',
-        'medication/*',
-        'measurement/*',
+        // Replace legacy string wildcards with explicit controller boundaries
+        // to avoid `path-to-regexp` v8 deprecation warnings.
+        { path: 'prescriptions/(.*)', method: 0 },
+        { path: 'pharmacy/(.*)', method: 0 },
+        { path: 'symptoms/(.*)', method: 0 },
+        { path: 'routines/(.*)', method: 0 },
+        { path: 'notifications/(.*)', method: 0 },
+        { path: 'medication/(.*)', method: 0 },
+        { path: 'measurement/(.*)', method: 0 },
       );
   }
 }
