@@ -65,10 +65,6 @@ import { PharmacyBranch } from './pharmacy-branch.entity';
   'CHK_pharmacy_inventory_threshold_nonneg',
   '"low_stock_threshold" >= 0',
 )
-@Check(
-  'CHK_pharmacy_inventory_branch_in_pharmacy',
-  '"branch_id" IS NULL OR EXISTS (SELECT 1 FROM pharmacy.pharmacies p WHERE p.pharmacy_id = "pharmacy_id")',
-)
 export class PharmacyInventory {
   @PrimaryGeneratedColumn('uuid', {
     name: 'pharmacy_inventory_id',
