@@ -35,7 +35,7 @@ import { User } from '../auth/user.entity';
 )
 @Check(
   'CHK_symptom_log_day_format',
-  '"log_day" ~ \'^[0-9]{4}-[0-9]{2}-[0-9]{2}$\'',
+  'CAST("log_day" AS TEXT) ~ \'^[0-9]{4}-[0-9]{2}-[0-9]{2}$\'',
 )
 export class SymptomLog {
   @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })
