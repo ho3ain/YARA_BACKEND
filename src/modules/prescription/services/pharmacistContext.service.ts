@@ -2,6 +2,7 @@ import { Injectable, ForbiddenException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Pharmacist } from '../../../entities/user-profiles/pharmacist.entity';
+import { Pharmacy } from '../../../entities/pharmacy/pharmacy.entity';
 
 /**
  * Pharmacist Context Service.
@@ -69,9 +70,6 @@ export class PharmacistContextService {
   private async findOwnedPharmacy(
     pharmacistId: string,
   ): Promise<string | null> {
-    const { Pharmacy } = await import(
-      '../../../entities/pharmacy/pharmacy.entity'
-    );
     const repo = this.pharmacistRepo.manager.getRepository(Pharmacy);
     const owned = await repo.findOne({
       where: { owner_pharmacist_id: pharmacistId },
