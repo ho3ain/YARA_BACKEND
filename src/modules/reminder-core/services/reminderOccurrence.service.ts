@@ -278,9 +278,6 @@ export class ReminderOccurrenceService {
         'Cannot apply action: occurrence is already ' + occurrence.status,
       );
     }
-        `Cannot change occurrence from ${occurrence.status} to ${targetStatus}`,
-      );
-    }
     if (
       ![
         ReminderOccurrenceStatus.COMPLETED,
