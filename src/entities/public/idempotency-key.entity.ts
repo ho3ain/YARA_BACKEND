@@ -5,10 +5,10 @@ export class ApiIdempotencyKey {
   @PrimaryColumn()
   key: string;
 
-  @Column()
+  @Column({ type: 'uuid' })
   user_id: string;
 
-  @Column()
+  @Column({ type: 'varchar', length: 255 })
   endpoint: string;
 
   @Column({ type: 'jsonb', nullable: true })

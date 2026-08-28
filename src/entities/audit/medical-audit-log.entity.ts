@@ -12,14 +12,14 @@ export class MedicalAuditLog {
   id: string;
 
   @Index()
-  @Column()
+  @Column({ type: 'varchar', length: 100 })
   entity_type: string;
 
   @Index()
   @Column('uuid')
   entity_id: string;
 
-  @Column()
+  @Column({ type: 'varchar', length: 100 })
   action: string;
 
   @Index()

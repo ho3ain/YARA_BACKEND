@@ -13,7 +13,7 @@ export class SymptomAlias {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column()
+  @Column({ type: 'varchar', length: 255 })
   alias: string;
 
   @ManyToOne(() => Symptom, (symptom) => symptom.aliases, {

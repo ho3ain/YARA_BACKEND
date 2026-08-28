@@ -26,7 +26,7 @@ export class PatientCaregiverAuditLog {
   @Column({ type: 'uuid', nullable: true })
   caregiver_id: string | null;
 
-  @Column()
+  @Column({ type: 'varchar', length: 100 })
   action: string;
 
   @Column({ type: 'uuid', nullable: true })

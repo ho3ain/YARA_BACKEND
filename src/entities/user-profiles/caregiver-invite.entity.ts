@@ -22,22 +22,22 @@ export class CaregiverInvite {
   @Column({ type: 'uuid' })
   patient_id: string;
 
-  @Column()
+  @Column({ type: 'varchar', length: 255 })
   email: string;
 
-  @Column({ unique: true })
+  @Column({ type: 'varchar', length: 255, unique: true })
   token: string;
 
-  @Column({ default: 'pending' })
+  @Column({ type: 'varchar', length: 50, default: 'pending' })
   status: string;
 
   @Column('text', { array: true, nullable: true })
   permissions: CaregiverPermission[] | null;
 
-  @Column()
+  @Column({ type: 'timestamptz' })
   expires_at: Date;
 
-  @Column({ nullable: true })
+  @Column({ type: 'timestamptz', nullable: true })
   accepted_at: Date | null;
 
   @CreateDateColumn()
