@@ -17,7 +17,7 @@ import { ApiIdempotencyKey } from '../../entities/public/idempotency-key.entity'
 @Module({
   imports: [TypeOrmModule.forFeature([ApiIdempotencyKey])],
   providers: [EncryptionService, RlsInitializerService, IdempotencyMiddleware],
-  exports: [EncryptionService, IdempotencyMiddleware, ApiIdempotencyKey],
+  exports: [EncryptionService, IdempotencyMiddleware, TypeOrmModule],
 })
 export class SecurityModule {}
 
