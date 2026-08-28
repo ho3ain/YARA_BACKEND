@@ -12,8 +12,8 @@ export class User {
   @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })
   user_id: string;
 
-  @Column({ type: 'varchar', length: 255, unique: true })
-  email: string;
+  @Column({ type: 'varchar', length: 255, unique: true, nullable: true })
+  email: string | null;
 
   @Column({ type: 'varchar', length: 20, unique: true })
   phone_number: string;

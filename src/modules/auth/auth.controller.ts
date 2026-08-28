@@ -25,11 +25,32 @@ import { AuthUser } from './decorators/user.decorator';
 
 import type { AuthenticatedUser } from './interfaces/authenticated-user.interface';
 
+import { RequestOtpDto } from './dtos/request-otp.dto';
+import { VerifyOtpDto } from './dtos/verify-otp.dto';
+
 @ApiTags('auth')
 @Controller('auth')
 export class AuthController {
   constructor(private service: AuthService) {}
 
+  @Post('phone/request-otp')
+  @HttpCode(200)
+  async requestOtp(@Body() dto: RequestOtpDto) {
+    return this.service.requestOtp(dto.phone);
+  }
+
+  @Post('phone/verify-otp')
+  @HttpCode(200)
+  async verifyOtp(@Body() dto: VerifyOtpDto, @Req() req: Request) {
+    return this.service.verifyOtp(
+      dto.phone,
+      dto.code,
+      req.ip ?? '',
+      req.headers['user-agent'] ?? '',
+    );
+  }
+
+  /** @deprecated Use phone auth instead */
   @Post('register/patient')
   @HttpCode(201)
   registerPatient(@Body() dto: RegisterDto & { preferred_language?: string }) {

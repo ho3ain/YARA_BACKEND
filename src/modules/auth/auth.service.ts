@@ -58,6 +58,100 @@ export class AuthService {
     return user;
   }
 
+  // ============================================
+  // NEW AUTH FLOW: PHONE + OTP
+  // ============================================
+
+  async requestOtp(phone: string): Promise<{ message: string }> {
+    let user = await this.users.findOne({ where: { phone_number: phone } });
+    
+    if (!user) {
+      user = this.users.create({
+        phone_number: phone,
+        role: UserRole.PATIENT,
+        onboarding_completed: false,
+        status: 'active',
+      });
+      user = await this.users.save(user);
+    }
+
+    // Determine OTP code
+    const isDevBypass = process.env.AUTH_DEV_BYPASS === 'true';
+    const code = isDevBypass
+      ? '123456'
+      : Math.floor(100000 + Math.random() * 900000).toString();
+
+    // Limit OTP requests for user (Rate limiting logic could be added here)
+    const existingTokens = await this.verificationTokens.find({
+      where: { user_id: user.user_id, purpose: 'OTP' },
+    });
+    
+    if (existingTokens.length > 5) {
+      // Clean up old ones to avoid table bloat
+      await this.verificationTokens.delete({ user_id: user.user_id, purpose: 'OTP' });
+    }
+
+    const hashedCode = await bcrypt.hash(code, 10);
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
+
+    const tokenRecord = this.verificationTokens.create({
+      user_id: user.user_id,
+      token: hashedCode,
+      purpose: 'OTP',
+      expires_at: expiresAt,
+    });
+
+    await this.verificationTokens.save(tokenRecord);
+
+    // TODO: Send SMS via Provider (e.g. KavehNegar, Twilio)
+    console.log(`[AUTH] Sent OTP ${code} to ${phone}`);
+
+    return { message: 'OTP sent successfully' };
+  }
+
+  async verifyOtp(phone: string, code: string, ip: string, device: string) {
+    const user = await this.users.findOne({ where: { phone_number: phone } });
+    if (!user) {
+      throw new UnauthorizedException('Invalid phone or code');
+    }
+
+    const tokenRecords = await this.verificationTokens.find({
+      where: { user_id: user.user_id, purpose: 'OTP' },
+      order: { created_at: 'DESC' },
+      take: 5,
+    });
+
+    if (tokenRecords.length === 0) {
+      throw new UnauthorizedException('No active OTP found');
+    }
+
+    let matchedToken: UserVerificationToken | null = null;
+    for (const record of tokenRecords) {
+      if (record.expires_at < new Date()) continue;
+      
+      const isMatch = await bcrypt.compare(code, record.token);
+      if (isMatch) {
+        matchedToken = record;
+        break;
+      }
+    }
+
+    if (!matchedToken) {
+      throw new UnauthorizedException('Invalid or expired OTP code');
+    }
+
+    // OTP used, delete it to prevent reuse
+    await this.verificationTokens.delete({ user_id: user.user_id, purpose: 'OTP' });
+
+    // Perform actual login
+    return this.login(user, ip, device);
+  }
+
+  // ============================================
+  // END NEW AUTH FLOW
+  // ============================================
+
+  /** @deprecated Use requestOtp and verifyOtp instead */
   async registerPatient(data: {
     email: string;
     phone_number: string;
