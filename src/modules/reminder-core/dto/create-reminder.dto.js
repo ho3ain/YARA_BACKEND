@@ -71,7 +71,7 @@ __decorate([
     (0, swagger_1.ApiProperty)({
         description: 'Schedule configuration (canonical schedule contract from REM-004)',
         example: { type: 'daily', hour: 8, minute: 0 },
-        type: 'object',
+        type: Object,
         additionalProperties: true,
     }),
     (0, class_validator_1.IsObject)(),
@@ -81,7 +81,7 @@ __decorate([
     (0, swagger_1.ApiProperty)({
         description: 'Optional metadata',
         required: false,
-        type: 'object',
+        type: Object,
         additionalProperties: true,
     }),
     (0, class_validator_1.IsOptional)(),

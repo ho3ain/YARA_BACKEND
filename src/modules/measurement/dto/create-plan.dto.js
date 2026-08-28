@@ -105,7 +105,7 @@ __decorate([
     (0, swagger_1.ApiProperty)({
         description: 'Target configuration (e.g. {min: 60, max: 80} for systolic BP)',
         required: false,
-        type: 'object',
+        type: Object,
         additionalProperties: true,
     }),
     (0, class_validator_1.IsOptional)(),

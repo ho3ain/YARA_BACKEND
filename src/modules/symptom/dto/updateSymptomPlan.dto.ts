@@ -23,7 +23,7 @@ export class UpdateSymptomPlanDto {
   @ApiProperty({
     description: 'New frequency configuration',
     required: false,
-    type: 'object',
+    type: Object,
     additionalProperties: true,
   })
   @IsOptional()

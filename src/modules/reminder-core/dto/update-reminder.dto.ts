@@ -5,7 +5,7 @@ export class UpdateReminderDto {
   @ApiProperty({
     description: 'New schedule configuration',
     required: false,
-    type: 'object',
+    type: Object,
     additionalProperties: true,
   })
   @IsOptional()
@@ -15,7 +15,7 @@ export class UpdateReminderDto {
   @ApiProperty({
     description: 'New metadata',
     required: false,
-    type: 'object',
+    type: Object,
     additionalProperties: true,
   })
   @IsOptional()

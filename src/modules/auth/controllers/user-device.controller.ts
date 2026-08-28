@@ -2,7 +2,7 @@ import { Body, Controller, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser } from '../decorators/user.decorator';
 import { JwtAccessGuard } from '../guards/jwt-access.guard';
-import { AuthenticatedUser } from '../interfaces/authenticated-user.interface';
+import type { AuthenticatedUser } from '../interfaces/authenticated-user.interface';
 import { RegisterDeviceDto } from '../dtos/register-device.dto';
 import { UserDeviceService } from '../services/user-device.service';
 

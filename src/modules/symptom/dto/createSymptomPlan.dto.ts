@@ -76,7 +76,7 @@ export class CreateSymptomPlanDto {
   @ApiProperty({
     description: 'Frequency configuration (structure depends on frequency_type)',
     required: false,
-    type: 'object',
+    type: Object,
     additionalProperties: true,
   })
   @IsOptional()

@@ -19,7 +19,7 @@ __decorate([
     (0, swagger_1.ApiProperty)({
         description: 'New schedule configuration',
         required: false,
-        type: 'object',
+        type: Object,
         additionalProperties: true,
     }),
     (0, class_validator_1.IsOptional)(),
@@ -30,7 +30,7 @@ __decorate([
     (0, swagger_1.ApiProperty)({
         description: 'New metadata',
         required: false,
-        type: 'object',
+        type: Object,
         additionalProperties: true,
     }),
     (0, class_validator_1.IsOptional)(),

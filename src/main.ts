@@ -1,6 +1,6 @@
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { App } from 'supertest/types';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
@@ -8,7 +8,7 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
 
-  const app = await NestFactory.create<App>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
   // PH3-SEC-01: CORS allowlist. NestJS default is `*` which is
   // dangerous for production. We require an explicit env-driven

@@ -69,18 +69,13 @@ export class PharmacistContextService {
   private async findOwnedPharmacy(
     pharmacistId: string,
   ): Promise<string | null> {
-    // Lazy import to avoid circular module references at construction time.
     const { Pharmacy } = await import(
       '../../../entities/pharmacy/pharmacy.entity'
-    );
-    const { pharmacistRepo } = await import(
-      '../../../entities/user-profiles/pharmacist.entity'
     );
     const repo = this.pharmacistRepo.manager.getRepository(Pharmacy);
     const owned = await repo.findOne({
       where: { owner_pharmacist_id: pharmacistId },
     });
-    void pharmacistRepo;
     return owned?.pharmacy_id ?? null;
   }
 }

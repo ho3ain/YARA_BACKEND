@@ -82,8 +82,8 @@ export class PharmacyManagementService {
       address: dto.address ?? null,
       phone_number: dto.phone_number ?? null,
       email: dto.email ?? null,
-      latitude: dto.latitude ?? null,
-      longitude: dto.longitude ?? null,
+      latitude: dto.latitude ? String(dto.latitude) : null,
+      longitude: dto.longitude ? String(dto.longitude) : null,
       is_active: true,
       owner_pharmacist_id: pharmacist.pharmacist_id,
       owner_id: actorUserId, // legacy backfill only

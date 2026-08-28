@@ -50,7 +50,7 @@ __decorate([
     (0, swagger_1.ApiProperty)({
         description: 'Schedule configuration object. Structure depends on schedule_type (e.g. { hour: 8, minute: 0 } for FIXED_TIME, { every_hours: 4 } for INTERVAL).',
         example: { hour: 8, minute: 0 },
-        type: 'object',
+        type: Object,
         additionalProperties: true,
     }),
     (0, class_validator_1.IsObject)(),

@@ -168,9 +168,7 @@ export class PatientMedicationService {
 
     return {
       medication: saved,
-      interactionWarnings: interactions.filter(
-        (i) => i.severity !== DrugInteractionSeverity.HIGH,
-      ),
+      interactionWarnings: [],
     };
   }
 

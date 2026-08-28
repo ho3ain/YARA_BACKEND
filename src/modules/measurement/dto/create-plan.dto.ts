@@ -95,7 +95,7 @@ export class CreateMeasurementPlanDto {
   @ApiProperty({
     description: 'Target configuration (e.g. {min: 60, max: 80} for systolic BP)',
     required: false,
-    type: 'object',
+    type: Object,
     additionalProperties: true,
   })
   @IsOptional()

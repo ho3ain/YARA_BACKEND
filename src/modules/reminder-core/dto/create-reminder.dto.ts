@@ -61,7 +61,7 @@ export class CreateReminderDto {
   @ApiProperty({
     description: 'Schedule configuration (canonical schedule contract from REM-004)',
     example: { type: 'daily', hour: 8, minute: 0 },
-    type: 'object',
+    type: Object,
     additionalProperties: true,
   })
   @IsObject()
@@ -70,7 +70,7 @@ export class CreateReminderDto {
   @ApiProperty({
     description: 'Optional metadata',
     required: false,
-    type: 'object',
+    type: Object,
     additionalProperties: true,
   })
   @IsOptional()

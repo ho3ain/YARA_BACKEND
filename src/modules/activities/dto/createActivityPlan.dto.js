@@ -74,7 +74,7 @@ __decorate([
     (0, swagger_1.ApiProperty)({
         description: 'Frequency configuration (structure depends on frequency_type)',
         required: false,
-        type: 'object',
+        type: Object,
         additionalProperties: true,
     }),
     (0, class_validator_1.IsOptional)(),

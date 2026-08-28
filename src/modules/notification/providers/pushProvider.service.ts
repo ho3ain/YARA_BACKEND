@@ -28,7 +28,7 @@ export class PushProviderService implements NotificationProvider {
       this.logger.warn(`No active devices found for user ${notification.user_id}`);
       return {
         status: 'FAILED',
-        provider_message_id: null,
+        provider_message_id: undefined,
       };
     }
 

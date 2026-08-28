@@ -60,7 +60,7 @@ export class CreateMedicationPlanDto {
   @ApiProperty({
     description: 'Type of medication plan schedule',
     enum: MedicationPlanType,
-    example: MedicationPlanType.DAILY,
+    example: MedicationPlanType.ONCE_DAILY,
   })
   @Transform(transformPlanType)
   @IsEnum(MedicationPlanType)

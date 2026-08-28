@@ -33,8 +33,8 @@ export class PharmacyBranchService {
       branch_name: dto.branch_name,
       address: dto.address ?? null,
       phone_number: dto.phone_number ?? null,
-      latitude: dto.latitude ?? null,
-      longitude: dto.longitude ?? null,
+      latitude: dto.latitude ? String(dto.latitude) : null,
+      longitude: dto.longitude ? String(dto.longitude) : null,
     });
     return this.branchRepo.save(branch);
   }
