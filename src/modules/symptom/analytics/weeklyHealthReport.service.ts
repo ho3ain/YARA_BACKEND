@@ -6,7 +6,11 @@ export class WeeklyHealthReportService {
   constructor(private readonly aggregationService: SymptomAggregationService) {}
 
   async generate(profileId: string) {
-    const data = await this.aggregationService.getWeeklyAggregation(profileId);
+    const end = new Date();
+    const start = new Date();
+    start.setDate(end.getDate() - 7);
+    
+    const data = await this.aggregationService.getAggregationByDateRange(profileId, start, end);
 
     return {
       summary: `You logged ${data.length} entries this week.`,

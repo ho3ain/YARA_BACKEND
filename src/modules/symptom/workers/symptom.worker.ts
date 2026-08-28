@@ -34,11 +34,17 @@ export class SymptomWorker extends WorkerHost {
   }
 
   async handleLogCreated(data: any) {
-    await this.aggregationService.getWeeklyAggregation(data.profileId);
+    const end = new Date();
+    const start = new Date();
+    start.setDate(end.getDate() - 7);
+    await this.aggregationService.getAggregationByDateRange(data.profileId, start, end);
   }
 
   async handleAggregation(data: any) {
-    await this.aggregationService.getWeeklyAggregation(data.profileId);
+    const end = new Date();
+    const start = new Date();
+    start.setDate(end.getDate() - 7);
+    await this.aggregationService.getAggregationByDateRange(data.profileId, start, end);
   }
 
   async handleInsight(data: any) {

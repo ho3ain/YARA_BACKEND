@@ -86,7 +86,7 @@ export class ReminderOccurrenceService {
     );
 
     // Client Wins ONLY IF state is still pending/due.
-    if (occurrence.status !== ReminderOccurrenceStatus.DUE && occurrence.status !== ReminderOccurrenceStatus.PENDING) {
+    if (occurrence.status !== ReminderOccurrenceStatus.DUE && occurrence.status !== ('pending' as ReminderOccurrenceStatus)) {
       throw new ConflictException(
         'Cannot update occurrence: it is already ' + occurrence.status,
       );
@@ -273,7 +273,7 @@ export class ReminderOccurrenceService {
     );
 
     if (occurrence.status === targetStatus) return occurrence;
-    if (occurrence.status !== ReminderOccurrenceStatus.DUE && occurrence.status !== ReminderOccurrenceStatus.PENDING) {
+    if (occurrence.status !== ReminderOccurrenceStatus.DUE && occurrence.status !== ('pending' as ReminderOccurrenceStatus)) {
       throw new ConflictException(
         'Cannot apply action: occurrence is already ' + occurrence.status,
       );
