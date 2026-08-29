@@ -52,6 +52,10 @@ export class AuthService {
     return normalized;
   }
 
+  private getSessionExpiration(): Date {
+    return new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+  }
+
   async getUserById(userId: string): Promise<User> {
     const user = await this.users.findOne({ where: { user_id: userId } });
     if (!user) throw new UnauthorizedException('User not found');
@@ -293,6 +297,7 @@ export class AuthService {
       refresh_token,
       ip_address: ip,
       device_info: device,
+      expires_at: this.getSessionExpiration(),
     });
 
     await this.sessions.save(session);
@@ -359,6 +364,7 @@ export class AuthService {
         refresh_token: new_refresh_token,
         ip_address: session.ip_address ?? ip,
         device_info: session.device_info ?? device,
+        expires_at: this.getSessionExpiration(),
       }),
     );
 
