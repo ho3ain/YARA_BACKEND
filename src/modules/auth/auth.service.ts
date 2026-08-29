@@ -62,6 +62,23 @@ export class AuthService {
   // NEW AUTH FLOW: PHONE + OTP
   // ============================================
 
+  async devLogin(ip: string, device: string) {
+    const devPhone = process.env.AUTH_DEV_USER_PHONE || '+989999999999';
+    
+    let user = await this.users.findOne({ where: { phone_number: devPhone } });
+    if (!user) {
+      user = this.users.create({
+        phone_number: devPhone,
+        role: UserRole.PATIENT,
+        onboarding_completed: false,
+        status: 'active',
+      });
+      user = await this.users.save(user);
+    }
+    
+    return this.login(user, ip, device);
+  }
+
   async requestOtp(phone: string): Promise<{ message: string }> {
     let user = await this.users.findOne({ where: { phone_number: phone } });
     

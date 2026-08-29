@@ -8,6 +8,7 @@ import {
   Patch,
   HttpCode,
   UnauthorizedException,
+  NotFoundException,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
@@ -32,6 +33,18 @@ import { VerifyOtpDto } from './dtos/verify-otp.dto';
 @Controller('auth')
 export class AuthController {
   constructor(private service: AuthService) {}
+
+  @Post('dev-login')
+  @HttpCode(200)
+  async devLogin(@Req() req: Request) {
+    if (process.env.NODE_ENV === 'production' || process.env.AUTH_DEV_BYPASS !== 'true') {
+      throw new NotFoundException('Cannot POST /auth/dev-login');
+    }
+    return this.service.devLogin(
+      req.ip ?? '',
+      req.headers['user-agent'] ?? '',
+    );
+  }
 
   @Post('phone/request-otp')
   @HttpCode(200)
