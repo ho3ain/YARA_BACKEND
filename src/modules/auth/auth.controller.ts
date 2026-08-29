@@ -38,7 +38,7 @@ export class AuthController {
   @HttpCode(200)
   async devLogin(@Req() req: Request) {
     if (process.env.NODE_ENV === 'production' || process.env.AUTH_DEV_BYPASS !== 'true') {
-      throw new NotFoundException('Cannot POST /auth/dev-login');
+      throw new NotFoundException('DEV_LOGIN_DISABLED: AUTH_DEV_BYPASS is not true');
     }
     return this.service.devLogin(
       req.ip ?? '',
