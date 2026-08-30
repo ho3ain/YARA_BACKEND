@@ -3,6 +3,7 @@ import { Repository } from 'typeorm';
 import { ReminderExecution } from '../../../entities/reminder/reminder-execution.entity';
 import { ReminderOccurrence } from '../../../entities/reminder/reminder-occurrence.entity';
 import { Reminder } from '../../../entities/reminder/reminder.entity';
+import { Patient } from '../../../entities/user-profiles/patient.entity';
 import { UserRole } from '../../auth/enums/user-role.enum';
 import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
 import { ReminderEntityType } from '../enums/reminder-entity-type.enum';
@@ -13,13 +14,22 @@ import { ReminderOccurrenceService } from './reminderOccurrence.service';
 
 const actor = { sub: 'u1', user_id: 'u1', role: UserRole.PATIENT };
 
-function setup(accessError?: Error) {
+function setup(accessError?: Error, patientTimezone = 'Asia/Tehran') {
   const reminderRepo = {
     create: jest.fn((value: Reminder) => value),
     save: jest.fn((value: Reminder) =>
       Promise.resolve({ reminder_id: 'r1', ...value }),
     ),
     findOne: jest.fn(),
+  };
+  const patientRepo = {
+    findOne: jest
+      .fn()
+      .mockResolvedValue(
+        patientTimezone
+          ? { patient_id: 'p1', timezone: patientTimezone }
+          : null,
+      ),
   };
   const occurrences = {
     generateRange: jest.fn().mockResolvedValue(1),
@@ -33,11 +43,12 @@ function setup(accessError?: Error) {
   const service = new ReminderCoreService(
     reminderRepo as unknown as Repository<Reminder>,
     {} as Repository<ReminderExecution>,
+    patientRepo as unknown as Repository<Patient>,
     {} as ReminderEventService,
     occurrences as unknown as ReminderOccurrenceService,
     patientAccess as unknown as PatientAccessService,
   );
-  return { service, reminderRepo, occurrences, patientAccess };
+  return { service, reminderRepo, patientRepo, occurrences, patientAccess };
 }
 
 const createDto = {
@@ -168,6 +179,7 @@ describe('ReminderCoreService ownership and lifecycle', () => {
     const service = new ReminderCoreService(
       reminderRepo as unknown as Repository<Reminder>,
       executionRepo as unknown as Repository<ReminderExecution>,
+      {} as unknown as Repository<Patient>,
       {
         emitReminder: jest.fn().mockResolvedValue({}),
       } as unknown as ReminderEventService,

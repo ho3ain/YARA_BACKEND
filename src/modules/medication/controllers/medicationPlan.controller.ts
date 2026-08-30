@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -10,8 +11,10 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import {ApiTags, ApiBearerAuth} from '@nestjs/swagger';
+import {ApiTags, ApiBearerAuth, ApiOkResponse} from '@nestjs/swagger';
 import { MedicationPlanService } from '../services/medicationPlan.service';
+import { MedicationPlanPreviewService } from '../services/medicationPlanPreview.service';
+import { PreviewMedicationPlanScheduleDto } from '../dto/preview-medication-plan-schedule.dto';
 import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
 import { PatientContextQueryDto } from '../../userProfile/dto/patient-context-query.dto';
 import { CaregiverPermission } from '../../userProfile/enums/caregiver-permission.enum';
@@ -29,8 +32,30 @@ import { UpdateMedicationPlanDto } from '../dto/update-medication-plan.dto';
 export class MedicationPlanController {
   constructor(
     private readonly service: MedicationPlanService,
+    private readonly previewService: MedicationPlanPreviewService,
     private readonly patientAccess: PatientAccessService,
   ) {}
+
+  @ApiBearerAuth('bearer')
+  @Post('schedule-preview')
+  @HttpCode(200)
+  @Roles('patient', 'caregiver', 'pharmacist')
+  @ApiOkResponse({
+    description:
+      'Next scheduled doses computed by the canonical reminder engine (same pipeline as real occurrence generation)',
+  })
+  async schedulePreview(
+    @AuthUser() actor: AuthenticatedUser,
+    @Query() context: PatientContextQueryDto,
+    @Body() dto: PreviewMedicationPlanScheduleDto,
+  ) {
+    const patientId = await this.resolvePatientId(
+      actor,
+      context,
+      CaregiverPermission.VIEW_MEDICATIONS,
+    );
+    return this.previewService.preview(patientId, dto, 5);
+  }
 
   private resolvePatientId(
     actor: AuthenticatedUser,

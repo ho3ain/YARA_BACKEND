@@ -1,4 +1,4 @@
-import { Injectable, NestMiddleware } from '@nestjs/common';
+import { Injectable, Logger, NestMiddleware } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { Request, Response, NextFunction } from 'express';
 
@@ -21,9 +21,17 @@ import { ApiIdempotencyKey } from '../../entities/public/idempotency-key.entity'
  * Idempotency keys are scoped by (key, endpoint) so that the same
  * key value may be used for different endpoints. The key itself is
  * the primary key in the database (PK = `key`).
+ *
+ * IMPORTANT: this middleware runs BEFORE the JWT guard, so `req.user`
+ * is not available here. `user_id` is therefore NULL for API traffic
+ * (the column is nullable). The idempotency cache is best-effort: any
+ * persistence problem is logged and swallowed so that the request
+ * itself always succeeds.
  */
 @Injectable()
 export class IdempotencyMiddleware implements NestMiddleware {
+  private readonly logger = new Logger(IdempotencyMiddleware.name);
+
   constructor(private readonly dataSource: DataSource) {}
 
   async use(req: Request, res: Response, next: NextFunction) {
@@ -39,38 +47,65 @@ export class IdempotencyMiddleware implements NestMiddleware {
     }
 
     const endpoint = req.originalUrl ?? req.url ?? 'unknown';
-    const userId =
-      (req as any).user?.user_id ?? 'anonymous';
+    // Runs before the guard — the user is unknown here by design.
+    const userId: string | null = (req as any).user?.user_id ?? null;
 
-    const repo = this.dataSource.getRepository(ApiIdempotencyKey);
+    try {
+      const repo = this.dataSource.getRepository(ApiIdempotencyKey);
 
-    // Check the canonical (key, endpoint) pair.
-    const existing = await repo.findOne({
-      where: { key },
-    });
+      // Check the canonical (key, endpoint) pair.
+      const existing = await repo.findOne({
+        where: { key },
+      });
 
-    if (existing && existing.response && existing.endpoint === endpoint) {
-      return res.json(existing.response);
+      if (existing && existing.response && existing.endpoint === endpoint) {
+        return res.json(existing.response);
+      }
+
+      const originalJson = res.json.bind(res);
+
+      // Await the cache write BEFORE sending the response. If we sent
+      // first and wrote in the background, a rapid retry (double-tap /
+      // network re-send) arriving before the write committed would miss
+      // the cached row and create a duplicate — exactly what
+      // idempotency must prevent. The extra round-trip is a few ms.
+      //
+      // Only SUCCESSFUL responses (status < 400) are cached: an error
+      // body must never be replayed (and replaying would surface it as
+      // a 200, masking the original failure).
+      res.json = (body: any) => {
+        void (async () => {
+          if (res.statusCode < 400) {
+            try {
+              await repo.save({
+                key,
+                user_id: userId,
+                endpoint,
+                response: body,
+              });
+            } catch (error: unknown) {
+              // Best-effort: a persistence failure must not fail the
+              // request itself.
+              this.logger.warn(
+                `Idempotency cache write failed for key=${key}: ${
+                  error instanceof Error ? error.message : String(error)
+                }`,
+              );
+            }
+          }
+          originalJson(body);
+        })();
+        return res;
+      };
+    } catch (error: unknown) {
+      // Idempotency is best-effort; never break the request.
+      this.logger.warn(
+        `Idempotency check failed for key=${key}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
     }
 
-    const originalJson = res.json.bind(res);
-
-    res.json = (body: any) => {
-      // Best-effort persistence. If the DB is unreachable, do not
-      // block the response.
-      repo
-        .save({
-          key,
-          user_id: userId,
-          endpoint,
-          response: body,
-        })
-        .catch(() => {
-          /* swallow — idempotency is best-effort */
-        });
-      return originalJson(body);
-    };
-
-    next();
+    return next();
   }
 }

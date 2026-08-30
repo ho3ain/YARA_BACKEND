@@ -17,6 +17,62 @@ export enum ReminderIntervalUnit {
   MONTH = 'month',
 }
 
+/**
+ * Canonical schedule safety limits. Shared with the medication plan
+ * contract (MEDICATION_INTERVAL_LIMITS) so both layers validate identically.
+ */
+export const REMINDER_INTERVAL_LIMITS: Record<
+  ReminderIntervalUnit,
+  { min: number; max: number }
+> = {
+  [ReminderIntervalUnit.MINUTE]: { min: 5, max: 1440 },
+  [ReminderIntervalUnit.HOUR]: { min: 1, max: 168 },
+  [ReminderIntervalUnit.DAY]: { min: 1, max: 365 },
+  [ReminderIntervalUnit.MONTH]: { min: 1, max: 12 },
+};
+
+/** Cyclic schedules run on a fixed 30-day cycle: on + off === 30. */
+export const CYCLIC_TOTAL_DAYS = 30;
+
+/** MULTIPLE_TIMES_DAILY accepts between 3 and 10 administrations/day. */
+export const MULTIPLE_TIMES_DAILY_MIN = 3;
+export const MULTIPLE_TIMES_DAILY_MAX = 10;
+
+/**
+ * Normalize weekday values to canonical ISO-8601 numeric strings ('1'..'7',
+ * Monday=1 .. Sunday=7). Accepts '1'..'7', 'mon'..'sun' (case-insensitive).
+ * Returns null when any value is invalid.
+ */
+export function normalizeSpecificDays(
+  value: unknown,
+): string[] | null {
+  if (!Array.isArray(value) || value.length === 0) return null;
+  const aliases: Record<string, number> = {
+    mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6, sun: 7,
+  };
+  const out: string[] = [];
+  for (const v of value) {
+    if (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 7) {
+      out.push(String(v));
+      continue;
+    }
+    if (typeof v === 'string') {
+      const numeric = Number(v);
+      if (Number.isInteger(numeric) && numeric >= 1 && numeric <= 7) {
+        out.push(String(numeric));
+        continue;
+      }
+      const alias = aliases[v.trim().slice(0, 3).toLowerCase()];
+      if (alias !== undefined) {
+        out.push(String(alias));
+        continue;
+      }
+    }
+    return null;
+  }
+  return Array.from(new Set(out)).sort((a, b) => Number(a) - Number(b));
+}
+
 export interface ReminderScheduleConfig {
   type: ReminderScheduleType;
   start_at?: string;
@@ -119,13 +175,14 @@ export function normalizeReminderSchedule(
     )
       ? (intervalUnit as ReminderIntervalUnit)
       : undefined,
-    specific_days: Array.isArray(input.specific_days)
-      ? input.specific_days.filter(
-          (value): value is string => typeof value === 'string',
-        )
-      : Array.isArray(input.week_days)
-        ? input.week_days.map(String)
-        : undefined,
+    specific_days:
+      normalizeSpecificDays(
+        Array.isArray(input.specific_days)
+          ? input.specific_days
+          : Array.isArray(input.week_days)
+            ? input.week_days
+            : undefined,
+      ) ?? undefined,
     cycle_on_days:
       Number(input.cycle_on_days ?? input.on_days ?? 0) || undefined,
     cycle_off_days:
@@ -145,42 +202,72 @@ export function validateReminderSchedule(
         throw new BadRequestException('once_daily requires exactly one time');
       }
       return;
-    case ReminderScheduleType.MULTIPLE_TIMES_DAILY:
-      if (!times.length) {
+    case ReminderScheduleType.MULTIPLE_TIMES_DAILY: {
+      // Engine level: any 1-10 times (the wizard's stricter 3-10 rule for
+      // the MULTIPLE option is enforced by the medication plan contract;
+      // TWICE_DAILY plans legitimately map here with exactly 2 times).
+      if (times.length < 1 || times.length > MULTIPLE_TIMES_DAILY_MAX) {
         throw new BadRequestException(
-          'multiple_times_daily requires at least one time',
+          `multiple_times_daily requires 1-${MULTIPLE_TIMES_DAILY_MAX} times`,
         );
       }
       return;
-    case ReminderScheduleType.SPECIFIC_DAYS:
-      if (!(schedule.specific_days?.length && times.length)) {
+    }
+    case ReminderScheduleType.SPECIFIC_DAYS: {
+      const days = normalizeSpecificDays(schedule.specific_days);
+      if (!days || days.length < 1 || !times.length) {
         throw new BadRequestException(
-          'specific_days requires days and at least one time',
+          'specific_days requires 1-7 valid weekdays and at least one time',
         );
       }
       return;
-    case ReminderScheduleType.INTERVAL:
-      if (!(schedule.interval_count && schedule.interval_unit)) {
-        throw new BadRequestException(
-          'interval requires positive interval_count and interval_unit',
-        );
-      }
-      return;
-    case ReminderScheduleType.CYCLIC:
+    }
+    case ReminderScheduleType.INTERVAL: {
       if (
-        !schedule.cycle_on_days ||
-        !schedule.cycle_off_days ||
+        !schedule.interval_count ||
+        schedule.interval_count < 1 ||
+        !Number.isInteger(schedule.interval_count) ||
+        !schedule.interval_unit
+      ) {
+        throw new BadRequestException(
+          'interval requires a positive integer interval_count and interval_unit',
+        );
+      }
+      const limits = REMINDER_INTERVAL_LIMITS[schedule.interval_unit];
+      if (
+        schedule.interval_count < limits.min ||
+        schedule.interval_count > limits.max
+      ) {
+        throw new BadRequestException(
+          `interval_count must be between ${limits.min} and ${limits.max} for unit "${schedule.interval_unit}"`,
+        );
+      }
+      return;
+    }
+    case ReminderScheduleType.CYCLIC: {
+      const on = schedule.cycle_on_days;
+      const off = schedule.cycle_off_days;
+      if (
+        typeof on !== 'number' ||
+        typeof off !== 'number' ||
+        !Number.isInteger(on) ||
+        !Number.isInteger(off) ||
+        on < 1 ||
+        off < 1 ||
+        on + off !== CYCLIC_TOTAL_DAYS ||
         !times.length
       ) {
         throw new BadRequestException(
-          'cyclic requires positive on/off days and at least one time',
+          `cyclic requires cycle_on_days + cycle_off_days === ${CYCLIC_TOTAL_DAYS} and at least one time`,
         );
       }
       return;
+    }
     case ReminderScheduleType.ONE_TIME:
       if (!schedule.at) throw new BadRequestException('once requires at');
       return;
     case ReminderScheduleType.AS_NEEDED:
+      // PRN: never generates scheduled occurrences; nothing else to validate.
       return;
   }
 }

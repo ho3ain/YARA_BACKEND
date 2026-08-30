@@ -66,11 +66,13 @@ describe('ReminderSchedulerService concurrency boundary', () => {
       claimed: 1,
       succeeded: 0,
       failed: 1,
+      permanentlyCancelled: 0,
     });
     await expect(scheduler.processDueReminders()).resolves.toEqual({
       claimed: 1,
       succeeded: 1,
       failed: 0,
+      permanentlyCancelled: 0,
     });
     expect(triggerOccurrence).toHaveBeenCalledTimes(2);
   });

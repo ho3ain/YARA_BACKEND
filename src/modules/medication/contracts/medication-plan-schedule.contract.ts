@@ -16,6 +16,69 @@ export enum MedicationIntervalUnit {
   MONTH = 'month',
 }
 
+/**
+ * Canonical schedule safety limits (PART 10 / REM schedule contract).
+ * Kept in one place so DTO, plan service and reminder engine agree.
+ */
+export const MEDICATION_INTERVAL_LIMITS: Record<
+  MedicationIntervalUnit,
+  { min: number; max: number }
+> = {
+  [MedicationIntervalUnit.HOUR]: { min: 1, max: 168 },
+  [MedicationIntervalUnit.DAY]: { min: 1, max: 365 },
+  [MedicationIntervalUnit.MONTH]: { min: 1, max: 12 },
+};
+
+/** Cyclic mode is defined on a fixed 30-day cycle: on + off === 30. */
+export const CYCLIC_TOTAL_DAYS = 30;
+
+/** MULTIPLE_TIMES_DAILY accepts between 3 and 10 administrations/day. */
+export const MULTIPLE_TIMES_DAILY_MIN = 3;
+export const MULTIPLE_TIMES_DAILY_MAX = 10;
+
+const WEEKDAY_ALIASES: Record<string, number> = {
+  mon: 1,
+  tue: 2,
+  wed: 3,
+  thu: 4,
+  fri: 5,
+  sat: 6,
+  sun: 7,
+};
+
+/**
+ * Normalize weekday values to canonical ISO-8601 numeric strings ('1'..'7',
+ * Monday=1 .. Sunday=7). Accepts '1'..'7', 'mon'..'sun' (case-insensitive).
+ * Returns null when any value is invalid.
+ */
+export function normalizeSpecificDays(
+  value: unknown,
+): string[] | null {
+  if (!Array.isArray(value) || value.length === 0) return null;
+  const out: string[] = [];
+  for (const v of value) {
+    if (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 7) {
+      out.push(String(v));
+      continue;
+    }
+    if (typeof v === 'string') {
+      const numeric = Number(v);
+      if (Number.isInteger(numeric) && numeric >= 1 && numeric <= 7) {
+        out.push(String(numeric));
+        continue;
+      }
+      const alias = WEEKDAY_ALIASES[v.trim().slice(0, 3).toLowerCase()];
+      if (alias !== undefined) {
+        out.push(String(alias));
+        continue;
+      }
+    }
+    return null;
+  }
+  // Canonical order, de-duplicated
+  return Array.from(new Set(out)).sort((a, b) => Number(a) - Number(b));
+}
+
 const legacyPlanTypeMap: Record<string, MedicationPlanType> = {
   daily: MedicationPlanType.MULTIPLE_TIMES_DAILY,
   weekly: MedicationPlanType.SPECIFIC_DAYS,
@@ -63,7 +126,6 @@ export function validateMedicationSchedule(
   schedule: MedicationScheduleDefinition,
 ): void {
   const times = schedule.time_of_day ?? [];
-  const days = schedule.specific_days ?? [];
 
   switch (schedule.plan_type) {
     case MedicationPlanType.ONCE_DAILY:
@@ -77,44 +139,67 @@ export function validateMedicationSchedule(
       }
       return;
     case MedicationPlanType.MULTIPLE_TIMES_DAILY:
-      if (times.length < 1) {
+      if (
+        times.length < MULTIPLE_TIMES_DAILY_MIN ||
+        times.length > MULTIPLE_TIMES_DAILY_MAX
+      ) {
         throw new BadRequestException(
-          'multiple_times_daily requires at least one time',
+          `multiple_times_daily requires ${MULTIPLE_TIMES_DAILY_MIN}-${MULTIPLE_TIMES_DAILY_MAX} times`,
         );
       }
       return;
-    case MedicationPlanType.SPECIFIC_DAYS:
-      if (days.length < 1 || times.length < 1) {
+    case MedicationPlanType.SPECIFIC_DAYS: {
+      const days = normalizeSpecificDays(schedule.specific_days);
+      if (!days || days.length < 1 || times.length < 1) {
         throw new BadRequestException(
-          'specific_days requires days and at least one time',
+          'specific_days requires 1-7 valid weekdays and at least one time',
         );
       }
       return;
-    case MedicationPlanType.INTERVAL:
+    }
+    case MedicationPlanType.INTERVAL: {
       if (
         !schedule.frequency_count ||
         schedule.frequency_count < 1 ||
+        !Number.isInteger(schedule.frequency_count) ||
         !schedule.frequency_unit
       ) {
         throw new BadRequestException(
-          'interval requires positive frequency_count and frequency_unit',
+          'interval requires a positive integer frequency_count and frequency_unit',
+        );
+      }
+      const limits = MEDICATION_INTERVAL_LIMITS[schedule.frequency_unit];
+      if (
+        schedule.frequency_count < limits.min ||
+        schedule.frequency_count > limits.max
+      ) {
+        throw new BadRequestException(
+          `interval_count must be between ${limits.min} and ${limits.max} for unit "${schedule.frequency_unit}"`,
         );
       }
       return;
-    case MedicationPlanType.CYCLIC:
+    }
+    case MedicationPlanType.CYCLIC: {
+      const on = schedule.cycle_on_days;
+      const off = schedule.cycle_off_days;
       if (
-        !schedule.cycle_on_days ||
-        schedule.cycle_on_days < 1 ||
-        !schedule.cycle_off_days ||
-        schedule.cycle_off_days < 1 ||
+        typeof on !== 'number' ||
+        typeof off !== 'number' ||
+        !Number.isInteger(on) ||
+        !Number.isInteger(off) ||
+        on < 1 ||
+        off < 1 ||
+        on + off !== CYCLIC_TOTAL_DAYS ||
         times.length < 1
       ) {
         throw new BadRequestException(
-          'cyclic requires positive on/off days and at least one time',
+          `cyclic requires cycle_on_days + cycle_off_days === ${CYCLIC_TOTAL_DAYS} and at least one time`,
         );
       }
       return;
+    }
     case MedicationPlanType.AS_NEEDED:
+      // PRN: no scheduled occurrences; nothing else to validate.
       return;
   }
 }

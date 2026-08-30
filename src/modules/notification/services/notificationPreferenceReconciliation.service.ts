@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { NotificationPreferences as CanonicalNotificationPreferences } from '../../../entities/notification/notification-preferences.entity';
-import { NotificationPreferences as LegacyUserProfilePreferences } from '../../../entities/user-profiles/notification-preferences.entity';
+import { UserProfileNotificationPreferences as LegacyUserProfilePreferences } from '../../../entities/user-profiles/notification-preferences.entity';
 
 /**
  * Result of a single preference reconciliation (NOT-002).

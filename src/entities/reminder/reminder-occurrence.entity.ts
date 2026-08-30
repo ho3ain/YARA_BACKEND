@@ -14,8 +14,12 @@ import { Patient } from '../user-profiles/patient.entity';
 import { Reminder } from './reminder.entity';
 
 @Entity({ schema: 'reminder', name: 'reminder_occurrences' })
+// Partial: cancelled rows must NOT block regeneration of the same
+// (reminder_id, due_at) slot after a schedule resync (cancelFuture then
+// generateRange). Active/lifecycle rows remain unique for idempotency.
 @Index('UQ_reminder_occurrence_due', ['reminder_id', 'due_at'], {
   unique: true,
+  where: "status <> 'cancelled'",
 })
 @Index(['patient_id', 'due_at'])
 @Index(['status', 'due_at'])

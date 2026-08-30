@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { Patient } from '../../entities/user-profiles/patient.entity';
 
 // Controllers
 import { MedicationCatalogController } from './controllers/medicationCatalog.controller';
@@ -16,6 +17,8 @@ import { MedicalConditionController } from './controllers/medicalCondition.contr
 import { MedicationCatalogService } from './services/medicationCatalog.service';
 import { PatientMedicationService } from './services/patientMedication.service';
 import { MedicationPlanService } from './services/medicationPlan.service';
+import { MedicationPlanReminderSyncService } from './services/medicationPlanReminderSync.service';
+import { MedicationPlanPreviewService } from './services/medicationPlanPreview.service';
 import { MedicationInventoryService } from './services/medicationInventory.service';
 import { MedicationIntakeService } from './services/medicationIntake.service';
 import { DrugInteractionService } from './services/drugInteraction.service';
@@ -53,6 +56,7 @@ import { MedicationAdherenceModule } from '../medication-adherence/medicationAdh
       PatientMedication,
       MedicationPlan,
       MedicationInventory,
+      Patient,
       MedicationIntakeLog,
       MedicationStreak,
       DrugInteraction,
@@ -75,7 +79,9 @@ import { MedicationAdherenceModule } from '../medication-adherence/medicationAdh
     PharmacyMedicationController,
     MedicalConditionController,
   ],
-  providers: [
+  providers: [MedicationPlanReminderSyncService,
+    MedicationPlanPreviewService,
+    
     MedicationCatalogService,
     PatientMedicationService,
     MedicationPlanService,

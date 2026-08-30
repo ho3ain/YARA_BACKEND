@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -37,18 +37,38 @@ export class ReminderSchedulerService {
     const claimed = await this.occurrences.claimDue(50);
     let succeeded = 0;
     let failed = 0;
+    let permanentlyCancelled = 0;
     for (const occurrence of claimed) {
       try {
         await this.reminderCore.triggerOccurrence(occurrence);
         succeeded++;
       } catch (error) {
+        // A missing reminder cannot normally happen (FK RESTRICT); if it
+        // ever does, cancel the occurrence permanently to prevent an
+        // infinite claim/retry loop.
+        if (error instanceof NotFoundException) {
+          permanentlyCancelled++;
+          await this.occurrences.cancelOccurrence(
+            occurrence.occurrence_id,
+            'reminder no longer exists',
+          );
+          this.logger.error(
+            `Reminder occurrence ${occurrence.occurrence_id} (reminder ${occurrence.reminder_id}) permanently cancelled: reminder not found`,
+          );
+          continue;
+        }
         failed++;
         this.logger.error(
-          `Reminder occurrence ${occurrence.occurrence_id} dispatch failed`,
+          `Reminder occurrence ${occurrence.occurrence_id} (reminder ${occurrence.reminder_id}) dispatch failed`,
           error instanceof Error ? error.stack : String(error),
         );
       }
     }
-    return { claimed: claimed.length, succeeded, failed };
+    return {
+      claimed: claimed.length,
+      succeeded,
+      failed,
+      permanentlyCancelled,
+    };
   }
 }

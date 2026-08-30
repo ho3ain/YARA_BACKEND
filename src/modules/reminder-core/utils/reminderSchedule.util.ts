@@ -4,17 +4,8 @@ import {
   ReminderScheduleConfig,
   ReminderScheduleType,
   normalizeReminderSchedule,
+  normalizeSpecificDays,
 } from '../contracts/reminder-schedule.contract';
-
-const weekdays: Record<string, number> = {
-  mon: 1,
-  tue: 2,
-  wed: 3,
-  thu: 4,
-  fri: 5,
-  sat: 6,
-  sun: 7,
-};
 
 function applyTime(day: DateTime, time: string): DateTime {
   const [hour, minute = '0', second = '0'] = time.split(':');
@@ -105,14 +96,7 @@ export class ReminderScheduleUtil {
 
     const times = schedule.times ?? [];
     const allowedWeekdays = new Set(
-      (schedule.specific_days ?? [])
-        .map((day) => {
-          const numeric = Number(day);
-          return Number.isInteger(numeric) && numeric >= 1 && numeric <= 7
-            ? numeric
-            : weekdays[day.slice(0, 3).toLowerCase()];
-        })
-        .filter((day): day is number => day !== undefined),
+      (normalizeSpecificDays(schedule.specific_days) ?? []).map(Number),
     );
     const results: Date[] = [];
     let day = effectiveFrom.startOf('day');

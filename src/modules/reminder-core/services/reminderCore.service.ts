@@ -12,10 +12,12 @@ import {
 } from '../../../entities/reminder/reminder-execution.entity';
 import { ReminderOccurrence } from '../../../entities/reminder/reminder-occurrence.entity';
 import { Reminder } from '../../../entities/reminder/reminder.entity';
+import { Patient } from '../../../entities/user-profiles/patient.entity';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { CaregiverPermission } from '../../userProfile/enums/caregiver-permission.enum';
 import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
 import { CreateReminderDto } from '../dto/create-reminder.dto';
+import type { ReminderScheduleConfig } from '../contracts/reminder-schedule.contract';
 import { UpdateReminderDto } from '../dto/update-reminder.dto';
 import { ReminderEntityType } from '../enums/reminder-entity-type.enum';
 import { ReminderStatus } from '../enums/reminder-status.enum';
@@ -27,11 +29,21 @@ import { ReminderScheduleUtil } from '../utils/reminderSchedule.util';
 export class ReminderCoreService {
   private readonly logger = new Logger(ReminderCoreService.name);
 
+  /**
+   * Fallback used ONLY when neither the request nor the patient profile
+   * provides a timezone. Mirrors the Patient.timezone column default.
+   * Reminder scheduling must NEVER fall back to 'UTC' — the patient's
+   * local timezone is the recurrence anchor.
+   */
+  private static readonly DEFAULT_PATIENT_TIMEZONE = 'Asia/Tehran';
+
   constructor(
     @InjectRepository(Reminder)
     private readonly reminderRepo: Repository<Reminder>,
     @InjectRepository(ReminderExecution)
     private readonly executionRepo: Repository<ReminderExecution>,
+    @InjectRepository(Patient)
+    private readonly patientRepo: Repository<Patient>,
     private readonly reminderEvent: ReminderEventService,
     private readonly occurrences: ReminderOccurrenceService,
     private readonly patientAccess: PatientAccessService,
@@ -47,6 +59,64 @@ export class ReminderCoreService {
     });
   }
 
+  /**
+   * Resolve the scheduling timezone for a patient reminder.
+   * Precedence: explicit IANA zone from the caller -> patient profile
+   * timezone (column default Asia/Tehran) -> app default.
+   * Never returns 'UTC' for patient reminders.
+   */
+  async resolvePatientTimezone(
+    patientId: string | null | undefined,
+    explicit?: string,
+  ): Promise<string> {
+    if (explicit && explicit.trim()) return explicit.trim();
+    if (patientId) {
+      const patient = await this.patientRepo.findOne({
+        where: { patient_id: patientId },
+        select: ['patient_id', 'timezone'],
+      });
+      if (patient?.timezone && patient.timezone.trim()) {
+        return patient.timezone.trim();
+      }
+    }
+    return ReminderCoreService.DEFAULT_PATIENT_TIMEZONE;
+  }
+
+  /**
+   * Replace a reminder's schedule (used by medication plan sync and
+   * direct updates). Cancels stale future occurrences first, then
+   * regenerates the 30-day horizon with the canonical engine.
+   * Idempotent: repeated calls with the same schedule never duplicate
+   * rows (unique partial index + INSERT ... OR IGNORE).
+   */
+  async resyncSchedule(
+    reminder: Reminder,
+    scheduleInput: ReminderScheduleConfig | Record<string, unknown>,
+    timezone: string,
+    now = new Date(),
+  ): Promise<Reminder> {
+    reminder.schedule_config = ReminderScheduleUtil.normalize(
+      scheduleInput as Record<string, unknown>,
+      now,
+    );
+    reminder.timezone = timezone;
+    reminder.next_trigger_at = ReminderScheduleUtil.calculateNextTrigger(
+      reminder.schedule_config,
+      timezone,
+      now,
+    );
+    await this.occurrences.cancelFuture(reminder.reminder_id, now);
+    const saved = await this.reminderRepo.save(reminder);
+    if (saved.status === ReminderStatus.ACTIVE) {
+      await this.occurrences.generateRange(
+        saved,
+        now,
+        new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
+      );
+    }
+    return saved;
+  }
+
   async createReminder(dto: CreateReminderDto): Promise<Reminder> {
     if (
       !Object.values(ReminderEntityType).includes(
@@ -57,9 +127,13 @@ export class ReminderCoreService {
     }
     const now = new Date();
     const schedule = ReminderScheduleUtil.normalize(dto.schedule_config, now);
+    const timezone = await this.resolvePatientTimezone(
+      dto.patient_id,
+      dto.timezone,
+    );
     const nextTrigger = ReminderScheduleUtil.calculateNextTrigger(
       schedule,
-      dto.timezone ?? 'UTC',
+      timezone,
       now,
     );
     const reminder = await this.reminderRepo.save(
@@ -71,7 +145,7 @@ export class ReminderCoreService {
         entity_id: dto.entity_id,
         schedule_config: schedule,
         metadata: dto.metadata ?? null,
-        timezone: dto.timezone ?? 'UTC',
+        timezone,
         next_trigger_at: nextTrigger,
         is_active: true,
         status: ReminderStatus.ACTIVE,

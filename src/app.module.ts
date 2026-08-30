@@ -1,4 +1,10 @@
-import { MiddlewareConsumer, Module, NestModule, Logger } from '@nestjs/common';
+import {
+  Logger,
+  MiddlewareConsumer,
+  Module,
+  NestModule,
+  RequestMethod,
+} from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
@@ -164,13 +170,13 @@ export class AppModule implements NestModule {
       .forRoutes(
         // Replace legacy string wildcards with explicit controller boundaries
         // to avoid `path-to-regexp` v8 deprecation warnings.
-        { path: 'prescriptions/(.*)', method: 0 },
-        { path: 'pharmacy/(.*)', method: 0 },
-        { path: 'symptoms/(.*)', method: 0 },
-        { path: 'routines/(.*)', method: 0 },
-        { path: 'notifications/(.*)', method: 0 },
-        { path: 'medication/(.*)', method: 0 },
-        { path: 'measurement/(.*)', method: 0 },
+        { path: 'prescriptions/(.*)', method: RequestMethod.ALL },
+        { path: 'pharmacy/(.*)', method: RequestMethod.ALL },
+        { path: 'symptoms/(.*)', method: RequestMethod.ALL },
+        { path: 'routines/(.*)', method: RequestMethod.ALL },
+        { path: 'notifications/(.*)', method: RequestMethod.ALL },
+        { path: 'medication/(.*)', method: RequestMethod.ALL },
+        { path: 'measurement/(.*)', method: RequestMethod.ALL },
       );
   }
 }

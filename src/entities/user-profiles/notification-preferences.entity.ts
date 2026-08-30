@@ -20,9 +20,18 @@ import {
  * Do NOT register this entity in TypeOrmModule.forFeature for any new
  * module. New code must use the canonical model in
  * `entities/notification/notification-preferences.entity.ts`.
+ *
+ * IMPORTANT (DI token): this class is named `UserProfileNotificationPreferences`
+ * on purpose. NestJS's `getRepositoryToken()` derives the injection token
+ * from the CLASS NAME (`${entity.name}Repository`), so a class named
+ * `NotificationPreferences` here would collide with the canonical entity's
+ * token (`NotificationPreferencesRepository`) and the DI container would
+ * silently hand the canonical services the LEGACY repository (wrong table).
+ * Renaming the class keeps the table (`user_profiles.notification_preferences`)
+ * unchanged while removing the token collision.
  */
 @Entity({ schema: 'user_profiles', name: 'notification_preferences' })
-export class NotificationPreferences {
+export class UserProfileNotificationPreferences {
   @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })
   id: string;
 

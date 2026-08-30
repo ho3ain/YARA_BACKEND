@@ -1,14 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { NotificationPreferences } from '../../../entities/user-profiles/notification-preferences.entity';
+import { UserProfileNotificationPreferences } from '../../../entities/user-profiles/notification-preferences.entity';
 import { UpdateNotificationPreferencesDto } from '../../notification/dto/update-notification-preferences.dto';
 
 @Injectable()
 export class UserPreferencesService {
   constructor(
-    @InjectRepository(NotificationPreferences)
-    private readonly notificationPrefRepo: Repository<NotificationPreferences>,
+    @InjectRepository(UserProfileNotificationPreferences)
+    private readonly notificationPrefRepo: Repository<UserProfileNotificationPreferences>,
   ) {}
 
   async getNotificationPreferences(user_id: string) {

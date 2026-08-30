@@ -6,23 +6,41 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { DeepPartial, Repository } from 'typeorm';
 import { MedicationPlan } from '../../../entities/medication/medication-plan.entity';
+import { DateTime } from 'luxon';
+import { Patient } from '../../../entities/user-profiles/patient.entity';
 import {
   normalizeMedicationIntervalUnit,
   normalizeMedicationPlanType,
+  normalizeSpecificDays,
   validateMedicationSchedule,
 } from '../contracts/medication-plan-schedule.contract';
+import {
+  normalizeTimeOfDay,
+  validateDoseQuantity,
+} from '../contracts/medication-plan-reminder.mapper';
 import { CreateMedicationPlanDto } from '../dto/create-medication-plan.dto';
 import { UpdateMedicationPlanDto } from '../dto/update-medication-plan.dto';
 import { PatientMedicationService } from './patientMedication.service';
+import { MedicationPlanReminderSyncService } from './medicationPlanReminderSync.service';
 
 @Injectable()
 export class MedicationPlanService {
   constructor(
     @InjectRepository(MedicationPlan)
     private readonly medicationPlanRepo: Repository<MedicationPlan>,
+    @InjectRepository(Patient)
+    private readonly patientRepo: Repository<Patient>,
     private readonly patientMedicationService: PatientMedicationService,
+    private readonly reminderSync: MedicationPlanReminderSyncService,
   ) {}
 
+  /**
+   * Canonical schedule normalization (backend = source of truth):
+   *  - weekday values -> ISO '1'..'7'
+   *  - times -> strict HH:mm (400 otherwise)
+   *  - dose -> positive quantity + unit (400 otherwise)
+   *  - full per-mode validation via validateMedicationSchedule
+   */
   private normalizeSchedule(
     input: CreateMedicationPlanDto | UpdateMedicationPlanDto,
     existing?: MedicationPlan,
@@ -41,18 +59,49 @@ export class MedicationPlanService {
       throw new BadRequestException('Unsupported medication interval unit');
     }
 
+    const rawDays = input.specific_days ?? existing?.specific_days ?? null;
+    const specificDays = rawDays ? normalizeSpecificDays(rawDays) : null;
+    if (rawDays && !specificDays) {
+      throw new BadRequestException(
+        "specific_days must be ISO weekdays '1'..'7' or mon..sun",
+      );
+    }
+
+    const rawTimes = input.time_of_day ?? existing?.time_of_day ?? null;
+    const times = rawTimes
+      ? rawTimes.map((t) => normalizeTimeOfDay(t).slice(0, 5))
+      : null;
+
+    const dose =
+      input.quantity_per_dose !== undefined
+        ? input.quantity_per_dose
+        : (existing?.quantity_per_dose ?? null);
+    validateDoseQuantity(dose);
+
     const schedule = {
       plan_type: planType,
       frequency_count:
         input.frequency_count ?? existing?.frequency_count ?? null,
       frequency_unit: frequencyUnit,
-      specific_days: input.specific_days ?? existing?.specific_days ?? null,
-      time_of_day: input.time_of_day ?? existing?.time_of_day ?? null,
+      specific_days: specificDays,
+      time_of_day: times,
       cycle_on_days: input.cycle_on_days ?? existing?.cycle_on_days ?? null,
       cycle_off_days: input.cycle_off_days ?? existing?.cycle_off_days ?? null,
     };
     validateMedicationSchedule(schedule);
-    return schedule;
+    return { ...schedule, quantity_per_dose: dose };
+  }
+
+  /** Default start date = today in the patient's timezone. */
+  private async defaultStartDate(patientId: string): Promise<Date> {
+    const patient = await this.patientRepo.findOne({
+      where: { patient_id: patientId },
+      select: ['patient_id', 'timezone'],
+    });
+    const tz = patient?.timezone?.trim() || 'Asia/Tehran';
+    return new Date(
+      DateTime.now().setZone(tz).toFormat('yyyy-MM-dd') + 'T00:00:00Z',
+    );
   }
 
   async createMedicationPlan(patientId: string, dto: CreateMedicationPlanDto) {
@@ -65,13 +114,19 @@ export class MedicationPlanService {
       ...dto,
       ...schedule,
       patient_medication_id: pm.patient_medication_id,
-      start_date: dto.start_date ? new Date(dto.start_date) : new Date(),
+      start_date: dto.start_date
+        ? new Date(dto.start_date)
+        : await this.defaultStartDate(patientId),
       end_date: dto.end_date ? new Date(dto.end_date) : null,
       condition: dto.condition ?? null,
-      quantity_per_dose: dto.quantity_per_dose ?? null,
       expected_at: null,
     } as DeepPartial<MedicationPlan>);
-    return this.medicationPlanRepo.save(entity);
+    const saved = await this.medicationPlanRepo.save(entity);
+
+    // The persisted schedule is the source of truth: link it to the
+    // canonical reminder engine (creates Reminder + occurrences).
+    await this.reminderSync.sync(saved, patientId);
+    return saved;
   }
 
   async listMedicationPlans(patientId: string) {
@@ -114,11 +169,13 @@ export class MedicationPlanService {
       ...(dto.start_date ? { start_date: new Date(dto.start_date) } : {}),
       ...(dto.end_date ? { end_date: new Date(dto.end_date) } : {}),
       ...(dto.condition !== undefined ? { condition: dto.condition } : {}),
-      ...(dto.quantity_per_dose !== undefined
-        ? { quantity_per_dose: dto.quantity_per_dose }
-        : {}),
     });
-    return this.medicationPlanRepo.save(plan);
+    const saved = await this.medicationPlanRepo.save(plan);
+
+    // Re-sync the reminder: stale future occurrences are cancelled and the
+    // horizon is regenerated from the new schedule (idempotent).
+    await this.reminderSync.sync(saved, patientId);
+    return saved;
   }
 
   async deleteMedicationPlan(patientId: string, planId: string) {
@@ -131,6 +188,8 @@ export class MedicationPlanService {
       plan.patient_medication_id,
     );
     await this.medicationPlanRepo.delete({ plan_id: planId });
+    // No future notifications after deletion.
+    await this.reminderSync.cancelForPlan(planId);
     return { deleted: true };
   }
 }

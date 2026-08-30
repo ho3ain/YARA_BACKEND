@@ -329,6 +329,18 @@ export class ReminderOccurrenceService {
     );
   }
 
+  /** Cancel a single occurrence (e.g. when its reminder no longer exists). */
+  async cancelOccurrence(occurrenceId: string, reason: string): Promise<void> {
+    await this.occurrenceRepo.update(
+      { occurrence_id: occurrenceId },
+      {
+        status: ReminderOccurrenceStatus.CANCELLED,
+        action_reason: reason,
+        updated_at: new Date(),
+      },
+    );
+  }
+
   async claimDue(limit = 50): Promise<ReminderOccurrence[]> {
     const claimToken = randomUUID();
     return this.dataSource.transaction(async (manager) => {

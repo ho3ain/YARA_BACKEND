@@ -49,8 +49,8 @@ describe('Medication plan schedule contract', () => {
       },
       {
         plan_type: MedicationPlanType.CYCLIC,
-        cycle_on_days: 7,
-        cycle_off_days: 21,
+        cycle_on_days: 21,
+        cycle_off_days: 9,
         time_of_day: ['08:00'],
       },
     ];
@@ -58,6 +58,47 @@ describe('Medication plan schedule contract', () => {
     schedules.forEach((schedule) =>
       expect(() => validateMedicationSchedule(schedule)).not.toThrow(),
     );
+  });
+
+  it('enforces the strict schedule rules (cyclic=30, multi 3-10, interval limits, weekdays 1-7)', () => {
+    expect(() =>
+      validateMedicationSchedule({
+        plan_type: MedicationPlanType.CYCLIC,
+        cycle_on_days: 20,
+        cycle_off_days: 11,
+        time_of_day: ['08:00'],
+      }),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      validateMedicationSchedule({
+        plan_type: MedicationPlanType.MULTIPLE_TIMES_DAILY,
+        time_of_day: ['08:00', '09:00'],
+      }),
+    ).toThrow(BadRequestException);
+    const elevenTimes = Array.from(
+      { length: 11 },
+      (_, i) => `${String(i).padStart(2, '0')}:00`,
+    );
+    expect(() =>
+      validateMedicationSchedule({
+        plan_type: MedicationPlanType.MULTIPLE_TIMES_DAILY,
+        time_of_day: elevenTimes,
+      }),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      validateMedicationSchedule({
+        plan_type: MedicationPlanType.INTERVAL,
+        frequency_count: 999,
+        frequency_unit: MedicationIntervalUnit.HOUR,
+      }),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      validateMedicationSchedule({
+        plan_type: MedicationPlanType.SPECIFIC_DAYS,
+        specific_days: ['bogus'],
+        time_of_day: ['08:00'],
+      }),
+    ).toThrow(BadRequestException);
   });
 
   it('rejects incomplete schedules', () => {

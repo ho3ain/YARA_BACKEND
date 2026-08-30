@@ -48,7 +48,7 @@ import { Reminder } from '../../entities/reminder/reminder.entity';
 import { ReminderOccurrence } from '../../entities/reminder/reminder-occurrence.entity';
 
 // Legacy preference model (NOT-002 reconciliation only)
-import { NotificationPreferences as LegacyUserProfilePreferences } from '../../entities/user-profiles/notification-preferences.entity';
+import { UserProfileNotificationPreferences as LegacyUserProfilePreferences } from '../../entities/user-profiles/notification-preferences.entity';
 import { UserDevice } from '../../entities/auth/user-device.entity';
 
 // Queue

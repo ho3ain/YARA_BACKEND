@@ -3,9 +3,18 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Patient } from '../../../entities/user-profiles/patient.entity';
+import { NotificationType } from '../../../entities/notification/notification.entity';
 import { NotificationChannel } from '../../notification/enums/notification-channel.enum';
 import { NotificationCreatorService } from '../../notification/services/notificationCreator.service';
+import { ReminderEntityType } from '../enums/reminder-entity-type.enum';
 import type { ReminderEventPayloadV1 } from '../contracts/reminder-event.contract';
+
+/**
+ * The scheduler emits `reminder.trigger.<entity_type>` for every triggered
+ * occurrence (see ReminderEventService). Medication-plan reminders therefore
+ * arrive on `reminder.trigger.medication_plan` — this listener must match
+ * that exact channel or the dispatch chain silently drops the notification.
+ */
 
 @Injectable()
 export class MedicationReminderListener {
@@ -17,7 +26,7 @@ export class MedicationReminderListener {
     private readonly patientRepo: Repository<Patient>,
   ) {}
 
-  @OnEvent('reminder.trigger.medication')
+  @OnEvent(`reminder.trigger.${ReminderEntityType.MEDICATION_PLAN}`)
   async handleMedicationReminder(payload: ReminderEventPayloadV1) {
     const patient = await this.patientRepo.findOne({
       where: { patient_id: payload.subject.patient_id },
@@ -36,7 +45,10 @@ export class MedicationReminderListener {
       custom_subject: 'یادآور سلامت',
       custom_body: 'زمان انجام یکی از یادآورهای شما فرا رسیده است.',
       channels: [NotificationChannel.IN_APP, NotificationChannel.PUSH],
+      type: NotificationType.REMINDER,
       medication_plan_id: payload.entityId,
+      reminder_id: payload.reminderId,
+      reminder_occurrence_id: payload.occurrence.occurrence_id,
       metadata: {
         entity_type: 'medication',
         reminder_id: payload.reminderId,

@@ -1,6 +1,6 @@
 import { Repository } from 'typeorm';
 import { NotificationPreferences as Canonical } from '../../../entities/notification/notification-preferences.entity';
-import { NotificationPreferences as Legacy } from '../../../entities/user-profiles/notification-preferences.entity';
+import { UserProfileNotificationPreferences as Legacy } from '../../../entities/user-profiles/notification-preferences.entity';
 import { NotificationPreferenceReconciliationService } from './notificationPreferenceReconciliation.service';
 
 describe('NotificationPreferenceReconciliationService (NOT-002)', () => {

@@ -26,7 +26,9 @@ import { Patient } from '../user-profiles/patient.entity';
 // recreated.
 @Index('UQ_reminder_active_entity', ['entity_type', 'entity_id'], {
   unique: true,
-  where: '"status" = \'ACTIVE\'',
+  // NOTE: ReminderStatus.ACTIVE is the lowercase string 'active'; the
+  // predicate must match the stored value or the unique guard is inactive.
+  where: '"status" = \'active\'',
 })
 export class Reminder {
   @PrimaryGeneratedColumn('uuid')
