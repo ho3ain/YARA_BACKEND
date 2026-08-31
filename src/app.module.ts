@@ -16,6 +16,7 @@ import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 
 import { AuthModule } from './modules/auth/auth.module';
 import { CommunicationModule } from './modules/communication/communication.module';
+import { ProgressModule } from './modules/progress/progress.module';
 import { ConnectionModule } from './modules/connection/connection.module';
 import { MedicationModule } from './modules/medication/medication.module';
 import { NotificationModule } from './modules/notification/notification.module';
@@ -130,6 +131,10 @@ import { LoggingModule } from './utils/logging.module';
     ActivityModule,
     SymptomModule,
     RoutineModule,
+    // Health Progress dashboard: aggregation read model + PDF export + share
+    // codes. Registered last because it reads across the domains above; it
+    // imports their modules itself and adds no new coupling back into them.
+    ProgressModule,
   ],
 
   providers: [

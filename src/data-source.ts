@@ -42,6 +42,10 @@ import 'reflect-metadata';
 import * as dotenv from 'dotenv';
 import { DataSource, DataSourceOptions } from 'typeorm';
 
+import { ProgressPdfExportJob } from './modules/progress/entities/progress-pdf-export-job.entity';
+import { ProgressShareAccessLog } from './modules/progress/entities/progress-share-access-log.entity';
+import { ProgressViewConfig } from './modules/progress/entities/progress-view-config.entity';
+import { ProgressViewShareCode } from './modules/progress/entities/progress-share-code.entity';
 import { ActivityDailyStats } from './entities/activity/activity-daily-stats.entity';
 import { ActivityLog } from './entities/activity/activity-log.entity';
 import { ActivityPlan } from './entities/activity/activity-plan.entity';
@@ -121,6 +125,13 @@ dotenv.config();
  * `migration:generate` and `migration:run` in CI.
  */
 export const ENTITIES = [
+  // Progress dashboard (schema `progress`): view layout, PDF export jobs and
+  // share codes. Registered here too so `migration:generate` can see them —
+  // the app itself uses autoLoadEntities, the CLI does not.
+  ProgressPdfExportJob,
+  ProgressShareAccessLog,
+  ProgressViewConfig,
+  ProgressViewShareCode,
   ActivityDailyStats,
   ActivityLog,
   ActivityPlan,
