@@ -1,8 +1,9 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { Patient } from '../../../entities/user-profiles/patient.entity';
 import { PatientProfileService } from './patientProfile.service';
 import { ProfileEventsService } from './profileEvents.service';
+import { ProfileCompletionService } from './profileCompletion.service';
 
 const dto = {
   first_name: 'Test',
@@ -71,5 +72,62 @@ describe('PatientProfileService self Patient contract', () => {
     await expect(service.createSelfPatient('u1', dto)).rejects.toThrow(
       ConflictException,
     );
+  });
+});
+
+/**
+ * The contract the Profile hub is built on.
+ *
+ * `GET /patient/profile/me/with-completion` is the only place the app learns
+ * whether an account's profile is finished — the client deliberately does not
+ * re-implement the weighting rules, so the *shape* of this answer belongs in a
+ * test. A 404 is not an outage either: it is how an account that skipped
+ * onboarding is reported, and the hub turns it into a «تکمیل پروفایل» entry
+ * point rather than an error screen.
+ */
+describe('PatientProfileService completion contract', () => {
+  let repository: Pick<Repository<Patient>, 'findOne'>;
+  let calculate: jest.Mock;
+  let service: PatientProfileService;
+
+  beforeEach(() => {
+    repository = { findOne: jest.fn() };
+    calculate = jest.fn();
+    service = new PatientProfileService(
+      repository as Repository<Patient>,
+      { emitPatientProfileUpdated: jest.fn() } as unknown as ProfileEventsService,
+      { calculate } as unknown as ProfileCompletionService,
+    );
+  });
+
+  it('returns the record and the score the hub renders, keyed as the client reads them', async () => {
+    const patient = { patient_id: 'p1', user_id: 'u1' } as Patient;
+    (repository.findOne as jest.Mock).mockResolvedValue(patient);
+    calculate.mockReturnValue({
+      percentage: 60,
+      missingFields: ['height_cm'],
+      isComplete: false,
+    });
+
+    await expect(service.getPatientProfileWithCompletion('u1')).resolves.toEqual({
+      patient,
+      profile_completion: {
+        percentage: 60,
+        missingFields: ['height_cm'],
+        isComplete: false,
+      },
+    });
+    // Scored from the record that was read — never from a second query.
+    expect(calculate).toHaveBeenCalledWith(patient);
+    expect(repository.findOne).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a missing profile a 404, so the hub offers to complete it', async () => {
+    (repository.findOne as jest.Mock).mockResolvedValue(null);
+
+    await expect(service.getPatientProfileWithCompletion('u1')).rejects.toThrow(
+      NotFoundException,
+    );
+    expect(calculate).not.toHaveBeenCalled();
   });
 });
