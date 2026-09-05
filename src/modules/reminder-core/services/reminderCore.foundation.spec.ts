@@ -11,6 +11,7 @@ import { ReminderStatus } from '../enums/reminder-status.enum';
 import { ReminderCoreService } from './reminderCore.service';
 import { ReminderEventService } from './reminderEvent.service';
 import { ReminderOccurrenceService } from './reminderOccurrence.service';
+import { User } from 'src/entities/auth/user.entity';
 
 const actor = { sub: 'u1', user_id: 'u1', role: UserRole.PATIENT };
 
@@ -44,6 +45,7 @@ function setup(accessError?: Error, patientTimezone = 'Asia/Tehran') {
     reminderRepo as unknown as Repository<Reminder>,
     {} as Repository<ReminderExecution>,
     patientRepo as unknown as Repository<Patient>,
+    {} as Repository<User>,
     {} as ReminderEventService,
     occurrences as unknown as ReminderOccurrenceService,
     patientAccess as unknown as PatientAccessService,
@@ -180,6 +182,7 @@ describe('ReminderCoreService ownership and lifecycle', () => {
       reminderRepo as unknown as Repository<Reminder>,
       executionRepo as unknown as Repository<ReminderExecution>,
       {} as unknown as Repository<Patient>,
+      {} as unknown as Repository<User>,
       {
         emitReminder: jest.fn().mockResolvedValue({}),
       } as unknown as ReminderEventService,

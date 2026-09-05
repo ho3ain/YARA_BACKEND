@@ -110,6 +110,7 @@ export class HealthConnectionController {
     return this.health.list(actor.user_id, {
       since: query.since,
       limit: query.limit,
+      dataTypes: query.types,
     });
   }
 

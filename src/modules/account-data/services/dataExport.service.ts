@@ -22,6 +22,8 @@ import { ExportStatusDto } from '../dto/export-status.dto';
 import { buildCsv } from './csvBuilder.service';
 import { DataInventoryService } from './dataInventory.service';
 
+import { renderMessage } from 'src/common/i18n/message-catalog';
+
 /**
  * Exporting the account's own data as CSV, with the quota enforced here.
  *
@@ -159,16 +161,17 @@ export class DataExportService {
 
     let delivered = false;
     try {
+      const language =
+        actor.kind === 'user'
+          ? await this.accountLanguage(actor.user_id)
+          : null;
       const result = await this.mail.send({
         to: job.recipient_email,
-        subject: 'YARA — خروجی اطلاعات حساب',
-        text: [
-          'سلام.',
-          '',
-          `فایل CSV پیوست، نسخهٔ قابل‌مطالعه از اطلاعاتی است که این حساب روی سرور نگه داشته است: ${rowCount} رکورد در ${sections.length} جدول.`,
-          'این فایل برای شما ارسال می‌شود و روی سرور نگه داشته نمی‌شود.',
-          'اگر این درخواست را نکرده‌اید، رمز ورود حساب خود را عوض کنید و از بخش «حریم خصوصی و داده‌های من» ورودی‌ها را بررسی کنید.',
-        ].join('\n'),
+        subject: renderMessage(language, 'export.subject'),
+        text: renderMessage(language, 'export.body', {
+          rows: rowCount,
+          tables: sections.length,
+        }),
         attachments: [
           {
             filename: `yara-export-${job.export_id}.csv`,
@@ -261,6 +264,22 @@ export class DataExportService {
    * (`request_ip`), which is enough to count one client hammering the endpoint
    * and not enough to profile a person.
    */
+  /**
+   * The language of the *account*, not of the mailbox the file is sent to: the
+   * preference is stored on the signed-in user (SET-010) and a device principal
+   * that has not linked an account yet has no preference to honour.
+   */
+  private async accountLanguage(userId: string): Promise<string | null> {
+    const rows = await this.dataSource.query<
+      [{ preferred_language: string | null }]
+    >(
+      `SELECT preferred_language::text AS preferred_language
+         FROM auth.users WHERE user_id = $1`,
+      [userId],
+    );
+    return rows[0]?.preferred_language ?? null;
+  }
+
   private async ipThrottled(
     ip: string,
     policy: ReturnType<typeof readExportPolicy>,

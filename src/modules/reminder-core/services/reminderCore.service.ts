@@ -13,6 +13,7 @@ import {
 import { ReminderOccurrence } from '../../../entities/reminder/reminder-occurrence.entity';
 import { Reminder } from '../../../entities/reminder/reminder.entity';
 import { Patient } from '../../../entities/user-profiles/patient.entity';
+import { User } from 'src/entities/auth/user.entity';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { CaregiverPermission } from '../../userProfile/enums/caregiver-permission.enum';
 import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
@@ -44,6 +45,8 @@ export class ReminderCoreService {
     private readonly executionRepo: Repository<ReminderExecution>,
     @InjectRepository(Patient)
     private readonly patientRepo: Repository<Patient>,
+    @InjectRepository(User)
+    private readonly userRepo: Repository<User>,
     private readonly reminderEvent: ReminderEventService,
     private readonly occurrences: ReminderOccurrenceService,
     private readonly patientAccess: PatientAccessService,
@@ -73,13 +76,32 @@ export class ReminderCoreService {
     if (patientId) {
       const patient = await this.patientRepo.findOne({
         where: { patient_id: patientId },
-        select: ['patient_id', 'timezone'],
+        select: ['patient_id', 'timezone', 'user_id'],
       });
+      // A patient row linked to an account IS that account's own record
+      // (`patients.user_id` is unique per user), so its schedule follows the
+      // timezone chosen in Settings. A care recipient has no link and keeps
+      // the zone stored on their profile — a caregiver's own preference must
+      // not silently move someone else's medication times.
+      const accountZone = patient?.user_id
+        ? await this.accountTimezone(patient.user_id)
+        : null;
+      if (accountZone) return accountZone;
       if (patient?.timezone && patient.timezone.trim()) {
         return patient.timezone.trim();
       }
     }
     return ReminderCoreService.DEFAULT_PATIENT_TIMEZONE;
+  }
+
+  /** `auth.users.timezone`; null means "follow the profile", never UTC. */
+  private async accountTimezone(userId: string): Promise<string | null> {
+    const account = await this.userRepo.findOne({
+      where: { user_id: userId },
+      select: ['user_id', 'timezone'],
+    });
+    const value = (account?.timezone ?? '').trim();
+    return value.length > 0 ? value : null;
   }
 
   /**

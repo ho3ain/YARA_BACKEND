@@ -1,3 +1,6 @@
+import { Patient } from '../../../entities/user-profiles/patient.entity';
+import { policyFromAccount, resolveStreakAnchor } from './intakeTimePolicy';
+import { User } from '../../../entities/auth/user.entity';
 import {
   BadRequestException,
   ConflictException,
@@ -139,9 +142,15 @@ export class MedicationIntakeService {
 
     if (mappedStatus === MedicationIntakeStatus.TAKEN && log.taken_at) {
       try {
+        // SET-006 «مبنای زمان ثبت» decides which day a dose counts against: the
+        // scheduled slot or the moment it was actually taken. A dose swallowed at
+        // 00:10 for an 08:00 slot belongs to yesterday for a "scheduled" account
+        // and to today for an "actual" one — the streak is where that difference
+        // becomes visible, so the preference is applied here and not only in the
+        // client's display logic.
         await this.streakService.recordDose(
           pm.patient_medication_id,
-          log.taken_at,
+          await this.streakAnchor(log, pm.patient_id),
         );
       } catch (error) {
         this.logger.error(
@@ -161,6 +170,36 @@ export class MedicationIntakeService {
     }
 
     return { ...log, adherence_status: adherenceStatus };
+  }
+
+  /**
+   * `actual` (and any unknown patient) keeps the wall-clock moment of the dose;
+   * `scheduled` snaps it back to the planned time, falling through to the real
+   * one when a log has no planned slot at all (ad-hoc doses).
+   */
+  private async streakAnchor(
+    log: MedicationIntakeLog,
+    patientId: string | null | undefined,
+  ): Promise<Date> {
+    if (!patientId) return resolveStreakAnchor(log, 'actual');
+    const manager = this.intakeLogRepo.manager;
+    const patient = await manager.getRepository(Patient).findOne({
+      where: { patient_id: patientId },
+      select: ['patient_id', 'user_id'],
+    });
+    if (!patient?.user_id) {
+      // A care recipient has no app account to own a preference; their own
+      // profile is scheduled-first, which is what a caregiver expects to read.
+      return resolveStreakAnchor(log, 'scheduled');
+    }
+    const account = await manager.getRepository(User).findOne({
+      where: { user_id: patient.user_id },
+      select: ['user_id', 'recorded_time_policy'],
+    });
+    return resolveStreakAnchor(
+      log,
+      policyFromAccount(account?.recorded_time_policy),
+    );
   }
 
   async listIntakeLogs(

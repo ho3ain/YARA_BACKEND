@@ -25,6 +25,9 @@ import { NotificationPreferencesService } from './notificationPreferences.servic
 import { NotificationProducerService } from './notificationProducer.service';
 import { NotificationRoutingService } from './notificationRouting.service';
 
+const NEUTRAL_SUBJECT = 'یادآوری';
+const NEUTRAL_BODY = 'یک یادآوری برای شما ثبت شد. برای مشاهده وارد برنامه شوید.';
+
 /**
  * Notification Creator (NOT-001..006).
  *
@@ -50,6 +53,36 @@ export class NotificationCreatorService {
     private routingService: NotificationRoutingService,
     private notificationProducer: NotificationProducerService,
   ) {}
+
+  /**
+   * When the name is unknown we do not scrub the template: a half-redacted
+   * sentence still reveals that this medication exists, so the neutral text is
+   * the honest answer.
+   */
+  private applyMedicationNamePrivacy(input: {
+    type: NotificationType;
+    metadata: Record<string, unknown> | null;
+    preferences: { hide_medication_name?: boolean } | null;
+    subject: string | null;
+    body: string | null;
+  }): { subject: string | null; body: string | null } {
+    if (input.type !== NotificationType.REMINDER) {
+      return { subject: input.subject, body: input.body };
+    }
+    if (input.preferences?.hide_medication_name !== true) {
+      return { subject: input.subject, body: input.body };
+    }
+    const name =
+      typeof input.metadata?.medication_name === 'string'
+        ? input.metadata.medication_name.trim()
+        : '';
+    if (!name) {
+      return { subject: NEUTRAL_SUBJECT, body: NEUTRAL_BODY };
+    }
+    const scrub = (text: string | null): string | null =>
+      text == null ? null : text.split(name).join('دارو');
+    return { subject: scrub(input.subject), body: scrub(input.body) };
+  }
 
   async create(
     dto: CreateNotificationDto & {
@@ -129,6 +162,17 @@ export class NotificationCreatorService {
     const preferences =
       await this.preferencesService.getUserPreferences(user_id);
 
+    // SET-021 `hide_medication_name` («نهفتن نام دارو»). Redaction happens here, in the one place that
+    // builds the payload, so no channel can leak the name — IN_APP included,
+    // because that text is rendered on the Today screen and in share previews.
+    const resolved = this.applyMedicationNamePrivacy({
+      type,
+      metadata,
+      preferences,
+      subject: custom_subject ?? template?.subject ?? null,
+      body: custom_body ?? template?.body_template ?? null,
+    });
+
     const entities: Notification[] = [];
 
     for (const channel of finalChannels) {
@@ -138,8 +182,8 @@ export class NotificationCreatorService {
           user_id,
           patient_id: patient?.patient_id ?? null,
           template_id: template?.template_id ?? null,
-          custom_subject: custom_subject ?? template?.subject ?? null,
-          custom_body: custom_body ?? template?.body_template ?? null,
+          custom_subject: resolved.subject,
+          custom_body: resolved.body,
           channel,
           status: NotificationStatus.PENDING,
           priority,
@@ -172,8 +216,8 @@ export class NotificationCreatorService {
         user_id,
         patient_id: patient?.patient_id ?? null,
         template_id: template?.template_id ?? null,
-        custom_subject: custom_subject ?? template?.subject ?? null,
-        custom_body: custom_body ?? template?.body_template ?? null,
+        custom_subject: resolved.subject,
+        custom_body: resolved.body,
         channel,
         status: NotificationStatus.PENDING,
         priority,

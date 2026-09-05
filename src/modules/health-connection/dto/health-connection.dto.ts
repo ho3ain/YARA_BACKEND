@@ -103,6 +103,18 @@ export class HealthSyncWindowDto {
   @IsISO8601()
   since?: string;
 
+  /**
+   * Which data the caller wants, e.g. `?types=weight&types=height`. Without it
+   * every synced type comes back, which makes a weight-only screen pull the
+   * whole record of the account.
+   */
+  @ApiPropertyOptional({ isArray: true, enum: SUPPORTED_DATA_TYPES })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(12)
+  @IsIn(SUPPORTED_DATA_TYPES, { each: true })
+  types?: string[];
+
   @ApiPropertyOptional({ minimum: 1, maximum: 500 })
   @IsOptional()
   @Type(() => Number)

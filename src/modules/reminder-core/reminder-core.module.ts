@@ -7,6 +7,7 @@ import { ReminderExecution } from '../../entities/reminder/reminder-execution.en
 import { ReminderOccurrence } from '../../entities/reminder/reminder-occurrence.entity';
 import { Reminder } from '../../entities/reminder/reminder.entity';
 import { Patient } from '../../entities/user-profiles/patient.entity';
+import { User } from 'src/entities/auth/user.entity';
 import { AuditModule } from '../audit/audit.module';
 import { NotificationModule } from '../notification/notification.module';
 import { UserProfileModule } from '../userProfile/userProfile.module';
@@ -30,6 +31,7 @@ import { RetryStrategyService } from './services/retryStrategy.service';
       ReminderOccurrence,
       ReminderExecution,
       Patient,
+      User,
     ]),
     EventEmitterModule,
     ScheduleModule,

@@ -13,6 +13,8 @@ import { createHash, randomBytes, randomInt } from 'crypto';
 
 import { UserVerificationToken } from '../../../entities/auth/user-verification-token.entity';
 import { User } from '../../../entities/auth/user.entity';
+import { renderMessage } from 'src/common/i18n/message-catalog';
+
 import {
   MAIL_TRANSPORT,
   maskEmail,
@@ -106,8 +108,8 @@ export class VerificationChallengeService {
     try {
       const result = await this.mail.send({
         to: email,
-        subject: this.subjectFor(purpose),
-        text: this.bodyFor(purpose, code),
+        subject: this.subjectFor(purpose, user.preferred_language),
+        text: this.bodyFor(purpose, code, user.preferred_language),
         requestId: randomBytes(8).toString('hex'),
       });
       // `logging` accepts the message locally; that is not a delivery.
@@ -255,22 +257,30 @@ export class VerificationChallengeService {
     return `${userId}:${purpose}`;
   }
 
-  private subjectFor(purpose: ChallengePurpose): string {
-    return purpose === 'pin_recovery'
-      ? 'YARA — کد بازیابی قفل برنامه'
-      : 'YARA — کد تأیید حذف دائمی اطلاعات';
+  /**
+   * Purpose decides *which* message, `auth.users.preferred_language` decides
+   * *which words* — so the language row in Settings changes what a user reads.
+   */
+  private subjectFor(purpose: ChallengePurpose, language?: string | null): string {
+    return renderMessage(
+      language,
+      purpose === 'pin_recovery'
+        ? 'challenge.subject.pin'
+        : 'challenge.subject.erase',
+    );
   }
 
-  private bodyFor(purpose: ChallengePurpose, code: string): string {
-    const why =
+  private bodyFor(
+    purpose: ChallengePurpose,
+    code: string,
+    language?: string | null,
+  ): string {
+    return renderMessage(
+      language,
       purpose === 'pin_recovery'
-        ? 'برای تعیین دوبارهٔ رمز ورود به برنامه'
-        : 'برای حذف دائمی اطلاعات حساب';
-    return [
-      `کد تأیید شما: ${code}`,
-      '',
-      `این کد ${why} استفاده می‌شود و ۱۰ دقیقه اعتبار دارد.`,
-      'اگر شما چنین درخواستی نکرده‌اید، این پیام را نادیده بگیرید و رمز ورود حساب خود را تغییر دهید.',
-    ].join('\n');
+        ? 'challenge.body.pin'
+        : 'challenge.body.erase',
+      { code },
+    );
   }
 }
