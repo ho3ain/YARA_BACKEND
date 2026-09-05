@@ -71,7 +71,9 @@ export class SmtpMailTransport implements MailTransport {
           content: attachment.content,
           contentType: attachment.contentType,
         })),
-        headers: mail.requestId ? { 'X-Request-Id': mail.requestId } : undefined,
+        headers: mail.requestId
+          ? { 'X-Request-Id': mail.requestId }
+          : undefined,
       });
       return {
         accepted: true,
@@ -89,7 +91,9 @@ export class SmtpMailTransport implements MailTransport {
         accepted: false,
         provider_message_id: null,
         transport: this.name,
-        error: message.replace(/(Pass|Auth|Password)[^,\s]*/gi, '$1=***').slice(0, 500),
+        error: message
+          .replace(/(Pass|Auth|Password)[^,\s]*/gi, '$1=***')
+          .slice(0, 500),
       };
     }
   }
@@ -97,11 +101,16 @@ export class SmtpMailTransport implements MailTransport {
   private transport(settings: SmtpSettings): any {
     // A config change (host/port) must not keep talking to the old relay.
     const key = `${settings.host}:${settings.port}:${settings.user ?? ''}`;
-    if (this.transporter && this.transporterKey === key) return this.transporter;
+    if (this.transporter && this.transporterKey === key)
+      return this.transporter;
 
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const nodemailer = require('nodemailer') as typeof import('nodemailer');
-    // nodemailer's `createTransport` overloads are typed against its own option
+    const nodemailer = require('nodemailer') as {
+      createTransport: (options: Record<string, unknown>) => {
+        sendMail: (mail: Record<string, unknown>) => Promise<{
+          messageId?: string;
+        }>;
+      };
+    }; // nodemailer's `createTransport` overloads are typed against its own option
     // bag; we build the pool options dynamically from env, so the literal has no
     // static shape to check against.
     const options: Record<string, unknown> = {
@@ -115,9 +124,7 @@ export class SmtpMailTransport implements MailTransport {
     if (settings.user) {
       options.auth = { user: settings.user, pass: settings.password };
     }
-    this.transporter = nodemailer.createTransport(
-      options as unknown as Parameters<typeof nodemailer.createTransport>[0],
-    );
+    this.transporter = nodemailer.createTransport(options);
     this.transporterKey = key;
     return this.transporter;
   }
