@@ -53,6 +53,12 @@ import { ActivityReminderLink } from './entities/activity/activity-reminder-link
 import { ActivityTemplate } from './entities/activity/activity-template.entity';
 import { ReminderInteraction } from './entities/activity/reminder-interaction.entity';
 import { MedicalAuditLog } from './entities/audit/medical-audit-log.entity';
+import { UserSecuritySettings } from './entities/auth/user-security-settings.entity';
+import { ConsentGrant } from './modules/consents/entities/consent-grant.entity';
+import { DevicePrincipal } from './modules/account-data/entities/device-principal.entity';
+import { DataExportJob } from './modules/account-data/entities/data-export-job.entity';
+import { HealthConnector } from './modules/health-connection/entities/health-connector.entity';
+import { HealthObservation } from './modules/health-connection/entities/health-observation.entity';
 import { UserSession } from './entities/auth/user-session.entity';
 import { UserVerificationToken } from './entities/auth/user-verification-token.entity';
 import { User } from './entities/auth/user.entity';
@@ -195,6 +201,12 @@ export const ENTITIES = [
   PatientVital,
   CaregiverInvite,
   Caregiver,
+  ConsentGrant,
+  DevicePrincipal,
+  DataExportJob,
+  UserSecuritySettings,
+  HealthConnector,
+  HealthObservation,
   PatientCaregiverAuditLog,
   PatientCaregiver,
   Patient,

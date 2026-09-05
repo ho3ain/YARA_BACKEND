@@ -43,6 +43,14 @@ tags:
     description: Patient, caregiver, pharmacist profile management
   - name: connection
     description: Generic connection system (V1.1.0) — Caregiver as first use case
+  - name: account
+    description: >-
+      Settings-owned account surfaces (V1.2.0): consent matrix, data portability
+      (export/manifest/erase), the app-lock state, and device principals
+  - name: health
+    description: >-
+      Health-connector state and device-reported samples (V1.2.0). The server
+      records what the device reports; it never infers a permission state
   - name: medication
     description: Medication catalog, plans, intake, inventory, refills
   - name: medication-adherence
@@ -2693,6 +2701,507 @@ paths:
         '501':
           $ref: '#/components/responses/NotImplemented'
 
+  # ---------------------------------------------------------------------------
+  # V1.2.0 — SETTINGS SURFACES (SET-001..014). Additive; no existing path or
+  # schema is modified except the notification-preference body, which only gains
+  # optional fields.
+  # ---------------------------------------------------------------------------
+
+  /auth/settings:
+    get:
+      tags: [auth]
+      summary: Read account-level preferences (SET-005)
+      description: >-
+        The account half of the Preferences screen: timezone, clock format,
+        weight/height units, whether a record is counted at its scheduled or
+        actual time, continuous-trend display, country and language. Device-only
+        concerns (haptics, app-start behaviour, system theme) are deliberately
+        absent — they are never written to the server.
+      security: [{ bearer: [] }]
+      responses:
+        '200':
+          description: Current preferences plus `updated_at` for optimistic writes
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    patch:
+      tags: [auth]
+      summary: Save one or more preferences (SET-005)
+      description: >-
+        Sparse body: only the keys present are written, so a single toggle cannot
+        reset the rest. `timezone` is validated against the IANA database — a bad
+        zone would shift every reminder by hours, so it is rejected rather than
+        stored. Pass `if_updated_after` from the last read; a stale value returns
+        409 `SETTINGS_CHANGED_ELSEWHERE` instead of silently overwriting the
+        other device.
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                timezone: { type: string, nullable: true, maxLength: 64, example: Asia/Tehran }
+                clock_format: { type: string, enum: [device, 12h, 24h] }
+                weight_unit: { type: string, enum: [kg, lb] }
+                height_unit: { type: string, enum: [cm, ft_in] }
+                recorded_time_policy: { type: string, enum: [scheduled, actual] }
+                show_continuous_trends: { type: boolean }
+                country_code: { type: string, pattern: '^[A-Z]{2}$' }
+                preferred_language: { type: string, pattern: '^[a-z]{2}(-[A-Z]{2})?$' }
+                if_updated_after: { type: integer, minimum: 0 }
+      responses:
+        '200':
+          description: The stored preferences after the write
+        '400':
+          description: 'Unknown IANA zone or a value outside the closed set (UNKNOWN_TIMEZONE)'
+        '409':
+          description: 'SETTINGS_CHANGED_ELSEWHERE — the body carries the current state'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /account/consents:
+    get:
+      tags: [account]
+      summary: Consent matrix for the account (SET-013)
+      description: >-
+        Returns every purpose in the policy, whether or not a grant row exists —
+        a missing row means NOT granted, which is the only defensible default and
+        is why the list is complete rather than "rows you have touched". Each
+        entry carries the policy version it was given against and `needs_reask`,
+        set when the legal text changed under it.
+      security: [{ bearer: [] }]
+      responses:
+        '200':
+          description: 'Ordered matrix: essential, analytics, survey, health_data'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    put:
+      tags: [account]
+      summary: Grant or withdraw purposes (SET-013)
+      description: >-
+        Only `user_controlled` purposes can be written; withdrawing ESSENTIAL is
+        a 400 `PURPOSE_NOT_USER_CONTROLLED`, because a toggle that cannot make
+        the app stop storing treatment data would be a misleading control, not a
+        consent. Every accepted change writes an `audit.medical_audit_log` entry
+        with the purpose, the direction, and the policy version.
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [changes]
+              properties:
+                changes:
+                  type: array
+                  minItems: 1
+                  maxItems: 8
+                  items:
+                    type: object
+                    required: [purpose, granted, policy_version]
+                    properties:
+                      purpose: { type: string, enum: [analytics, survey, health_data] }
+                      granted: { type: boolean }
+                      policy_version: { type: string, maxLength: 16 }
+                source: { type: string, maxLength: 32, example: settings }
+      responses:
+        '200':
+          description: The full matrix after the write
+        '400':
+          description: 'PURPOSE_NOT_USER_CONTROLLED / UNKNOWN_PURPOSE / POLICY_VERSION_MISMATCH'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /account/export/status:
+    get:
+      tags: [account]
+      summary: Remaining CSV exports in the current window (SET-001)
+      description: >-
+        Same numbers the settings screen shows («۲ از ۳ باقی‌مانده») and the
+        limiter enforces, because both read this response — there is no second
+        counter that could disagree. `used` counts jobs that are not FAILED, so a
+        delivery the transport refused does not spend the allowance.
+      security: [{ bearer: [] }]
+      responses:
+        '200':
+          description: '{ identity, used, limit, remaining, allowed, reason, retry_after, requires_registration }'
+
+  /account/export/csv:
+    post:
+      tags: [account]
+      summary: Generate the personal-data CSV and email it (SET-001)
+      description: >-
+        Works for a signed-out device principal (guest limit) and for an account
+        (account limit). The CSV is streamed as an email attachment and is NOT
+        stored server-side; there is no download URL to leak. With the development
+        mail transport the job is recorded as FAILED with
+        `EXPORT_DELIVERY_FAILED` (503) rather than reported as sent.
+      security: [{ bearer: [] }]
+      parameters:
+        - in: header
+          name: X-Install-Principal
+          required: false
+          schema: { type: string }
+        - in: header
+          name: X-Install-Secret
+          required: false
+          schema: { type: string }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email: { type: string, format: email }
+                requested_tables: { type: array, items: { type: string }, maxItems: 40 }
+      responses:
+        '202':
+          description: 'Job accepted: { export_id, status, masked_to, row_count, delivered, transport, status_after }'
+        '400':
+          description: 'NO_DATA_TO_EXPORT / TABLE_NOT_EXPORTABLE / EMAIL_REQUIRED'
+        '429':
+          description: 'EXPORT_LIMIT_REACHED / EXPORT_COOLDOWN / EXPORT_IP_THROTTLED'
+        '503':
+          description: 'EXPORT_DELIVERY_FAILED — the mail transport refused the message'
+
+  /account/export/jobs/{exportId}:
+    get:
+      tags: [account]
+      summary: Status of one export job (SET-001)
+      description: Owner-scoped by the calling identity; another account's id answers 404, not 403, so ids are not probeable.
+      security: [{ bearer: [] }]
+      parameters:
+        - in: path
+          name: exportId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Job row (status, row_count, masked recipient, error_code)
+        '404':
+          description: Not found for this identity
+
+  /account/data/manifest:
+    get:
+      tags: [account]
+      summary: Which tables hold this account's rows, and how many (SET-002)
+      description: >-
+        Built by introspecting `information_schema` for columns named `user_id`
+        or `patient_id` under the owning schemas, so the manifest cannot drift
+        from the schema the way a hand-written table list does. `exportable: false`
+        marks rows that belong to the account but are not user data to hand over
+        (the audit trail, the export jobs themselves).
+      security: [{ bearer: [] }]
+      responses:
+        '200':
+          description: '{ tables: [{ table, row_count, exportable, reason }], total_rows, columns }'
+
+  /account/data/erase/challenge:
+    post:
+      tags: [account]
+      summary: Email the one-time code required to erase data (SET-002)
+      description: >-
+        Six digits, bcrypt-hashed at rest, ten-minute TTL, single use, newest one
+        only. Reported honestly: with the development transport the response says
+        `delivered: false, transport: "logging"` so the UI can say "email is not
+        configured on this server" instead of sending the user to an inbox that
+        will never receive anything.
+      security: [{ bearer: [] }]
+      responses:
+        '200':
+          description: '{ channel, masked_to, expires_in, delivered, transport }'
+
+  /account/data/erase/challenge/verify:
+    post:
+      tags: [account]
+      summary: Check the emailed erase code and receive the single-use verifier
+      description: 'Wrong, expired and already-used codes all answer the same 403 — the response cannot be used to tell which one happened.'
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [code], properties: { code: { type: string, maxLength: 12 } } }
+      responses:
+        '200': { description: '{ verifier, expires_in_sec }' }
+        '403': { description: CODE_INVALID }
+
+  /account/data/erase:
+    post:
+      tags: [account]
+      summary: Erase this account's data after the code was verified (SET-002)
+      description: >-
+        Three things must line up before anything is deleted: the consumed
+        `account_erase` verifier, the exact confirmation phrase
+        («حذف دائمی اطلاعات من»), and a non-empty ownership scope. Deletes are
+        derived from the same inventory the manifest uses — not a hardcoded list
+        — so a table added later is included instead of silently left behind.
+        Runs in one transaction and writes an audit row before committing.
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [verifier, confirm_phrase]
+              properties:
+                verifier: { type: string, description: Single-use, purpose-bound token from the verify step }
+                confirm_phrase: { type: string, maxLength: 64 }
+                include_patients: { type: boolean, default: true }
+      responses:
+        '200':
+          description: '{ deleted: { table: count }, audit_id }'
+        '403':
+          description: 'VERIFIER_INVALID / VERIFIER_EXPIRED / CONFIRM_PHRASE_MISMATCH'
+        '429':
+          description: CHALLENGE_TOO_MANY_REQUESTS
+
+  /account/app-lock:
+    get:
+      tags: [account]
+      summary: App-lock state for the account (SET-010)
+      description: >-
+        The PIN itself is never here: it is hashed in the device keystore and
+        verified on-device, because the lock must work offline. What the server
+        keeps is the state that must survive an app reinstall — that a lock is
+        expected, the failure count, and the lockout — so clearing app data does
+        not hand an attacker a fresh set of guesses, and a wiped install cannot
+        make the account look PIN-free.
+      security: [{ bearer: [] }]
+      responses:
+        '200':
+          description: '{ pin_enabled, pin_scheme, biometric_enabled, pin_set_at, consecutive_failures, locked_until, recovery_available }'
+
+  /account/app-lock/enable:
+    post:
+      tags: [account]
+      summary: Record that a PIN was enrolled on this device
+      security: [{ bearer: [] }]
+      responses:
+        '200': { description: Updated state }
+
+  /account/app-lock/disable:
+    post:
+      tags: [account]
+      summary: Turn the app lock off (the client verified the PIN first)
+      description: Also clears any live `pin_recovery` challenge, so a code issued before the disable cannot be spent later.
+      security: [{ bearer: [] }]
+      responses:
+        '200': { description: Updated state }
+
+  /account/app-lock/biometric:
+    patch:
+      tags: [account]
+      summary: Remember whether this account allows biometric unlock
+      description: 'Requires a PIN: enabling biometric with no PIN enrolled is 400 BIOMETRIC_REQUIRES_PIN, since the biometric is a convenience in front of the secret, not the secret.'
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [enabled], properties: { enabled: { type: boolean } } }
+      responses:
+        '200': { description: Updated state }
+
+  /account/app-lock/failure:
+    post:
+      tags: [account]
+      summary: Report a wrong PIN; the returned cooldown must be obeyed
+      description: >-
+        Five free guesses, then a lockout that doubles from 30 seconds to a
+        quarter of an hour. Throttled per route on top of the backoff. A success
+        (`/verified`) clears the counter.
+      security: [{ bearer: [] }]
+      responses:
+        '200':
+          description: '{ ..., attempts_left, locked_until }'
+        '429':
+          description: 'Too many reports in a minute (route throttle)'
+
+  /account/app-lock/verified:
+    post:
+      tags: [account]
+      summary: Report a successful unlock so the failure counter resets
+      security: [{ bearer: [] }]
+      responses:
+        '200': { description: Updated state }
+
+  /account/app-lock/recovery/request:
+    post:
+      tags: [account]
+      summary: Email a code that can replace a forgotten PIN
+      description: '409 NO_PIN_SET when the account has no lock; `recovery_available: false` in the state means the account has no email to send to, and the UI must say so rather than offering a dead-end flow.'
+      security: [{ bearer: [] }]
+      responses:
+        '200':
+          description: '{ channel, masked_to, expires_in, delivered, transport }'
+        '409': { description: NO_PIN_SET }
+
+  /account/app-lock/recovery/verify:
+    post:
+      tags: [account]
+      summary: Check the emailed code and receive the single-use verifier
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [code], properties: { code: { type: string, maxLength: 12 } } }
+      responses:
+        '200': { description: '{ verifier, expires_in }' }
+        '403': { description: CODE_INVALID — same answer for wrong, expired and already-used }
+
+  /account/app-lock/recovery/reset:
+    post:
+      tags: [account]
+      summary: Spend the verifier — destroy the lost PIN, require re-enrolment
+      description: >-
+        Recovery can only destroy the secret; there is nothing stored to reveal.
+        `pin_enabled` stays true afterwards so the client must set a new PIN
+        instead of ending the flow unprotected.
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [verifier], properties: { verifier: { type: string, maxLength: 128 } } }
+      responses:
+        '200': { description: '{ reset: true, must_set_new_pin: true }' }
+        '403': { description: VERIFIER_INVALID }
+
+  /auth/device/register:
+    post:
+      tags: [auth]
+      summary: Mint an install principal for this app installation
+      description: >-
+        One row per installation, idempotent on the hash of the client secret
+        (only the SHA-256 is stored). This is what makes guest exports and
+        device-scoped settings possible without inventing an account, and it is
+        the handle that links to a real user later via `/auth/device/link`.
+      throttle: 10/60s
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [install_secret]
+              properties:
+                install_secret: { type: string, minLength: 16, maxLength: 128 }
+                platform: { type: string, enum: [android, ios, web] }
+                app_version: { type: string, maxLength: 32 }
+      responses:
+        '200':
+          description: '{ principal_id, linked_user: boolean }'
+
+  /auth/device/link:
+    post:
+      tags: [auth]
+      summary: Attach an install principal to the signed-in account
+      description: Also re-points that principal's export jobs at the account, so quota used before sign-up stays attributed honestly instead of resetting.
+      security: [{ bearer: [] }]
+      responses:
+        '200': { description: '{ linked: true }' }
+
+  /health/connector:
+    get:
+      tags: [health]
+      summary: Connector state for every supported provider (SET-008)
+      description: >-
+        `reported: false` means the app has never told the server anything —
+        distinct from a reported `disconnected`, and distinct from
+        `unavailable_on_build`, which is the state of this client build because
+        no Health Connect SDK is installed in it. The server never guesses these.
+      security: [{ bearer: [] }]
+      responses:
+        '200':
+          description: '{ supported_data_types, connectors: [ { provider, status, reported, requested_types, granted_types, last_sync_at, observation_count, error_code } ] }'
+    patch:
+      tags: [health]
+      summary: Record what the device observed about permissions or sync
+      description: Only the device can read the OS permission state, so this endpoint stores that report; it does not infer one.
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider, status]
+              properties:
+                provider: { type: string, enum: [health_connect, apple_health] }
+                status: { type: string, enum: [disconnected, needs_permission, connected, syncing, error, unavailable_on_build] }
+                requested_types: { type: array, maxItems: 12, items: { type: string, enum: [steps, weight, heart_rate, blood_pressure, sleep, active_energy] } }
+                granted_types: { type: array, maxItems: 12, items: { type: string, enum: [steps, weight, heart_rate, blood_pressure, sleep, active_energy] } }
+                device_timezone: { type: string, maxLength: 64 }
+                error_code: { type: string, enum: [SDK_NOT_INSTALLED, PERMISSION_DENIED, USER_REVOKED, SYNC_FAILED, BUILD_TOO_OLD] }
+      responses:
+        '200': { description: Stored state for that provider }
+
+  /health/observations:
+    post:
+      tags: [health]
+      summary: Ingest device-reported samples (idempotent per native id)
+      description: >-
+        Behind `HealthDataConsentGuard`: withdrawing the HEALTH_DATA consent stops
+        ingestion at the API boundary, not just in the UI. `UNIQUE (connector_id,
+        native_id)` with ON CONFLICT DO NOTHING is what makes a retried batch
+        count steps once instead of twice; the response returns inserted and
+        skipped so the client reports the truth.
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [observations]
+              properties:
+                observations:
+                  type: array
+                  maxItems: 500
+                  items:
+                    type: object
+                    required: [data_type, recorded_at, source_timezone, payload, native_id]
+                    properties:
+                      data_type: { type: string, enum: [steps, weight, heart_rate, blood_pressure, sleep, active_energy] }
+                      recorded_at: { type: string, format: date-time }
+                      source_timezone: { type: string, maxLength: 64 }
+                      source_unit: { type: string, maxLength: 16 }
+                      payload: { type: object }
+                      native_id: { type: string, maxLength: 190 }
+      responses:
+        '200': { description: '{ inserted, skipped, synced_at }' }
+        '400': { description: CONNECTOR_NOT_READY }
+        '403': { description: HEALTH_DATA_CONSENT_REQUIRED }
+        '404': { description: CONNECTOR_NOT_CONNECTED }
+    get:
+      tags: [health]
+      summary: Read back the synced samples for this account
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: query, name: since, required: false, schema: { type: string, format: date-time } }
+        - { in: query, name: limit, required: false, schema: { type: integer, minimum: 1, maximum: 500 } }
+      responses:
+        '200': { description: '{ observations: [...], count }' }
+
+  /health/connector/{provider}:
+    delete:
+      tags: [health]
+      summary: Disconnect a provider and delete the samples it synced
+      description: 'Keeping the rows while showing "disconnected" would leave health data behind that the user believes they removed, so the samples go with the connector. The count is returned for the confirmation copy.'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: provider, required: true, schema: { type: string, enum: [health_connect, apple_health] } }
+      responses:
+        '200': { description: '{ provider, observations_removed, status }' }
+        '404': { description: CONNECTOR_NOT_FOUND }
+
 components:
   securitySchemes:
     bearer:
@@ -3561,10 +4070,30 @@ components:
 
     UpdateNotificationPreferencesDto:
       type: object
+      description: >-
+        V1.2.0 (SET-003/SET-004): the broadcast categories and the reminder
+        presentation fields are additive and optional. A channel flag is not a
+        category flag — switching all four categories off must still deliver
+        treatment reminders, which is enforced in `NotificationRoutingService`.
       properties:
         email_enabled: { type: boolean }
         push_enabled: { type: boolean }
         sms_enabled: { type: boolean }
+        category_product_news: { type: boolean }
+        category_health_tips: { type: boolean }
+        category_rewards: { type: boolean }
+        category_offers: { type: boolean }
+        hide_medication_name:
+          type: boolean
+          description: When true, reminder payloads must not name the treatment.
+        reminder_style: { type: string, enum: [large, standard, fullscreen] }
+        reminder_sound: { type: string, maxLength: 96 }
+        repeat_interval_minutes:
+          oneOf:
+            - { type: 'null' }
+            - type: integer
+              enum: [5, 10, 15, 20, 25]
+          description: null disables repetition; any other value is rejected.
 
     NotificationPreferences:
       type: object
@@ -3573,6 +4102,17 @@ components:
         email_enabled: { type: boolean, default: true }
         push_enabled: { type: boolean, default: true }
         sms_enabled: { type: boolean, default: false }
+        category_product_news: { type: boolean, default: true }
+        category_health_tips: { type: boolean, default: true }
+        category_rewards: { type: boolean, default: true }
+        category_offers: { type: boolean, default: true }
+        hide_medication_name: { type: boolean, default: false }
+        reminder_style: { type: string, enum: [large, standard, fullscreen], default: standard }
+        reminder_sound: { type: string }
+        repeat_interval_minutes:
+          type: integer
+          nullable: true
+          enum: [5, 10, 15, 20, 25, null]
 
     # ---------- Prescription ----------
     Prescription:

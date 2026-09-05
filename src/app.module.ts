@@ -29,6 +29,9 @@ import { SymptomModule } from './modules/symptom/symptom.module';
 import { RoutineModule } from './modules/routine/routine.module';
 
 import { SecurityModule, IdempotencyMiddleware } from './modules/security/security.module';
+import { ConsentsModule } from './modules/consents/consents.module';
+import { AccountDataModule } from './modules/account-data/account-data.module';
+import { HealthConnectionModule } from './modules/health-connection/health-connection.module';
 import { DbContextMiddleware } from './modules/security/middleware/db-context.middleware';
 
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
@@ -59,6 +62,12 @@ import { LoggingModule } from './utils/logging.module';
 
     LoggingModule,
     SecurityModule,
+    // Settings surfaces (SET-001..014): consent matrix, data portability and the
+    // health-connector state model. All three are account-scoped and authorised
+    // by the same JWT guard chain the rest of the API uses.
+    ConsentsModule,
+    AccountDataModule,
+    HealthConnectionModule,
 
     ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),

@@ -60,4 +60,57 @@ export class User {
     name: 'preferred_language',
   })
   preferred_language: string | null;
+
+  /**
+   * Account-level presentation and scheduling preferences (SET-001).
+   *
+   * These live on the account, not on the device, because the server has to
+   * agree with the client about them:
+   *   - `timezone` decides when a reminder is *due* (a reminder created in
+   *     Tehran and a phone set to Berlin must not drift by 3.5 h),
+   *   - `recorded_time_policy` decides which timestamp a dose counts against,
+   *   - `country_code` selects the medication catalog.
+   * `null` timezone means "follow the device", which is the documented default
+   * of the preference — the server then falls back to the request's own zone,
+   * never to a silently assumed UTC.
+   *
+   * Clock format and measurement units are here for the same reason plus one:
+   * the user expects them to survive a reinstall / second phone. They are
+   * *display* policy, never a change to the stored value — `weight` stays in the
+   * canonical unit and is converted on render.
+   */
+  @Column({ type: 'varchar', length: 64, nullable: true, name: 'timezone' })
+  timezone: string | null;
+
+  @Column({
+    type: 'varchar',
+    length: 8,
+    default: 'device',
+    name: 'clock_format',
+  })
+  clock_format: 'device' | '12h' | '24h';
+
+  @Column({ type: 'varchar', length: 8, default: 'kg', name: 'weight_unit' })
+  weight_unit: 'kg' | 'lb';
+
+  @Column({ type: 'varchar', length: 8, default: 'cm', name: 'height_unit' })
+  height_unit: 'cm' | 'ft_in';
+
+  @Column({
+    type: 'varchar',
+    length: 16,
+    default: 'scheduled',
+    name: 'recorded_time_policy',
+  })
+  recorded_time_policy: 'scheduled' | 'actual';
+
+  @Column({
+    type: 'boolean',
+    default: true,
+    name: 'show_continuous_trends',
+  })
+  show_continuous_trends: boolean;
+
+  @Column({ type: 'varchar', length: 2, default: 'IR', name: 'country_code' })
+  country_code: string;
 }

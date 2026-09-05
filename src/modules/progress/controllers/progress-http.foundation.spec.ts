@@ -36,6 +36,8 @@ import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user
 import { AuditService } from '../../audit/services/audit.service';
 import { ConnectionCodeService } from '../../connection/services/connectionCode.service';
 import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
+import { HealthDataConsentGuard } from '../../consents/guards/health-data-consent.guard';
+import { ConsentService } from '../../consents/services/consent.service';
 import { ProgressChartStrategyRegistry } from '../utils/chart-strategies';
 import { MEDICATION_SECTIONS } from '../services/progress-medication-aggregation.service';
 import { ACTIVITY_SECTIONS } from '../services/progress-activity-aggregation.service';
@@ -336,6 +338,22 @@ async function bootstrap(options: { mailAccepted?: boolean } = {}) {
     imports: [HttpTestStubsModule],
     controllers: [ProgressController, ProgressShareViewController],
     providers: [
+      // Progress gates share-code creation on the HEALTH_DATA consent (SET-013).
+      // These specs pin the progress contract, not the consent matrix, so the
+      // guard is satisfied by a permissive stub; the guard and the consent service
+      // are covered in src/modules/consents/.
+      {
+        provide: HealthDataConsentGuard,
+        useValue: { canActivate: async () => true },
+      },
+      {
+        provide: ConsentService,
+        useValue: {
+          isGranted: jest.fn(async () => true),
+          list: jest.fn(async () => []),
+          update: jest.fn(async () => []),
+        },
+      },
       ProgressAccessService,
       ProgressViewConfigService,
       ProgressChartStrategyRegistry,

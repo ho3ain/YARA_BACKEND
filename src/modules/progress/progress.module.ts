@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ConsentsModule } from '../consents/consents.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { ActivityLog } from '../../entities/activity/activity-log.entity';
@@ -48,6 +49,7 @@ import { ProgressChartStrategyRegistry } from './utils/chart-strategies';
  */
 @Module({
   imports: [
+    ConsentsModule,
     TypeOrmModule.forFeature([
       ProgressViewConfig,
       ProgressPdfExportJob,

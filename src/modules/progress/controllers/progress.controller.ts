@@ -26,6 +26,7 @@ import { RolesGuard } from '../../auth/guards/roles.guard';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { hashIp } from '../mail/mail-transport.interface';
+import { HealthDataConsentGuard } from '../../consents/guards/health-data-consent.guard';
 import { ExportProgressPdfDto } from '../dto/progress-export-pdf.dto';
 import { ProgressQueryDto } from '../dto/progress-query.dto';
 import {
@@ -175,6 +176,11 @@ export class ProgressController {
 
   @Post('share-codes')
   @HttpCode(HttpStatus.CREATED)
+  // Outbound health data: refused unless the account granted the HEALTH_DATA
+  // consent (SET-013). Revoking it must stop NEW shares, so the check sits on the
+  // create route only — existing codes stay revocable, and the owner can always
+  // revoke them from the same screen.
+  @UseGuards(HealthDataConsentGuard)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @ApiOperation({
     summary: 'Generate a 6-digit "view online" code',

@@ -7,6 +7,8 @@ import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { UserDeviceController } from './controllers/user-device.controller';
 import { UserDeviceService } from './services/user-device.service';
+import { UserSettingsService } from './services/userSettings.service';
+import { UserSettingsController } from './controllers/user-settings.controller';
 import { User } from '../../entities/auth/user.entity';
 import { UserSession } from '../../entities/auth/user-session.entity';
 import { UserDevice } from '../../entities/auth/user-device.entity';
@@ -29,8 +31,15 @@ import { RolesGuard } from './guards/roles.guard';
       }),
     }),
   ],
-  controllers: [AuthController, UserDeviceController],
-  providers: [AuthService, JwtAccessStrategy, JwtRefreshStrategy, RolesGuard, UserDeviceService],
-  exports: [AuthService, RolesGuard, UserDeviceService],
+  controllers: [AuthController, UserDeviceController, UserSettingsController],
+  providers: [
+    AuthService,
+    JwtAccessStrategy,
+    JwtRefreshStrategy,
+    RolesGuard,
+    UserDeviceService,
+    UserSettingsService,
+  ],
+  exports: [AuthService, RolesGuard, UserDeviceService, UserSettingsService],
 })
 export class AuthModule {}

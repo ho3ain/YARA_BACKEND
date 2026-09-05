@@ -5,10 +5,79 @@
 > Every PR that modifies `openapi/openapi-v1.yaml` MUST add an entry here.
 > CI will fail if a contract change lacks a changelog entry.
 
-**Current version:** V1.1.0
+**Current version:** V1.2.0
 **Current baseline:** `openapi/openapi-v1.baseline.yaml` (still V1.0.0; V1.1.0 did not require baseline update per `openapi:diff` additive rule)
 **Format:** [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)
 
+---
+
+## [V1.2.0] - 2026-09-05 — SETTINGS SURFACES: CONSENTS, DATA PORTABILITY, APP LOCK, HEALTH CONNECTOR (ADDITIVE)
+
+### Added
+
+- **Tags:** `account`, `health` (2 new tags)
+- **22 new paths** (SET-001..SET-014 of the Settings work):
+  - `GET|PATCH /auth/settings` — account-level preferences (timezone, clock format,
+    units, recorded-time policy, trends, country, language). Sparse write;
+    `timezone` validated against the IANA database; `if_updated_after` → 409
+    `SETTINGS_CHANGED_ELSEWHERE` instead of last-write-wins.
+  - `GET|PUT /account/consents` — versioned consent matrix. A missing row means
+    **not granted**; `PUT` refuses non-user-controlled purposes
+    (`PURPOSE_NOT_USER_CONTROLLED`); each accepted change writes
+    `audit.medical_audit_log`.
+  - `GET /account/export/status`, `POST /account/export/csv`,
+    `GET /account/export/jobs/{exportId}` — CSV of personal data emailed as an
+    attachment (never stored server-side, no download URL), quota 3/30-day guest
+    and 30/30-day account, counted from the job rows themselves so a FAILED
+    delivery does not spend the allowance.
+  - `GET /account/data/manifest` — per-table row counts derived from
+    `information_schema` introspection, so the "what do you have on me" answer
+    cannot drift from the schema.
+  - `POST /account/data/erase/challenge`, `POST /account/data/erase/challenge/verify`,
+    `POST /account/data/erase` — emailed
+    6-digit single-use proof plus the exact confirmation phrase, then a
+    transactional delete built from the same inventory.
+  - `GET /account/app-lock`, `POST /account/app-lock/enable|disable|failure|verified`,
+    `PATCH /account/app-lock/biometric`,
+    `POST /account/app-lock/recovery/request|verify|reset` — the account-visible half
+    of the app lock (PIN hash stays in the device keystore; failure counts and
+    lockout live here so a reinstall does not reset them; recovery can only
+    destroy the PIN, never reveal it).
+  - `POST /auth/device/register`, `POST /auth/device/link` — install principals so
+    guest exports and device-scoped state have a real owner key (secret stored as
+    SHA-256 only).
+  - `GET|PATCH /health/connector`, `DELETE /health/connector/{provider}`,
+    `POST|GET /health/observations` — connector state as *reported by the device*
+    (the server never infers an OS permission), consent-gated idempotent sample
+    ingestion (`UNIQUE (connector_id, native_id)` + `ON CONFLICT DO NOTHING`), and
+    disconnect that deletes the synced rows.
+- **1 new response code usage:** `403 HEALTH_DATA_CONSENT_REQUIRED` on
+  `POST /progress/share-codes` (route-level guard) and on `POST /health/observations`.
+
+### Changed (non-breaking, additive fields only)
+
+- `UpdateNotificationPreferencesDto` / `NotificationPreferences` gained the four
+  broadcast categories (`category_product_news|health_tips|rewards|offers`),
+  `hide_medication_name`, `reminder_style`, `reminder_sound` and
+  `repeat_interval_minutes` (closed set `[5,10,15,20,25]` or `null`). Existing
+  clients that never send them keep working: every new field is optional.
+
+### Behavioural notes for SDK consumers
+
+- Treatment messages are exempt from the category switches by construction
+  (`NotificationRoutingService` skips the category layer for `REMINDER` /
+  `ESCALATION`), so "no marketing" can never mean "no medication reminder".
+- The emailed-code endpoints report `delivered: false, transport: "logging"` when
+  the server has no real mail transport. Clients must render that as
+  "email is not configured here" — never as success.
+
+### Migrations
+
+- `1789000000001` user display preferences on `auth.users`
+- `1789000000002` `auth.device_principals`, `auth.data_export_jobs`,
+  `consents.consent_grants`, `auth.user_security_settings`
+- `1789000000003` notification preference extensions
+- `1789000000004` `health.health_connectors`, `health.health_observations`
 ---
 
 ## [V1.1.0] - 2026-08-25 — GENERIC CONNECTION SYSTEM (ADDITIVE, NO BREAKING CHANGE)
