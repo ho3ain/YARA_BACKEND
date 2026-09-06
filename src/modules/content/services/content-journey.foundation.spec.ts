@@ -251,3 +251,131 @@ describe('content journeys', () => {
     ).rejects.toThrow(/ENROLLMENT_NOT_FOUND/);
   });
 });
+
+describe('journey reader shelf', () => {
+  /** The two aggregate queries the shelf issues, each with its own raw rows. */
+  function qbReturning(rows: unknown[]) {
+    const builder: Record<string, jest.Mock> = {};
+    for (const method of ['select', 'addSelect', 'where', 'groupBy']) {
+      builder[method] = jest.fn(() => builder);
+    }
+    builder.getRawMany = jest.fn(async () => rows);
+    return builder;
+  }
+
+  it('lists published journeys with their step counts and this reader’s own progress', async () => {
+    const stepsBuilder = qbReturning([
+      { journey_id: 'j1', total: '4' },
+      { journey_id: 'j2', total: '2' },
+    ]);
+    const progressBuilder = qbReturning([{ enrollment_id: 'en-1', total: '1' }]);
+    const journeysFind = jest.fn(async () => [
+      {
+        id: 'j1',
+        slug: 'first-month',
+        name: 'ماه اول',
+        description: 'شروع درمان',
+        language: 'fa',
+        status: 'PUBLISHED',
+      },
+      {
+        id: 'j2',
+        slug: 'adherence',
+        name: 'پایبندی',
+        description: null,
+        language: 'fa',
+        status: 'PUBLISHED',
+      },
+    ]);
+    const enrolmentsFind = jest.fn(async () => [
+      {
+        id: 'en-1',
+        journey_id: 'j1',
+        status: 'ACTIVE',
+        anchor_date: new Date('2026-09-01T00:00:00.000Z'),
+        completed_at: null,
+      },
+    ]);
+    const { service, steps, progress } = makeService({
+      journeys: { find: journeysFind },
+      enrollments: { find: enrolmentsFind },
+      steps: { createQueryBuilder: jest.fn(() => stepsBuilder) },
+      progress: { createQueryBuilder: jest.fn(() => progressBuilder) },
+    });
+
+    const rows = await service.listForUser('u1');
+
+    expect(rows).toEqual([
+      {
+        id: 'j1',
+        slug: 'first-month',
+        name: 'ماه اول',
+        description: 'شروع درمان',
+        language: 'fa',
+        step_count: 4,
+        enrollment: {
+          id: 'en-1',
+          status: 'ACTIVE',
+          anchor_date: new Date('2026-09-01T00:00:00.000Z'),
+          completed_steps: 1,
+          completed_at: null,
+        },
+      },
+      {
+        id: 'j2',
+        slug: 'adherence',
+        name: 'پایبندی',
+        description: null,
+        language: 'fa',
+        step_count: 2,
+        enrollment: null,
+      },
+    ]);
+    // Drafts never reach a device, and the count comes from one grouped query, not
+    // one per journey.
+    expect(journeysFind).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { status: 'PUBLISHED' } }),
+    );
+    expect(steps.find).not.toHaveBeenCalled();
+    expect(stepsBuilder.getRawMany).toHaveBeenCalledTimes(1);
+    expect(progressBuilder.getRawMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks no further question when there is nothing published', async () => {
+    const { service, enrollments, steps } = makeService({
+      journeys: { find: jest.fn(async () => []) },
+    });
+
+    await expect(service.listForUser('u1')).resolves.toEqual([]);
+    expect(enrollments.find).not.toHaveBeenCalled();
+    expect(steps.createQueryBuilder).not.toHaveBeenCalled();
+  });
+
+  it('reports a completed enrolment as completed rather than in progress', async () => {
+    const qb = qbReturning([]);
+    const { service } = makeService({
+      journeys: {
+        find: jest.fn(async () => [
+          { id: 'j1', slug: 's', name: 'n', description: null, language: 'fa' },
+        ]),
+      },
+      enrollments: {
+        find: jest.fn(async () => [
+          {
+            id: 'en-1',
+            journey_id: 'j1',
+            status: 'COMPLETED',
+            anchor_date: new Date('2026-08-01T00:00:00.000Z'),
+            completed_at: new Date('2026-08-20T00:00:00.000Z'),
+          },
+        ]),
+      },
+      steps: { createQueryBuilder: jest.fn(() => qb) },
+      progress: { createQueryBuilder: jest.fn(() => qb) },
+    });
+
+    const [row] = await service.listForUser('u1');
+    expect(row?.enrollment?.status).toBe('COMPLETED');
+    expect(row?.enrollment?.completed_steps).toBe(0);
+  });
+});

@@ -266,6 +266,101 @@ export class ContentJourneyService {
     };
   }
 
+  /**
+   * The reader's journey shelf: every published journey, its step count, and this
+   * reader's own place in it.
+   *
+   * Before this method existed, `POST /content/journeys/:id/start` could only be
+   * reached from a journey the reader was already enrolled in, so starting one was
+   * impossible from the app except by walking in through an article slot. This is a
+   * read of rows the editorial side already publishes and nothing more: no
+   * targeting is applied here, because deciding who should see a journey is the
+   * audience engine's job and journeys are not audience-filtered anywhere in this
+   * backend. Inventing a filter on a device-facing list would be personalisation in
+   * the wrong place.
+   *
+   * Four queries total (journeys, this reader's enrolments, step counts, completed
+   * steps) — never a query per journey.
+   */
+  async listForUser(
+    userId: string,
+  ): Promise<
+    Array<{
+      id: string;
+      slug: string;
+      name: string;
+      description: string | null;
+      language: string;
+      step_count: number;
+      enrollment: {
+        id: string;
+        status: ContentJourneyEnrollment['status'];
+        anchor_date: Date;
+        completed_steps: number;
+        completed_at: Date | null;
+      } | null;
+    }>
+  > {
+    const published = await this.journeys.find({
+      where: { status: 'PUBLISHED' },
+      order: { created_at: 'DESC' },
+      take: 50,
+    });
+    if (published.length === 0) return [];
+
+    const [enrolments, stepCounts] = await Promise.all([
+      this.enrollments.find({ where: { user_id: userId } }),
+      this.steps
+        .createQueryBuilder('step')
+        .select('step.journey_id', 'journey_id')
+        .addSelect('COUNT(step.id)', 'total')
+        .where('step.journey_id IN (:...journeyIds)', {
+          journeyIds: published.map((journey) => journey.id),
+        })
+        .groupBy('step.journey_id')
+        .getRawMany<{ journey_id: string; total: string | number }>(),
+    ]);
+
+    const counts = new Map(stepCounts.map((row) => [row.journey_id, Number(row.total)]));
+    const enrolmentByJourney = new Map(enrolments.map((row) => [row.journey_id, row]));
+    const completed =
+      enrolments.length > 0
+        ? await this.progress
+            .createQueryBuilder('progress')
+            .select('progress.enrollment_id', 'enrollment_id')
+            .addSelect('COUNT(progress.id)', 'total')
+            .where('progress.enrollment_id IN (:...enrolmentIds)', {
+              enrolmentIds: enrolments.map((row) => row.id),
+            })
+            .groupBy('progress.enrollment_id')
+            .getRawMany<{ enrollment_id: string; total: string | number }>()
+        : [];
+    const doneByEnrolment = new Map(
+      completed.map((row) => [row.enrollment_id, Number(row.total)]),
+    );
+
+    return published.map((journey) => {
+      const enrolment = enrolmentByJourney.get(journey.id) ?? null;
+      return {
+        id: journey.id,
+        slug: journey.slug,
+        name: journey.name,
+        description: journey.description,
+        language: journey.language,
+        step_count: counts.get(journey.id) ?? 0,
+        enrollment: enrolment
+          ? {
+              id: enrolment.id,
+              status: enrolment.status,
+              anchor_date: enrolment.anchor_date,
+              completed_steps: doneByEnrolment.get(enrolment.id) ?? 0,
+              completed_at: enrolment.completed_at,
+            }
+          : null,
+      };
+    });
+  }
+
   /** Idempotent: joining twice returns the existing enrolment, not two. */
   async start(params: {
     user_id: string;

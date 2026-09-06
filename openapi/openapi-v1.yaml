@@ -3386,6 +3386,18 @@ paths:
         '400': { description: BadRequestException }
         '401': { description: UnauthorizedException }
 
+  /content/journeys:
+    get:
+      tags: [content]
+      operationId: contentJourneyShelf
+      summary: 'Published journeys with this reader’s place in each'
+      description: 'The reader’s journey shelf: every journey in PUBLISHED, its step count, and — when the reader has started it — the enrolment status and how many steps are done. No targeting is applied: journeys are offered because an editor published them, and audience rules decide elsewhere what a reader is shown in the feed.'
+      security: [{ bearer: [] }]
+      parameters:
+      responses:
+        '200': { description: 'Published journeys with this reader’s place in each' }
+        '401': { description: UnauthorizedException }
+
   /content/journeys/active:
     get:
       tags: [content]

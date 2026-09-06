@@ -310,6 +310,19 @@ export class ContentController {
     return this.preferences.updateSettings(actor.user_id, dto);
   }
 
+  @Get('journeys')
+  @ApiOperation({
+    summary: 'Published journeys with this reader’s place in each',
+    description:
+      'The reader’s journey shelf: every published journey, its step count, and when the reader has ' +
+      'started it, the enrolment status and how many steps are done. No targeting is applied — journeys ' +
+      'are offered because an editor published them, and what a reader is eligible for is decided where ' +
+      'audience rules live, not here.',
+  })
+  journeyShelf(@AuthUser() actor: AuthenticatedUser) {
+    return this.journeys.listForUser(actor.user_id);
+  }
+
   @Get('journeys/active')
   activeJourneys(@AuthUser() actor: AuthenticatedUser) {
     return this.journeys.activeForUser(actor.user_id);

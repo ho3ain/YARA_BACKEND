@@ -1209,6 +1209,183 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
       }
     });
   });
+
+  // ------------------------------------------------------- mobile reader contract
+  //
+  // Phase 4/5: what the React Native app actually calls, asserted against the rows in
+  // the database rather than against a fixture the test wrote. If one of these fails,
+  // a screen in the app is showing something false.
+  describe('mobile reader contract against the stored rows', () => {
+    /** Every key name anywhere in a response body, lowercased. */
+    function keysOf(value: unknown, into: Set<string> = new Set()): Set<string> {
+      if (Array.isArray(value)) {
+        value.forEach((child) => keysOf(child, into));
+        return into;
+      }
+      if (!value || typeof value !== 'object') return into;
+      for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+        into.add(key.toLowerCase());
+        keysOf(child, into);
+      }
+      return into;
+    }
+
+    async function count(sql: string, params: unknown[]): Promise<number> {
+      const rows = (await db.query(sql, params)) as Array<{ n: number | string }>;
+      return Number(rows[0]!.n);
+    }
+
+    it('offers a published journey on the reader shelf, and never a draft', async () => {
+      const draft = await post(admin, '/content/admin/journeys', {
+        slug: 'verify-journey-draft',
+        name: 'Draft journey',
+        language: 'fa',
+      });
+      expect([200, 201]).toContain(draft.status);
+      ctx.journeyDraft = String(draft.body.id);
+
+      const res = await get(patients.C, '/content/journeys');
+      expect(res.status).toBe(200);
+      const rows = (res.body.items ?? res.body) as Array<Record<string, unknown>>;
+      const shelf = rows.find((row) => row.id === ctx.journey);
+      expect(shelf).toBeDefined();
+      expect(rows.some((row) => row.id === ctx.journeyDraft)).toBe(false);
+
+      // The step count is the database's count, not a number the service counted in JS
+      // from an already-truncated list.
+      const stored = await count(
+        `SELECT COUNT(*)::int AS n FROM content.content_journey_step WHERE journey_id = $1`,
+        [ctx.journey],
+      );
+      expect(Number(shelf!.step_count)).toBe(stored);
+      expect(shelf!.enrollment).toBeNull();
+    });
+
+    it('answers 404, not 403, when a reader asks for a draft journey by id', async () => {
+      const res = await get(patients.C, `/content/journeys/${ctx.journeyDraft}`);
+      expect(res.status).toBe(404);
+    });
+
+    it('turns a shelf row into an enrolment through the real start route, once', async () => {
+      const before = await count(
+        `SELECT COUNT(*)::int AS n FROM content.content_journey_enrollment WHERE user_id = $1 AND journey_id = $2`,
+        [patients.C.user_id, ctx.journey],
+      );
+      expect(before).toBe(0);
+
+      const started = await post(patients.C, `/content/journeys/${ctx.journey}/start`, {});
+      expect([200, 201]).toContain(started.status);
+      await post(patients.C, `/content/journeys/${ctx.journey}/start`, {});
+
+      expect(
+        await count(
+          `SELECT COUNT(*)::int AS n FROM content.content_journey_enrollment WHERE user_id = $1 AND journey_id = $2`,
+          [patients.C.user_id, ctx.journey],
+        ),
+      ).toBe(1);
+
+      const res = await get(patients.C, '/content/journeys');
+      const shelf = ((res.body.items ?? res.body) as Array<Record<string, unknown>>).find(
+        (row) => row.id === ctx.journey,
+      );
+      const enrollment = shelf!.enrollment as Record<string, unknown>;
+      expect(enrollment.status).toBe('ACTIVE');
+      expect(Number(enrollment.completed_steps)).toBe(0);
+    });
+
+    it('hydrates a saved row with the article the reader actually saved', async () => {
+      const saved = await post(patients.A, `/content/articles/${ctx.article}/save`, {});
+      expect([200, 201]).toContain(saved.status);
+
+      const res = await get(patients.A, '/content/saved');
+      expect(res.status).toBe(200);
+      const rows = (res.body.items ?? res.body) as Array<Record<string, unknown>>;
+      const row = rows.find((item) => item.target_id === ctx.article);
+      expect(row).toBeDefined();
+      const article = row!.article as Record<string, unknown>;
+      const [title] = (await db.query(
+        `SELECT title FROM content.content_article WHERE id = $1`,
+        [ctx.article],
+      )) as Array<{ title: string }>;
+      expect(article.title).toBe(title!.title);
+      expect(typeof article.slug).toBe('string');
+      expect(Object.prototype.hasOwnProperty.call(article, 'body')).toBe(false);
+
+      // The other reader's list is their own, and never a mirror.
+      const other = await get(patients.C, '/content/saved');
+      const otherRows = (other.body.items ?? other.body) as Array<Record<string, unknown>>;
+      expect(otherRows.some((item) => item.target_id === ctx.article)).toBe(false);
+    });
+
+    it('keeps one reader’s journey progress out of another reader’s view', async () => {
+      const mine = await get(patients.C, `/content/journeys/${ctx.journey}`);
+      const theirs = await get(patients.D, `/content/journeys/${ctx.journey}`);
+      expect(mine.status).toBe(200);
+      expect(theirs.status).toBe(200);
+      expect(mine.body.enrollment).not.toBeNull();
+      expect(theirs.body.enrollment).toBeNull();
+      expect(((theirs.body.completed_step_ids ?? []) as unknown[]).length).toBe(0);
+    });
+
+    it('never serialises the author account, the audience rules, or any credential', async () => {
+      const res = await get(patients.A, `/content/articles/${ctx.article}`);
+      expect(res.status).toBe(200);
+      const keys = keysOf(res.body);
+      for (const forbidden of [
+        'password_hash',
+        'salt',
+        'email',
+        'phone_number',
+        'audience_rules',
+        'author',
+        'refresh_token',
+        'verification_code',
+      ]) {
+        expect(keys.has(forbidden)).toBe(false);
+      }
+      const text = JSON.stringify(res.body);
+      expect(text).not.toContain('@verify.local');
+      expect(text).not.toContain('Verify!2026');
+      // Slots keep the code the app routes on, even when the article is read cold.
+      for (const slot of (res.body.slots ?? []) as Array<Record<string, unknown>>) {
+        expect(Object.prototype.hasOwnProperty.call(slot, 'code')).toBe(true);
+      }
+    });
+
+    it('records one impression row per reader per article per day, not one per call', async () => {
+      const before = await count(
+        `SELECT COUNT(*)::int AS n FROM content.content_interaction WHERE user_id = $1 AND article_id = $2 AND kind = 'IMPRESSION'`,
+        [patients.B.user_id, ctx.article],
+      );
+      await post(patients.B, `/content/articles/${ctx.article}/impression`, {});
+      await post(patients.B, `/content/articles/${ctx.article}/impression`, {});
+      const after = await count(
+        `SELECT COUNT(*)::int AS n FROM content.content_interaction WHERE user_id = $1 AND article_id = $2 AND kind = 'IMPRESSION'`,
+        [patients.B.user_id, ctx.article],
+      );
+      expect(after - before).toBeLessThanOrEqual(1);
+    });
+
+    it('removes a hidden article for that reader and for nobody else', async () => {
+      const hidden = await post(patients.D, `/content/articles/${ctx.article}/hide`, {});
+      expect([200, 201]).toContain(hidden.status);
+
+      const forD = await get(patients.D, '/content/for-me');
+      const forA = await get(patients.A, '/content/for-me');
+      expect(JSON.stringify(forD.body)).not.toContain(ctx.article);
+      expect(JSON.stringify(forA.body)).toContain(ctx.article);
+
+      // And the exclusion is durable, not a client-side list: the row is what the
+      // feed reads on the next request.
+      expect(
+        await count(
+          `SELECT COUNT(*)::int AS n FROM content.content_user_preference WHERE user_id = $1 AND kind = 'HIDDEN' AND target_id = $2`,
+          [patients.D.user_id, ctx.article],
+        ),
+      ).toBe(1);
+    });
+  });
+
 });
 
 // ------------------------------------------------------------------- helpers
