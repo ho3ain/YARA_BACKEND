@@ -57,6 +57,83 @@ async function codeOf(promise: Promise<unknown>): Promise<string | undefined> {
   );
 }
 
+describe('journey reader view', () => {
+  it('gives the app the steps, the reader’s own place in them, and what is due today', async () => {
+    const { service } = makeService({
+      steps: {
+        find: jest.fn(async () => [
+          {
+            id: 'st1',
+            journey_id: 'j1',
+            day_offset: 0,
+            sort_order: 1,
+            title: 'Read the first-week guide',
+            kind: 'ARTICLE',
+            target: null,
+            article: { id: 'a1', slug: 'first-week', title: 'What to expect in the first week' },
+          },
+          {
+            id: 'st2',
+            journey_id: 'j1',
+            day_offset: 2,
+            sort_order: 1,
+            title: 'Log a measurement',
+            kind: 'HEALTH_RECORD',
+            target: { measurement_definition_id: 'def-1' },
+            article: null,
+          },
+        ]),
+      },
+      enrollments: {
+        findOne: jest.fn(async () => ({
+          id: 'en-1',
+          status: 'ACTIVE',
+          anchor_date: new Date('2026-09-04T22:00:00'),
+          completed_at: null,
+        })),
+      },
+      progress: {
+        find: jest.fn(async () => [{ id: 'pr-1', enrollment_id: 'en-1', step_id: 'st1' }]),
+      },
+    });
+
+    const view = await service.viewForUser('u1', 'j1', new Date('2026-09-06T09:00:00'));
+    expect(view.journey).toMatchObject({ id: 'j1', slug: 'better-adherence' });
+    expect(view.total_steps).toBe(2);
+    expect(view.completed_step_ids).toEqual(['st1']);
+    // Day 2 has arrived against the stored anchor date, so the second step is the
+    // live one — and it is due from the server's clock, not from a client claim.
+    expect(view.due_step_id).toBe('st2');
+    expect(view.steps[0]).toMatchObject({ title: 'Read the first-week guide', article: { id: 'a1' } });
+    expect(view.steps[1]).toMatchObject({ kind: 'HEALTH_RECORD', target: { measurement_definition_id: 'def-1' } });
+  });
+
+  it('answers 404 for a journey that was never published', async () => {
+    const { service } = makeService({
+      journeys: {
+        findOne: jest.fn(async () => ({ id: 'j1', slug: 'draft-journey', name: 'Draft', status: 'DRAFT' })),
+      },
+    });
+    // A reader must not be able to tell "not published" from "does not exist", the
+    // same way the article door answers.
+    await expect(service.viewForUser('u1', 'j1')).rejects.toThrow('JOURNEY_NOT_FOUND');
+  });
+
+  it('shows the plan without inventing an enrollment for a reader who has not started', async () => {
+    const { service } = makeService({
+      steps: {
+        find: jest.fn(async () => [
+          { id: 'st1', journey_id: 'j1', day_offset: 0, sort_order: 1, title: 'Start', kind: 'ARTICLE', target: null, article: null },
+        ]),
+      },
+    });
+    const view = await service.viewForUser('u1', 'j1', new Date('2026-09-06'));
+    expect(view.enrollment).toBeNull();
+    expect(view.due_step_id).toBeNull();
+    expect(view.steps).toHaveLength(1);
+  });
+});
+
 describe('content journeys', () => {
   it('rejects a step that names two targets, or none', async () => {
     const { service } = makeService();

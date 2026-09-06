@@ -11,6 +11,7 @@ import {
 } from 'typeorm';
 
 import { ContentArticle } from './content-article.entity';
+import { ContentCampaign } from './content-campaign.entity';
 import { ContentJourneyEnrollment, ContentJourneyStep } from './content-journey.entity';
 import { ContentActionSlot } from './content-action.entity';
 import { ContentInteractionKind } from '../enums/content-interaction.enum';
@@ -33,6 +34,7 @@ import { ContentInteractionKind } from '../enums/content-interaction.enum';
 @Entity({ schema: 'content', name: 'content_interaction' })
 @Index(['user_id', 'kind', 'occurred_at'])
 @Index(['article_id', 'kind'])
+@Index(['campaign_id', 'kind'])
 @Unique('UQ_content_interaction_dedupe', ['user_id', 'dedupe_key'])
 export class ContentInteraction {
   @PrimaryGeneratedColumn('uuid')
@@ -47,6 +49,14 @@ export class ContentInteraction {
   @ManyToOne(() => ContentArticle, { nullable: true, onDelete: 'CASCADE' })
   @JoinColumn({ name: 'article_id' })
   article: ContentArticle | null;
+
+  /** Set on the three campaign kinds; null on every article interaction. */
+  @Column({ type: 'uuid', nullable: true })
+  campaign_id: string | null;
+
+  @ManyToOne(() => ContentCampaign, { nullable: true, onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'campaign_id' })
+  campaign: ContentCampaign | null;
 
   @Column({ type: 'uuid', nullable: true })
   slot_id: string | null;

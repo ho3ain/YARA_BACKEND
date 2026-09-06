@@ -61,6 +61,41 @@ function makeService(overrides: Record<string, Record<string, unknown>> = {}) {
   return { service, preferences, settingsRows, articleTopics };
 }
 
+describe('the saved list the app renders', () => {
+  it('carries the article fields a card needs, and says so when the content is gone', async () => {
+    const rows = [
+      { id: 'p1', user_id: 'u1', kind: 'SAVED', target_type: 'ARTICLE', target_id: 'a1' },
+      { id: 'p2', user_id: 'u1', kind: 'SAVED', target_type: 'ARTICLE', target_id: 'a-deleted' },
+      { id: 'p3', user_id: 'u1', kind: 'SAVED', target_type: 'TOPIC', target_id: 't1' },
+    ];
+    const { service } = makeService({
+      preferences: { find: jest.fn(async () => rows) },
+      articles: {
+        find: jest.fn(async () => [
+          {
+            id: 'a1',
+            slug: 'first-week',
+            title: 'What to expect in the first week',
+            summary: 'A short, honest explanation.',
+            cover_url: null,
+            reading_minutes: 4,
+            content_type: 'GUIDE',
+            published_at: new Date('2026-09-01'),
+          },
+        ]),
+      },
+    });
+
+    const hydrated = await service.listWithArticles('u1');
+    // The reader keeps the row they created even when the article has gone: dropping
+    // it silently would look like the app lost their library.
+    expect(hydrated.map((row) => row.target_id)).toEqual(['a1', 'a-deleted', 't1']);
+    expect(hydrated[0]!.article).toMatchObject({ id: 'a1', title: 'What to expect in the first week' });
+    expect(hydrated[1]!.article).toBeNull();
+    expect(hydrated[2]!.article).toBeNull();
+  });
+});
+
 describe('reader content preferences', () => {
   it('stores a save as one row against the article', async () => {
     const { service, preferences } = makeService();

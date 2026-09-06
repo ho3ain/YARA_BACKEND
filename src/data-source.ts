@@ -119,6 +119,38 @@ import { CaregiverInvite } from './entities/user-profiles/caregiver-invite.entit
 import { Caregiver } from './entities/user-profiles/caregiver.entity';
 import { PatientCaregiverAuditLog } from './entities/user-profiles/patient-caregiver-audit-logs.entity';
 import { PatientCaregiver } from './entities/user-profiles/patient-caregiver.entity';
+import { ContentArticle, ContentArticleSource } from './modules/content/entities/content-article.entity';
+import {
+  ContentArticleCondition,
+  ContentArticleHealthGoal,
+  ContentArticleMedication,
+  ContentArticleSymptom,
+  ContentArticleTag,
+  ContentArticleTopic,
+  ContentArticleTreatmentStage,
+} from './modules/content/entities/content-article-link.entity';
+import { ContentAction, ContentActionSlot } from './modules/content/entities/content-action.entity';
+import { ContentAudienceRule } from './modules/content/entities/content-audience-rule.entity';
+import { ContentCampaign } from './modules/content/entities/content-campaign.entity';
+import { ContentSegment } from './modules/content/entities/content-segment.entity';
+import {
+  ContentArticleJourney,
+  ContentJourney,
+  ContentJourneyEnrollment,
+  ContentJourneyProgress,
+  ContentJourneyStep,
+} from './modules/content/entities/content-journey.entity';
+import { ContentProduct } from './modules/content/entities/content-product.entity';
+import { ContentInteraction } from './modules/content/entities/content-interaction.entity';
+import { ContentUserPreference, ContentUserSettings } from './modules/content/entities/content-preference.entity';
+import { ContentRankingConfig } from './modules/content/entities/content-ranking-config.entity';
+import {
+  ContentHealthGoal,
+  ContentTag,
+  ContentTopic,
+  ContentTreatmentStage,
+} from './modules/content/entities/content-taxonomy.entity';
+
 import { Patient } from './entities/user-profiles/patient.entity';
 import { Pharmacist } from './entities/user-profiles/pharmacist.entity';
 
@@ -131,6 +163,40 @@ dotenv.config();
  * `migration:generate` and `migration:run` in CI.
  */
 export const ENTITIES = [
+  // Personalised content platform (schema `content`): editorial surface, audience
+  // rules, segments, campaigns, slots, products, journeys and reader signals.
+  // Listed explicitly so `migration:generate` produces the content schema for
+  // production — the app boots with autoLoadEntities and synchronize in
+  // Development, but a reviewed migration is the only supported path elsewhere.
+  ContentTopic,
+  ContentTag,
+  ContentHealthGoal,
+  ContentTreatmentStage,
+  ContentArticle,
+  ContentArticleSource,
+  ContentArticleTopic,
+  ContentArticleTag,
+  ContentArticleCondition,
+  ContentArticleMedication,
+  ContentArticleSymptom,
+  ContentArticleHealthGoal,
+  ContentArticleTreatmentStage,
+  ContentAudienceRule,
+  ContentSegment,
+  ContentCampaign,
+  ContentAction,
+  ContentActionSlot,
+  ContentProduct,
+  ContentJourney,
+  ContentJourneyStep,
+  ContentArticleJourney,
+  ContentJourneyEnrollment,
+  ContentJourneyProgress,
+  ContentInteraction,
+  ContentUserPreference,
+  ContentUserSettings,
+  ContentRankingConfig,
+
   // Progress dashboard (schema `progress`): view layout, PDF export jobs and
   // share codes. Registered here too so `migration:generate` can see them —
   // the app itself uses autoLoadEntities, the CLI does not.

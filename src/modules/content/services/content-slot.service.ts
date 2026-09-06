@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
 import { Repository } from 'typeorm';
 
 import { Medication } from '../../../entities/medication/medication.entity';
@@ -24,6 +25,7 @@ import { validateAudienceRule } from '../rules/audience-rule.validator';
 import type { AudienceRuleNode, AudienceSubject } from '../rules/audience-rule.types';
 import { AuditService } from '../../audit/services/audit.service';
 import { ContentProductService } from './content-product.service';
+import { ContentRankingService } from './content-ranking.service';
 
 /**
  * Content Action Slots: what the app is allowed to offer inside an article, for
@@ -58,6 +60,16 @@ export interface ResolvedSlot {
   slot_id: string;
   position: ContentSlotPosition;
   kind: ContentActionKind;
+  /**
+   * The action's stable code (`content_action.code`).
+   *
+   * `kind` says which family a slot belongs to; it does not say which screen in
+   * the app can carry it out. Two REMINDER slots — "take the evening dose" and
+   * "log a measurement" — are the same kind and different journeys, so the client
+   * needs the code the action catalogue was written with. Null only for a slot the
+   * reader is being shown without an action behind it, which does not happen today.
+   */
+  code: string | null;
   title: string;
   description: string | null;
   target: Record<string, unknown> | null;
@@ -78,6 +90,8 @@ export class ContentSlotService {
     private readonly definitions: Repository<MeasurementDefinition>,
     @InjectRepository(ContentProduct) private readonly products: Repository<ContentProduct>,
     private readonly productEligibility: ContentProductService,
+    private readonly ranking: ContentRankingService,
+    private readonly dataSource: DataSource,
     private readonly audit: AuditService,
   ) {}
 
@@ -142,21 +156,26 @@ export class ContentSlotService {
     if (params.slot_id && !existing) throw new NotFoundException('SLOT_NOT_FOUND');
 
     const enabled = params.enabled ?? true;
+    // The ceiling is read from the stored ranking configuration, so the product
+    // team can move the limit without a deploy and the backend still enforces it.
+    const { max_active_slots: maxActiveSlots } = await this.ranking.resolveWeights();
     if (enabled) {
       const others = await this.slots.count({
         where: { article_id: params.article_id, enabled: true },
       });
       const countsTowardLimit = existing?.enabled === true ? others - 1 : others;
-      if (countsTowardLimit >= MAX_ACTIVE_SLOTS_PER_ARTICLE) {
+      if (countsTowardLimit >= maxActiveSlots) {
         throw new BadRequestException({
           error_code: 'SLOT_LIMIT_EXCEEDED',
-          message: `an article may carry at most ${MAX_ACTIVE_SLOTS_PER_ARTICLE} enabled slots in this phase`,
+          message: `an article may carry at most ${maxActiveSlots} enabled slots under the current configuration`,
         });
       }
     }
 
-    const saved = await this.slots.save(
-      this.slots.create({
+    const saved = await this.dataSource.transaction(async (manager) => {
+      const repo = manager.getRepository(ContentActionSlot);
+      const persisted = await repo.save(
+        repo.create({
         ...(existing ?? {}),
         article_id: params.article_id,
         action_id: action.id,
@@ -167,23 +186,26 @@ export class ContentSlotService {
             ? existing?.display_condition ?? null
             : (params.display_condition as Record<string, unknown> | null),
         fallback_action_id: params.fallback_action_id ?? existing?.fallback_action_id ?? null,
-        required: params.required ?? existing?.required ?? false,
-        enabled,
-      }),
-    );
+          required: params.required ?? existing?.required ?? false,
+          enabled,
+        }),
+      );
 
-    await this.audit.log({
-      entityType: 'content.action_slot',
-      entityId: saved.id,
-      action: existing ? 'update' : 'create',
-      userId: params.actor_user_id,
-      payload: {
-        article_id: params.article_id,
-        action_id: saved.action_id,
-        position: saved.position,
-        required: saved.required,
-        enabled: saved.enabled,
-      },
+      await this.audit.log({
+        entityType: 'content.action_slot',
+        entityId: persisted.id,
+        action: existing ? 'update' : 'create',
+        userId: params.actor_user_id,
+        payload: {
+          article_id: params.article_id,
+          action_id: persisted.action_id,
+          position: persisted.position,
+          required: persisted.required,
+          enabled: persisted.enabled,
+          max_active_slots: maxActiveSlots,
+        },
+      });
+      return persisted;
     });
 
     return saved;
@@ -287,6 +309,7 @@ export class ContentSlotService {
           slot_id: slot.id,
           position: slot.position as ContentSlotPosition,
           kind: slot.action.kind,
+          code: slot.action.code,
           title: slot.action.title,
           description: slot.action.description,
           target: slot.action.target,
@@ -302,6 +325,7 @@ export class ContentSlotService {
         slot_id: slot.id,
         position: slot.position as ContentSlotPosition,
         kind: fallback.kind,
+        code: fallback.code,
         title: fallback.title,
         description: fallback.description,
         target: fallback.target,
@@ -310,6 +334,42 @@ export class ContentSlotService {
       });
     }
     return resolved;
+  }
+
+  /**
+   * Resolve one standalone action for a reader — the campaign CTA case.
+   *
+   * A campaign's call to action is the same object an article slot holds
+   * (`content_action`), so it goes through the same target check and the same
+   * "is this actually reachable for this reader" question. Product actions are
+   * refused here on purpose: product availability is decided per
+   * `content_product` row attached to an article, and a campaign-level product CTA
+   * would be a click that skipped that check. The error names the alternative
+   * instead of quietly pretending it worked.
+   */
+  resolveActionForReader(
+    action: Pick<ContentAction, 'kind' | 'code' | 'title' | 'description' | 'target' | 'enabled'>,
+    _subject: AudienceSubject,
+  ): ResolvedSlot | null {
+    if (!action.enabled || action.kind === ContentActionKind.NONE) return null;
+    if (action.kind === ContentActionKind.PRODUCT) {
+      throw new BadRequestException({
+        error_code: 'CAMPAIGN_PRODUCT_CTA_NOT_SUPPORTED',
+        message:
+          'a campaign CTA cannot point straight at a product; attach the product to a slot on the campaign\'s article, where stock and eligibility are checked',
+      });
+    }
+    return {
+      slot_id: 'campaign_cta',
+      position: 'END' as ContentSlotPosition,
+      kind: action.kind,
+      code: action.code,
+      title: action.title,
+      description: action.description,
+      target: action.target,
+      fallback_used: false,
+      fallback_reason: null,
+    };
   }
 
   /** The per-kind target check, shared by slot creation and action creation. */

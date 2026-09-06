@@ -35,7 +35,13 @@ export class UpdateContentSettingsDto {
   @IsBoolean()
   personalization_enabled?: boolean;
 
-  @ApiPropertyOptional({ minimum: 0, maximum: 20 })
+  @ApiPropertyOptional({
+    minimum: 0,
+    maximum: 20,
+    description:
+      'Hard cap on how often one article may be shown to this reader in a UTC day. 0 is taken literally: ' +
+      'an article is shown no times, so the feed comes back empty rather than ignoring the setting.',
+  })
   @IsOptional()
   @Type(() => Number)
   @IsInt()

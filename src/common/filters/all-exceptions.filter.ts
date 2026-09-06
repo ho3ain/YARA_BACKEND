@@ -82,7 +82,17 @@ export class AllExceptionsFilter implements ExceptionFilter {
       timestamp: new Date().toISOString(),
     };
     if (details !== undefined) {
-      body.details = details;
+      // A module that hands back `details: [blockers]` should reach the client as
+      // `details: [blockers]`, not as `details: { details: [...] }`.
+      const inner = details as Record<string, unknown>;
+      body.details =
+        typeof inner === 'object' &&
+        inner !== null &&
+        !Array.isArray(inner) &&
+        Object.keys(inner).length === 1 &&
+        'details' in inner
+          ? inner.details
+          : inner;
     }
 
     response.status(status).json(body);
@@ -102,7 +112,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
       const res = exception.getResponse();
-      const { code, message, details } = this.normalizeHttpResponse(res, status);
+      const { code, message, details } = this.normalizeHttpResponse(
+        res,
+        status,
+      );
       return { status, code, message, details };
     }
 
@@ -141,23 +154,66 @@ export class AllExceptionsFilter implements ExceptionFilter {
       (typeof obj.message === 'string' ? obj.message : null) ||
       this.statusToMessage(status);
     const details = this.extractDetails(obj);
+    // Modules report a machine-readable `error_code` next to the human message
+    // (e.g. `STATUS_TRANSITION_NOT_ALLOWED`). The documented contract of this
+    // filter is that `code` is that stable identifier, so it has to survive the
+    // mapping — an admin panel switching on a rejected publish reason cannot read
+    // `CONFLICT`.
+    const domainCode =
+      (typeof obj.error_code === 'string' && obj.error_code) ||
+      (typeof obj.code === 'string' && obj.code) ||
+      null;
 
     return {
-      code: this.statusToCode(status),
+      code: domainCode || this.statusToCode(status),
       message,
       details: Object.keys(details).length > 0 ? details : undefined,
     };
   }
 
-  private extractDetails(obj: Record<string, unknown>): Record<string, unknown> {
+  private extractDetails(
+    obj: Record<string, unknown>,
+  ): Record<string, unknown> {
     const result: Record<string, unknown> = {};
     // class-validator returns array of error messages
     if (Array.isArray(obj.message)) {
       result.validation_errors = obj.message;
     }
     // Custom error code if provided
-    if (typeof obj.code === 'string' && obj.code !== this.statusToCode(obj.status as number)) {
+    if (
+      typeof obj.code === 'string' &&
+      obj.code !== this.statusToCode(obj.status as number)
+    ) {
       result.code = obj.code;
+    }
+    // A module that carries its own payload next to the message — the publish gate
+    // hands back the list of blockers, for instance — must not have it dropped by the
+    // standardisation, because that payload is the reason the client shows the
+    // reviewer. A list or a scalar keeps the `details` name; an object is merged, so
+    // a module that already used `details` does not end up nested inside `details`.
+    if (obj.details !== undefined) {
+      const own = obj.details as unknown;
+      if (own && typeof own === 'object' && !Array.isArray(own)) {
+        Object.assign(result, own as Record<string, unknown>);
+      } else {
+        result.details = own;
+      }
+    }
+    for (const [key, value] of Object.entries(obj)) {
+      if (
+        [
+          'statusCode',
+          'status',
+          'message',
+          'error',
+          'code',
+          'error_code',
+          'details',
+        ].includes(key)
+      ) {
+        continue;
+      }
+      result[key] = value;
     }
     return result;
   }

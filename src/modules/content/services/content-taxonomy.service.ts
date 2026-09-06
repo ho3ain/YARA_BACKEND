@@ -16,6 +16,7 @@ import {
 import { ContentArticleTopic } from '../entities/content-article-link.entity';
 import { AuditService } from '../../audit/services/audit.service';
 import {
+  AUDIENCE_FACTS_NOT_SUPPORTED,
   MAX_RULE_DEPTH,
   MAX_GROUP_SIZE,
   MAX_PREDICATES,
@@ -74,12 +75,9 @@ export class ContentTaxonomyService {
         'CONTENT_LESS_LIKE',
         'JOURNEY_ENROLLED',
       ],
-      facts_not_supported: {
-        CITY: 'no city/address column exists on the patient profile',
-        DOCTOR_SPECIALTY: 'no doctor profile table exists in this schema',
-        PHARMACY_TYPE: 'pharmacy rows carry no type column',
-        HEALTH_GOAL: 'no per-patient goal rows exist; the taxonomy is editorial-only',
-      },
+      // Same registry the validator quotes, so the rule builder and the error
+      // message can never drift into two different stories.
+      facts_not_supported: AUDIENCE_FACTS_NOT_SUPPORTED,
     };
   }
 

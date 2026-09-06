@@ -35,8 +35,18 @@ export enum ContentSlotPosition {
   END = 'END',
 }
 
-/** MVP cap, enforced in the service and asserted in tests. */
+/**
+ * The default ceiling, used when no ranking-config row says otherwise. The
+ * number that is actually enforced comes from the ranking configuration,
+ * because "three placements" is a phase-1 product decision rather than a
+ * property of the engine: a later phase can grow the list of positions
+ * without a rewrite, and the backend still owns the limit.
+ */
 export const MAX_ACTIVE_SLOTS_PER_ARTICLE = 3;
+
+/** Range an admin may configure; anything outside it is refused, not clamped. */
+export const MIN_ACTIVE_SLOTS_PER_ARTICLE = 1;
+export const MAX_ACTIVE_SLOTS_UPPER_BOUND = 10;
 
 /**
  * A slot's fallback is a *decision the backend takes* when the primary target

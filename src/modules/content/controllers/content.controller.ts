@@ -1,6 +1,8 @@
 import {
+  ParseUUIDPipe,
   Body,
   Controller,
+  Put,
   Get,
   HttpCode,
   NotFoundException,
@@ -77,8 +79,13 @@ export class ContentController {
   }
 
   @Get('articles')
-  @ApiOperation({ summary: 'Browse published content, filtered by topic or title' })
-  async listArticles(@AuthUser() actor: AuthenticatedUser, @Query() query: ListArticlesDto) {
+  @ApiOperation({
+    summary: 'Browse published content, filtered by topic or title',
+  })
+  async listArticles(
+    @AuthUser() actor: AuthenticatedUser,
+    @Query() query: ListArticlesDto,
+  ) {
     const result = await this.articles.list({
       status: ContentArticleStatus.PUBLISHED,
       topic_id: query.topic_id,
@@ -98,7 +105,11 @@ export class ContentController {
         reading_minutes: article.reading_minutes,
         published_at: article.published_at,
         topic: article.main_topic
-          ? { id: article.main_topic.id, name: article.main_topic.name, slug: article.main_topic.slug }
+          ? {
+              id: article.main_topic.id,
+              name: article.main_topic.name,
+              slug: article.main_topic.slug,
+            }
           : null,
       })),
       page: result.page,
@@ -110,19 +121,30 @@ export class ContentController {
 
   @Get('articles/:id')
   @ApiOperation({
-    summary: 'Article detail: body, sources, resolved slots, products, journey, why-this',
+    summary:
+      'Article detail: body, sources, resolved slots, products, journey, why-this',
     description:
-      'A reader outside an article\'s audience gets 404, not 403: the existence of targeted content is itself the thing being protected.',
+      "A reader outside an article's audience gets 404, not 403: the existence of targeted content is itself the thing being protected.",
   })
-  detail(@AuthUser() actor: AuthenticatedUser, @Param('id') id: string) {
-    return this.feed.detailForUser({ user_id: actor.user_id, role: actor.role, article_id: id });
+  detail(
+    @AuthUser() actor: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.feed.detailForUser({
+      user_id: actor.user_id,
+      role: actor.role,
+      article_id: id,
+    });
   }
 
   @Post('articles/:id/impression')
   @HttpCode(200)
   @Throttle({ default: { limit: 120, ttl: 60_000 } })
   @ApiOperation({ summary: 'Record that a card was actually seen' })
-  impression(@AuthUser() actor: AuthenticatedUser, @Param('id') id: string) {
+  impression(
+    @AuthUser() actor: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.interactions.record({
       user_id: actor.user_id,
       role: actor.role,
@@ -135,10 +157,15 @@ export class ContentController {
   @Post('articles/:id/interaction')
   @HttpCode(200)
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
-  @ApiOperation({ summary: 'OPEN / READ / HELPFUL / PRODUCT_CLICK / ACTION_CLICK / JOURNEY_START' })
+  @ApiOperation({
+    summary:
+      'OPEN / READ / HIDE / CTA_CLICK / PRODUCT_CLICK / ACTION_CLICK / JOURNEY_START',
+    description:
+      'Retrying the same signal for the same day folds into one row rather than adding another, so a client that retries a timeout does not inflate its own frequency cap.',
+  })
   interact(
     @AuthUser() actor: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: RecordInteractionDto,
   ) {
     const position = dto.read_seconds ? Number(dto.read_seconds) : undefined;
@@ -147,29 +174,41 @@ export class ContentController {
       role: actor.role,
       article_id: dto.article_id ?? id,
       kind: dto.kind,
+      slot_id: dto.slot_id ?? null,
       position: Number.isFinite(position) ? position : null,
       reason_code: dto.reason ?? null,
-      surface: 'DETAIL',
+      surface: dto.surface ?? 'DETAIL',
     });
   }
 
   @Post('articles/:id/save')
   @HttpCode(200)
   @ApiOperation({ summary: 'Save for later' })
-  save(@AuthUser() actor: AuthenticatedUser, @Param('id') id: string, @Body() dto: TargetPreferenceDto) {
+  save(
+    @AuthUser() actor: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: TargetPreferenceDto,
+  ) {
     return this.preferences.saveArticle(actor.user_id, dto.target_id ?? id);
   }
 
   @Post('articles/:id/unsave')
   @HttpCode(200)
-  unsave(@AuthUser() actor: AuthenticatedUser, @Param('id') id: string, @Body() dto: TargetPreferenceDto) {
+  unsave(
+    @AuthUser() actor: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: TargetPreferenceDto,
+  ) {
     return this.preferences.unsaveArticle(actor.user_id, dto.target_id ?? id);
   }
 
   @Post('articles/:id/hide')
   @HttpCode(200)
   @ApiOperation({ summary: 'Never show this article to me again' })
-  hide(@AuthUser() actor: AuthenticatedUser, @Param('id') id: string) {
+  hide(
+    @AuthUser() actor: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.preferences.hideArticle(actor.user_id, id);
   }
 
@@ -177,9 +216,13 @@ export class ContentController {
   @HttpCode(200)
   @ApiOperation({
     summary: 'Negative signal',
-    description: 'Cools the article and its topics for 60 days; the feed stops scoring them up.',
+    description:
+      'Cools the article and its topics for 60 days; the feed stops scoring them up.',
   })
-  lessLike(@AuthUser() actor: AuthenticatedUser, @Param('id') id: string) {
+  lessLike(
+    @AuthUser() actor: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.preferences.lessLikeArticle({
       user_id: actor.user_id,
       article_id: id,
@@ -190,10 +233,12 @@ export class ContentController {
   @Post('articles/:id/feedback')
   @HttpCode(200)
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
-  @ApiOperation({ summary: 'Helpful / not helpful, with a reason code — no free text' })
+  @ApiOperation({
+    summary: 'Helpful / not helpful, with a reason code — no free text',
+  })
   feedback(
     @AuthUser() actor: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ContentFeedbackDto,
   ) {
     // The five choices split in two: helpful/not helpful is a rating on the
@@ -213,8 +258,39 @@ export class ContentController {
   }
 
   @Get('saved')
+  @ApiOperation({
+    summary: 'What this reader saved, with the article behind each row',
+    description:
+      'A saved list is a screen, not a table: each row carries the title, summary and cover of the article ' +
+      'it points at, and `article: null` when that content is no longer published, so the entry can be shown ' +
+      'as unavailable instead of vanishing.',
+  })
   saved(@AuthUser() actor: AuthenticatedUser) {
-    return this.preferences.list(actor.user_id, 'SAVED');
+    return this.preferences.listWithArticles(actor.user_id, 'SAVED');
+  }
+
+  @Get('preferences')
+  @ApiOperation({
+    summary: "The reader's own content preferences",
+    description:
+      "Settings plus every saved / hidden / less-like signal the ranking currently uses, with the TTL each one carries. This is the whole of what the backend knows about this reader's content taste — the app never has to reconstruct it from interaction rows.",
+  })
+  myPreferences(@AuthUser() actor: AuthenticatedUser) {
+    return this.preferences.preferencesFor(actor.user_id);
+  }
+
+  @Put('preferences')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: "Replace the reader's personalisation settings",
+    description:
+      'The same fields as POST /content/settings — personalisation opt-out and the two frequency caps — under the preferences route name. Values are validated and clamped in the backend; the ranking reads them on the next request, so this call changes what the feed does rather than only what the app displays.',
+  })
+  replacePreferences(
+    @AuthUser() actor: AuthenticatedUser,
+    @Body() dto: UpdateContentSettingsDto,
+  ) {
+    return this.preferences.updateSettings(actor.user_id, dto);
   }
 
   @Get('settings')
@@ -224,8 +300,13 @@ export class ContentController {
 
   @Post('settings')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Personalisation opt-out and frequency-cap preferences' })
-  updateSettings(@AuthUser() actor: AuthenticatedUser, @Body() dto: UpdateContentSettingsDto) {
+  @ApiOperation({
+    summary: 'Personalisation opt-out and frequency-cap preferences',
+  })
+  updateSettings(
+    @AuthUser() actor: AuthenticatedUser,
+    @Body() dto: UpdateContentSettingsDto,
+  ) {
     return this.preferences.updateSettings(actor.user_id, dto);
   }
 
@@ -234,15 +315,36 @@ export class ContentController {
     return this.journeys.activeForUser(actor.user_id);
   }
 
+  @Get('journeys/:id')
+  @ApiOperation({
+    summary: 'A published journey, its steps, and this reader’s place in it',
+    description:
+      'The reader view the app opens from an article slot: step titles, day offsets, the linked article, ' +
+      'and which step is due against the reader’s own anchor date. A journey that is not published answers ' +
+      '404, the same way an out-of-audience article does.',
+  })
+  journey(
+    @AuthUser() actor: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.journeys.viewForUser(actor.user_id, id);
+  }
+
   @Post('journeys/:id/start')
   @HttpCode(201)
-  startJourney(@AuthUser() actor: AuthenticatedUser, @Param('id') id: string) {
+  startJourney(
+    @AuthUser() actor: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.journeys.start({ user_id: actor.user_id, journey_id: id });
   }
 
   @Post('journeys/progress')
   @HttpCode(200)
-  completeStep(@AuthUser() actor: AuthenticatedUser, @Body() dto: CompleteJourneyStepDto) {
+  completeStep(
+    @AuthUser() actor: AuthenticatedUser,
+    @Body() dto: CompleteJourneyStepDto,
+  ) {
     return this.journeys.completeStep({ user_id: actor.user_id, ...dto });
   }
 }

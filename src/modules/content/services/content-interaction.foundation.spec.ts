@@ -27,8 +27,16 @@ function makeService(overrides: Record<string, Record<string, unknown>> = {}) {
     findOne: jest.fn(async () => ({ id: 'a1', status: 'PUBLISHED' })),
     ...overrides.articles,
   });
-  const service = new ContentInteractionService(asRepo(interactions), asRepo(articles));
-  return { service, interactions, rows };
+  const campaigns = repoStub({
+    findOne: jest.fn(async () => ({ id: 'c1', article_id: 'a1' })),
+    ...overrides.campaigns,
+  });
+  const service = new ContentInteractionService(
+    asRepo(interactions),
+    asRepo(articles),
+    asRepo(campaigns),
+  );
+  return { service, interactions, rows, campaigns };
 }
 
 const base: Omit<RecordInteractionInput, 'kind'> = {
@@ -112,6 +120,7 @@ describe('content interactions', () => {
     const service = new ContentInteractionService(
       asRepo(interactions),
       asRepo(repoStub({ findOne: jest.fn(async () => ({ id: 'a1', status: 'PUBLISHED' })) })),
+      asRepo(repoStub({ findOne: jest.fn(async () => ({ id: 'c1', article_id: 'a1' })) })),
     );
 
     const result = await service.record({ ...base, kind: ContentInteractionKind.HELPFUL });

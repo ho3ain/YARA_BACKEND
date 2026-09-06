@@ -13,10 +13,17 @@ import {
   ContentArticleTreatmentStage,
 } from '../entities/content-article-link.entity';
 import { ContentAudienceRule } from '../entities/content-audience-rule.entity';
+import { ContentSegment } from '../entities/content-segment.entity';
+import { composeAudienceRules } from '../rules/audience-rule.composition';
+import { ContentCampaignReaderService } from './content-campaign-reader.service';
 import { ContentArticleJourney } from '../entities/content-journey.entity';
 import { ContentProduct } from '../entities/content-product.entity';
 import { ContentTreatmentStage } from '../entities/content-taxonomy.entity';
-import { ContentArticleStatus, CONTENT_VISIBLE_STATUSES } from '../enums/content-status.enum';
+import {
+  ContentArticleStatus,
+  CONTENT_VISIBLE_STATUSES,
+  type ContentArticleType,
+} from '../enums/content-status.enum';
 import { ContentReasonCode } from '../enums/content-reason-code.enum';
 import { ContentAudienceSubjectService } from './content-audience-subject.service';
 import { ContentEligibilityService } from './content-eligibility.service';
@@ -53,26 +60,93 @@ export const FEED_MAX_LIMIT = 7;
 /** How far back the candidate window reaches before scoring decides the page. */
 const FEED_CANDIDATE_WINDOW = 120;
 
+/**
+ * One feed card, as the API contract §30 defines it.
+ *
+ * The shape is deliberately "render-ready": everything the app needs to draw the
+ * card and to know whether the reader may act on it is inside this object, so a
+ * tap never has to go and ask a second endpoint whether the offer is still valid.
+ * `actions` is the flat list of buttons for clients that ignore article
+ * positions; `slots` is the same resolution keyed by position for clients that
+ * place them inside the article. Both come from one evaluation — `ContentSlotService
+ * .resolveForReader` — and a fallback that the backend already applied, so the
+ * card cannot show a product the pharmacy cannot honour.
+ *
+ * `reason_code` is the single primary reason (the one the ranking actually
+ * produced first) and `reason_codes` the full list; `content_type` is repeated at
+ * the top level because the card layout keys off it before the body is fetched.
+ * Every value here is a code or a number — there is no Persian string in this
+ * response, and there never will be.
+ */
+/**
+ * The article as a reader may receive it: the editorial row with the author relation
+ * removed.
+ *
+ * `assemble()` loads `author` because the admin surface shows byline and reviewer
+ * information, and `User` is an account row — `email`, `phone_number`, `password_hash`,
+ * `salt`, terms and locale settings. Returned verbatim to a reader's device, that is a
+ * credential store over the wire to anyone who can read an article. The reader needs no
+ * author object to read an article, and `author_user_id` (a column on the article, not a
+ * join) stays for the surfaces that legitimately reference who wrote it, so dropping the
+ * relation loses nothing on the client and removes the exposure entirely.
+ *
+ * Pure and exported so the boundary itself can be tested, rather than being asserted only
+ * through an endpoint that needs a database.
+ */
+export function toReaderArticlePayload<A extends { author?: unknown }>(
+  article: A,
+): Omit<A, "author"> {
+  const { author: _author, ...rest } = article;
+  return rest;
+}
+
+/**
+ * What `GET /content/articles/:id` ships as `content`: the assembled article, minus the
+ * editorial targeting rules, minus the author relation.
+ */
+export type ReaderContentAssembly = Omit<
+  Awaited<ReturnType<ContentArticleService['assemble']>>,
+  'article'
+> & { article: Omit<ContentArticle, 'author'> };
+
 export interface FeedItem {
-  article_id: string;
-  slug: string;
-  title: string;
-  summary: string;
-  cover_url: string | null;
-  language: string;
-  reading_minutes: number | null;
-  published_at: Date | null;
-  topic: { id: string; name: string; slug: string } | null;
-  tags: string[];
+  content: {
+    id: string;
+    slug: string;
+    title: string;
+    summary: string;
+    cover_url: string | null;
+    language: string;
+    content_type: ContentArticleType;
+    reading_minutes: number | null;
+    published_at: Date | null;
+    topic: { id: string; name: string; slug: string } | null;
+    tags: string[];
+  };
+  content_type: ContentArticleType;
+  reason_code: ContentReasonCode;
   reason_codes: ContentReasonCode[];
+  actions: Array<{
+    slot_id: string;
+    kind: string;
+    title: string;
+    description: string | null;
+    target: Record<string, unknown> | null;
+    fallback_used: boolean;
+    fallback_reason: string | null;
+  }>;
   slots: ResolvedSlot[];
   product: { medication_id: string; eligible: boolean } | null;
   journey: { id: string; name: string; next_step_day: number | null } | null;
-  personalization: {
+  /** Set when the article is what an active campaign is pointing at. */
+  campaign: { campaign_id: string; slug: string; placement: string } | null;
+  metadata: {
     enabled: boolean;
     score: number;
     factors: Record<string, number>;
     matched_rule_ids: string[];
+    candidate_position: number;
+    diversity_group: { topic_id: string | null; content_type: string };
   };
 }
 
@@ -87,6 +161,17 @@ export interface FeedPage {
   excluded_count: number;
   /** Articles the reader hid or pushed away, removed before anything else ran. */
   blocked_count: number;
+  /** Held back because the reader has already seen them inside the cooldown. */
+  seen_held_back_count: number;
+  /** The thresholds that were in force, so a support answer does not need code. */
+  policy: {
+    diversity_max_per_topic: number;
+    diversity_max_per_content_type: number;
+    seen_cooldown_days: number;
+    per_article_daily_cap: number;
+    daily_impression_cap: number;
+    max_active_slots: number;
+  };
 }
 
 @Injectable()
@@ -95,6 +180,7 @@ export class ContentFeedService {
     @InjectRepository(ContentArticle) private readonly articles: Repository<ContentArticle>,
     private readonly articlesService: ContentArticleService,
     @InjectRepository(ContentAudienceRule) private readonly rules: Repository<ContentAudienceRule>,
+    @InjectRepository(ContentSegment) private readonly segments: Repository<ContentSegment>,
     @InjectRepository(ContentArticleTopic) private readonly topicLinks: Repository<ContentArticleTopic>,
     @InjectRepository(ContentArticleTag) private readonly tagLinks: Repository<ContentArticleTag>,
     @InjectRepository(ContentArticleCondition)
@@ -119,6 +205,7 @@ export class ContentFeedService {
     private readonly preferences: ContentPreferenceService,
     private readonly productEligibility: ContentProductService,
     private readonly slots: ContentSlotService,
+    private readonly campaigns: ContentCampaignReaderService,
   ) {}
 
   async forUser(params: {
@@ -131,6 +218,7 @@ export class ContentFeedService {
     include_unpublished?: boolean;
   }): Promise<FeedPage> {
     const readerId = params.as_user_id ?? params.user_id;
+    const now = new Date();
     const page = Math.max(1, Number(params.page ?? 1));
     const limit = Math.min(FEED_MAX_LIMIT, Math.max(FEED_MIN_LIMIT, Number(params.limit ?? FEED_DEFAULT_LIMIT)));
 
@@ -155,7 +243,7 @@ export class ContentFeedService {
         status: In(statuses),
         ...(params.include_unpublished
           ? {}
-          : { published_at: LessThanOrEqual(new Date()) }),
+          : { published_at: LessThanOrEqual(now) }),
       },
       order: { published_at: 'DESC' },
       take: FEED_CANDIDATE_WINDOW,
@@ -178,15 +266,18 @@ export class ContentFeedService {
         page,
         limit,
         has_more: false,
-        generated_at: new Date().toISOString(),
+        generated_at: now.toISOString(),
         candidate_count: 0,
         excluded_count: 0,
         blocked_count: 0,
+        seen_held_back_count: 0,
+        policy: await this.policySnapshot(settings),
       };
     }
 
     const [
       rulesRows,
+      segmentRows,
       topicRows,
       tagRows,
       conditionRows,
@@ -198,7 +289,10 @@ export class ContentFeedService {
       productRows,
     ] =
       await Promise.all([
-        this.rules.find({ where: { article_id: In(ids) } }),
+        this.rules.find({
+          where: { subject_type: 'CONTENT_ARTICLE', subject_id: In(ids) },
+        }),
+        this.loadSegments(pool),
         this.topicLinks.find({ where: { article_id: In(ids) }, relations: { topic: true } }),
         this.tagLinks.find({ where: { article_id: In(ids) }, relations: { tag: true } }),
         this.conditionLinks.find({ where: { article_id: In(ids) } }),
@@ -211,8 +305,8 @@ export class ContentFeedService {
       ] as const);
 
     // One pass per link table, keyed by article, so assembling a page of five
-    // cards costs ten queries instead of fifty.
-    const rulesByArticle = byArticle(rulesRows);
+    // cards costs a dozen queries instead of a hundred and twenty.
+    const rulesByArticle = bySubject(rulesRows);
     const topicLinks = byArticle(topicRows);
     const tagLinks = byArticle(tagRows);
     const conditionLinks = byArticle(conditionRows);
@@ -225,18 +319,31 @@ export class ContentFeedService {
 
     const eligibilityByArticle = new Map<string, ReturnType<ContentEligibilityService['evaluate']>>();
     for (const article of pool) {
-      const articleRules = rulesByArticle.get(article.id) ?? [];
+      // The audience is the article's own rules plus the segment it inherits,
+      // composed by the shared helper — the same call a campaign makes.
+      const audience = composeAudienceRules({
+        own: rulesByArticle.get(article.id) ?? [],
+        segment: article.segment_id ? segmentRows.get(article.segment_id) ?? null : null,
+        origin: 'ARTICLE',
+      });
       // `article_id` is part of the subject for facts that only mean something
       // in relation to one piece of content (less-like-this on this exact card).
       eligibilityByArticle.set(
         article.id,
-        this.eligibility.evaluate({ ...subject, content: { ...subject.content, article_id: article.id } }, articleRules),
+        this.eligibility.evaluate(
+          { ...subject, content: { ...subject.content, article_id: article.id } },
+          audience,
+          now,
+        ),
       );
     }
 
     const eligibilityMap = await this.productEligibility.eligibilityFor(products);
     const stageCodes = new Map(
       (await this.stageTaxonomy.find()).map((stage) => [stage.id, stage.code.toUpperCase()]),
+    );
+    const journeyIds = new Map(
+      ids.map((id) => [id, (journeyLinks.get(id) ?? []).map((link) => link.journey_id)]),
     );
 
     const scored: Array<RankingCandidate & { article: ContentArticle }> = [];
@@ -250,7 +357,7 @@ export class ContentFeedService {
       }
 
       const articleTopicLinks = topicLinks.get(article.id) ?? [];
-      const candidate: RankingCandidate = {
+      const candidate: RankingCandidate & { article: ContentArticle } = {
         article_id: article.id,
         topic_ids: articleTopicLinks.map((link) => link.topic_id),
         medication_ids: (medicationLinks.get(article.id) ?? []).map((link) => link.medication_id),
@@ -260,52 +367,79 @@ export class ContentFeedService {
           .map((link) => stageCodes.get(link.stage_id))
           .filter((code): code is string => Boolean(code)),
         health_goal_ids: (goalLinks.get(article.id) ?? []).map((link) => link.health_goal_id),
+        journey_ids: journeyIds.get(article.id) ?? [],
+        content_type: article.content_type,
+        behavior_contexts: article.behavior_context ?? [],
+        in_season: inSeasonalWindow(article, now),
         has_eligible_product: (productsByArticle(products).get(article.id) ?? []).some(
           (product) => eligibilityMap.get(product.id)?.eligible,
         ),
         language: article.language,
         published_at: article.published_at,
         editorial_boost: 0,
+        article,
       };
-      scored.push({ ...candidate, article });
+      scored.push(candidate);
     }
 
-    const { weights, diversity_max_per_topic, recency_half_life_days } =
-      await this.ranking.resolveWeights();
-    const afterCapInput = scored.map((entry) => entry);
+    const policy = await this.ranking.resolveWeights();
+    const recentlySeen = await this.interactions.recentlySeenArticleIds(
+      readerId,
+      policy.seen_cooldown_days,
+    );
 
     const ranked = scored
       .map((entry) => ({
         entry,
-        score: this.ranking.score(entry, subject, weights, {
-          recency_half_life_days,
+        score: this.ranking.score(entry, subject, policy.weights, {
+          recency_half_life_days: policy.recency_half_life_days,
+          now,
           personalization_enabled: personalization,
         }),
       }))
-      .sort((left, right) => right.score.score - left.score.score || (right.entry.article.published_at?.getTime() ?? 0) - (left.entry.article.published_at?.getTime() ?? 0));
+      .sort(
+        (left, right) =>
+          right.score.score - left.score.score ||
+          (right.entry.article.published_at?.getTime() ?? 0) -
+            (left.entry.article.published_at?.getTime() ?? 0),
+      );
 
     const capped = this.ranking.applyFrequencyCap(
-      afterCapInput,
+      scored,
       impressions,
       {
         per_article_daily_cap: settings.per_article_daily_cap,
         daily_impression_cap: settings.daily_impression_cap,
       },
+      { recently_seen_ids: recentlySeen },
     );
     const cappedIds = new Set(capped.map((entry) => entry.article_id));
     const afterCap = ranked.filter((row) => cappedIds.has(row.entry.article_id));
-    const diverseEntries = this.ranking.applyDiversity(
-      afterCap.map((row) => row.entry),
-      diversity_max_per_topic,
-    );
+    const heldBack = ranked.length - afterCap.length;
+
+    const diverseEntries = this.ranking.applyDiversity(afterCap.map((row) => row.entry), {
+      max_per_topic: policy.diversity_max_per_topic,
+      max_per_content_type: policy.diversity_max_per_content_type,
+      max_per_journey: 1,
+    });
     const diverseIds = new Set(diverseEntries.map((entry) => entry.article_id));
     // The ranked wrapper objects survive; diversity only decides which survive.
     const diverse = afterCap.filter((row) => diverseIds.has(row.entry.article_id));
 
     const picked = diverse.slice((page - 1) * limit, page * limit);
 
+    // One campaign pass for the whole page, not one per card: a campaign that
+    // points at one of these articles decorates that card, and no article gets a
+    // campaign label the reader is not actually eligible for.
+    const campaignViews = await this.campaigns.forReader({ user_id: readerId, limit: 10, now });
+    const campaignByArticle = new Map(
+      campaignViews.items
+        .filter((item) => item.content)
+        .map((item) => [item.content?.article_id as string, item]),
+    );
+
     const items: FeedItem[] = [];
-    for (const row of picked) {
+    for (const [position, row] of picked.entries()) {
       const article = row.entry.article;
       const score = row.score;
       const articleTopics = topicLinks.get(article.id) ?? [];
@@ -320,35 +454,62 @@ export class ContentFeedService {
         : null;
       const journey = (journeyLinks.get(article.id) ?? [])[0]?.journey;
 
+      const readerSubject = { ...subject, content: { ...subject.content, article_id: article.id } };
+      const slots = await this.slots.resolveForReader(article.id, readerSubject, now);
+      const campaign = campaignByArticle.get(article.id) ?? null;
+
       items.push({
-        article_id: article.id,
-        slug: article.slug,
-        title: article.title,
-        summary: article.summary,
-        cover_url: article.cover_url,
-        language: article.language,
-        reading_minutes: article.reading_minutes,
-        published_at: article.published_at,
-        topic: articleTopic
-          ? { id: articleTopic.id, name: articleTopic.name, slug: articleTopic.slug }
-          : null,
-        tags: articleTopics.length
-          ? (tagLinks.get(article.id) ?? [])
-              .map((link) => link.tag?.name)
-              .filter((name): name is string => Boolean(name))
-          : [],
-        reason_codes: score.reason_codes,
-        slots: await this.slots.resolveForReader(article.id, {
-          ...subject,
-          content: { ...subject.content, article_id: article.id },
-        }),
+        content: {
+          id: article.id,
+          slug: article.slug,
+          title: article.title,
+          summary: article.summary,
+          cover_url: article.cover_url,
+          language: article.language,
+          content_type: article.content_type,
+          reading_minutes: article.reading_minutes,
+          published_at: article.published_at,
+          topic: articleTopic
+            ? { id: articleTopic.id, name: articleTopic.name, slug: articleTopic.slug }
+            : null,
+          tags: (tagLinks.get(article.id) ?? [])
+            .map((link) => link.tag?.name)
+            .filter((name): name is string => Boolean(name)),
+        },
+        content_type: article.content_type,
+        reason_code: score.reason_codes[0] ?? ContentReasonCode.DISCOVERY,
+        reason_codes: campaign
+          ? dedupeCodes([ContentReasonCode.CAMPAIGN_RELEVANT, ...score.reason_codes])
+          : score.reason_codes,
+        actions: slots.map((slot) => ({
+          slot_id: slot.slot_id,
+          kind: slot.kind,
+          title: slot.title,
+          description: slot.description,
+          target: slot.target,
+          fallback_used: slot.fallback_used,
+          fallback_reason: slot.fallback_reason,
+        })),
+        slots,
         product: productInfo,
         journey: journey ? { id: journey.id, name: journey.name, next_step_day: null } : null,
-        personalization: {
+        campaign: campaign
+          ? {
+              campaign_id: campaign.campaign_id,
+              slug: campaign.slug,
+              placement: campaign.placement,
+            }
+          : null,
+        metadata: {
           enabled: personalization,
           score: score.score,
           factors: score.components,
           matched_rule_ids: eligibilityByArticle.get(article.id)?.matched_rule_ids ?? [],
+          candidate_position: (page - 1) * limit + position,
+          diversity_group: {
+            topic_id: articleTopic?.id ?? null,
+            content_type: article.content_type,
+          },
         },
       });
     }
@@ -358,11 +519,44 @@ export class ContentFeedService {
       page,
       limit,
       has_more: diverse.length > page * limit,
-      generated_at: new Date().toISOString(),
+      generated_at: now.toISOString(),
       candidate_count: langPool.length,
       excluded_count: excluded,
       blocked_count: langPool.length - pool.length,
+      seen_held_back_count: heldBack,
+      policy: {
+        diversity_max_per_topic: policy.diversity_max_per_topic,
+        diversity_max_per_content_type: policy.diversity_max_per_content_type,
+        seen_cooldown_days: policy.seen_cooldown_days,
+        per_article_daily_cap: settings.per_article_daily_cap,
+        daily_impression_cap: settings.daily_impression_cap,
+        max_active_slots: policy.max_active_slots,
+      },
     };
+  }
+
+  /** The thresholds in force, for the empty-page case. */
+  private async policySnapshot(settings: {
+    per_article_daily_cap: number;
+    daily_impression_cap: number;
+  }): Promise<FeedPage['policy']> {
+    const policy = await this.ranking.resolveWeights();
+    return {
+      diversity_max_per_topic: policy.diversity_max_per_topic,
+      diversity_max_per_content_type: policy.diversity_max_per_content_type,
+      seen_cooldown_days: policy.seen_cooldown_days,
+      per_article_daily_cap: settings.per_article_daily_cap,
+      daily_impression_cap: settings.daily_impression_cap,
+      max_active_slots: policy.max_active_slots,
+    };
+  }
+
+  /** Segments referenced by the candidate page, in one query. */
+  private async loadSegments(pool: readonly ContentArticle[]): Promise<Map<string, ContentSegment>> {
+    const segmentIds = [...new Set(pool.map((article) => article.segment_id).filter((id): id is string => Boolean(id)))];
+    if (!segmentIds.length) return new Map();
+    const rows = await this.segments.find({ where: { id: In(segmentIds) } });
+    return new Map(rows.map((row) => [row.id, row]));
   }
 
   /**
@@ -377,8 +571,22 @@ export class ContentFeedService {
    * actually used — so the app can say why a card was shown without the backend
    * shipping a clinical explanation or any UI text.
    */
+  /**
+   * The one assembly a reader is allowed to see: no audience rules, no author row.
+   *
+   * Both omissions are the same rule stated twice — a reader's payload carries what is
+   * needed to read the article, not how the system decided they may read it, and not who
+   * else is in the accounts table.
+   */
+  private async readerAssembly(article: ContentArticle) {
+    const assembled = await this.articlesService.assemble(article, {
+      includeAudienceRules: false,
+    });
+    return { ...assembled, article: toReaderArticlePayload(assembled.article) };
+  }
+
   async detailForUser(params: { user_id: string; role: string; article_id: string }): Promise<{
-    content: Awaited<ReturnType<ContentArticleService['assemble']>>;
+    content: ReaderContentAssembly;
     why_this: {
       reason_codes: ContentReasonCode[];
       matched_rule_ids: string[];
@@ -401,9 +609,12 @@ export class ContentFeedService {
       throw new NotFoundException('ARTICLE_NOT_FOUND');
     }
 
-    const [subject, rules, settings, preferences, productRows] = await Promise.all([
+    const [subject, rules, segment, settings, preferences, productRows] = await Promise.all([
       this.subjects.build(params.user_id),
-      this.rules.find({ where: { article_id: article.id } }),
+      this.rules.find({ where: { subject_type: 'CONTENT_ARTICLE', subject_id: article.id } }),
+      article.segment_id
+        ? this.segments.findOne({ where: { id: article.segment_id } })
+        : Promise.resolve(null),
       this.preferences.settingsFor(params.user_id),
       this.preferences.list(params.user_id),
       this.products.find({ where: { article_id: article.id, enabled: true } }),
@@ -411,13 +622,17 @@ export class ContentFeedService {
 
     const decision = this.eligibility.evaluate(
       { ...subject, content: { ...subject.content, article_id: article.id } },
-      rules,
+      composeAudienceRules({ own: rules, segment, origin: 'ARTICLE' }),
     );
     if (!decision.eligible) throw new NotFoundException('ARTICLE_NOT_FOUND');
 
     const eligibilityMap = await this.productEligibility.eligibilityFor(productRows);
     const candidate: RankingCandidate = {
       article_id: article.id,
+      content_type: article.content_type,
+      behavior_contexts: article.behavior_context ?? [],
+      in_season: inSeasonalWindow(article, new Date()),
+      journey_ids: [],
       topic_ids: [],
       medication_ids: [],
       condition_ids: [],
@@ -442,7 +657,9 @@ export class ContentFeedService {
     const hidden = preferences.some((row) => row.kind === 'HIDDEN' && row.target_id === article.id);
 
     return {
-      content: await this.articlesService.assemble(article),
+      // The reader projection: everything needed to read the article, nothing that
+      // reveals how the audience engine decided this reader may read it.
+      content: await this.readerAssembly(article),
       why_this: {
         reason_codes: decision.reason_codes.length
           ? decision.reason_codes
@@ -479,6 +696,37 @@ export class ContentFeedService {
  * Index one row set by article id. The value type is preserved so a caller gets
  * its own entity array back rather than a structural subset it must re-narrow.
  */
+/** Index audience rules by the subject that owns them. */
+function bySubject(rows: ContentAudienceRule[]): Map<string, ContentAudienceRule[]> {
+  const map = new Map<string, ContentAudienceRule[]>();
+  for (const row of rows) {
+    const list = map.get(row.subject_id) ?? [];
+    list.push(row);
+    map.set(row.subject_id, list);
+  }
+  return map;
+}
+
+/**
+ * The article's seasonal window, as the ranking sees it. Evergreen content (both
+ * columns null) is always in season; a window is inclusive of its start and
+ * exclusive of its end, so two campaigns back to back do not overlap on a day.
+ */
+function inSeasonalWindow(
+  article: Pick<ContentArticle, 'seasonal_from' | 'seasonal_to'>,
+  now: Date,
+): boolean {
+  if (!article.seasonal_from && !article.seasonal_to) return true;
+  const from = article.seasonal_from ? new Date(article.seasonal_from).getTime() : -Infinity;
+  const to = article.seasonal_to ? new Date(article.seasonal_to).getTime() : Infinity;
+  const at = now.getTime();
+  return at >= from && at < to;
+}
+
+function dedupeCodes(codes: ContentReasonCode[]): ContentReasonCode[] {
+  return [...new Set(codes)];
+}
+
 function byArticle<T extends { article_id: string | null }>(rows: T[]): Map<string, T[]> {
   const map = new Map<string, T[]>();
   for (const row of rows) {

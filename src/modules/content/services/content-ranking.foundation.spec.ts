@@ -32,6 +32,10 @@ function candidate(patch: Partial<RankingCandidate> = {}): RankingCandidate {
     symptom_ids: [],
     treatment_stage_codes: [],
     health_goal_ids: [],
+    journey_ids: [],
+    content_type: 'GUIDE',
+    behavior_contexts: [],
+    in_season: true,
     has_eligible_product: false,
     language: 'fa',
     published_at: new Date('2026-09-05T12:00:00Z'),
@@ -44,7 +48,9 @@ function service(configRow: Partial<ContentRankingConfig> | null = null) {
   const configs = repoStub({
     findOne: jest.fn(async () => (configRow ? { ...configRow, enabled: true } : null)),
   });
-  return { service: new ContentRankingService(asRepo(configs)), configs };
+  // The service audits its own writes now, so the double has to be there.
+  const audit = { log: jest.fn(async () => undefined) };
+  return { service: new ContentRankingService(asRepo(configs), asRepo(audit)), configs, audit };
 }
 
 describe('content ranking', () => {
@@ -130,9 +136,125 @@ describe('content ranking', () => {
     const items = [1, 2, 3, 4].map((index) =>
       candidate({ article_id: `a${index}`, topic_ids: ['topic-1'] }),
     );
-    const kept = ranking.applyDiversity(items, 2);
+    const kept = ranking.applyDiversity(items, { max_per_topic: 2, max_per_content_type: 10 });
     expect(kept).toHaveLength(2);
     expect(kept.map((item) => item.article_id)).toEqual(['a1', 'a2']);
+  });
+
+  it('diversifies by content type as well as by topic', () => {
+    // Three cards on three different topics still read as one long note if they
+    // are all the same shape. The topic cap alone cannot see that; the content
+    // type cap can, and the third card survives the moment it differs.
+    const { service: ranking } = service();
+    const build = (type: string) =>
+      [1, 2, 3].map((index) =>
+        candidate({ article_id: `a${index}`, topic_ids: [`topic-${index}`], content_type: type }),
+      );
+
+    const allSameShape = ranking.applyDiversity(build('GUIDE'), {
+      max_per_topic: 5,
+      max_per_content_type: 2,
+    });
+    expect(allSameShape.map((item) => item.article_id)).toEqual(['a1', 'a2']);
+
+    const mixedShape = ranking.applyDiversity(
+      [
+        candidate({ article_id: 'a1', topic_ids: ['t1'], content_type: 'GUIDE' }),
+        candidate({ article_id: 'a2', topic_ids: ['t2'], content_type: 'GUIDE' }),
+        candidate({ article_id: 'a3', topic_ids: ['t3'], content_type: 'SHORT_TIP' }),
+      ],
+      { max_per_topic: 5, max_per_content_type: 2 },
+    );
+    expect(mixedShape.map((item) => item.article_id)).toEqual(['a1', 'a2', 'a3']);
+
+    // An axis set to 0 is off, not "show nothing": a configured limit of zero
+    // must never be able to empty a reader's feed.
+    const off = ranking.applyDiversity(build('GUIDE'), { max_per_topic: 0, max_per_content_type: 0 });
+    expect(off).toHaveLength(3);
+  });
+
+  it('holds back what the reader has seen recently, and falls back when nothing else exists', () => {
+    const { service: ranking } = service();
+    const items = [candidate({ article_id: 'a1' }), candidate({ article_id: 'a2' })];
+    const impressions = { total: 1, by_article: new Map([['a1', 1]]) };
+
+    const withCooldown = ranking.applyFrequencyCap(items, impressions, {
+      per_article_daily_cap: 3,
+      daily_impression_cap: 20,
+    }, { recently_seen_ids: new Set(['a1']) });
+    expect(withCooldown.map((item) => item.article_id)).toEqual(['a2']);
+
+    // A reader who has seen *everything* still gets the best of what exists:
+    // the cooldown is a hold-back, not a way to produce an empty feed.
+    const everything = ranking.applyFrequencyCap(items, impressions, {
+      per_article_daily_cap: 3,
+      daily_impression_cap: 20,
+    }, { recently_seen_ids: new Set(['a1', 'a2']) });
+    expect(everything.map((item) => item.article_id)).toEqual(['a1', 'a2']);
+  });
+
+  it('reads the slot ceiling and the diversity axes from the stored configuration', async () => {
+    const { service: ranking } = service({
+      weights: { seasonal: 0.04 },
+      diversity_max_per_topic: 1,
+      diversity_max_per_content_type: 4,
+      max_active_slots: 5,
+      seen_cooldown_days: 7,
+      suppression_days: 45,
+      recency_half_life_days: 10,
+    } as never);
+    await expect(ranking.resolveWeights()).resolves.toMatchObject({
+      diversity_max_per_topic: 1,
+      diversity_max_per_content_type: 4,
+      max_active_slots: 5,
+      seen_cooldown_days: 7,
+      suppression_days: 45,
+      recency_half_life_days: 10,
+    });
+  });
+
+  it('never lets a stored config lift the product weight above the cap', async () => {
+    const { service: ranking } = service({ weights: { product: 0.9, health: 0.1 } } as never);
+    const { weights } = await ranking.resolveWeights();
+    expect(weights.product).toBeLessThanOrEqual(PRODUCT_WEIGHT_CAP);
+  });
+
+  it('scores an in-season article above an identical evergreen one, and only slightly', () => {
+    const { service: ranking } = service();
+    const seasonal = ranking.score(
+      candidate({ article_id: 'in', in_season: true }),
+      subjectFixture(),
+      { ...DEFAULT_RANKING_WEIGHTS, seasonal: 0.04 },
+      { now: NOW },
+    );
+    const evergreen = ranking.score(
+      candidate({ article_id: 'out', in_season: false }),
+      subjectFixture(),
+      { ...DEFAULT_RANKING_WEIGHTS, seasonal: 0.04 },
+      { now: NOW },
+    );
+    expect(seasonal.score).toBeGreaterThan(evergreen.score);
+    expect(seasonal.score - evergreen.score).toBeLessThanOrEqual(0.04);
+    expect(seasonal.reason_codes).not.toContain(ContentReasonCode.CAMPAIGN_RELEVANT);
+  });
+
+  it('produces JOURNEY_RELEVANT only from an enrolment the reader actually has', () => {
+    const { service: ranking } = service();
+    const enrolled = ranking.score(
+      candidate({ article_id: 'a1', journey_ids: ['j1'], topic_ids: ['t1'] }),
+      subjectFixture({ content: { enrolled_journey_ids: ['j1'], saved_topic_ids: [], less_like_article_ids: [], less_like_topic_ids: [], engaged_kinds: [], article_id: null } }),
+      DEFAULT_RANKING_WEIGHTS,
+      { now: NOW },
+    );
+    expect(enrolled.reason_codes).toContain(ContentReasonCode.JOURNEY_RELEVANT);
+
+    const stranger = ranking.score(
+      candidate({ article_id: 'a1', journey_ids: ['j2'], topic_ids: ['t1'] }),
+      subjectFixture({ content: { enrolled_journey_ids: ['j1'], saved_topic_ids: [], less_like_article_ids: [], less_like_topic_ids: [], engaged_kinds: [], article_id: null } }),
+      DEFAULT_RANKING_WEIGHTS,
+      { now: NOW },
+    );
+    expect(stranger.reason_codes).not.toContain(ContentReasonCode.JOURNEY_RELEVANT);
   });
 
   it('stops showing a card the reader has already seen enough of today', () => {

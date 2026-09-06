@@ -31,6 +31,36 @@ export const CONTENT_SOURCE_KINDS = [
 ] as const;
 export type ContentSourceKind = (typeof CONTENT_SOURCE_KINDS)[number];
 
+/**
+ * What the article *is*, from the reader's point of view. The feed uses it for
+ * diversity (a wall of five short tips is as monotone as five guides) and the
+ * quality gate uses it to decide which recommendations apply.
+ */
+export const CONTENT_ARTICLE_TYPES = [
+  'GUIDE',
+  'SHORT_TIP',
+  'SAFETY_NOTICE',
+  'JOURNEY_INTRO',
+  'TRACKER_PROMPT',
+  'PRODUCT_GUIDE',
+] as const;
+export type ContentArticleType = (typeof CONTENT_ARTICLE_TYPES)[number];
+
+/**
+ * Which life situation the article was written for. Free text is refused: a code
+ * is what lets the ranking engine match "adherence_struggling" from the reader's
+ * own data against the editorial intent without inventing a new table.
+ */
+export const CONTENT_BEHAVIOR_CONTEXTS = [
+  'ADHERENCE_STRUGGLING',
+  'NEW_DIAGNOSIS',
+  'NEW_MEDICATION',
+  'STABLE_ROUTINE',
+  'PREPARING_DOCTOR_VISIT',
+  'SYMPTOM_TRACKING',
+] as const;
+export type ContentBehaviorContext = (typeof CONTENT_BEHAVIOR_CONTEXTS)[number];
+
 export const CONTENT_ARTICLE_STATUSES: readonly ContentArticleStatus[] = [
   ContentArticleStatus.DRAFT,
   ContentArticleStatus.READY_FOR_REVIEW,

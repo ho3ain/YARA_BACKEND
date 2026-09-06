@@ -42,6 +42,27 @@ export class ContentRankingConfig {
   @Column({ type: 'int', default: 2 })
   diversity_max_per_topic: number;
 
+  /**
+   * How many slots one article may show at once. It is a number in the database
+   * rather than a constant in the code because "three, and only three, forever"
+   * is a product guess: the same engine has to serve a video slot or a section
+   * placement later without a rewrite, and the only thing that must never change
+   * is that the backend is the one enforcing whatever the number is.
+   */
+  @Column({ type: 'int', default: 3 })
+  max_active_slots: number;
+
+  @Column({ type: 'int', default: 2 })
+  diversity_max_per_content_type: number;
+
+  /** Days during which an already-impressed article is held back. */
+  @Column({ type: 'int', default: 3 })
+  seen_cooldown_days: number;
+
+  /** Days during which a hidden or less-liked article is never offered. */
+  @Column({ type: 'int', default: 30 })
+  suppression_days: number;
+
   /** Half-life, in days, for the recency component. */
   @Column({ type: 'float', default: 14 })
   recency_half_life_days: number;

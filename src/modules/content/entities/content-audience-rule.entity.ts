@@ -3,42 +3,47 @@ import {
   CreateDateColumn,
   Entity,
   Index,
-  JoinColumn,
-  ManyToOne,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
 
-import { ContentArticle } from './content-article.entity';
-
 /**
- * Who a piece of content is for (`INCLUDE`) and who it must never reach
- * (`EXCLUDE`), written as a structured rule tree instead of SQL.
+ * Who something is for (`INCLUDE`) and who it must never reach (`EXCLUDE`),
+ * written as a structured rule tree instead of SQL.
  *
- * Both effects live in one table with a discriminator. Splitting exclusion into
- * a parallel table would mean two rule dialects to validate, and the whole
- * point of an exclusion is that it is evaluated by the same engine, in the same
- * order, with the same guarantees — plus a mandatory reason, because "do not
- * show this to patients on drug X" needs to be reviewable later.
+ * Both effects live in one table with a discriminator. Splitting exclusion into a
+ * parallel table would mean two rule dialects to validate, and the whole point of
+ * an exclusion is that it is evaluated by the same engine, in the same order,
+ * with the same guarantees — plus a mandatory reason, because "do not show this
+ * to patients on drug X" needs to be reviewable later.
+ *
+ * The owner is a (`subject_type`, `subject_id`) pair instead of an `article_id`
+ * foreign key, because the audience engine is not a content feature: an article,
+ * a campaign and (later) a notification or a segment all answer the same
+ * question about the same facts. The cost of that generality is that the database
+ * can no longer enforce that the subject exists, so the service does it on every
+ * write (`assertSubjectExists`) and a dangling rule is a bug a test can catch.
  *
  * `rule` is a validated JSON tree (see `rules/audience-rule.types.ts`). A rule
  * that references ids which do not exist is refused before it is saved, so an
  * audience can never be silently empty because of a typo.
  */
+export const CONTENT_AUDIENCE_SUBJECT_TYPES = ['CONTENT_ARTICLE', 'CAMPAIGN'] as const;
+export type ContentAudienceSubjectType = (typeof CONTENT_AUDIENCE_SUBJECT_TYPES)[number];
+
 @Entity({ schema: 'content', name: 'content_audience_rule' })
-@Index(['article_id'])
+@Index(['subject_type', 'subject_id'])
 @Index(['effect', 'enabled'])
 export class ContentAudienceRule {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  /** Null on a reusable segment definition; set when it belongs to an article. */
-  @Column({ type: 'uuid', nullable: true })
-  article_id: string | null;
+  @Column({ type: 'varchar', length: 24, default: 'CONTENT_ARTICLE' })
+  subject_type: ContentAudienceSubjectType;
 
-  @ManyToOne(() => ContentArticle, { nullable: true, onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'article_id' })
-  article: ContentArticle | null;
+  /** id of the article or campaign that owns the rule. */
+  @Column({ type: 'uuid' })
+  subject_id: string;
 
   @Column({ type: 'varchar', length: 120 })
   name: string;

@@ -6,6 +6,8 @@ import { LessThanOrEqual, Repository } from 'typeorm';
 import { ContentArticle } from '../entities/content-article.entity';
 import { ContentArticleStatus } from '../enums/content-status.enum';
 import { ContentArticleService } from './content-article.service';
+import { ContentCampaignService } from './content-campaign.service';
+import { AuditService } from '../../audit/services/audit.service';
 
 /**
  * The publish sweep for scheduled content.
@@ -32,6 +34,8 @@ export class ContentPublicationScheduler {
   constructor(
     @InjectRepository(ContentArticle) private readonly articles: Repository<ContentArticle>,
     private readonly articleService: ContentArticleService,
+    private readonly campaigns: ContentCampaignService,
+    private readonly audit: AuditService,
   ) {}
 
   @Cron(CronExpression.EVERY_10_MINUTES)
@@ -79,5 +83,54 @@ export class ContentPublicationScheduler {
     }
 
     return { scanned: due.length, published, skipped };
+  }
+
+  /**
+   * The campaign half of the sweep: an open window becomes ACTIVE, a closed one
+   * becomes COMPLETED. It calls `ContentCampaignService.changeStatus` - the same
+   * gated transition the admin endpoint uses - so a campaign whose audience or
+   * content stopped qualifying between scheduling and its start time does not go
+   * out. The clock has no privileges the panel does not.
+   *
+   * Cadence is ten minutes because a campaign window is expressed in hours; the
+   * sweep costs one indexed query when nothing is due.
+   */
+  @Cron(CronExpression.EVERY_10_MINUTES)
+  async activateCampaigns(now: Date = new Date()): Promise<{
+    activated: string[];
+    completed: string[];
+    skipped: Array<{ campaign_id: string; slug: string; blockers: string[] }>;
+    evaluated_at: string;
+  }> {
+    const result = await this.campaigns.runActivationSweep(now);
+    if (result.activated.length || result.completed.length || result.skipped.length) {
+      this.logger.log(
+        `campaign activation sweep: ${result.activated.length} activated, ${result.completed.length} completed, ${result.skipped.length} skipped`,
+      );
+    }
+    return result;
+  }
+
+  /** Manual trigger for `POST /content/admin/campaigns/activation/run`. */
+  async runCampaignActivation(actorUserId: string): Promise<{
+    activated: string[];
+    completed: string[];
+    skipped: Array<{ campaign_id: string; slug: string; blockers: string[] }>;
+    evaluated_at: string;
+    triggered_by: string;
+  }> {
+    const result = await this.campaigns.runActivationSweep();
+    await this.audit.log({
+      entityType: 'content.campaign',
+      entityId: 'sweep',
+      action: 'activation_run',
+      userId: actorUserId,
+      payload: {
+        activated: result.activated,
+        completed: result.completed,
+        skipped: result.skipped.map((entry) => ({ campaign_id: entry.campaign_id, blockers: entry.blockers })),
+      },
+    });
+    return { ...result, triggered_by: actorUserId };
   }
 }

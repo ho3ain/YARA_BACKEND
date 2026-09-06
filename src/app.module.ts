@@ -193,6 +193,11 @@ export class AppModule implements NestModule {
         { path: 'notifications/(.*)', method: RequestMethod.ALL },
         { path: 'medication/(.*)', method: RequestMethod.ALL },
         { path: 'measurement/(.*)', method: RequestMethod.ALL },
+        // Personalised content platform: reader signals, journey enrolment,
+        // campaign telemetry and every admin mutation are retry-safe when the
+        // client sends an `idempotency-key` (the middleware is a no-op without
+        // it, so reads and non-retried writes are untouched).
+        { path: 'content/(.*)', method: RequestMethod.ALL },
       );
   }
 }

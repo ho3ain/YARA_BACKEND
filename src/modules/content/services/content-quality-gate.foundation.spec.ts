@@ -133,10 +133,80 @@ describe('content publish quality gate', () => {
         links: { ...input().links, health_goal_ids: ['g1'], treatment_stage_ids: ['s1'], journey_ids: ['j1'] },
         slots: [{ id: 's1', enabled: true, required: false, action_kind: ContentActionKind.JOURNEY, fallback_action_id: null }],
         products: [{ id: 'p1', slot_id: 's1', enabled: true } as unknown as QualityGateInput['products'][number]],
-        article: articleFixture({ cover_url: 'https://cdn/yara/cover.jpg', reading_minutes: 4 }),
+        article: articleFixture({
+          cover_url: 'https://cdn/yara/cover.jpg',
+          reading_minutes: 4,
+          // The two phase-2 recommended checks: what the article was written for,
+          // and when it is worth showing. Declaring them clears the warnings.
+          behavior_context: ['ADHERENCE_STRUGGLING'],
+        }),
       }),
     );
     expect(complete.warnings.filter((warning) => /RECOMMENDED/.test(warning))).toEqual([]);
+  });
+
+  it('reports a quality score and the per-check verdict, not only a yes/no', () => {
+    const perfect = service.evaluate(input());
+    expect(perfect.can_publish).toBe(true);
+    expect(perfect.required_passed).toBe(perfect.required_total);
+    expect(perfect.score).toBeGreaterThan(50);
+    expect(perfect.score).toBeLessThanOrEqual(100);
+    expect(perfect.checks.find((check) => check.id === 'BODY_REQUIRED')).toMatchObject({
+      kind: 'REQUIRED',
+      passed: true,
+    });
+
+    const broken = service.evaluate(
+      input({ article: articleFixture({ body: 'too short to be an article' }) }),
+    );
+    expect(broken.can_publish).toBe(false);
+    expect(broken.blocking).toContain('BODY_REQUIRED');
+    expect(broken.required_passed).toBeLessThan(broken.required_total);
+    expect(broken.score).toBeLessThan(perfect.score);
+    // The same fact, three ways: the id is in `blocking`, its check is failed, and
+    // the score went down. Nothing can report a publishable article with a
+    // blocking check still open.
+    expect(
+      broken.checks.filter((check) => check.kind === 'REQUIRED' && !check.passed).map((check) => check.id),
+    ).toEqual(broken.blocking);
+  });
+
+  it('enforces the configured slot ceiling rather than a constant', () => {
+    const slots = [1, 2, 3, 4].map((index) => ({
+      id: `s${index}`,
+      enabled: true,
+      required: false,
+      action_kind: ContentActionKind.ACTION,
+      fallback_action_id: null,
+    }));
+
+    // Three is the default, so four enabled slots are one too many.
+    const atDefault = service.evaluate(input({ slots }));
+    expect(atDefault.blocking).toContain('SLOT_LIMIT_3');
+
+    // The day the product allows five, the gate follows the configuration — the
+    // limit is data the backend enforces, not a number welded into the code.
+    const atFive = service.evaluate(input({ slots, max_active_slots: 5 }));
+    expect(atFive.blocking).not.toContain('SLOT_LIMIT_3');
+    expect(atFive.blocking).not.toContain('SLOT_LIMIT_5');
+    expect(atFive.can_publish).toBe(true);
+  });
+
+  it('warns when an article has no behavioural or seasonal context at all', () => {
+    const result = service.evaluate(
+      input({ article: articleFixture({ behavior_context: null, seasonal_from: null, seasonal_to: null }) }),
+    );
+    expect(result.warnings.join('\n')).toContain('BEHAVIOR_CONTEXT_RECOMMENDED');
+    expect(result.warnings.join('\n')).toContain('TEMPORAL_CONTEXT_RECOMMENDED');
+    expect(result.can_publish).toBe(true);
+
+    // A seasonal window alone is enough to answer "when does this matter" — the
+    // warning is about an article nobody thought about timing for, not about a
+    // missing field on its own.
+    const seasonal = service.evaluate(
+      input({ article: articleFixture({ behavior_context: null, seasonal_from: new Date('2026-10-01') }) }),
+    );
+    expect(seasonal.warnings.join('\n')).not.toContain('TEMPORAL_CONTEXT_RECOMMENDED');
   });
 
   it('blocks more placements than the platform allows in an article', () => {

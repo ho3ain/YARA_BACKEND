@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 
-import { ContentInteractionKind } from '../enums/content-interaction.enum';
+import { ContentInteractionKind, ContentInteractionSurface } from '../enums/content-interaction.enum';
 
 /**
  * The only body a reader sends. There is deliberately no free-text field here:
@@ -28,6 +28,16 @@ export class RecordInteractionDto {
   @IsString()
   @MaxLength(40)
   reason?: string;
+
+  @ApiPropertyOptional({ description: 'the action slot a CTA_CLICK or PRODUCT_CLICK refers to' })
+  @IsOptional()
+  @IsUUID('4')
+  slot_id?: string;
+
+  @ApiPropertyOptional({ enum: ContentInteractionSurface })
+  @IsOptional()
+  @IsIn(Object.values(ContentInteractionSurface))
+  surface?: ContentInteractionSurface;
 
   @ApiPropertyOptional({ description: 'seconds the article was on screen' })
   @IsOptional()

@@ -3,10 +3,14 @@ import { BadRequestException } from '@nestjs/common';
 import { AudienceFact, ID_VALUED_FACTS } from '../enums/audience-fact.enum';
 import { UserRole } from '../../../modules/auth/enums/user-role.enum';
 import {
+  AUDIENCE_FACTS_NOT_SUPPORTED,
   AUDIENCE_GENDER_VALUES,
+  JOINING_FACTS,
   MAX_GROUP_SIZE,
   MAX_PREDICATES,
+  MAX_QUERY_COMPLEXITY,
   MAX_RULE_DEPTH,
+  ruleQueryComplexity,
   REFILL_REQUEST_STATUSES,
   type AudienceRulePredicate,
   type AudienceRuleNode,
@@ -49,6 +53,15 @@ export interface RuleValidationResult {
   /** Every id the tree references, grouped by the table it must exist in. */
   referenced_ids: Record<string, string[]>;
   facts_used: AudienceFact[];
+  /** Size of the query this tree will become, against the budget in §6. */
+  metrics: {
+    predicates: number;
+    groups: number;
+    max_depth: number;
+    joining_facts: number;
+    complexity: number;
+    budget: number;
+  };
 }
 
 export interface ValidateRuleOptions {
@@ -114,7 +127,15 @@ function validatePredicate(
   const key = fact.trim().toUpperCase() as AudienceFact;
 
   if (!Object.values(AudienceFact).includes(key)) {
-    errors.push(`unknown fact "${fact}"`);
+    // A rejected dimension has to say that it is a *missing dimension*, not that
+    // the word is wrong: an editor who typed CITY is asking for something the
+    // schema cannot answer, and "unknown fact" would send them to a spell-checker.
+    const unavailable = AUDIENCE_FACTS_NOT_SUPPORTED[key];
+    errors.push(
+      unavailable
+        ? `${key} is not available yet: ${unavailable}. See GET /content/admin/taxonomy/limits for what can be targeted today`
+        : `unknown fact "${fact}" - it is not a dimension this audience engine can answer`,
+    );
     return null;
   }
   if (UNSUPPORTED_FACTS[key]) {
@@ -365,10 +386,13 @@ interface WalkState {
   errors: string[];
   warnings: string[];
   predicates: number;
+  groups: number;
+  max_depth: number;
   facts: Set<AudienceFact>;
 }
 
 function walk(input: unknown, depth: number, options: ValidateRuleOptions, state: WalkState): AudienceRuleNode | null {
+  state.max_depth = Math.max(state.max_depth, depth);
   if (!isRecord(input)) {
     state.errors.push('a rule node must be an object');
     return null;
@@ -385,6 +409,7 @@ function walk(input: unknown, depth: number, options: ValidateRuleOptions, state
 
   if (input.op === 'AND' || input.op === 'OR') {
     const children = Array.isArray(input.children) ? input.children : null;
+    state.groups += 1;
     if (!children) {
       state.errors.push(`${input.op} needs a \`children\` array`);
       return null;
@@ -406,7 +431,11 @@ function walk(input: unknown, depth: number, options: ValidateRuleOptions, state
 
   state.predicates += 1;
   if (state.predicates > MAX_PREDICATES) {
-    state.errors.push(`a rule may use at most ${MAX_PREDICATES} predicates`);
+    // Reported once, not once per offending predicate: the admin panel shows this
+    // list verbatim, and twenty-four identical lines hide every other error.
+    if (state.predicates === MAX_PREDICATES + 1) {
+      state.errors.push(`a rule may use at most ${MAX_PREDICATES} predicates`);
+    }
     return null;
   }
   const predicate = validatePredicate(input.fact, input.value, options, state.errors, state.warnings);
@@ -420,7 +449,14 @@ export function validateAudienceRule(
 ): RuleValidationResult {
   const errors: string[] = [];
   const warnings: string[] = [];
-  const state: WalkState = { errors, warnings, predicates: 0, facts: new Set() };
+  const state: WalkState = {
+    errors,
+    warnings,
+    predicates: 0,
+    groups: 0,
+    max_depth: 0,
+    facts: new Set(),
+  };
 
   const node = walk(input, 1, options, state);
   const referenced_ids: Record<string, string[]> = {};
@@ -430,12 +466,35 @@ export function validateAudienceRule(
     errors.push('a rule needs at least one predicate');
   }
 
+  const facts_used = [...state.facts];
+  const joining_facts = facts_used.filter((fact) =>
+    JOINING_FACTS.includes(fact),
+  ).length;
+  const complexity = ruleQueryComplexity({
+    predicates: state.predicates,
+    joining_facts,
+    max_depth: state.max_depth,
+  });
+  if (node && complexity > MAX_QUERY_COMPLEXITY) {
+    errors.push(
+      `this rule needs an estimated ${complexity} query-complexity units; the budget is ${MAX_QUERY_COMPLEXITY}. Split it into two rules or drop a joined dimension.`,
+    );
+  }
+
   return {
     node: node as AudienceRuleNode,
     errors,
     warnings,
     referenced_ids,
-    facts_used: [...state.facts],
+    facts_used,
+    metrics: {
+      predicates: state.predicates,
+      groups: state.groups,
+      max_depth: state.max_depth,
+      joining_facts,
+      complexity,
+      budget: MAX_QUERY_COMPLEXITY,
+    },
   };
 }
 

@@ -3,6 +3,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 
+import { JwtAccessGuard } from './guards/jwt-access.guard';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { UserDeviceController } from './controllers/user-device.controller';
@@ -37,9 +38,20 @@ import { RolesGuard } from './guards/roles.guard';
     JwtAccessStrategy,
     JwtRefreshStrategy,
     RolesGuard,
+    JwtAccessGuard,
     UserDeviceService,
     UserSettingsService,
   ],
-  exports: [AuthService, RolesGuard, UserDeviceService, UserSettingsService],
+  exports: [
+    AuthService,
+    RolesGuard,
+    // Exported because a module may compose the access guard into its own guard
+    // (account-data's install-or-jwt guard injects it). Guards used through
+    // @UseGuards resolve lazily; a guard injected into a provider resolves at boot,
+    // so an unexported JwtAccessGuard makes the whole application fail to start.
+    JwtAccessGuard,
+    UserDeviceService,
+    UserSettingsService,
+  ],
 })
 export class AuthModule {}

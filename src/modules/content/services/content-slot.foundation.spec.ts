@@ -2,7 +2,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 
 import { ContentSlotService } from './content-slot.service';
 import { ContentActionKind, ContentSlotPosition, MAX_ACTIVE_SLOTS_PER_ARTICLE } from '../enums/content-slot.enum';
-import { repoStub, asRepo } from '../spec-fixtures';
+import { repoStub, asRepo, subjectFixture } from '../spec-fixtures';
 
 /**
  * Slots are the only place content can point at something the app has to honour,
@@ -24,7 +24,7 @@ function makeService(overrides: Record<string, Record<string, unknown>> = {}) {
     target: { medication_id: 'med-1' },
     enabled: true,
   };
-  const fallback = { id: 'act-2', kind: ContentActionKind.PROFILE, enabled: true };
+  const fallback = { id: 'act-2', code: 'complete-profile', kind: ContentActionKind.PROFILE, title: 'Finish your profile', enabled: true };
 
   const slots = repoStub({
     count: jest.fn(async () => 0),
@@ -54,6 +54,17 @@ function makeService(overrides: Record<string, Record<string, unknown>> = {}) {
     ...overrides.productEligibility,
   };
   const audit = { log: jest.fn(async () => undefined) };
+  // The slot ceiling is configuration, so the service asks the ranking config for
+  // it instead of trusting a constant; the e2e suite proves the stored value is
+  // what the service enforces.
+  const ranking = {
+    resolveWeights: jest.fn(async () => ({ max_active_slots: (overrides as Record<string, unknown>).max_slots ?? 3 })),
+  };
+  const dataSource = {
+    transaction: jest.fn(async (work: (manager: unknown) => Promise<unknown>) =>
+      work({ getRepository: () => slots }),
+    ),
+  };
 
   const service = new ContentSlotService(
     asRepo(slots),
@@ -64,6 +75,8 @@ function makeService(overrides: Record<string, Record<string, unknown>> = {}) {
     asRepo(definitions),
     asRepo(products),
     asRepo(productEligibility),
+    asRepo(ranking),
+    asRepo(dataSource),
     asRepo(audit),
   );
   return { service, slots, actions, articles, medications, audit, action, fallback };
@@ -83,6 +96,73 @@ async function codeOf(promise: Promise<unknown>): Promise<string | undefined> {
   );
   return errorCodeOf(error);
 }
+
+describe('slot resolution for a reader', () => {
+  const slotRow = (productEligible: boolean) => [
+    {
+      id: 'slot-1',
+      article_id: 'a1',
+      position: 'END',
+      sort_order: 1,
+      enabled: true,
+      display_condition: null,
+      action: {
+        id: 'act-1',
+        code: 'take-medication',
+        kind: ContentActionKind.PRODUCT,
+        title: 'Talk to the pharmacy',
+        description: null,
+        target: { medication_id: 'med-1' },
+        enabled: true,
+      },
+      fallback_action: {
+        id: 'act-2',
+        code: 'complete-profile',
+        kind: ContentActionKind.PROFILE,
+        title: 'Finish your profile',
+        description: null,
+        target: null,
+        enabled: true,
+      },
+      products: [{ id: 'p1', slot_id: 'slot-1', enabled: true }],
+      __productEligible: productEligible,
+    },
+  ];
+
+  function serviceFor(productEligible: boolean) {
+    return makeService({
+      slots: { find: jest.fn(async () => slotRow(productEligible)) },
+      products: { find: jest.fn(async () => [{ id: 'p1', slot_id: 'slot-1', enabled: true }]) },
+      productEligibility: {
+        eligibilityFor: jest.fn(async () => new Map([['p1', { eligible: productEligible }]])),
+      },
+    });
+  }
+
+  it('hands the client the action code, so a slot can open the flow it belongs to', async () => {
+    const { service } = serviceFor(true);
+    const [resolved] = await service.resolveForReader('a1', subjectFixture(), new Date('2026-09-06'));
+    // `kind` alone cannot tell an app which screen to open: two ACTION slots are the
+    // same kind and different journeys. The catalogue code is the routing key.
+    expect(resolved).toMatchObject({
+      slot_id: 'slot-1',
+      kind: ContentActionKind.PRODUCT,
+      code: 'take-medication',
+      fallback_used: false,
+    });
+  });
+
+  it('reports the fallback code, not the original one, when the product cannot be shown', async () => {
+    const { service } = serviceFor(false);
+    const [resolved] = await service.resolveForReader('a1', subjectFixture(), new Date('2026-09-06'));
+    expect(resolved).toMatchObject({
+      kind: ContentActionKind.PROFILE,
+      code: 'complete-profile',
+      fallback_used: true,
+      fallback_reason: 'PRODUCT_UNAVAILABLE',
+    });
+  });
+});
 
 describe('content action slots', () => {
   it('refuses a fourth enabled placement, however the request is phrased', async () => {

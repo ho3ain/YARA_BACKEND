@@ -10,7 +10,12 @@ import {
 } from 'typeorm';
 
 import { User } from '../../../entities/auth/user.entity';
-import type { ContentSourceKind } from '../enums/content-status.enum';
+import type {
+  ContentArticleType,
+  ContentBehaviorContext,
+  ContentSourceKind,
+} from '../enums/content-status.enum';
+import { ContentSegment } from './content-segment.entity';
 import { ContentArticleStatus } from '../enums/content-status.enum';
 import { ContentTopic } from './content-taxonomy.entity';
 
@@ -62,6 +67,25 @@ export class ContentArticle {
   @Column({ type: 'varchar', length: 10, default: 'fa' })
   language: string;
 
+  /** Guide vs. safety notice vs. one-paragraph tip: drives diversity and the gate. */
+  @Column({ type: 'varchar', length: 24, default: 'GUIDE' })
+  content_type: ContentArticleType;
+
+  /**
+   * Editorial intent, as codes. Ranking reads these against the reader's own
+   * data (adherence, recent symptom logging) so "written for someone who is
+   * struggling to stick to a regimen" is a matched signal, not a guess.
+   */
+  @Column({ type: 'jsonb', nullable: true })
+  behavior_context: ContentBehaviorContext[] | null;
+
+  /** Seasonal window; both null means evergreen. */
+  @Column({ type: 'timestamptz', nullable: true })
+  seasonal_from: Date | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  seasonal_to: Date | null;
+
   @Column({
     type: 'varchar',
     length: 24,
@@ -80,6 +104,14 @@ export class ContentArticle {
 
   @Column({ type: 'uuid', nullable: true })
   main_topic_id: string | null;
+
+  /** Reusable audience definition this article inherits, if any. */
+  @Column({ type: 'uuid', nullable: true })
+  segment_id: string | null;
+
+  @ManyToOne(() => ContentSegment, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'segment_id' })
+  segment: ContentSegment | null;
 
   @ManyToOne(() => ContentTopic, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'main_topic_id' })

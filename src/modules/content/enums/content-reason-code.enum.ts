@@ -13,10 +13,12 @@ export enum ContentReasonCode {
   HEALTH_GOAL_RELEVANT = 'HEALTH_GOAL_RELEVANT',
   ADHERENCE_SUPPORT = 'ADHERENCE_SUPPORT',
   BEHAVIOR_RELEVANT = 'BEHAVIOR_RELEVANT',
+  JOURNEY_RELEVANT = 'JOURNEY_RELEVANT',
   CAREGIVER_RELEVANT = 'CAREGIVER_RELEVANT',
   PROFILE_COMPLETION = 'PROFILE_COMPLETION',
   EDITORIAL = 'EDITORIAL',
   DISCOVERY = 'DISCOVERY',
+  CAMPAIGN_RELEVANT = 'CAMPAIGN_RELEVANT',
 }
 
 /** Ranking order for the primary reason: the first component that contributes wins. */
@@ -30,6 +32,7 @@ export const CONTENT_REASON_PRIORITY: readonly ContentReasonCode[] = [
   ContentReasonCode.PROFILE_COMPLETION,
   ContentReasonCode.CAREGIVER_RELEVANT,
   ContentReasonCode.BEHAVIOR_RELEVANT,
+  ContentReasonCode.JOURNEY_RELEVANT,
   ContentReasonCode.EDITORIAL,
   ContentReasonCode.DISCOVERY,
 ];

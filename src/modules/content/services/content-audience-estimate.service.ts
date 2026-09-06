@@ -1,12 +1,17 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 
 import {
   assertRuleValid,
   validateAudienceRule,
 } from '../rules/audience-rule.validator';
-import { compileRuleToSql } from '../rules/rule-sql-compiler';
+import {
+  AUDIENCE_PATIENT_JOIN,
+  compileRuleToSql,
+  needsPatientJoin,
+} from '../rules/rule-sql-compiler';
 import type { ContentAudienceRule } from '../entities/content-audience-rule.entity';
+import type { CompiledRule } from '../rules/rule-sql-compiler';
 
 /**
  * How many readers a rule would reach, counted by the database.
@@ -58,13 +63,19 @@ export class ContentAudienceEstimateService {
       .getRawOne<{ count: string }>();
     const populationSize = Number(population?.count ?? 0);
 
-    const rows = await this.dataSource
-      .createQueryBuilder()
-      .select('LOWER(u.role)', 'role')
-      .addSelect('COUNT(*)', 'count')
-      .from('auth.users', 'u')
-      .where("LOWER(u.status) = 'active'")
-      .andWhere(compiled.sql, compiled.params)
+    // The count is DISTINCT over the user id on purpose: a rule that reads through
+    // the patient profile joins it, and a reader must still be counted once, not
+    // once per profile row. Same tree, same parameters, same joins as the feed.
+    const rows = await this.applyJoins(
+      this.dataSource
+        .createQueryBuilder()
+        .select('LOWER(u.role)', 'role')
+        .addSelect('COUNT(DISTINCT u.user_id)', 'count')
+        .from('auth.users', 'u')
+        .where("LOWER(u.status) = 'active'")
+        .andWhere(compiled.sql, compiled.params),
+      compiled,
+    )
       .groupBy('LOWER(u.role)')
       .orderBy('COUNT(*)', 'DESC')
       .getRawMany<{ role: string; count: string }>();
@@ -102,10 +113,27 @@ export class ContentAudienceEstimateService {
   }
 
   /** Estimate for a saved rule, with the same warnings, for the admin list view. */
-  async estimateForRuleRow(row: ContentAudienceRule): Promise<AudienceEstimate> {
+  async estimateForRuleRow(
+    row: ContentAudienceRule,
+  ): Promise<AudienceEstimate> {
     if (!row?.rule) {
       throw new BadRequestException('AUDIENCE_RULE_MISSING');
     }
     return this.estimateRule(row.rule);
+  }
+
+  /** Add the joins the compiled rule asked for. Kept next to the query it protects. */
+  private applyJoins<T extends SelectQueryBuilder<ObjectLiteral>>(
+    qb: T,
+    compiled: CompiledRule,
+  ): T {
+    if (!needsPatientJoin(compiled)) {
+      return qb;
+    }
+    return qb.leftJoin(
+      `(${AUDIENCE_PATIENT_JOIN.subquery})`,
+      AUDIENCE_PATIENT_JOIN.alias,
+      AUDIENCE_PATIENT_JOIN.condition,
+    );
   }
 }

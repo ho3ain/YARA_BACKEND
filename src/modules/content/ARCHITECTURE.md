@@ -377,3 +377,179 @@ them without a schema change.
 * The `content` schema is created by `synchronize`; a production rollout still owes
   a reviewed migration for the same shape (project convention: `synchronize` is
   authoritative here, so no decorative migration was fabricated).
+
+---
+
+# Phase 2 — the same engines, reused
+
+Phase 1 built the content platform's decision machinery. Phase 2 makes it a
+platform rather than a feature: the audience engine stopped belonging to articles,
+so a segment and a campaign ask it the same question an article asks, and the feed,
+the reader surface and the campaign surface are all served by one implementation of
+eligibility, ranking, slots and interactions.
+
+## 14. One audience engine, three subjects
+
+`content_audience_rule` is keyed by `(subject_type, subject_id)` with
+`effect IN ('INCLUDE','EXCLUDE')`. `subject_type` is `CONTENT_ARTICLE` or
+`CAMPAIGN` today. Nothing about the rule engine mentions either of them: the
+validator, the evaluator, the SQL compiler, the estimate and the composition order
+are all in `rules/` and take a node plus a subject.
+
+Composition is one function, `composeAudienceRules({ own, segment, origin })`:
+
+```
+exclusions before inclusions → priority ASC → id ASC
+```
+
+and it is called from the article path, the campaign path and the admin preview
+path. A campaign that sorted its rules differently from an article would be a second
+audience engine wearing the first one's name, so `audience-rule.composition` has a
+test that asserts the two orders agree.
+
+What a subject's audience is made of:
+
+| Subject | Own rules | Inherited | Effective audience |
+| --- | --- | --- | --- |
+| Article | `CONTENT_ARTICLE` rows | its `segment_id` row's rule | composed list |
+| Campaign | `CAMPAIGN` rows | its `segment_id` row's rule | composed list |
+| Segment | n/a — it *is* the rule | n/a | one rule node |
+
+The engine is read in batches (`listForSubjects`, `effectiveMapForArticles`) so a
+feed page costs one rule query and one segment query, whatever the page size.
+
+## 15. Segments (`content_segment`)
+
+A segment is a saved audience definition: slug, name, purpose, one rule node, an
+enabled flag, and the last estimate snapshot (`last_estimate_count`,
+`last_estimate_breakdown`, `last_estimate_at`).
+
+* The rule is validated and costed before the row is written, and the audit entry
+  carries the aggregate count and the query complexity — never a member list.
+* Deleting a segment that an article or a campaign still points at is refused
+  (`CONTENT_SEGMENT_IN_USE`, with the counts). A dangling reference would turn
+  targeted content into untargeted content silently, which is the one failure a
+  safety exclusion must not allow.
+* `POST /content/admin/segments/{id}/estimate` recomputes against today's data and
+  refreshes the snapshot as a side effect, so a list view cannot show a stale
+  number next to a fresh answer.
+* There is no export, no member listing and no bulk-send hook. A segment answers
+  "how many" and "does this reader match", nothing else.
+
+## 16. Campaigns (`content_campaign`)
+
+A campaign is a placement decision over existing content, not a messaging system.
+
+State machine (backend-enforced, `CONTENT_CAMPAIGN_TRANSITIONS`):
+
+```
+DRAFT → READY | CANCELED
+READY → SCHEDULED | ACTIVE | CANCELED
+SCHEDULED → ACTIVE | PAUSED | CANCELED
+ACTIVE → PAUSED | COMPLETED | CANCELED
+PAUSED → ACTIVE | COMPLETED | CANCELED
+COMPLETED, CANCELED → (terminal, read-only)
+```
+
+Rules that keep it honest:
+
+* `status` in a create or update body is **refused**, not ignored:
+  `CAMPAIGN_STATUS_ON_CREATE_FORBIDDEN` / `CAMPAIGN_STATUS_IMMUTABLE_VIA_UPDATE`.
+  The status endpoint is the only way in, and the one gate that guards it.
+* Every move into READY, SCHEDULED or ACTIVE runs `activationBlockers()` in the same
+  request: audience defined and including at least one live rule, objective
+  recorded, content published and inside its window, window not closed, channel
+  launchable, CTA enabled and resolvable, and no product CTA
+  (`CAMPAIGN_PRODUCT_CTA_NOT_SUPPORTED` — product eligibility needs the inventory
+  check the campaign path does not run, so it is refused rather than approximated).
+  A refusal answers 409 with the blocking codes in `details`, and the detail
+  endpoint returns that same list as `activation: { ready, blockers }` so the panel
+  cannot show a green light the server will refuse.
+* Activation is a transaction: status, `activated_at`/`activated_by_user_id`, the
+  status note and the audit row commit together.
+* The scheduler pass (`@Cron(EVERY_10_MINUTES)`, plus
+  `POST /content/admin/campaigns/activation/run`) uses `changeStatus` — the same
+  gate — so a queue entry is not an approval. Campaigns the gate refuses stay put
+  and are reported with their blockers.
+* The reader path is fail-closed. A live campaign whose rules were deleted shows to
+  nobody; the campaign's own article is re-checked against *its* audience, so a
+  content-level exclusion beats a campaign; a per-day per-user cap is measured from
+  recorded impressions; a dismissal is stateful.
+* Channel is `IN_APP` only. `SMS`/`PUSH`/`EMAIL` are rejected at the DTO because no
+  provider exists here, and a campaign that silently never sends is worse than one
+  that cannot be created.
+* Analytics are counted facts (impressions, clicks, dismissals, click-through per
+  reader, by surface) plus the audience estimate. There is no delivered/sent number
+  because nothing was sent.
+
+## 17. Ranking configuration, feed policy and the commercial guardrail
+
+`content_ranking_config` (scope `GLOBAL`) now carries the whole feed policy: weights,
+`diversity_max_per_topic`, `diversity_max_per_content_type`, `max_active_slots`,
+`seen_cooldown_days`, `suppression_days`, `recency_half_life_days`.
+
+* `GET /content/admin/ranking-config` returns the stored row *and* the effective
+  numbers, the product weight cap, the slot-limit bounds and a note;
+  `POST` writes them, refusing out-of-bounds values instead of clamping them
+  silently. The service owns the audit entry — the controller no longer passes an
+  auditor in, so a future caller cannot forget to.
+* Priority order is unchanged and is not configurable: health and safety
+  eligibility, then user need, then content relevance, then product, then
+  commercial. The product weight is additionally clamped to
+  `min(product, PRODUCT_WEIGHT_CAP, health / 5)` and forced to zero when the reader
+  has no health overlap with the article, so no config edit can turn the feed into
+  a shop window.
+* Diversity runs on three axes (topic, content type, journey action) and an axis set
+  to `0` means "off", never "hide everything". Recent exposure holds an already-read
+  article back for `seen_cooldown_days` unless nothing else is left.
+* `GET /content/for-me` echoes the thresholds it applied in `policy`, so a support
+  answer does not need access to the code.
+
+## 18. Slots, products and the campaign CTA
+
+Action slots are unchanged in shape and one thing in size: the per-article limit is
+read from the ranking config (`max_active_slots`, bounds 1–10) instead of a constant,
+and the quality gate's slot-count check is generated from that value
+(`SLOT_LIMIT_<n>`), so the gate and the storage cannot disagree.
+
+A campaign's CTA resolves through `ContentSlotService.resolveActionForReader`, which
+means it gets condition checks, eligibility, fallback and a fallback reason exactly
+like an article slot. `GET /content/campaigns/for-me` ships that resolved action; the
+app never decides whether an action qualified.
+
+## 19. Phase 2 API surface
+
+60 `/content` paths, 80 documented operations, all of them mounted (the spec and the
+router agree exactly; `npm run openapi:check` compares them).
+
+| Area | Routes |
+| --- | --- |
+| Segments | `GET/POST content/admin/segments`, `GET/DELETE content/admin/segments/:id`, `POST content/admin/segments/:id/estimate` |
+| Campaign admin | `GET/POST content/admin/campaigns`, `GET/POST content/admin/campaigns/:id`, `POST …/{status,schedule,audience-rules,audience-estimate,preview-as-user}`, `GET …/:id/analytics`, `POST content/admin/campaigns/activation/run` |
+| Campaign reader | `GET content/campaigns/for-me`, `POST content/campaigns/:id/{impression,interaction}` |
+| Rule builder | `POST content/admin/audience-rules/validate` (structure, budget, id resolution; nothing written) |
+| Ranking | `GET/POST content/admin/ranking-config` |
+| Reader preferences | `GET/PUT content/preferences` |
+
+Reader-scoped routes take the actor from the access token; the only routes that may
+name another reader are the two admin `preview-as-user` endpoints, and both are
+ADMIN-guarded, uuid-validated, verdict-only, and audited where the response is
+sensitive.
+
+## 20. Phase 2 tests, and what this phase still does not do
+
+19 content suites and 172 tests, all runnable without a database: campaign state
+machine and activation gate, activation sweep, reader fail-closed behaviour,
+segment validation/snapshot/in-use refusal, audience-rule subject polymorphism and
+id resolution, composition order and complexity budget, feed item contract, plus
+`content-platform.security.foundation.spec.ts`, which asserts eleven properties
+across the five controllers (no anonymous route, admin-only admin surface, reader
+writes scoped to the token, no free-text SQL, no PII in aggregates, throttles on the
+enumerable routes, idempotency registered, thin controllers, no UI copy or random
+data in the backend).
+
+Not built, on purpose: any delivery provider (SMS/push/email), audience member
+export, marketing automation or journeys triggered by a campaign, per-person
+analytics, and a product CTA on a campaign. Each is absent because the data or the
+integration it would report on does not exist in this backend, and a placeholder
+here would be a promise the mobile app would eventually make to a user.

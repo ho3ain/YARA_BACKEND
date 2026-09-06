@@ -4,7 +4,9 @@ import { Repository } from 'typeorm';
 
 import { ContentInteraction } from '../entities/content-interaction.entity';
 import { ContentArticle } from '../entities/content-article.entity';
+import { ContentCampaign } from '../entities/content-campaign.entity';
 import {
+  CAMPAIGN_INTERACTION_KINDS,
   CONTENT_INTERACTION_KINDS,
   ContentInteractionKind,
 } from '../enums/content-interaction.enum';
@@ -39,6 +41,8 @@ export interface RecordInteractionInput {
   role: string;
   kind: ContentInteractionKind;
   article_id?: string | null;
+  /** Only for the three campaign kinds; null on every article interaction. */
+  campaign_id?: string | null;
   slot_id?: string | null;
   enrollment_id?: string | null;
   step_id?: string | null;
@@ -60,21 +64,27 @@ export class ContentInteractionService {
     @InjectRepository(ContentInteraction)
     private readonly interactions: Repository<ContentInteraction>,
     @InjectRepository(ContentArticle) private readonly articles: Repository<ContentArticle>,
+    @InjectRepository(ContentCampaign) private readonly campaigns: Repository<ContentCampaign>,
   ) {}
 
   static dedupeKey(input: {
     kind: ContentInteractionKind;
     article_id?: string | null;
+    campaign_id?: string | null;
     slot_id?: string | null;
     step_id?: string | null;
     enrollment_id?: string | null;
   }, when: Date = new Date()): string {
+    // A campaign signal keys on the campaign, so "dismissed" means dismissed for
+    // this campaign and not for the article it happens to point at.
     const target =
-      input.step_id ??
-      input.article_id ??
-      input.slot_id ??
-      input.enrollment_id ??
-      'none';
+      input.campaign_id
+        ? `campaign:${input.campaign_id}`
+        : (input.step_id ??
+          input.article_id ??
+          input.slot_id ??
+          input.enrollment_id ??
+          'none');
 
     if (STATEFUL_KINDS.has(input.kind)) {
       return `state:${input.kind}:${target}`;
@@ -91,6 +101,24 @@ export class ContentInteractionService {
         error_code: 'INTERACTION_KIND_UNKNOWN',
         message: `"${input.kind}" is not an interaction the platform records`,
       });
+    }
+
+    const isCampaignKind = CAMPAIGN_INTERACTION_KINDS.includes(input.kind);
+    if (isCampaignKind && !input.campaign_id) {
+      throw new BadRequestException({
+        error_code: 'CAMPAIGN_ID_REQUIRED',
+        message: 'a campaign interaction has to say which campaign it is about',
+      });
+    }
+    if (!isCampaignKind && input.campaign_id) {
+      throw new BadRequestException({
+        error_code: 'CAMPAIGN_ID_NOT_ALLOWED',
+        message: 'only CAMPAIGN_IMPRESSION, CAMPAIGN_CLICK and CAMPAIGN_DISMISS carry a campaign_id',
+      });
+    }
+    if (isCampaignKind && input.campaign_id) {
+      const campaign = await this.campaigns.findOne({ where: { id: input.campaign_id } });
+      if (!campaign) throw new BadRequestException('CAMPAIGN_NOT_FOUND');
     }
 
     if (input.article_id && input.role !== 'admin') {
@@ -122,6 +150,7 @@ export class ContentInteractionService {
       user_id: input.user_id,
       kind: input.kind,
       article_id: input.article_id ?? null,
+      campaign_id: input.campaign_id ?? null,
       slot_id: input.slot_id ?? null,
       enrollment_id: input.enrollment_id ?? null,
       step_id: input.step_id ?? null,
@@ -173,6 +202,105 @@ export class ContentInteractionService {
       by_article.set(row.article_id, (by_article.get(row.article_id) ?? 0) + count);
     }
     return { total, by_article };
+  }
+
+  /**
+   * Articles this reader has already been shown or has read inside `days`.
+   *
+   * The feed uses it as a cooldown rather than a permanent exclusion: a reader who
+   * saw an article yesterday should not see it again on page two, and a reader
+   * who has seen everything still gets the best of what exists. The query is one
+   * indexed range scan per feed request — not per candidate — which is why the
+   * capping step is affordable at all.
+   */
+  async recentlySeenArticleIds(userId: string, days: number): Promise<Set<string>> {
+    const since = new Date(Date.now() - Math.max(1, days) * 86_400_000);
+    const rows = await this.interactions
+      .createQueryBuilder('interaction')
+      .select('DISTINCT interaction.article_id', 'article_id')
+      .where('interaction.user_id = :userId', { userId })
+      .andWhere('interaction.kind IN (:...kinds)', {
+        kinds: [ContentInteractionKind.IMPRESSION, ContentInteractionKind.READ],
+      })
+      .andWhere('interaction.article_id IS NOT NULL')
+      .andWhere('interaction.occurred_at >= :since', { since })
+      .getRawMany<{ article_id: string }>();
+    return new Set(rows.map((row) => row.article_id));
+  }
+
+  /** Campaign impressions per campaign today, for the campaign frequency cap. */
+  async campaignImpressionsToday(userId: string): Promise<Map<string, number>> {
+    const rows = await this.interactions.find({
+      where: { user_id: userId, kind: ContentInteractionKind.CAMPAIGN_IMPRESSION },
+      select: ['campaign_id', 'count', 'occurred_at'],
+      take: 500,
+    });
+    const today = startOfUtcDay(new Date()).getTime();
+    const counts = new Map<string, number>();
+    for (const row of rows) {
+      if (!row.campaign_id) continue;
+      if (new Date(row.occurred_at).getTime() < today) continue;
+      const count = Number(row.count ?? 1);
+      counts.set(row.campaign_id, (counts.get(row.campaign_id) ?? 0) + count);
+    }
+    return counts;
+  }
+
+  /** Campaigns this reader dismissed — suppressed until the campaign itself ends. */
+  async dismissedCampaignIds(userId: string): Promise<Set<string>> {
+    const rows = await this.interactions.find({
+      where: { user_id: userId, kind: ContentInteractionKind.CAMPAIGN_DISMISS },
+      select: ['campaign_id'],
+      take: 500,
+    });
+    return new Set(rows.map((row) => row.campaign_id).filter((id): id is string => Boolean(id)));
+  }
+
+  /**
+   * What a campaign actually did, counted from the rows readers wrote.
+   *
+   * Impressions, clicks and dismissals only - there is no "delivered" number in
+   * here, because nothing delivered anything. The per-day dedupe counter is what
+   * is summed, so a client that re-sent an impression on retry shows up as one
+   * reader seeing it twice, not as two readers.
+   */
+  async summaryForCampaign(campaignId: string): Promise<{
+    campaign_id: string;
+    impressions_total: number;
+    impressions_readers: number;
+    clicks: number;
+    dismissals: number;
+    click_through_readers: number;
+    by_surface: Array<{ surface: string; impressions: number }>;
+    evaluated_at: string;
+  }> {
+    const rows = await this.interactions.find({
+      where: { campaign_id: campaignId },
+      select: ['kind', 'user_id', 'surface', 'count'],
+      take: 5000,
+    });
+    const sum = (kind: ContentInteractionKind) =>
+      rows.filter((row) => row.kind === kind).reduce((total, row) => total + Number(row.count ?? 1), 0);
+    const readers = (kind: ContentInteractionKind) =>
+      new Set(rows.filter((row) => row.kind === kind).map((row) => row.user_id)).size;
+
+    const surfaces = new Map<string, number>();
+    for (const row of rows) {
+      if (row.kind !== ContentInteractionKind.CAMPAIGN_IMPRESSION) continue;
+      const key = row.surface ?? 'UNKNOWN';
+      surfaces.set(key, (surfaces.get(key) ?? 0) + Number(row.count ?? 1));
+    }
+
+    return {
+      campaign_id: campaignId,
+      impressions_total: sum(ContentInteractionKind.CAMPAIGN_IMPRESSION),
+      impressions_readers: readers(ContentInteractionKind.CAMPAIGN_IMPRESSION),
+      clicks: sum(ContentInteractionKind.CAMPAIGN_CLICK),
+      dismissals: sum(ContentInteractionKind.CAMPAIGN_DISMISS),
+      click_through_readers: readers(ContentInteractionKind.CAMPAIGN_CLICK),
+      by_surface: [...surfaces.entries()].map(([surface, impressions]) => ({ surface, impressions })),
+      evaluated_at: new Date().toISOString(),
+    };
   }
 
   async recordBatch(inputs: RecordInteractionInput[]): Promise<RecordedInteraction[]> {

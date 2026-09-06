@@ -11,7 +11,12 @@ import { MedicationIntakeLog } from '../../entities/medication/medication-intake
 import { MedicationPlan } from '../../entities/medication/medication-plan.entity';
 import { PatientMedication } from '../../entities/medication/patient-medication.entity';
 import { Symptom } from '../../entities/symptom/symptom.entity';
+import { SymptomLog } from '../../entities/symptom/symptomLog.entity';
+import { SymptomLogItem } from '../../entities/symptom/symptomLogItem.entity';
+import { RefillRequest } from '../../entities/medication/refill-request.entity';
+import { MeasurementDefinition } from '../../entities/measurement/measurement-definition.entity';
 import { AuditModule } from '../audit/audit.module';
+import { UserProfileModule } from '../userProfile/userProfile.module';
 import { ContentArticle, ContentArticleSource } from './entities/content-article.entity';
 import {
   ContentArticleCondition,
@@ -24,6 +29,8 @@ import {
 } from './entities/content-article-link.entity';
 import { ContentAction, ContentActionSlot } from './entities/content-action.entity';
 import { ContentAudienceRule } from './entities/content-audience-rule.entity';
+import { ContentCampaign } from './entities/content-campaign.entity';
+import { ContentSegment } from './entities/content-segment.entity';
 import {
   ContentArticleJourney,
   ContentJourney,
@@ -42,11 +49,17 @@ import {
   ContentTreatmentStage,
 } from './entities/content-taxonomy.entity';
 import { ContentAdminController } from './controllers/content-admin.controller';
+import { ContentCampaignAdminController } from './controllers/content-campaign-admin.controller';
+import { ContentCampaignController } from './controllers/content-campaign.controller';
 import { ContentController } from './controllers/content.controller';
+import { ContentSegmentAdminController } from './controllers/content-segment-admin.controller';
 import { ContentArticleService } from './services/content-article.service';
 import { ContentAudienceEstimateService } from './services/content-audience-estimate.service';
 import { ContentAudienceRuleService } from './services/content-audience-rule.service';
 import { ContentAudienceSubjectService } from './services/content-audience-subject.service';
+import { ContentCampaignService } from './services/content-campaign.service';
+import { ContentCampaignReaderService } from './services/content-campaign-reader.service';
+import { ContentSegmentService } from './services/content-segment.service';
 import { ContentEligibilityService } from './services/content-eligibility.service';
 import { ContentFeedService } from './services/content-feed.service';
 import { ContentInteractionService } from './services/content-interaction.service';
@@ -71,6 +84,12 @@ import { ContentTaxonomyService } from './services/content-taxonomy.service';
  *
  * `forFeature` rather than `autoLoadEntities` for the foreign entities: this module
  * needs to *read* patients, medications and adherence, not to redefine them.
+ *
+ * Three controllers, not one: the reader surface (`/content`), the editorial admin
+ * surface (`/content/admin`) and the campaign + segment admin surfaces. A single
+ * admin controller with sixty routes would be a file nobody reviews, and the
+ * campaign and segment engines are separate capabilities that happen to share the
+ * audience rules.
  */
 @Module({
   imports: [
@@ -89,6 +108,8 @@ import { ContentTaxonomyService } from './services/content-taxonomy.service';
       ContentArticleHealthGoal,
       ContentArticleTreatmentStage,
       ContentAudienceRule,
+      ContentSegment,
+      ContentCampaign,
       ContentAction,
       ContentActionSlot,
       ContentProduct,
@@ -112,10 +133,26 @@ import { ContentTaxonomyService } from './services/content-taxonomy.service';
       MedicationAdherence,
       MedicationPlan,
       MedicationIntakeLog,
+      // The audience subject and the slot engine read these directly: an
+      // @InjectRepository without a matching forFeature entry compiles, passes
+      // every mocked unit test, and makes the whole application fail to boot.
+      SymptomLog,
+      SymptomLogItem,
+      RefillRequest,
+      MeasurementDefinition,
     ]),
     AuditModule,
+    // ProfileCompletionService lives here, and the audience subject needs it to
+    // answer PROFILE_COMPLETION without duplicating the scoring rules.
+    UserProfileModule,
   ],
-  controllers: [ContentController, ContentAdminController],
+  controllers: [
+    ContentController,
+    ContentAdminController,
+    ContentCampaignController,
+    ContentCampaignAdminController,
+    ContentSegmentAdminController,
+  ],
   providers: [
     ContentArticleService,
     ContentAudienceSubjectService,
@@ -132,9 +169,18 @@ import { ContentTaxonomyService } from './services/content-taxonomy.service';
     ContentTaxonomyService,
     ContentFeedService,
     ContentPublicationScheduler,
+    ContentSegmentService,
+    ContentCampaignService,
+    ContentCampaignReaderService,
   ],
   exports: [
     ContentArticleService,
+    ContentAudienceRuleService,
+    ContentAudienceEstimateService,
+    ContentAudienceSubjectService,
+    ContentSegmentService,
+    ContentCampaignService,
+    ContentCampaignReaderService,
     ContentFeedService,
     ContentEligibilityService,
     ContentInteractionService,

@@ -66,6 +66,11 @@ import { PharmacistContextService } from '../prescription/services/pharmacistCon
   ],
 
   exports: [
+    // Consumed across module boundaries: the content platform's audience subject
+    // assembler asks this service for the same completion score the profile API
+    // shows. A provider that is not exported is invisible to the importing module,
+    // which fails the whole application at boot rather than at the call site.
+    ProfileCompletionService,
     PatientProfileService,
     CaregiverService,
     PharmacistProfileService,

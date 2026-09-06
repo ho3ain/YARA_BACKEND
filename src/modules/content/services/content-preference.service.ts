@@ -63,6 +63,18 @@ const REASON_VOCABULARY: Record<ContentPreferenceKind, readonly string[]> = {
   LESS_LIKE: [...LESS_LIKE_REASONS, 'not_interested', 'too_long', 'too_simple'],
 };
 
+/** What a saved article looks like to the app: enough to render a card. */
+export type SavedArticleCard = {
+  id: string;
+  slug: string;
+  title: string;
+  summary: string;
+  cover_url: string | null;
+  reading_minutes: number | null;
+  content_type: string;
+  published_at: string | null;
+};
+
 @Injectable()
 export class ContentPreferenceService {
   constructor(
@@ -214,11 +226,90 @@ export class ContentPreferenceService {
     });
   }
 
+  /**
+   * Everything the reader's own personalisation is built from, in one call.
+   *
+   * The app shows this list and lets the reader clear an entry; the ranking reads
+   * the same rows. That is the point of exposing it — a preference the user can
+   * neither see nor undo would be profiling with a label on it.
+   */
+  async preferencesFor(userId: string): Promise<{
+    settings: ContentUserSettings;
+    signals: Array<{
+      kind: ContentPreferenceKind;
+      target_type: string;
+      target_id: string;
+      reason_code: string | null;
+      created_at: Date;
+      expires_at: Date | null;
+    }>;
+    counts: Record<ContentPreferenceKind, number>;
+  }> {
+    const [settings, rows] = await Promise.all([
+      this.settingsFor(userId),
+      this.preferences.find({ where: { user_id: userId }, order: { created_at: 'DESC' }, take: 200 }),
+    ]);
+    const counts = { SAVED: 0, HIDDEN: 0, LESS_LIKE: 0, INTERESTED: 0 } as Record<ContentPreferenceKind, number>;
+    for (const row of rows) counts[row.kind] += 1;
+    return {
+      settings,
+      signals: rows.map((row) => ({
+        kind: row.kind,
+        target_type: row.target_type,
+        target_id: row.target_id,
+        reason_code: row.reason_code,
+        created_at: row.created_at,
+        expires_at: row.expires_at,
+      })),
+      counts,
+    };
+  }
+
   async list(userId: string, kind?: ContentPreferenceKind): Promise<ContentUserPreference[]> {
     return this.preferences.find({
       where: kind ? { user_id: userId, kind } : { user_id: userId },
       order: { created_at: 'DESC' },
       take: 200,
+    });
+  }
+
+  /**
+   * A saved list the app can actually render.
+   *
+   * `list` answers preference rows, which is right for the ranking engine and
+   * useless for a screen: a row carries a `target_id`, and a reader looks at
+   * titles. This hydrates each article row with the four fields a card needs, and
+   * leaves `article: null` when the content was archived or deleted underneath the
+   * reader — the list still shows that they saved something, and the app can say so
+   * instead of dropping the entry without explanation.
+   */
+  async listWithArticles(
+    userId: string,
+    kind: ContentPreferenceKind = 'SAVED',
+  ): Promise<Array<ContentUserPreference & { article: SavedArticleCard | null }>> {
+    const rows = await this.list(userId, kind);
+    const articleIds = rows.filter((row) => row.target_type === 'ARTICLE').map((row) => row.target_id);
+    if (!articleIds.length) return rows.map((row) => ({ ...row, article: null }));
+
+    const articles = await this.articles.find({ where: { id: In(articleIds) } });
+    const byId = new Map(articles.map((article) => [article.id, article]));
+    return rows.map((row) => {
+      const article = row.target_type === 'ARTICLE' ? byId.get(row.target_id) : undefined;
+      return {
+        ...row,
+        article: article
+          ? {
+              id: article.id,
+              slug: article.slug,
+              title: article.title,
+              summary: article.summary,
+              cover_url: article.cover_url,
+              reading_minutes: article.reading_minutes,
+              content_type: article.content_type,
+              published_at: article.published_at ? new Date(article.published_at).toISOString() : null,
+            }
+          : null,
+      };
     });
   }
 

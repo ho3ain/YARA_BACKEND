@@ -17,6 +17,57 @@ export const MAX_RULE_DEPTH = 6;
 export const MAX_GROUP_SIZE = 12;
 export const MAX_PREDICATES = 24;
 
+/**
+ * Facts whose evaluation costs the database a join or an EXISTS subquery. The
+ * complexity budget counts these more heavily than a predicate on the user row,
+ * because the cost is not the comparison, it is the subquery in front of it.
+ */
+export const JOINING_FACTS: readonly AudienceFact[] = [
+  AudienceFact.MEDICATION,
+  AudienceFact.CONDITION,
+  AudienceFact.SYMPTOM,
+  AudienceFact.ADHERENCE,
+  AudienceFact.TREATMENT_STAGE,
+  AudienceFact.REFILL_REQUEST,
+  AudienceFact.CAREGIVER_STATUS,
+  AudienceFact.CONTENT_ENGAGED,
+  AudienceFact.JOURNEY_ENROLLED,
+  AudienceFact.PROFILE_COMPLETION,
+];
+
+/**
+ * The query-complexity budget for one rule. Depth, group size and predicate count
+ * bound the *shape*; this bounds the *work*, because two rules with the same
+ * predicate count are not equally expensive when one of them joins ten tables.
+ * A rule above the budget is refused at authoring time, which is the only moment
+ * where the author can still simplify it.
+ */
+export const MAX_QUERY_COMPLEXITY = 100;
+
+/**
+ * Dimensions an admin will eventually want and this schema cannot answer yet.
+ *
+ * They are listed rather than silently absent, and from one place: the validator
+ * quotes this when a rule uses one, and the admin taxonomy endpoint serves it so
+ * a rule builder can grey an option out with the real reason. Nothing here is a
+ * placeholder for a half-built feature — the row or column genuinely does not
+ * exist, so any implementation would be a fake.
+ */
+export const AUDIENCE_FACTS_NOT_SUPPORTED: Readonly<Record<string, string>> = {
+  CITY: 'no city or address column exists on the patient profile',
+  DOCTOR_SPECIALTY: 'no doctor profile table exists in this schema',
+  PHARMACY_TYPE: 'pharmacy rows carry no type column',
+  HEALTH_GOAL: 'no per-patient goal rows exist; the topic taxonomy is editorial-only',
+};
+
+export function ruleQueryComplexity(metrics: {
+  predicates: number;
+  joining_facts: number;
+  max_depth: number;
+}): number {
+  return metrics.predicates * 3 + metrics.joining_facts * 4 + Math.max(0, metrics.max_depth - 1) * 2;
+}
+
 export type TreatmentStageCode = 'INITIATION' | 'MAINTENANCE' | 'TAPERING' | 'NONE';
 
 /** Values accepted for `GENDER`, normalised the way the profile stores them. */

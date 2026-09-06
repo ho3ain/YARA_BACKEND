@@ -4,6 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { MedicalAuditLog } from '../../entities/audit/medical-audit-log.entity';
 import { User } from '../../entities/auth/user.entity';
 import { UserVerificationToken } from '../../entities/auth/user-verification-token.entity';
+import { AuthModule } from '../auth/auth.module';
 import { SecurityModule } from '../security/security.module';
 import { AccountDataController } from './controllers/accountData.controller';
 import { DeviceRegistrationController } from './controllers/deviceRegistration.controller';
@@ -32,6 +33,8 @@ import { DevicePrincipalService } from './services/devicePrincipal.service';
       MedicalAuditLog,
     ]),
     SecurityModule,
+    // InstallOrJwtGuard injects JwtAccessGuard, which AuthModule provides.
+    AuthModule,
   ],
   controllers: [AccountDataController, DeviceRegistrationController],
   providers: [

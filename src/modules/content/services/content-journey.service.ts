@@ -182,6 +182,90 @@ export class ContentJourneyService {
     return { journey, steps };
   }
 
+  /**
+   * What a reader may see of a journey: the published shape, its steps, and their
+   * own place in it.
+   *
+   * This is the reader's door; `detail()` beside it is the editorial one and returns
+   * the raw rows. An unpublished journey answers 404 rather than 403, the way an
+   * out-of-audience article does: a draft should not be confirmable from a device.
+   */
+  async viewForUser(
+    userId: string,
+    journeyId: string,
+    now: Date = new Date(),
+  ): Promise<{
+    journey: { id: string; slug: string; name: string; description: string | null; language: string };
+    steps: Array<{
+      id: string;
+      day_offset: number;
+      sort_order: number;
+      title: string;
+      kind: ContentJourneyStep['kind'];
+      target: Record<string, unknown> | null;
+      article: { id: string; slug: string; title: string } | null;
+    }>;
+    enrollment: { id: string; status: string; anchor_date: Date; completed_at: Date | null } | null;
+    completed_step_ids: string[];
+    due_step_id: string | null;
+    total_steps: number;
+  }> {
+    const journey = await this.journeys.findOne({ where: { id: journeyId } });
+    if (!journey || journey.status !== 'PUBLISHED') {
+      throw new NotFoundException('JOURNEY_NOT_FOUND');
+    }
+
+    const [rows, enrollment] = await Promise.all([
+      this.steps.find({
+        where: { journey_id: journeyId },
+        relations: { article: true },
+        order: { day_offset: 'ASC', sort_order: 'ASC' },
+      }),
+      this.enrollments.findOne({ where: { user_id: userId, journey_id: journeyId } }),
+    ]);
+    const progress = enrollment
+      ? await this.progress.find({ where: { enrollment_id: enrollment.id } })
+      : [];
+
+    const doneIds = new Set(progress.map((row) => row.step_id));
+    const daysSinceAnchor = enrollment
+      ? daysBetween(startOfDay(new Date(enrollment.anchor_date)), startOfDay(now))
+      : -1;
+    const due = rows.find((step) => !doneIds.has(step.id) && step.day_offset <= daysSinceAnchor) ?? null;
+
+    return {
+      journey: {
+        id: journey.id,
+        slug: journey.slug,
+        name: journey.name,
+        description: journey.description,
+        language: journey.language,
+      },
+      steps: rows.map((step) => ({
+        id: step.id,
+        day_offset: step.day_offset,
+        sort_order: step.sort_order,
+        title: step.title,
+        kind: step.kind,
+        target: step.target ?? null,
+        article: step.article
+          ? { id: step.article.id, slug: step.article.slug, title: step.article.title }
+          : null,
+      })),
+      enrollment: enrollment
+        ? {
+            id: enrollment.id,
+            status: enrollment.status,
+            anchor_date: enrollment.anchor_date,
+            completed_at: enrollment.completed_at,
+          }
+        : null,
+      completed_step_ids: [...doneIds],
+      due_step_id: due?.id ?? null,
+      total_steps: rows.length,
+    };
+  }
+
   /** Idempotent: joining twice returns the existing enrolment, not two. */
   async start(params: {
     user_id: string;
@@ -245,7 +329,7 @@ export class ContentJourneyService {
     });
     const today = startOfDay(new Date());
     const anchor = startOfDay(new Date(enrollment.anchor_date));
-    const daysSinceAnchor = Math.round((today.getTime() - anchor.getTime()) / 86_400_000);
+    const daysSinceAnchor = daysBetween(anchor, today);
     const on_schedule = existing?.on_schedule ?? daysSinceAnchor >= step.day_offset;
 
     const progress =
@@ -307,11 +391,7 @@ export class ContentJourneyService {
       const done = progress.filter((row) => row.enrollment_id === enrollment.id);
       const doneIds = new Set(done.map((row) => row.step_id));
       const anchor = startOfDay(new Date(enrollment.anchor_date));
-      const daysSinceAnchor = Math.round((today.getTime() - anchor.getTime()) / 86_400_000);
-      const due =
-        journeySteps.find(
-          (step) => !doneIds.has(step.id) && step.day_offset <= daysSinceAnchor,
-        ) ?? null;
+      const due = dueStepOf(journeySteps, doneIds, daysBetween(anchor, today));
 
       return {
         enrollment,
@@ -325,4 +405,22 @@ export class ContentJourneyService {
 
 function startOfDay(when: Date): Date {
   return new Date(when.getFullYear(), when.getMonth(), when.getDate(), 0, 0, 0, 0);
+}
+
+/** Whole days elapsed from `start` to `end`; a step on day 2 unlocks on day 2. */
+function daysBetween(start: Date, end: Date): number {
+  return Math.round((end.getTime() - start.getTime()) / 86_400_000);
+}
+
+/**
+ * The first unfinished step whose day has arrived. Both the reader's journey view
+ * and the list of active journeys need this, and they must not disagree about what
+ * is due today.
+ */
+function dueStepOf(
+  steps: ContentJourneyStep[],
+  doneIds: Set<string>,
+  daysSinceAnchor: number,
+): ContentJourneyStep | null {
+  return steps.find((step) => !doneIds.has(step.id) && step.day_offset <= daysSinceAnchor) ?? null;
 }

@@ -44,7 +44,8 @@ const PATIENT_JOIN = `LEFT JOIN "user_profiles"."patients" ${PATIENT_ALIAS} ON $
 
 /** Weighted completeness, generated from the same rule list the API returns. */
 export function completionSqlExpression(): string {
-  const total = PATIENT_COMPLETION_RULES.reduce((sum, rule) => sum + rule.weight, 0) || 1;
+  const total =
+    PATIENT_COMPLETION_RULES.reduce((sum, rule) => sum + rule.weight, 0) || 1;
   const parts = PATIENT_COMPLETION_RULES.map(
     (rule) =>
       `CASE WHEN ${PATIENT_ALIAS}."${rule.field}" IS NOT NULL AND ${PATIENT_ALIAS}."${rule.field}"::text <> '' THEN ${rule.weight} ELSE 0 END`,
@@ -117,8 +118,10 @@ function compilePredicate(
       emit.requirePatient();
       const expr = `EXTRACT(YEAR FROM AGE(CURRENT_DATE, ${PATIENT_ALIAS}."date_of_birth"))`;
       const parts: string[] = [`${expr} IS NOT NULL`];
-      if (typeof value.gte === 'number') parts.push(`${expr} >= ${emit.bind(value.gte)}`);
-      if (typeof value.lte === 'number') parts.push(`${expr} <= ${emit.bind(value.lte)}`);
+      if (typeof value.gte === 'number')
+        parts.push(`${expr} >= ${emit.bind(value.gte)}`);
+      if (typeof value.lte === 'number')
+        parts.push(`${expr} <= ${emit.bind(value.lte)}`);
       return `(${parts.join(' AND ')})`;
     }
 
@@ -183,14 +186,18 @@ function compilePredicate(
              AND ma."expected_at" >= NOW() - make_interval(days => ${emit.bind(windowDays)})
         )`;
       const parts: string[] = [`${rate} IS NOT NULL`];
-      if (typeof value.gte === 'number') parts.push(`${rate} >= ${emit.bind(value.gte)}`);
-      if (typeof value.lte === 'number') parts.push(`${rate} <= ${emit.bind(value.lte)}`);
+      if (typeof value.gte === 'number')
+        parts.push(`${rate} >= ${emit.bind(value.gte)}`);
+      if (typeof value.lte === 'number')
+        parts.push(`${rate} <= ${emit.bind(value.lte)}`);
       return `(${parts.join(' AND ')})`;
     }
 
     case AudienceFact.TREATMENT_STAGE: {
       emit.requirePatient();
-      const stages = ((value.stages ?? []) as string[]).map((stage) => stage.toUpperCase());
+      const stages = ((value.stages ?? []) as string[]).map((stage) =>
+        stage.toUpperCase(),
+      );
       // The active-plan filter is shared by every branch, and the branches carry
       // the same precedence the evaluator applies (tapering wins over
       // initiation), so the estimate and the reader cannot disagree.
@@ -202,10 +209,8 @@ function compilePredicate(
            AND mp."start_date" <= CURRENT_DATE
            AND (mp."end_date" IS NULL OR mp."end_date" >= CURRENT_DATE)`;
       const plans = (extra: string) => `EXISTS (${plansOverlapping}${extra})`;
-      const notEndingSoon =
-        ` AND (mp."end_date" IS NULL OR mp."end_date" > CURRENT_DATE + INTERVAL '14 days')`;
-      const startedRecently =
-        ` AND mp."start_date" >= CURRENT_DATE - INTERVAL '14 days'`;
+      const notEndingSoon = ` AND (mp."end_date" IS NULL OR mp."end_date" > CURRENT_DATE + INTERVAL '14 days')`;
+      const startedRecently = ` AND mp."start_date" >= CURRENT_DATE - INTERVAL '14 days'`;
       const clauses: string[] = [];
       if (stages.includes('TAPERING')) {
         clauses.push(
@@ -220,7 +225,8 @@ function compilePredicate(
       if (stages.includes('MAINTENANCE')) {
         clauses.push(
           plans(
-            ` AND mp."start_date" < CURRENT_DATE - INTERVAL '14 days'` + notEndingSoon,
+            ` AND mp."start_date" < CURRENT_DATE - INTERVAL '14 days'` +
+              notEndingSoon,
           ),
         );
       }
@@ -268,8 +274,10 @@ function compilePredicate(
       // no patient profile scores 0% rather than being silently included.
       const expr = `COALESCE(${completionSqlExpression()}, 0)`;
       const parts: string[] = [];
-      if (typeof value.gte === 'number') parts.push(`${expr} >= ${emit.bind(value.gte)}`);
-      if (typeof value.lte === 'number') parts.push(`${expr} <= ${emit.bind(value.lte)}`);
+      if (typeof value.gte === 'number')
+        parts.push(`${expr} >= ${emit.bind(value.gte)}`);
+      if (typeof value.lte === 'number')
+        parts.push(`${expr} <= ${emit.bind(value.lte)}`);
       return parts.length ? `(${parts.join(' AND ')})` : 'FALSE';
     }
 
@@ -278,7 +286,9 @@ function compilePredicate(
       const stale = value.lte as number | undefined;
       const parts: string[] = [];
       if (typeof within === 'number') {
-        parts.push(`${USER_ALIAS}."last_login" >= NOW() - make_interval(days => ${emit.bind(within)})`);
+        parts.push(
+          `${USER_ALIAS}."last_login" >= NOW() - make_interval(days => ${emit.bind(within)})`,
+        );
       }
       if (typeof stale === 'number') {
         parts.push(
@@ -312,7 +322,7 @@ function compilePredicate(
     }
 
     case AudienceFact.CONTENT_SAVED_TOPIC: {
-      const ids = ((value.topic_ids ?? value.ids ?? []) as string[]);
+      const ids = (value.topic_ids ?? value.ids ?? []) as string[];
       // A reader "likes topic T" because they saved an article whose topic is T —
       // the same derivation `ContentAudienceSubjectService` does, so the estimate
       // and the per-reader check cannot drift apart.
@@ -336,7 +346,9 @@ function compilePredicate(
         );
       }
       if (topics.length) {
-        parts.push(`(cup2."target_type" = 'TOPIC' AND cup2."target_id" IN (${emit.bindList(topics)}))`);
+        parts.push(
+          `(cup2."target_type" = 'TOPIC' AND cup2."target_id" IN (${emit.bindList(topics)}))`,
+        );
       }
       if (!parts.length) return 'FALSE';
       return exists(
@@ -346,7 +358,7 @@ function compilePredicate(
     }
 
     case AudienceFact.JOURNEY_ENROLLED: {
-      const ids = ((value.journey_ids ?? value.ids ?? []) as string[]);
+      const ids = (value.journey_ids ?? value.ids ?? []) as string[];
       return exists(
         `SELECT 1 FROM "content"."content_journey_enrollment" je
          WHERE je."user_id" = ${USER_ALIAS}."user_id"
@@ -361,7 +373,11 @@ function compilePredicate(
   }
 }
 
-function walk(node: AudienceRuleNode, emit: Emitter, ctx: CompileContext): string | null {
+function walk(
+  node: AudienceRuleNode,
+  emit: Emitter,
+  ctx: CompileContext,
+): string | null {
   if ('op' in node) {
     if (node.op === 'NOT') {
       const child = walk(node.child, emit, ctx);
@@ -395,3 +411,30 @@ export function compileRuleToSql(
 
 /** The base query an audience estimate runs over, as a documented string. */
 export const AUDIENCE_BASE_ALIAS = { user: USER_ALIAS, patient: PATIENT_ALIAS };
+
+/**
+ * The join an audience query has to carry whenever a rule reads patient columns.
+ *
+ * `joins` is emitted as raw SQL so the fragments stay readable in the generated
+ * statement, but a QueryBuilder caller cannot splice a raw fragment into its FROM —
+ * it needs the table, alias and condition separately. Exporting them from the same
+ * place that builds the fragment is what keeps the alias contract in one file: a
+ * rule like `{fact:'AGE'}` compiles to SQL that mentions `p`, and a caller that
+ * forgets the join gets `missing FROM-clause entry for table "p"` from PostgreSQL.
+ */
+export const AUDIENCE_PATIENT_JOIN = {
+  // A QueryBuilder can only join an entity or a subquery, never a bare schema
+  // table name, so the fragment is handed over in the subquery form. The columns
+  // the rule reads (date of birth, the completion fields, gender) all come from
+  // that one table, which is why `SELECT *` is enough and nothing else is needed.
+  subquery: `SELECT * FROM "user_profiles"."patients"`,
+  alias: PATIENT_ALIAS,
+  condition: `${PATIENT_ALIAS}."user_id" = ${USER_ALIAS}."user_id"`,
+} as const;
+
+/** True when a compiled rule reads through the patient profile and needs the join. */
+export function needsPatientJoin(
+  compiled: Pick<CompiledRule, 'joins'>,
+): boolean {
+  return compiled.joins.length > 0;
+}

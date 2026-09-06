@@ -64,6 +64,21 @@ function makeService(params: {
   const subjects = { build: jest.fn(async () => ({ content: {} })) };
   const estimates = { estimateForRuleRow: jest.fn(async () => ({ estimated_count: 10 })) };
   const audit = { log: jest.fn(async () => undefined) };
+  // The audience service and the ranking config are what the gate reads the
+  // configured slot ceiling from; the transaction wrapper is exercised by the
+  // e2e suite against a real database, and stubbed here as "run the callback".
+  const audience = {
+    effectiveForArticle: jest.fn(async () => []),
+    listForSubject: jest.fn(async () => []),
+  };
+  const ranking = {
+    resolveWeights: jest.fn(async () => ({ max_active_slots: 3 })),
+  };
+  const dataSource = {
+    transaction: jest.fn(async (work: (manager: unknown) => Promise<unknown>) =>
+      work({ getRepository: () => articles }),
+    ),
+  };
 
   const service = new ContentArticleService(
     asRepo(articles), // content_article
@@ -93,13 +108,29 @@ function makeService(params: {
     asRepo(eligibility),
     asRepo(subjects),
     asRepo(estimates),
+    asRepo(audience),
+    asRepo(ranking),
+    asRepo(dataSource),
     asRepo(audit),
   );
 
-  return { service, article, articles, users, gate, audit };
+  return { service, article, articles, users, gate, audit, audience, dataSource };
 }
 
 describe('content article lifecycle', () => {
+  it('keeps the audience rules out of the reader projection', async () => {
+    const { service } = makeService();
+    const article = await service.findOneOrFail('a1');
+
+    // The admin surface needs the rules to explain an audience; a device does not,
+    // and `effect` / `priority` / `reason` are exactly the targeting internals the
+    // feed contract forbids. One assembly, one switch, so the two cannot drift.
+    const forReader = await service.assemble(article, { includeAudienceRules: false });
+    expect(forReader).not.toHaveProperty('audience_rules');
+    const forAdmin = await service.assemble(article);
+    expect(Array.isArray(forAdmin.audience_rules)).toBe(true);
+  });
+
   it('refuses a slug that another article already owns', async () => {
     const { service, articles } = makeService();
     (articles.count as jest.Mock).mockResolvedValueOnce(1);
@@ -212,6 +243,44 @@ describe('content article lifecycle', () => {
     expect(written.scheduled_by_user_id).toBe('admin-1');
     expect(written.status).toBe(ContentArticleStatus.SCHEDULED);
     expect(written.scheduled_at).toBeInstanceOf(Date);
+  });
+
+  it('runs the publish gate at the scheduling door too', async () => {
+    // The scheduler publishes on its own, so a queue must be held to the same
+    // standard as a manual publish; an article that cannot be published cannot be
+    // scheduled either.
+    const { service } = makeService({
+      article: { status: ContentArticleStatus.APPROVED },
+      gate: { can_publish: false, blocking: ['BODY_REQUIRED'], warnings: [] },
+    });
+    const response = await codeOf(
+      service.schedule({
+        article_id: 'a1',
+        scheduled_at: new Date(Date.now() + 86_400_000).toISOString(),
+        actor_user_id: 'admin-1',
+      }),
+    );
+    expect(response?.error_code).toBe('QUALITY_GATE_FAILED');
+    expect(response?.details).toEqual(expect.arrayContaining(['BODY_REQUIRED']));
+  });
+
+  it('lets a reviewer record the safety decision at the scheduling door', async () => {
+    // Publishing stamps the review; scheduling runs the same gate, so it needs the
+    // same door. Without this, content that has never been published could never be
+    // queued: the stamp it demands could only be written by the publish itself.
+    const { service, articles } = makeService({
+      article: { status: ContentArticleStatus.APPROVED, safety_reviewed_at: null },
+    });
+    await service.schedule({
+      article_id: 'a1',
+      scheduled_at: new Date(Date.now() + 86_400_000).toISOString(),
+      actor_user_id: 'admin-9',
+      safety_review: true,
+    });
+    const written = (articles.save as jest.Mock).mock.calls[0][0] as Record<string, unknown>;
+    expect(written.safety_reviewed_at).toBeInstanceOf(Date);
+    expect(written.safety_reviewed_by).toBe('admin-9');
+    expect(written.status).toBe(ContentArticleStatus.SCHEDULED);
   });
 
   it('reports an unknown status as an input error, not as a silent no-op', async () => {

@@ -10,10 +10,38 @@ import {
   MAX_ACTIVE_SLOTS_PER_ARTICLE,
 } from '../enums/content-slot.enum';
 
+/**
+ * A single reviewable check.
+ *
+ * The gate is expressed as a list of checks rather than as two `if` chains so
+ * the blocking list, the warning list and the score cannot disagree with each
+ * other — there is exactly one place where a check is decided, and everything
+ * the API returns is derived from it. An admin panel can render `checks` directly
+ * instead of parsing error strings.
+ */
+export interface QualityGateCheck {
+  id: string;
+  kind: 'REQUIRED' | 'RECOMMENDED';
+  passed: boolean;
+  note: string | null;
+}
+
 export interface QualityGateResult {
   can_publish: boolean;
   blocking: string[];
   warnings: string[];
+  /**
+   * Share of satisfied checks, required ones weighted double: 0-100, and
+   * advisory. It is a review *signal* for an editorial queue — the publish
+   * decision is `can_publish`, never a threshold on this number, because a
+   * score an admin can game by filling fields is not a safety property.
+   */
+  score: number;
+  required_total: number;
+  required_passed: number;
+  recommended_total: number;
+  recommended_passed: number;
+  checks: QualityGateCheck[];
 }
 
 /**
@@ -21,13 +49,14 @@ export interface QualityGateResult {
  *
  * Blocking conditions are the ones where publishing would either mislead someone
  * about a health topic or offer something the app cannot honour: missing editorial
- * fields, no source, an unresolved mandatory product, a slot that exceeds the
- * three-placement limit, or a safety review that was never recorded while the
- * article talks about a medication.
+ * fields, no source, an unresolved mandatory product, a slot count above the
+ * configured limit, or a safety review that was never recorded while the article
+ * talks about a medication.
  *
- * Warnings are advisory by design — a missing CTA or journey is an editorial
- * choice, and turning those into blockers would push editors to paste filler just
- * to get through the gate, which is worse than an honest warning.
+ * Warnings are advisory by design — a missing CTA, journey, behavioural or
+ * seasonal context is an editorial choice, and turning those into blockers would
+ * push editors to paste filler just to get through the gate, which is worse than
+ * an honest warning.
  */
 export interface QualityGateInput {
   article: ContentArticle;
@@ -59,6 +88,8 @@ export interface QualityGateInput {
   audience: { estimated_count: number } | null;
   /** Product eligibility resolved against the pharmacy inventory. */
   eligible_product_ids: string[];
+  /** From the ranking configuration; defaults to the MVP cap of three. */
+  max_active_slots?: number;
 }
 
 const MEDICATION_MENTION = /دارو|مصرف|قرص|دوز|medication|dose/i;
@@ -67,42 +98,60 @@ const MEDICATION_MENTION = /دارو|مصرف|قرص|دوز|medication|dose/i;
 export class ContentQualityGateService {
   evaluate(input: QualityGateInput): QualityGateResult {
     const { article, links, sources, slots, products, audience, eligible_product_ids } = input;
-    const blocking: string[] = [];
-    const warnings: string[] = [];
+    const checks: QualityGateCheck[] = [];
+    const add = (
+      id: string,
+      kind: QualityGateCheck['kind'],
+      passed: boolean,
+      note: string | null = null,
+    ) => {
+      checks.push({ id, kind, passed, note });
+    };
 
     const missing = (value: string | null | undefined, min = 1) =>
       !value || value.trim().length < min;
 
-    if (missing(article.title, 3)) blocking.push('TITLE_REQUIRED');
-    if (missing(article.summary, 20)) blocking.push('SUMMARY_REQUIRED');
-    if (missing(article.body, 120)) blocking.push('BODY_REQUIRED');
-    if (missing(article.language, 2)) blocking.push('LANGUAGE_REQUIRED');
-    if (!article.author_user_id) blocking.push('AUTHOR_REQUIRED');
-    if (!links.topic_ids.length && !article.main_topic_id) blocking.push('MAIN_TOPIC_REQUIRED');
-    if (!sources.length) blocking.push('SOURCE_REQUIRED');
-    if (sources.some((source) => missing(source.title, 3))) {
-      blocking.push('SOURCE_TITLE_REQUIRED');
-    }
+    add('TITLE_REQUIRED', 'REQUIRED', !missing(article.title, 3));
+    add('SUMMARY_REQUIRED', 'REQUIRED', !missing(article.summary, 20));
+    add('BODY_REQUIRED', 'REQUIRED', !missing(article.body, 120));
+    add('LANGUAGE_REQUIRED', 'REQUIRED', !missing(article.language, 2));
+    add('AUTHOR_REQUIRED', 'REQUIRED', Boolean(article.author_user_id));
+    add(
+      'MAIN_TOPIC_REQUIRED',
+      'REQUIRED',
+      links.topic_ids.length > 0 || Boolean(article.main_topic_id),
+    );
+    add('SOURCE_REQUIRED', 'REQUIRED', sources.length > 0);
+    add(
+      'SOURCE_TITLE_REQUIRED',
+      'REQUIRED',
+      sources.length > 0 && sources.every((source) => !missing(source.title, 3)),
+    );
 
     const hasHealthContext =
-      links.condition_ids.length +
-        links.medication_ids.length +
-        links.symptom_ids.length >
-      0;
-    if (!hasHealthContext) blocking.push('HEALTH_CONTEXT_REQUIRED');
+      links.condition_ids.length + links.medication_ids.length + links.symptom_ids.length > 0;
+    add('HEALTH_CONTEXT_REQUIRED', 'REQUIRED', hasHealthContext);
 
     // An article about medication that no reviewer has signed off is the case the
     // safety review exists for; other content is not gated on it.
     const mentionsMedication =
-      links.medication_ids.length > 0 || MEDICATION_MENTION.test(`${article.title} ${article.summary}`);
-    if (mentionsMedication && !article.safety_reviewed_at) {
-      blocking.push('SAFETY_REVIEW_REQUIRED');
-    }
+      links.medication_ids.length > 0 ||
+      MEDICATION_MENTION.test(`${article.title} ${article.summary}`);
+    add(
+      'SAFETY_REVIEW_REQUIRED',
+      'REQUIRED',
+      !mentionsMedication || Boolean(article.safety_reviewed_at),
+      mentionsMedication ? 'the article talks about medication' : null,
+    );
 
     const enabledSlots = slots.filter((slot) => slot.enabled);
-    if (enabledSlots.length > MAX_ACTIVE_SLOTS_PER_ARTICLE) {
-      blocking.push(`SLOT_LIMIT_${MAX_ACTIVE_SLOTS_PER_ARTICLE}`);
-    }
+    const maxSlots = input.max_active_slots ?? MAX_ACTIVE_SLOTS_PER_ARTICLE;
+    add(
+      `SLOT_LIMIT_${maxSlots}`,
+      'REQUIRED',
+      enabledSlots.length <= maxSlots,
+      `enabled slots: ${enabledSlots.length}, configured limit: ${maxSlots}`,
+    );
 
     // A mandatory slot is a promise the app has to keep: if it holds a product,
     // that product must exist *and* be eligible for this reader, otherwise the
@@ -113,30 +162,87 @@ export class ContentQualityGateService {
       const attached = products.filter(
         (product) => product.slot_id === slot.id && product.enabled,
       );
-      if (!attached.length) {
-        blocking.push(`REQUIRED_SLOT_HAS_NO_TARGET:${slot.id}`);
-        continue;
-      }
-      if (!attached.some((product) => eligible_product_ids.includes(product.id))) {
-        blocking.push(`REQUIRED_PRODUCT_NOT_ELIGIBLE:${slot.id}`);
+      add(
+        `REQUIRED_SLOT_HAS_NO_TARGET:${slot.id}`,
+        'REQUIRED',
+        attached.length > 0,
+        'a required product slot with nothing attached would render as a dead button',
+      );
+      if (attached.length) {
+        add(
+          `REQUIRED_PRODUCT_NOT_ELIGIBLE:${slot.id}`,
+          'REQUIRED',
+          attached.some((product) => eligible_product_ids.includes(product.id)),
+          'no pharmacy can currently supply the medication this slot requires',
+        );
       }
     }
 
-    if (!links.health_goal_ids.length) warnings.push('HEALTH_GOAL_RECOMMENDED');
-    if (!links.treatment_stage_ids.length) warnings.push('TREATMENT_STAGE_RECOMMENDED');
-    if (!enabledSlots.length) warnings.push('CALL_TO_ACTION_RECOMMENDED');
-    if (!products.length) warnings.push('PRODUCT_RECOMMENDED');
-    if (!links.journey_ids.length) warnings.push('JOURNEY_RECOMMENDED');
-    if (missing(article.cover_url)) warnings.push('COVER_RECOMMENDED');
-    if (article.reading_minutes === null || article.reading_minutes === undefined) {
-      warnings.push('READING_TIME_RECOMMENDED');
-    }
-    if (audience === null) {
-      warnings.push('AUDIENCE_UNTARGETED: the article is editorial-only and reaches every reader');
-    } else if (audience.estimated_count === 0) {
-      warnings.push('AUDIENCE_EMPTY: no active reader matches the targeting rules');
-    }
+    add('HEALTH_GOAL_RECOMMENDED', 'RECOMMENDED', links.health_goal_ids.length > 0);
+    add('TREATMENT_STAGE_RECOMMENDED', 'RECOMMENDED', links.treatment_stage_ids.length > 0);
+    add('CALL_TO_ACTION_RECOMMENDED', 'RECOMMENDED', enabledSlots.length > 0);
+    add('PRODUCT_RECOMMENDED', 'RECOMMENDED', products.length > 0);
+    add('JOURNEY_RECOMMENDED', 'RECOMMENDED', links.journey_ids.length > 0);
+    add('COVER_RECOMMENDED', 'RECOMMENDED', !missing(article.cover_url));
+    add(
+      'READING_TIME_RECOMMENDED',
+      'RECOMMENDED',
+      article.reading_minutes !== null && article.reading_minutes !== undefined,
+    );
+    add(
+      'BEHAVIOR_CONTEXT_RECOMMENDED',
+      'RECOMMENDED',
+      (article.behavior_context?.length ?? 0) > 0,
+      'without a behavioural context the article cannot be matched to a reader who needs it now',
+    );
+    add(
+      'TEMPORAL_CONTEXT_RECOMMENDED',
+      'RECOMMENDED',
+      Boolean(article.seasonal_from || article.seasonal_to) ||
+        (article.behavior_context?.length ?? 0) > 0,
+      'a seasonal window or a behavioural context is what tells the ranker when to surface this',
+    );
+    add(
+      'AUDIENCE_UNTARGETED',
+      'RECOMMENDED',
+      audience !== null,
+      'the article is editorial-only and reaches every reader',
+    );
+    add(
+      'AUDIENCE_EMPTY',
+      'RECOMMENDED',
+      audience === null || audience.estimated_count > 0,
+      'no active reader matches the targeting rules',
+    );
 
-    return { can_publish: blocking.length === 0, blocking, warnings };
+    return derive(checks);
   }
+}
+
+/**
+ * One derivation, so `blocking`, `warnings` and `score` are always the same facts
+ * seen three ways.
+ */
+function derive(checks: QualityGateCheck[]): QualityGateResult {
+  const required = checks.filter((check) => check.kind === 'REQUIRED');
+  const recommended = checks.filter((check) => check.kind === 'RECOMMENDED');
+  const required_passed = required.filter((check) => check.passed).length;
+  const recommended_passed = recommended.filter((check) => check.passed).length;
+
+  const total = required.length * 2 + recommended.length;
+  const earned = required_passed * 2 + recommended_passed;
+
+  return {
+    can_publish: required.every((check) => check.passed),
+    blocking: required.filter((check) => !check.passed).map((check) => check.id),
+    warnings: recommended
+      .filter((check) => !check.passed)
+      .map((check) => (check.note ? `${check.id}: ${check.note}` : check.id)),
+    score: total ? Number(((earned / total) * 100).toFixed(2)) : 100,
+    required_total: required.length,
+    required_passed,
+    recommended_total: recommended.length,
+    recommended_passed,
+    checks,
+  };
 }

@@ -3397,6 +3397,20 @@ paths:
         '200': { description: 'Active journey enrolments with the step due today' }
         '401': { description: UnauthorizedException }
 
+  /content/journeys/{id}:
+    get:
+      tags: [content]
+      operationId: contentJourneyView
+      summary: 'A published journey, its steps, and this reader’s place in it'
+      description: 'Step titles, day offsets and the linked article, plus the enrollment of the reader asking, their completed step ids and the step due against the stored anchor date. An unpublished journey answers 404 rather than 403, the way an out-of-audience article does.'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'A published journey, its steps, and this reader’s place in it' }
+        '401': { description: UnauthorizedException }
+        '404': { description: NotFoundException }
+
   /content/journeys/{id}/start:
     post:
       tags: [content]
@@ -3512,6 +3526,21 @@ paths:
       parameters:
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
         - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scheduled_at]
+              properties:
+                scheduled_at:
+                  type: string
+                  format: date-time
+                  description: 'ISO 8601, strictly in the future'
+                safety_review:
+                  type: boolean
+                  description: 'Records the clinical sign-off while queueing the publication; the scheduler runs the publish gate, which demands the review, so this is the door that lets never-published content be scheduled.'
       responses:
         '200': { description: 'Queue a publication time for the sweep' }
         '400': { description: BadRequestException }
@@ -3966,6 +3995,402 @@ paths:
         '401': { description: UnauthorizedException }
         '403': { description: ForbiddenException }
         '404': { description: NotFoundException }
+  # ----------------------------------------------------------- Phase 2: segments
+  # A segment is an audience definition owned by nobody but the segment table, so
+  # content and campaigns can share one definition. Estimates are aggregate-only.
+  /content/admin/segments:
+    get:
+      tags: [content-admin]
+      operationId: adminListSegments
+      summary: 'Reusable audience definitions, with the last estimate snapshot'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: query, name: enabled_only, required: false, schema: { type: boolean } }
+        - { in: query, name: page, required: false, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: per_page, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200': { description: 'Reusable audience definitions, with the last estimate snapshot' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+    post:
+      tags: [content-admin]
+      operationId: adminUpsertSegment
+      summary: 'Create or edit a segment; the rule is validated and costed before it is stored'
+      description:
+        'The rule is a nested AND/OR/NOT tree over registered facts only — no free text and no SQL. A rule that exceeds the depth, group, predicate or query-complexity budget is refused with the reason, and the stored row keeps the aggregate estimate as a snapshot. Pass segment_id to edit.'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'The segment plus the estimate computed for its rule' }
+        '400': { description: 'AUDIENCE_RULE_INVALID, CONTENT_SEGMENT_SLUG_INVALID or AUDIENCE_IDS_UNRESOLVED' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: 'CONTENT_SEGMENT_NOT_FOUND, when segment_id names a segment that is gone' }
+        '409': { description: CONTENT_SEGMENT_SLUG_TAKEN }
+
+  /content/admin/segments/{id}:
+    get:
+      tags: [content-admin]
+      operationId: adminSegmentDetail
+      summary: 'A segment with a fresh estimate and how many articles and campaigns use it'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'A segment with a fresh estimate and how many articles and campaigns use it' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: CONTENT_SEGMENT_NOT_FOUND }
+    delete:
+      tags: [content-admin]
+      operationId: adminDeleteSegment
+      summary: 'Delete a segment, refused while any article or campaign still points at it'
+      description:
+        'A dangling segment reference would turn targeted content into untargeted content silently, so the delete is refused and the caller is told how many subjects still use it.'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'The segment was deleted' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: CONTENT_SEGMENT_NOT_FOUND }
+        '409': { description: CONTENT_SEGMENT_IN_USE }
+
+  /content/admin/segments/{id}/estimate:
+    post:
+      tags: [content-admin]
+      operationId: adminEstimateSegment
+      summary: 'Recount a segment against today''s data; counts and warnings only'
+      description:
+        'Throttled, because counting a population is the only query an admin can make the database run on demand. The stored snapshot is refreshed as a side effect so a list view cannot show a stale number next to a fresh answer, and the request is audited with the resulting count — never with reader identifiers.'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Audience estimate: count, per-role breakdown, warnings, evaluated_at' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: CONTENT_SEGMENT_NOT_FOUND }
+        '429': { description: ThrottlerException }
+
+  # ----------------------------------------------------------- Phase 2: campaigns
+  # Campaign foundation only: targeting, scheduling, activation gate, in-app
+  # placement and counted interactions. No provider sends anything.
+  /content/admin/campaigns:
+    get:
+      tags: [content-admin]
+      operationId: adminListCampaigns
+      summary: 'Campaigns with their content and segment loaded'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: query, name: status, required: false, schema: { enum: [DRAFT, READY, SCHEDULED, ACTIVE, PAUSED, COMPLETED, CANCELED] } }
+        - { in: query, name: placement, required: false, schema: { enum: [HOME_TOP, HOME_CARD, AFTER_ARTICLE, READER_RAIL] } }
+        - { in: query, name: page, required: false, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: per_page, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200': { description: 'Campaigns with their content and segment loaded' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+    post:
+      tags: [content-admin]
+      operationId: adminCreateCampaign
+      summary: 'Create a campaign as DRAFT; a status in the payload is refused, not ignored'
+      description:
+        'Audience rules are not part of this body — they belong to the audience endpoints so that a campaign, an article and a notification ask the same engine. Only the IN_APP channel is offered: no SMS, push or email provider exists in this backend, and promising one here would be a campaign that silently never sends.'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'The created draft campaign' }
+        '400': { description: 'CAMPAIGN_STATUS_ON_CREATE_FORBIDDEN, CAMPAIGN_CHANNEL_INVALID or CAMPAIGN_SLUG_INVALID' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '409': { description: CONTENT_CAMPAIGN_SLUG_TAKEN }
+
+  /content/admin/campaigns/{id}:
+    get:
+      tags: [content-admin]
+      operationId: adminCampaignDetail
+      summary: 'A campaign with its composed audience, estimate and activation blockers'
+      description:
+        'activation.blockers is the same list the status transition computes, so the panel cannot show a green light that the server will refuse.'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'A campaign with its composed audience, estimate and activation blockers' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: CONTENT_CAMPAIGN_NOT_FOUND }
+    # POST rather than PATCH, because that is what every update route in this
+    # module and in the rest of the API already does; the panel must not have to
+    # learn a second convention per feature.
+    post:
+      tags: [content-admin]
+      operationId: adminUpdateCampaign
+      summary: 'Edit campaign fields; status is refused and a terminal campaign is read-only'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'The updated campaign' }
+        '400': { description: CAMPAIGN_STATUS_IMMUTABLE_VIA_UPDATE }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: CONTENT_CAMPAIGN_NOT_FOUND }
+        '409': { description: 'CAMPAIGN_TERMINAL_READONLY, or CAMPAIGN_WINDOW_LOCKED_WHILE_ACTIVE' }
+
+  /content/admin/campaigns/{id}/status:
+    post:
+      tags: [content-admin]
+      operationId: adminChangeCampaignStatus
+      summary: 'The only way a campaign reaches a reader: state machine plus activation gate'
+      description:
+        'Transitions are limited to the documented edges, every move into READY, SCHEDULED or ACTIVE runs the activation gate, and the whole step is one transaction that also writes the audit entry. A refused activation answers with the blocking reasons, e.g. CAMPAIGN_AUDIENCE_UNDEFINED, CAMPAIGN_AUDIENCE_INCLUDE_MISSING, CAMPAIGN_OBJECTIVE_REQUIRED, CAMPAIGN_CONTENT_UNPUBLISHED, CAMPAIGN_WINDOW_EXPIRED, CAMPAIGN_CHANNEL_UNLAUNCHABLE, CAMPAIGN_CTA_DISABLED, CAMPAIGN_PRODUCT_CTA_NOT_SUPPORTED.'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'The campaign in its new state' }
+        '400': { description: CAMPAIGN_STATUS_INVALID }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: CONTENT_CAMPAIGN_NOT_FOUND }
+        '409': { description: 'CAMPAIGN_TRANSITION_FORBIDDEN, CAMPAIGN_STATUS_UNCHANGED or CAMPAIGN_ACTIVATION_BLOCKED' }
+
+  /content/admin/campaigns/{id}/schedule:
+    post:
+      tags: [content-admin]
+      operationId: adminScheduleCampaign
+      summary: 'Set the campaign window and timezone; the window is only gated on activation'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'The campaign with its window written' }
+        '400': { description: 'CAMPAIGN_WINDOW_INVALID or CAMPAIGN_WINDOW_LOCKED_WHILE_ACTIVE' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: CONTENT_CAMPAIGN_NOT_FOUND }
+
+  /content/admin/campaigns/{id}/audience-rules:
+    get:
+      tags: [content-admin]
+      operationId: adminListCampaignAudienceRules
+      summary: 'The campaign''s own INCLUDE and EXCLUDE rules, in evaluation order'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'The campaign''s own INCLUDE and EXCLUDE rules, in evaluation order' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+    post:
+      tags: [content-admin]
+      operationId: adminUpsertCampaignAudienceRule
+      summary: 'Attach an INCLUDE or EXCLUDE rule to a campaign, on the same table as articles'
+      description:
+        'Identical validation to article rules: same facts, same budget, exclusion requires a reason, ids are resolved against the table that owns them, and the row and its audit entry commit together. This is the decoupling that lets a campaign reuse the audience engine rather than grow its own.'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'The stored rule and the audience size it implies' }
+        '400': { description: 'EXCLUSION_REASON_REQUIRED, AUDIENCE_RULE_INVALID or AUDIENCE_IDS_UNRESOLVED' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: 'CONTENT_CAMPAIGN_NOT_FOUND or AUDIENCE_RULE_NOT_FOUND' }
+
+  /content/admin/campaigns/{id}/audience-estimate:
+    post:
+      tags: [content-admin]
+      operationId: adminEstimateCampaignAudience
+      summary: 'Count the campaign audience now, including what it inherits from its segment'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Audience estimate: count, per-role breakdown, warnings, evaluated_at' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: CONTENT_CAMPAIGN_NOT_FOUND }
+        '429': { description: ThrottlerException }
+
+  /content/admin/campaigns/{id}/preview-as-user:
+    post:
+      tags: [content-admin]
+      operationId: adminPreviewCampaignForUser
+      summary: 'What one named reader would see, as a verdict — never a reader list'
+      description:
+        'Runs the reader decision for that reader and returns visible, the reason codes, the matched or excluded rule ids and any blockers. It is the only place a user id may arrive from a client, it is uuid-validated, and the response carries no clinical rows.'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'The reader-visible verdict for this campaign' }
+        '400': { description: 'ValidationErrorException — user_id must be a uuid' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: 'CONTENT_CAMPAIGN_NOT_FOUND or ARTICLE_NOT_FOUND' }
+        '429': { description: ThrottlerException }
+
+  /content/admin/campaigns/{id}/analytics:
+    get:
+      tags: [content-admin]
+      operationId: adminCampaignAnalytics
+      summary: 'Impressions, clicks and dismissals counted from this backend, plus the audience estimate'
+      description:
+        'There is no delivered, sent or opened-elsewhere number here: the backend records what the app reported and can only count that. Product funnels stop before the cart for the same reason — no order table exists.'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Counted interactions, click-through per reader, breakdown by surface and the window' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: CONTENT_CAMPAIGN_NOT_FOUND }
+
+  /content/admin/campaigns/activation/run:
+    post:
+      tags: [content-admin]
+      operationId: adminRunCampaignActivation
+      summary: 'Run the scheduler pass by hand; the same gate as the cron tick'
+      description:
+        'Activates SCHEDULED campaigns whose window has opened and closes ACTIVE ones whose window has closed. A campaign the gate refuses is left where it is and reported with its blockers, because a scheduled entry is not an approval.'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'activated, completed and skipped, with the blockers for each skip' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+
+  /content/admin/audience-rules/validate:
+    post:
+      tags: [content-admin]
+      operationId: adminValidateAudienceRule
+      summary: 'Validate a rule the visual builder is editing: structure, budget, id resolution'
+      description:
+        'Nothing is written and nothing is thrown: the response carries errors, warnings, the facts used and the metrics (predicates, groups, max_depth, joining_facts, complexity against the budget). Pass resolve=true to also check the ids against the tables that own them; unresolved ids come back as a list, not an error.'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'valid, errors, warnings, facts_used, referenced_ids, metrics' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '429': { description: ThrottlerException }
+
+  /content/admin/ranking-config:
+    get:
+      tags: [content-admin]
+      operationId: adminRankingConfig
+      summary: 'The weights and limits in force, including the commercial guardrail'
+      security: [{ bearer: [] }]
+      responses:
+        '200': { description: 'stored config, effective weights, product weight cap, slot-limit bounds and a note' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+    post:
+      tags: [content-admin]
+      operationId: adminUpdateRankingConfig
+      summary: 'Change ranking weights and feed limits centrally; out-of-bounds values are refused'
+      description:
+        'The product weight stays clamped to the cap and to a fifth of the health weight no matter what is stored, and the previous value is written to the audit trail by the service. Slot limits, cooldown and suppression windows move with it, so a feed behaviour is never split between a config row and a constant someone forgot.'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'The effective weights after the change' }
+        '400': { description: 'Ranking weights or limits outside the accepted range' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+
+  /content/campaigns/for-me:
+    get:
+      tags: [content]
+      operationId: readerCampaignsForMe
+      summary: 'Live campaigns for this reader, decided by the same engines as the feed'
+      description:
+        'Status, window, audience, the content''s own exclusions, the reader''s dismissal and the per-user daily cap are all applied here. The response carries the resolved CTA — including whether a fallback was used — so the app renders without asking anything else.'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: query, name: limit, required: false, schema: { type: integer, minimum: 1, maximum: 10 } }
+      responses:
+        '200': { description: 'items, generated_at and candidate_count' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+
+  /content/campaigns/{id}/impression:
+    post:
+      tags: [content]
+      operationId: readerCampaignImpression
+      summary: 'Record that this reader was actually shown the campaign'
+      description:
+        'This count is what the per-user cap is measured against, and it is deduplicated per reader, campaign and day. Impression volume is the closest thing this backend has to a send count, and it is still not one.'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'recorded, with the count for this reader and day' }
+        '401': { description: UnauthorizedException }
+        '404': { description: 'CONTENT_CAMPAIGN_NOT_FOUND or CAMPAIGN_NOT_VISIBLE' }
+        '429': { description: ThrottlerException }
+
+  /content/campaigns/{id}/interaction:
+    post:
+      tags: [content]
+      operationId: readerCampaignInteraction
+      summary: 'CAMPAIGN_CLICK or CAMPAIGN_DISMISS for this reader'
+      description:
+        'Only the three kinds the backend can actually observe are accepted; anything else is a 400 rather than a stored guess. A dismissal is stateful, so the campaign stops appearing for that reader without a rule being rewritten.'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'recorded, with the deduplicated count' }
+        '400': { description: CAMPAIGN_INTERACTION_KIND_INVALID }
+        '401': { description: UnauthorizedException }
+        '404': { description: 'CONTENT_CAMPAIGN_NOT_FOUND or CAMPAIGN_NOT_VISIBLE' }
+        '429': { description: ThrottlerException }
+
+  /content/preferences:
+    get:
+      tags: [content]
+      operationId: readerContentPreferences
+      summary: 'What the backend currently knows about this reader''s content taste'
+      description:
+        'Settings plus every saved, hidden and less-like signal the ranking uses, each with the TTL it carries, so the app shows the same state the ranking acts on instead of reconstructing it from interaction rows.'
+      security: [{ bearer: [] }]
+      responses:
+        '200': { description: 'settings plus the signals in force' }
+        '401': { description: UnauthorizedException }
+    put:
+      tags: [content]
+      operationId: readerReplaceContentPreferences
+      summary: 'Replace personalisation settings; the next feed request obeys them'
+      description:
+        'Values are validated and clamped in the backend. Turning personalisation off is honoured by the ranking, not only remembered: candidates stop being scored against the reader''s own signals. Reader-scoped; there is no route to write somebody else''s preferences.'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'The settings now in force' }
+        '400': { description: 'ValidationErrorException — a field outside its accepted range' }
+        '401': { description: UnauthorizedException }
+
 components:
   securitySchemes:
     bearer:

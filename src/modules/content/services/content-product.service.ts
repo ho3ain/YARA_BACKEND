@@ -7,6 +7,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 
 import { Medication } from '../../../entities/medication/medication.entity';
+import { Pharmacy } from '../../../entities/pharmacy/pharmacy.entity';
+import { PharmacyInventory } from '../../../entities/pharmacy/pharmacy-inventory.entity';
 import { ContentProduct } from '../entities/content-product.entity';
 import { ContentArticle } from '../entities/content-article.entity';
 import { AuditService } from '../../audit/services/audit.service';
@@ -161,12 +163,13 @@ export class ContentProductService {
       .createQueryBuilder('cp')
       .select('inv.medication_id', 'medication_id')
       .addSelect('SUM(GREATEST(inv.total_stock - inv.reserved_stock, 0))', 'available_units')
-      .innerJoin(
-        'pharmacy.pharmacy_inventory',
-        'inv',
-        'inv."medication_id" = cp."medication_id"',
-      )
-      .innerJoin('pharmacy.pharmacies', 'ph', 'ph."pharmacy_id" = inv."pharmacy_id"')
+      // The joined tables are named by their entity classes, not by a
+      // `schema.table` string: a QueryBuilder reads the first argument of a join as
+      // an alias path, so `'pharmacy.pharmacy_inventory'` fails with
+      // `"pharmacy" alias was not found` before the statement is ever sent. FROM
+      // accepts a table name; JOIN does not.
+      .innerJoin(PharmacyInventory, 'inv', 'inv."medication_id" = cp."medication_id"')
+      .innerJoin(Pharmacy, 'ph', 'ph."pharmacy_id" = inv."pharmacy_id"')
       .where('cp."medication_id" IN (:...ids)', { ids: medicationIds })
       .andWhere('ph."is_active" = TRUE')
       .groupBy('inv.medication_id')

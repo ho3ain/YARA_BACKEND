@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import { ContentAudienceRule } from '../entities/content-audience-rule.entity';
+import type { EffectiveAudienceRule } from '../rules/audience-rule.composition';
 import { evaluateRule } from '../rules/rule-evaluator';
 import { ContentReasonCode } from '../enums/content-reason-code.enum';
 import { AudienceFact } from '../enums/audience-fact.enum';
@@ -35,7 +35,7 @@ const FACT_REASON = new Map<AudienceFact, ContentReasonCode>([
   [AudienceFact.PROFILE_COMPLETION, ContentReasonCode.PROFILE_COMPLETION],
   [AudienceFact.CAREGIVER_STATUS, ContentReasonCode.CAREGIVER_RELEVANT],
   [AudienceFact.CONTENT_ENGAGED, ContentReasonCode.BEHAVIOR_RELEVANT],
-  [AudienceFact.JOURNEY_ENROLLED, ContentReasonCode.BEHAVIOR_RELEVANT],
+  [AudienceFact.JOURNEY_ENROLLED, ContentReasonCode.JOURNEY_RELEVANT],
 ]);
 
 function collectFacts(node: AudienceRuleNode, out: Set<AudienceFact>): void {
@@ -51,9 +51,13 @@ function collectFacts(node: AudienceRuleNode, out: Set<AudienceFact>): void {
 export class ContentEligibilityService {
   evaluate(
     subject: AudienceSubject,
-    rules: readonly ContentAudienceRule[],
+    rules: readonly EffectiveAudienceRule[],
     now: Date = new Date(),
   ): EligibilityResult {
+    // Composed input: the subject's own rules plus any segment it inherits, in
+    // the order `rules/audience-rule.composition` decided. Nothing here knows
+    // whether it is judging an article or a campaign, which is what lets the
+    // campaign path reuse this exact decision instead of copying it.
     const active = rules.filter((rule) => rule.enabled && rule.rule);
 
     const excluded_by = active

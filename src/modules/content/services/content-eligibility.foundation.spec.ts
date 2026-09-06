@@ -2,7 +2,7 @@ import { ContentEligibilityService } from './content-eligibility.service';
 import { AudienceFact } from '../enums/audience-fact.enum';
 import { ContentReasonCode } from '../enums/content-reason-code.enum';
 import { subjectFixture } from '../spec-fixtures';
-import type { ContentAudienceRule } from '../entities/content-audience-rule.entity';
+import type { EffectiveAudienceRule } from '../rules/audience-rule.composition';
 
 /**
  * The gate every card passes through before it can be scored.
@@ -19,16 +19,16 @@ import type { ContentAudienceRule } from '../entities/content-audience-rule.enti
 const NOW = new Date('2026-09-06T12:00:00Z');
 const service = new ContentEligibilityService();
 
-function rule(partial: Partial<ContentAudienceRule>): ContentAudienceRule {
+function rule(partial: Partial<EffectiveAudienceRule>): EffectiveAudienceRule {
   return {
     id: 'rule-1',
-    name: 'rule',
     effect: 'INCLUDE',
-    enabled: true,
-    priority: 100,
     reason: null,
+    priority: 100,
+    enabled: true,
+    origin: 'ARTICLE',
     ...partial,
-  } as ContentAudienceRule;
+  } as EffectiveAudienceRule;
 }
 
 describe('content eligibility', () => {
