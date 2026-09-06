@@ -8,6 +8,7 @@ import { ERASE_CONFIRM_PHRASE } from '../dto/erase-account-data.dto';
 import type { MedicalAuditLog } from 'src/entities/audit/medical-audit-log.entity';
 import type { DataInventoryService } from './dataInventory.service';
 import type { VerificationChallengeService } from '../../security/services/verificationChallenge.service';
+import type { AuthService } from '../../auth/auth.service';
 import type { User } from 'src/entities/auth/user.entity';
 import type { DataSource, Repository } from 'typeorm';
 
@@ -68,6 +69,13 @@ function setup(input: {
   };
   const audit = { create: jest.fn((value: unknown) => value), save: jest.fn() };
   const challenges = { consumeVerifier: jest.fn().mockResolvedValue(undefined) };
+  // The password half of the second factor is delegated on purpose: the stored digest
+  // covers `password + salt`, so this service must not own a comparison rule of its own.
+  const auth = {
+    verifyPassword: jest.fn(async (_user: unknown, password: string) =>
+      password === 'a-real-password',
+    ),
+  };
 
   const service = new AccountEraseService(
     inventory as unknown as DataInventoryService,
@@ -75,9 +83,10 @@ function setup(input: {
     users as unknown as Repository<User>,
     audit as unknown as Repository<MedicalAuditLog>,
     challenges as unknown as VerificationChallengeService,
+    auth as unknown as AuthService,
   );
 
-  return { service, run, audit, challenges, inventory };
+  return { service, run, audit, challenges, inventory, auth };
 }
 
 describe('account erasure', () => {
@@ -172,5 +181,30 @@ describe('account erasure', () => {
       response: { code: 'INVALID_CREDENTIALS' },
     });
     expect(run).toHaveLength(0);
+  });
+
+  it('checks a supplied password through AuthService, and refuses when it does not verify', async () => {
+    const { service, run, auth } = setup({ secondFactor: 'password' });
+
+    await service.erase('u1', {
+      confirm_text: ERASE_CONFIRM_PHRASE,
+      password: 'a-real-password',
+    });
+    expect(auth.verifyPassword).toHaveBeenCalledWith(
+      expect.objectContaining({ user_id: 'u1' }),
+      'a-real-password',
+    );
+
+    auth.verifyPassword.mockResolvedValueOnce(false);
+    await expect(
+      service.erase('u1', { confirm_text: ERASE_CONFIRM_PHRASE, password: 'wrong' }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    // A refused second factor must not have touched a single row.
+    const after = setup({ secondFactor: 'password' });
+    after.auth.verifyPassword.mockResolvedValue(false);
+    await after.service
+      .erase('u1', { confirm_text: ERASE_CONFIRM_PHRASE, password: 'wrong' })
+      .catch(() => undefined);
+    expect(after.run).toHaveLength(0);
   });
 });

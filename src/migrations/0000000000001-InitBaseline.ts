@@ -12,6 +12,12 @@
  *     step (see `for share/phase-2-db-safety-report.md` §
  *     DBMIG-002).
  *   - This placeholder exists so that `typeorm migration:run` and
+ *     `migration:show` can run at all. The class name ends in `1`, not `0`:
+ *     `MigrationExecutor.getMigrations()` reads the timestamp out of the last 13
+ *     characters of the name and rejects a name whose timestamp is falsy, so a
+ *     zero-padded baseline made every CLI migration command throw
+ *     "InitBaseline0000000000000 migration name is wrong" before touching the
+ *     database — which is how an unrunnable migration chain stayed unnoticed.
  *     `typeorm migration:show` work correctly: they need at least
  *     one migration in the directory to avoid "no migrations found"
  *     errors, and the migrations table needs a row to mark the
@@ -33,8 +39,8 @@
  */
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class InitBaseline0000000000000 implements MigrationInterface {
-  name = 'InitBaseline0000000000000';
+export class InitBaseline0000000000001 implements MigrationInterface {
+  name = 'InitBaseline0000000000001';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     // No-op: baseline schema was created by `synchronize: true`

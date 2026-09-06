@@ -104,13 +104,30 @@ export class DataInventoryService {
   }
 
   /** Row counts per table, skipping empty tables so payloads stay small. */
+  /**
+   * `::text` on both sides is load-bearing, not style.
+   *
+   * The inventory is discovered from `information_schema`, so it walks whatever
+   * columns are called `user_id` / `patient_id` in the owner schemas — and across the
+   * history of this database those columns are not all of one type: several older
+   * tables store the owner as `varchar` while the newer ones use `uuid`. Comparing a
+   * varchar column with a `uuid[]` array is not a coercion Postgres will do for you;
+   * it answers `operator does not exist: character varying = uuid`, which took down
+   * `GET /account/data/manifest`, the erasure preview and — because the same
+   * predicate is used by the delete pass — the erasure itself for any account that
+   * owned a row in such a table. Measured against the real schema, not inferred.
+   *
+   * Text comparison is the narrow fix: both `uuid` and `varchar` project to the same
+   * canonical lowercase form, and the ids on this path always come from
+   * `auth.users.user_id` / `user_profiles.patients.patient_id` themselves.
+   */
   async counts(owners: OwnerIds): Promise<InventoryEntry[]> {
     const out: InventoryEntry[] = [];
     for (const table of await this.discoverTables()) {
       const ids = table.owner === 'user' ? [owners.user_id] : owners.patient_ids;
       if (ids.length === 0) continue;
       const [{ count }] = await this.dataSource.query<[{ count: string }]>(
-        `SELECT COUNT(*)::text AS count FROM "${table.schema}"."${table.table}" WHERE "${table.column}" = ANY($1::uuid[])`,
+        `SELECT COUNT(*)::text AS count FROM "${table.schema}"."${table.table}" WHERE "${table.column}"::text = ANY($1::text[])`,
         [ids],
       );
       const value = Number(count);
@@ -135,7 +152,7 @@ export class DataInventoryService {
       if (ids.length === 0) continue;
 
       const rows = await this.dataSource.query<Array<Record<string, unknown>>>(
-        `SELECT * FROM "${table.schema}"."${table.table}" WHERE "${table.column}" = ANY($1::uuid[]) LIMIT $2`,
+        `SELECT * FROM "${table.schema}"."${table.table}" WHERE "${table.column}"::text = ANY($1::text[]) LIMIT $2`,
         [ids, limitPerTable],
       );
       if (rows.length === 0) continue;
@@ -169,7 +186,7 @@ export class DataInventoryService {
       if (ids.length === 0) continue;
       statements.push({
         table: `${table.schema}.${table.table}`,
-        sql: `DELETE FROM "${table.schema}"."${table.table}" WHERE "${table.column}" = ANY($1::uuid[])`,
+        sql: `DELETE FROM "${table.schema}"."${table.table}" WHERE "${table.column}"::text = ANY($1::text[])`,
         params: [ids],
       });
     }

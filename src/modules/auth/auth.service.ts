@@ -239,6 +239,21 @@ export class AuthService {
     return { message: 'Pharmacist account created successfully.' };
   }
 
+  /**
+   * The single place an account's password digest is checked.
+   *
+   * Registration stores `bcrypt(password + salt)`, so any comparison that forgets the
+   * salt can never match a real account. That is not a hypothetical: the erasure
+   * second factor used to call `bcrypt.compare(password, hash)` on its own and
+   * therefore rejected every correct password, which in practice meant a user could not
+   * delete their own data. Both paths now go through this method, so the rule has one
+   * owner.
+   */
+  async verifyPassword(user: User, password: string): Promise<boolean> {
+    if (!user.password_hash || !user.salt) return false;
+    return bcrypt.compare(password + user.salt, user.password_hash);
+  }
+
   async validateUser(email: string, password: string): Promise<User> {
     const user = await this.users.findOne({
       where: { email },
@@ -252,10 +267,7 @@ export class AuthService {
       throw new InternalServerErrorException('User hash or salt missing');
     }
 
-    const isValid = await bcrypt.compare(
-      password + user.salt,
-      user.password_hash,
-    );
+    const isValid = await this.verifyPassword(user, password);
 
     if (!isValid) {
       throw new UnauthorizedException('Invalid email or password');

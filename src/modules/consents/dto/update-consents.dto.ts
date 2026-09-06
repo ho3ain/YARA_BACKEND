@@ -8,7 +8,7 @@ import {
   IsEnum,
   IsIn,
   IsOptional,
-  IsString,
+  IsNotEmpty, IsString,
   MaxLength,
   ValidateNested,
 } from 'class-validator';
@@ -30,6 +30,10 @@ export class ConsentChangeDto {
    */
   @ApiProperty({ example: 'v1.1' })
   @IsString()
+  // Non-empty is part of what makes this field mean something: an empty or blank
+  // version would be stored as a decision about no text at all, which is exactly the
+  // thing the field exists to prevent. Enforced here rather than trusted from the UI.
+  @IsNotEmpty()
   @MaxLength(32)
   policy_version!: string;
 }

@@ -7,13 +7,13 @@ import {
 } from '@nestjs/common';
 import { DataSource, Repository } from 'typeorm';
 import { InjectRepository } from '@nestjs/typeorm';
-import * as bcrypt from 'bcrypt';
 
 import { MedicalAuditLog } from '../../../entities/audit/medical-audit-log.entity';
 import { User } from '../../../entities/auth/user.entity';
 import { ERASE_CONFIRM_PHRASE } from '../dto/erase-account-data.dto';
 import { DataInventoryService } from './dataInventory.service';
 import { VerificationChallengeService } from '../../security/services/verificationChallenge.service';
+import { AuthService } from '../../auth/auth.service';
 
 /**
  * Permanent erasure of everything the server holds about one account.
@@ -49,6 +49,7 @@ export class AccountEraseService {
     @InjectRepository(MedicalAuditLog)
     private readonly audit: Repository<MedicalAuditLog>,
     private readonly challenges: VerificationChallengeService,
+    private readonly auth: AuthService,
   ) {}
 
   async preview(userId: string): Promise<{
@@ -150,7 +151,11 @@ export class AccountEraseService {
     input: { password?: string; challenge_verifier?: string },
   ): Promise<void> {
     if (user.password_hash && input.password) {
-      const ok = await bcrypt.compare(input.password, user.password_hash);
+      // Deliberately `AuthService.verifyPassword` rather than a local `bcrypt.compare`:
+      // the stored digest covers `password + salt`, and an isolated comparison of the
+      // bare password is what made this second factor impossible to satisfy — a correct
+      // password answered 401, and the erasure request died there.
+      const ok = await this.auth.verifyPassword(user, input.password);
       if (!ok) throw new UnauthorizedException({ code: 'INVALID_CREDENTIALS' });
       return;
     }

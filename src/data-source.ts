@@ -162,6 +162,8 @@ dotenv.config();
  * entities without booting the NestJS app, which is essential for
  * `migration:generate` and `migration:run` in CI.
  */
+import { MedicalCondition } from './entities/medication/medical-condition.entity';
+
 export const ENTITIES = [
   // Personalised content platform (schema `content`): editorial surface, audience
   // rules, segments, campaigns, slots, products, journeys and reader signals.
@@ -277,6 +279,7 @@ export const ENTITIES = [
   PatientCaregiver,
   Patient,
   Pharmacist,
+  MedicalCondition,
 ];
 
 export const dataSourceOptions: DataSourceOptions = {
