@@ -37,6 +37,10 @@ servers:
     description: Local development
 
 tags:
+  - name: content
+    description: 'Personalised content platform: feed, article detail, reader signals (mobile app)'
+  - name: content-admin
+    description: 'Content administration: articles, workflow, targeting, slots, products, journeys (admin panel)'
   - name: auth
     description: Authentication & user session
   - name: userProfile
@@ -3202,6 +3206,766 @@ paths:
         '200': { description: '{ provider, observations_removed, status }' }
         '404': { description: CONNECTOR_NOT_FOUND }
 
+
+  /content/for-me:
+    get:
+      tags: [content]
+      operationId: contentForMe
+      summary: 'Personalised feed: three to seven cards, ordered by the backend'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: query, name: page, required: false, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: limit, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200': { description: 'Personalised feed: three to seven cards, ordered by the backend' }
+        '401': { description: UnauthorizedException }
+
+  /content/articles:
+    get:
+      tags: [content]
+      operationId: contentListArticles
+      summary: 'Browse published articles with topic or title filters'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: query, name: page, required: false, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: limit, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { in: query, name: status, required: false, schema: { type: string, enum: [DRAFT, READY_FOR_REVIEW, APPROVED, SCHEDULED, PUBLISHED, ARCHIVED] } }
+        - { in: query, name: search, required: false, schema: { type: string, maxLength: 120 } }
+        - { in: query, name: topic_id, required: false, schema: { type: string, format: uuid } }
+        - { in: query, name: language, required: false, schema: { type: string, maxLength: 10 } }
+      responses:
+        '200': { description: 'Browse published articles with topic or title filters' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+
+  /content/articles/{id}:
+    get:
+      tags: [content]
+      operationId: contentArticleDetail
+      summary: 'Article detail: body, sources, resolved slots, products, journey, why-this'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Article detail: body, sources, resolved slots, products, journey, why-this' }
+        '401': { description: UnauthorizedException }
+        '404': { description: NotFoundException }
+
+  /content/articles/{id}/impression:
+    post:
+      tags: [content]
+      operationId: contentRecordImpression
+      summary: 'Record that a card was actually seen'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Record that a card was actually seen' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '429': { description: ThrottlerException }
+
+  /content/articles/{id}/interaction:
+    post:
+      tags: [content]
+      operationId: contentRecordInteraction
+      summary: 'OPEN / READ / HELPFUL / PRODUCT_CLICK / ACTION_CLICK / JOURNEY_START'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'OPEN / READ / HELPFUL / PRODUCT_CLICK / ACTION_CLICK / JOURNEY_START' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '429': { description: ThrottlerException }
+
+  /content/articles/{id}/save:
+    post:
+      tags: [content]
+      operationId: contentSaveArticle
+      summary: 'Save an article for later'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Save an article for later' }
+        '401': { description: UnauthorizedException }
+        '404': { description: NotFoundException }
+
+  /content/articles/{id}/unsave:
+    post:
+      tags: [content]
+      operationId: contentUnsaveArticle
+      summary: 'Remove a saved article'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Remove a saved article' }
+        '401': { description: UnauthorizedException }
+        '404': { description: NotFoundException }
+
+  /content/articles/{id}/hide:
+    post:
+      tags: [content]
+      operationId: contentHideArticle
+      summary: 'Never show this article to me again'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Never show this article to me again' }
+        '401': { description: UnauthorizedException }
+        '404': { description: NotFoundException }
+
+  /content/articles/{id}/less-like-this:
+    post:
+      tags: [content]
+      operationId: contentLessLikeArticle
+      summary: 'Negative signal: cools the article and its topics for sixty days'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Negative signal: cools the article and its topics for sixty days' }
+        '401': { description: UnauthorizedException }
+        '404': { description: NotFoundException }
+
+  /content/articles/{id}/feedback:
+    post:
+      tags: [content]
+      operationId: contentArticleFeedback
+      summary: 'Helpful or not helpful, with a reason code'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Helpful or not helpful, with a reason code' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '404': { description: NotFoundException }
+        '429': { description: ThrottlerException }
+
+  /content/saved:
+    get:
+      tags: [content]
+      operationId: contentSavedList
+      summary: 'The saved articles of the authenticated reader'
+      security: [{ bearer: [] }]
+      parameters:
+      responses:
+        '200': { description: 'The saved articles of the authenticated reader' }
+        '401': { description: UnauthorizedException }
+
+  /content/settings:
+    get:
+      tags: [content]
+      operationId: contentSettingsRead
+      summary: 'Personalisation and frequency-cap settings'
+      security: [{ bearer: [] }]
+      parameters:
+      responses:
+        '200': { description: 'Personalisation and frequency-cap settings' }
+        '401': { description: UnauthorizedException }
+    post:
+      tags: [content]
+      operationId: contentSettingsUpdate
+      summary: 'Update the personalisation opt-out and the caps'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Update the personalisation opt-out and the caps' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+
+  /content/journeys/active:
+    get:
+      tags: [content]
+      operationId: contentActiveJourneys
+      summary: 'Active journey enrolments with the step due today'
+      security: [{ bearer: [] }]
+      parameters:
+      responses:
+        '200': { description: 'Active journey enrolments with the step due today' }
+        '401': { description: UnauthorizedException }
+
+  /content/journeys/{id}/start:
+    post:
+      tags: [content]
+      operationId: contentStartJourney
+      summary: 'Join a published journey; a second call returns the existing enrolment'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '201': { description: 'Join a published journey; a second call returns the existing enrolment' }
+        '401': { description: UnauthorizedException }
+        '404': { description: NotFoundException }
+        '409': { description: ConflictException }
+
+  /content/journeys/progress:
+    post:
+      tags: [content]
+      operationId: contentCompleteJourneyStep
+      summary: 'Complete a journey step, with the schedule checked server-side'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Complete a journey step, with the schedule checked server-side' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '404': { description: NotFoundException }
+
+  /content/admin/articles:
+    get:
+      tags: [content-admin]
+      operationId: adminListArticles
+      summary: 'Admin article list with status, topic and language filters'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: query, name: page, required: false, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: limit, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { in: query, name: status, required: false, schema: { type: string, enum: [DRAFT, READY_FOR_REVIEW, APPROVED, SCHEDULED, PUBLISHED, ARCHIVED] } }
+        - { in: query, name: sort, required: false, schema: { type: string, enum: [published_at, updated_at, title] } }
+        - { in: query, name: order, required: false, schema: { type: string, enum: [ASC, DESC] } }
+        - { in: query, name: search, required: false, schema: { type: string, maxLength: 120 } }
+        - { in: query, name: topic_id, required: false, schema: { type: string, format: uuid } }
+        - { in: query, name: language, required: false, schema: { type: string, maxLength: 10 } }
+      responses:
+        '200': { description: 'Admin article list with status, topic and language filters' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+    post:
+      tags: [content-admin]
+      operationId: adminCreateArticle
+      summary: 'Create a DRAFT article with links and sources'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '201': { description: 'Create a DRAFT article with links and sources' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '409': { description: ConflictException }
+
+  /content/admin/articles/{id}:
+    get:
+      tags: [content-admin]
+      operationId: adminGetArticle
+      summary: 'Full assembled article for editing'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Full assembled article for editing' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: NotFoundException }
+    post:
+      tags: [content-admin]
+      operationId: adminUpdateArticle
+      summary: 'Update content or links; live articles are locked'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Update content or links; live articles are locked' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '409': { description: ConflictException }
+
+  /content/admin/articles/{id}/status:
+    post:
+      tags: [content-admin]
+      operationId: adminChangeArticleStatus
+      summary: 'Move along the workflow; publishing runs the quality gate'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Move along the workflow; publishing runs the quality gate' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '409': { description: ConflictException }
+
+  /content/admin/articles/{id}/schedule:
+    post:
+      tags: [content-admin]
+      operationId: adminScheduleArticle
+      summary: 'Queue a publication time for the sweep'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Queue a publication time for the sweep' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+
+  /content/admin/articles/{id}/quality-gate:
+    post:
+      tags: [content-admin]
+      operationId: adminArticleQualityGate
+      summary: 'Run the publish gate without changing anything'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Run the publish gate without changing anything' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: NotFoundException }
+
+  /content/admin/publications/run:
+    post:
+      tags: [content-admin]
+      operationId: adminRunPublications
+      summary: 'Promote due scheduled articles now'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Promote due scheduled articles now' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+
+  /content/admin/articles/{id}/audience-rules:
+    get:
+      tags: [content-admin]
+      operationId: adminListAudienceRules
+      summary: 'Audience and exclusion rules attached to an article'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Audience and exclusion rules attached to an article' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: NotFoundException }
+    post:
+      tags: [content-admin]
+      operationId: adminUpsertAudienceRule
+      summary: 'Create or edit an INCLUDE or EXCLUDE rule, with its audience size'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Create or edit an INCLUDE or EXCLUDE rule, with its audience size' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+
+  /content/admin/audience-rules/{rule_id}:
+    delete:
+      tags: [content-admin]
+      operationId: adminDeleteAudienceRule
+      summary: 'Delete a targeting rule'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: rule_id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Delete a targeting rule' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: NotFoundException }
+
+  /content/admin/audience-rules/estimate:
+    post:
+      tags: [content-admin]
+      operationId: adminEstimateAudienceRule
+      summary: 'Audience size for an unsaved rule; counts only'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Audience size for an unsaved rule; counts only' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '429': { description: ThrottlerException }
+
+  /content/admin/articles/{id}/audience-estimate:
+    get:
+      tags: [content-admin]
+      operationId: adminEstimateArticleAudience
+      summary: 'Audience size for each rule of an article'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Audience size for each rule of an article' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: NotFoundException }
+
+  /content/admin/articles/{id}/preview-as-user:
+    post:
+      tags: [content-admin]
+      operationId: adminPreviewAsUser
+      summary: 'Preview as a specific reader, without publishing'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Preview as a specific reader, without publishing' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: NotFoundException }
+
+  /content/admin/articles/{id}/slots:
+    get:
+      tags: [content-admin]
+      operationId: adminListSlots
+      summary: 'Slot placements for an article'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Slot placements for an article' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: NotFoundException }
+    post:
+      tags: [content-admin]
+      operationId: adminUpsertSlot
+      summary: 'Attach an action to a position; at most three are enabled'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Attach an action to a position; at most three are enabled' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+
+  /content/admin/slots/{slot_id}:
+    delete:
+      tags: [content-admin]
+      operationId: adminDeleteSlot
+      summary: 'Remove a placement'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: slot_id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Remove a placement' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: NotFoundException }
+
+  /content/admin/actions:
+    get:
+      tags: [content-admin]
+      operationId: adminListActions
+      summary: 'Reusable content actions'
+      security: [{ bearer: [] }]
+      parameters:
+      responses:
+        '200': { description: 'Reusable content actions' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+    post:
+      tags: [content-admin]
+      operationId: adminCreateAction
+      summary: 'Define a reusable content action'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '201': { description: 'Define a reusable content action' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+
+  /content/admin/articles/{id}/products:
+    get:
+      tags: [content-admin]
+      operationId: adminListProducts
+      summary: 'Product context attached to an article'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Product context attached to an article' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: NotFoundException }
+    post:
+      tags: [content-admin]
+      operationId: adminAttachProduct
+      summary: 'Attach a real medication as the product context'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Attach a real medication as the product context' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+
+  /content/admin/products/{product_id}:
+    delete:
+      tags: [content-admin]
+      operationId: adminDetachProduct
+      summary: 'Detach a product'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: product_id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Detach a product' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: NotFoundException }
+
+  /content/admin/taxonomy/limits:
+    get:
+      tags: [content-admin]
+      operationId: adminTaxonomyLimits
+      summary: 'The structural budget of the rule language and the facts it supports'
+      security: [{ bearer: [] }]
+      parameters:
+      responses:
+        '200': { description: 'The structural budget of the rule language and the facts it supports' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+
+  /content/admin/topics:
+    get:
+      tags: [content-admin]
+      operationId: adminListTopics
+      summary: 'List topics'
+      security: [{ bearer: [] }]
+      parameters:
+      responses:
+        '200': { description: 'List topics' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+    post:
+      tags: [content-admin]
+      operationId: adminCreateTopic
+      summary: 'Create a topic'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '201': { description: 'Create a topic' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '409': { description: ConflictException }
+
+  /content/admin/topics/{id}:
+    post:
+      tags: [content-admin]
+      operationId: adminUpdateTopic
+      summary: 'Update or retire a topic'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Update or retire a topic' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: NotFoundException }
+    delete:
+      tags: [content-admin]
+      operationId: adminDeleteTopic
+      summary: 'Delete a topic no article references'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Delete a topic no article references' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: NotFoundException }
+
+  /content/admin/tags:
+    get:
+      tags: [content-admin]
+      operationId: adminListTags
+      summary: 'List tags'
+      security: [{ bearer: [] }]
+      parameters:
+      responses:
+        '200': { description: 'List tags' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+    post:
+      tags: [content-admin]
+      operationId: adminCreateTag
+      summary: 'Create a tag'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '201': { description: 'Create a tag' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '409': { description: ConflictException }
+
+  /content/admin/health-goals:
+    get:
+      tags: [content-admin]
+      operationId: adminListGoals
+      summary: 'List health goals'
+      security: [{ bearer: [] }]
+      parameters:
+      responses:
+        '200': { description: 'List health goals' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+    post:
+      tags: [content-admin]
+      operationId: adminCreateGoal
+      summary: 'Create a health goal'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '201': { description: 'Create a health goal' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '409': { description: ConflictException }
+
+  /content/admin/treatment-stages:
+    get:
+      tags: [content-admin]
+      operationId: adminListStages
+      summary: 'List treatment stages'
+      security: [{ bearer: [] }]
+      parameters:
+      responses:
+        '200': { description: 'List treatment stages' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+    post:
+      tags: [content-admin]
+      operationId: adminCreateStage
+      summary: 'Create a treatment stage'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '201': { description: 'Create a treatment stage' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '409': { description: ConflictException }
+
+  /content/admin/journeys:
+    get:
+      tags: [content-admin]
+      operationId: adminListJourneys
+      summary: 'List journeys'
+      security: [{ bearer: [] }]
+      parameters:
+      responses:
+        '200': { description: 'List journeys' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+    post:
+      tags: [content-admin]
+      operationId: adminCreateJourney
+      summary: 'Create a journey'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '201': { description: 'Create a journey' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '409': { description: ConflictException }
+
+  /content/admin/journeys/{id}:
+    get:
+      tags: [content-admin]
+      operationId: adminGetJourney
+      summary: 'A journey with its steps'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'A journey with its steps' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: NotFoundException }
+
+  /content/admin/journeys/{id}/steps:
+    post:
+      tags: [content-admin]
+      operationId: adminAddJourneyStep
+      summary: 'Add a step with a day offset and exactly one target'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '201': { description: 'Add a step with a day offset and exactly one target' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: NotFoundException }
+
+  /content/admin/journeys/{id}/publish:
+    post:
+      tags: [content-admin]
+      operationId: adminPublishJourney
+      summary: 'Publish a journey once it has steps'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Publish a journey once it has steps' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: NotFoundException }
+
+  /content/admin/articles/{id}/analytics:
+    get:
+      tags: [content-admin]
+      operationId: adminArticleAnalytics
+      summary: 'Interaction volume for one article; counts only'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Interaction volume for one article; counts only' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: NotFoundException }
 components:
   securitySchemes:
     bearer:

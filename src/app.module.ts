@@ -30,6 +30,7 @@ import { RoutineModule } from './modules/routine/routine.module';
 
 import { SecurityModule, IdempotencyMiddleware } from './modules/security/security.module';
 import { ConsentsModule } from './modules/consents/consents.module';
+import { ContentModule } from './modules/content/content.module';
 import { AccountDataModule } from './modules/account-data/account-data.module';
 import { HealthConnectionModule } from './modules/health-connection/health-connection.module';
 import { DbContextMiddleware } from './modules/security/middleware/db-context.middleware';
@@ -66,6 +67,7 @@ import { LoggingModule } from './utils/logging.module';
     // health-connector state model. All three are account-scoped and authorised
     // by the same JWT guard chain the rest of the API uses.
     ConsentsModule,
+    ContentModule,
     AccountDataModule,
     HealthConnectionModule,
 
