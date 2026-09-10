@@ -65,6 +65,8 @@ import { User } from './entities/auth/user.entity';
 import { ChatConversation } from './entities/communication/chat-conversation.entity';
 import { ChatMessage } from './entities/communication/chat-message.entity';
 import { ConversationParticipant } from './entities/communication/conversation-participant.entity';
+import { SupportCategory } from './entities/communication/support-taxonomy.entity';
+import { SupportTicketEvent } from './entities/communication/support-taxonomy.entity';
 import { Connection } from './modules/connection/entities/connection.entity';
 import { ConnectionAudit } from './modules/connection/entities/connectionAudit.entity';
 import { ConnectionRequest } from './modules/connection/entities/connectionRequest.entity';
@@ -119,7 +121,10 @@ import { CaregiverInvite } from './entities/user-profiles/caregiver-invite.entit
 import { Caregiver } from './entities/user-profiles/caregiver.entity';
 import { PatientCaregiverAuditLog } from './entities/user-profiles/patient-caregiver-audit-logs.entity';
 import { PatientCaregiver } from './entities/user-profiles/patient-caregiver.entity';
-import { ContentArticle, ContentArticleSource } from './modules/content/entities/content-article.entity';
+import {
+  ContentArticle,
+  ContentArticleSource,
+} from './modules/content/entities/content-article.entity';
 import {
   ContentArticleCondition,
   ContentArticleHealthGoal,
@@ -129,7 +134,10 @@ import {
   ContentArticleTopic,
   ContentArticleTreatmentStage,
 } from './modules/content/entities/content-article-link.entity';
-import { ContentAction, ContentActionSlot } from './modules/content/entities/content-action.entity';
+import {
+  ContentAction,
+  ContentActionSlot,
+} from './modules/content/entities/content-action.entity';
 import { ContentAudienceRule } from './modules/content/entities/content-audience-rule.entity';
 import { ContentCampaign } from './modules/content/entities/content-campaign.entity';
 import { ContentSegment } from './modules/content/entities/content-segment.entity';
@@ -142,7 +150,10 @@ import {
 } from './modules/content/entities/content-journey.entity';
 import { ContentProduct } from './modules/content/entities/content-product.entity';
 import { ContentInteraction } from './modules/content/entities/content-interaction.entity';
-import { ContentUserPreference, ContentUserSettings } from './modules/content/entities/content-preference.entity';
+import {
+  ContentUserPreference,
+  ContentUserSettings,
+} from './modules/content/entities/content-preference.entity';
 import { ContentRankingConfig } from './modules/content/entities/content-ranking-config.entity';
 import {
   ContentHealthGoal,
@@ -219,6 +230,8 @@ export const ENTITIES = [
   ChatConversation,
   ChatMessage,
   ConversationParticipant,
+  SupportCategory,
+  SupportTicketEvent,
   Connection,
   ConnectionAudit,
   ConnectionRequest,
@@ -309,7 +322,9 @@ export const dataSourceOptions: DataSourceOptions = {
   // Logging: keep CLI output readable. Use 'error' for prod,
   // override via env if needed.
   logging:
-    process.env.DB_LOGGING === 'true' ? 'all' : ['error', 'migration', 'schema'],
+    process.env.DB_LOGGING === 'true'
+      ? 'all'
+      : ['error', 'migration', 'schema'],
 
   // Connection pool defaults. Phase 2 / DBCONN-01.
   extra: {
@@ -317,8 +332,7 @@ export const dataSourceOptions: DataSourceOptions = {
     idleTimeoutMillis: Number(process.env.DB_POOL_IDLE_MS) || 30000,
     connectionTimeoutMillis: Number(process.env.DB_POOL_ACQUIRE_MS) || 5000,
     // Statement timeout (ms) — prevents runaway queries.
-    statement_timeout:
-      Number(process.env.DB_STATEMENT_TIMEOUT_MS) || 30000,
+    statement_timeout: Number(process.env.DB_STATEMENT_TIMEOUT_MS) || 30000,
   },
 };
 

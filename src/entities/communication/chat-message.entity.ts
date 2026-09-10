@@ -1,18 +1,41 @@
 import {
-  Entity,
-  PrimaryColumn,
+  Check,
   Column,
+  Entity,
   Index,
-  ManyToOne,
   JoinColumn,
+  ManyToOne,
+  PrimaryColumn,
 } from 'typeorm';
+
 import { ChatConversation } from './chat-conversation.entity';
 import { User } from '../auth/user.entity';
 
+/**
+ * OPS-040 — message visibility / authorship vocabulary.
+ *
+ * CUSTOMER → visible to the ticket customer and the support team.
+ * INTERNAL → support-team-only note (never exposed to customers — the data
+ *            access method itself filters, OPS-046).
+ * SYSTEM   → server-written lifecycle messages; NEVER client-selectable.
+ */
+export const MESSAGE_VISIBILITIES = ['CUSTOMER', 'INTERNAL', 'SYSTEM'] as const;
+export type MessageVisibility = (typeof MESSAGE_VISIBILITIES)[number];
+
+export const MESSAGE_AUTHOR_ROLES = ['CUSTOMER', 'AGENT', 'SYSTEM'] as const;
+export type MessageAuthorRole = (typeof MESSAGE_AUTHOR_ROLES)[number];
+
 @Entity({ schema: 'communication', name: 'chat_messages' })
-@Index(['conversation_id'])
+@Index('IX_support_messages_conversation_sent', ['conversation_id', 'sent_at'])
 @Index(['sender_id'])
-@Index(['sent_at'])
+@Check(
+  'CHK_support_message_visibility',
+  `"visibility" IN ('CUSTOMER', 'INTERNAL', 'SYSTEM')`,
+)
+@Check(
+  'CHK_support_message_author_role',
+  `"author_role" IN ('CUSTOMER', 'AGENT', 'SYSTEM')`,
+)
 export class ChatMessage {
   @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })
   message_id: string;
@@ -34,11 +57,51 @@ export class ChatMessage {
   })
   message_type: string;
 
+  /**
+   * Per-conversation monotonic sequence (OPS-046: assigned under a
+   * conversation row lock; the UNIQUE index is the integrity backstop).
+   */
+  @Column({ type: 'bigint', nullable: true, name: 'conversation_seq' })
+  conversation_seq: number | null;
+
+  /** Retry-safety backstop (OPS-046): UNIQUE with conversation_id. */
+  @Column({ type: 'varchar', length: 64, nullable: true, name: 'dedupe_key' })
+  dedupe_key: string | null;
+
+  @Column({
+    type: 'varchar',
+    length: 20,
+    default: 'CUSTOMER',
+    name: 'visibility',
+  })
+  visibility: MessageVisibility;
+
+  @Column({
+    type: 'varchar',
+    length: 20,
+    default: 'CUSTOMER',
+    name: 'author_role',
+  })
+  author_role: MessageAuthorRole;
+
   @Column({ type: 'timestamptz', default: () => 'now()', name: 'sent_at' })
   sent_at: Date;
 
   @Column({ type: 'timestamptz', nullable: true, name: 'read_at' })
   read_at: Date | null;
+
+  @Column({ type: 'timestamptz', nullable: true, name: 'edited_at' })
+  edited_at: Date | null;
+
+  /** Soft delete — messages are never physically removed. */
+  @Column({ type: 'timestamptz', nullable: true, name: 'deleted_at' })
+  deleted_at: Date | null;
+
+  /** Attachment metadata ONLY (OPS-004 #8: uploads are OUT of V1 — the
+   * column exists so the model does not need a later destructive change,
+   * but no code path writes it in Phase 4). */
+  @Column({ type: 'jsonb', nullable: true, name: 'attachment_meta' })
+  attachment_meta: Record<string, unknown> | null;
 
   @ManyToOne(() => ChatConversation, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'conversation_id' })
