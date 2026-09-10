@@ -2,23 +2,49 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { User } from '../../entities/auth/user.entity';
+import { Patient } from '../../entities/user-profiles/patient.entity';
+import { Pharmacist } from '../../entities/user-profiles/pharmacist.entity';
+import { Doctor } from '../../entities/user-profiles/doctor.entity';
+import { PatientMedication } from '../../entities/medication/patient-medication.entity';
+import { Prescription } from '../../entities/prescription/prescription.entity';
+import { MeasurementRecord } from '../../entities/measurement/measurement-record.entity';
+import { MedicalAuditLog } from '../../entities/audit/medical-audit-log.entity';
 import { AuditModule } from '../audit/audit.module';
 import { AuthModule } from '../auth/auth.module';
+import { AuthorizationModule } from '../authorization/authorization.module';
 import { NotificationModule } from '../notification/notification.module';
 import { AdminUsersController } from './controllers/admin-users.controller';
+import { AdminUserDetailController } from './controllers/admin-user-detail.controller';
 import { AdminUsersService } from './services/admin-users.service';
+import { AdminUserDetailService } from './services/admin-user-detail.service';
 
 /**
  * OPS-010 — staff account provisioning (`admin/users`).
+ * OPS-032 — Admin User 360 detail/health surfaces (same admin-users domain).
  *
- * Depends on the audit module (every provisioning mutation is audited) and
- * the notification module (SYSTEM in-app welcome for the new staff account).
- * The invite email rides the global MAIL_TRANSPORT, so no extra imports.
+ * Depends on the audit module (every mutation and PII reveal is audited), the
+ * auth module (live permission resolution) and the authorization module (the
+ * locked health access policy decides every clinical view).
  */
 @Module({
-  imports: [TypeOrmModule.forFeature([User]), AuditModule, AuthModule, NotificationModule],
-  controllers: [AdminUsersController],
-  providers: [AdminUsersService],
+  imports: [
+    TypeOrmModule.forFeature([
+      User,
+      Patient,
+      Pharmacist,
+      Doctor,
+      PatientMedication,
+      Prescription,
+      MeasurementRecord,
+      MedicalAuditLog,
+    ]),
+    AuditModule,
+    AuthModule,
+    AuthorizationModule,
+    NotificationModule,
+  ],
+  controllers: [AdminUsersController, AdminUserDetailController],
+  providers: [AdminUsersService, AdminUserDetailService],
   exports: [AdminUsersService],
 })
 export class AdminUsersModule {}
