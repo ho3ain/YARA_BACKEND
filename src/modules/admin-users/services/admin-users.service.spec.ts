@@ -63,14 +63,19 @@ function makeService(
   });
   const notifications = { create: jest.fn(async () => []) as jest.Mock };
 
+  const permissions = {
+    hasPermissions: jest.fn(async () => false) as jest.Mock,
+  };
+
   const service = new AdminUsersService(
     users as never,
     audit as never,
+    permissions as never,
     mail as never,
     notifications as never,
   );
 
-  return { service, users, audit, mail, notifications };
+  return { service, users, audit, permissions, mail, notifications };
 }
 
 const createDto = (overrides: Partial<CreateStaffUserDto> = {}): CreateStaffUserDto =>

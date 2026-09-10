@@ -14,12 +14,14 @@ import * as crypto from 'crypto';
 
 import { User } from '../../../entities/auth/user.entity';
 import { AuditService } from '../../audit/services/audit.service';
+import { PermissionsService } from '../../auth/services/permissions.service';
 import { UserRole } from '../../auth/enums/user-role.enum';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { NotificationCreatorService } from '../../notification/services/notificationCreator.service';
 import { NotificationChannel } from '../../notification/enums/notification-channel.enum';
 import { MAIL_TRANSPORT } from '../../progress/mail/mail-transport.interface';
 import type { MailTransport } from '../../progress/mail/mail-transport.interface';
+import { ListUsersQueryDto } from '../dtos/list-users.dto';
 import {
   CreateStaffUserDto,
   SetUserStatusDto,
@@ -68,6 +70,7 @@ export class AdminUsersService {
     @InjectRepository(User)
     private readonly users: Repository<User>,
     private readonly audit: AuditService,
+    private readonly permissions: PermissionsService,
     @Inject(MAIL_TRANSPORT)
     private readonly mail: MailTransport,
     private readonly notifications: NotificationCreatorService,
@@ -158,17 +161,87 @@ export class AdminUsersService {
   }
 
   async listStaffUsers(
-    limit: number,
-    offset: number,
-  ): Promise<{ total: number; users: Record<string, unknown>[] }> {
-    const [rows, total] = await this.users.findAndCount({
-      select: [...STAFF_USER_PROJECTION],
-      order: { created_at: 'DESC' },
-      take: limit,
-      skip: offset,
-    });
+    dto: ListUsersQueryDto,
+    actor: AuthenticatedUser,
+  ): Promise<{ total: number; page: number; limit: number; users: Record<string, unknown>[] }> {
+    // The response itself respects the permission — masking is decided HERE,
+    // never left to the frontend to hide (fail closed: no grant ⇒ masked).
+    const canReadPii = await this.permissions.hasPermissions(actor.user_id, [
+      'users.pii.read',
+    ]);
 
-    return { total, users: rows.map((row) => this.toProjection(row)) };
+    const page = dto.page ?? 1;
+    const limit = dto.limit ?? 20;
+
+    const qb = this.users
+      .createQueryBuilder('u')
+      .select([
+        'u.user_id',
+        'u.email',
+        'u.phone_number',
+        'u.role',
+        'u.status',
+        'u.invited_by',
+        'u.must_change_password',
+        'u.preferred_language',
+        'u.last_login',
+        'u.created_at',
+      ]);
+
+    if (dto.role) qb.andWhere('u.role = :role', { role: dto.role });
+    if (dto.status) qb.andWhere('u.status = :status', { status: dto.status });
+    if (dto.created_from) {
+      qb.andWhere('u.created_at >= :createdFrom', {
+        createdFrom: new Date(dto.created_from),
+      });
+    }
+    if (dto.created_to) {
+      qb.andWhere('u.created_at <= :createdTo', {
+        createdTo: new Date(dto.created_to),
+      });
+    }
+
+    // Bounded identification search over email/phone. q is capped at 64 chars
+    // by the DTO; LIKE wildcards are escaped so a caller cannot probe the
+    // keyspace with crafted patterns.
+    const q = dto.q?.trim();
+    if (q) {
+      const escaped = q.replace(/[\\%_]/g, (c) => `\\${c}`);
+      qb.andWhere("(u.email ILIKE :q ESCAPE '\\' OR u.phone_number ILIKE :q ESCAPE '\\')", {
+        q: `%${escaped}%`,
+      });
+    }
+
+    // Stable ordering: created_at DESC with user_id as the deterministic
+    // tie-breaker (equal created_at must not shuffle between pages).
+    qb.orderBy('u.created_at', 'DESC').addOrderBy('u.user_id', 'ASC');
+    qb.take(limit).skip((page - 1) * limit);
+
+    const [rows, total] = await qb.getManyAndCount();
+
+    // Bulk PII reveal is audited as ONE row per request (a per-row audit of a
+    // 100-row page would be noise). The payload carries NO PII — only the
+    // shape of the access: list vs search, and how many rows were returned.
+    if (canReadPii) {
+      await this.audit.log({
+        entityType: 'auth.user',
+        entityId: actor.user_id,
+        action: 'users.pii.reveal',
+        userId: actor.user_id,
+        payload: {
+          scope: q ? 'list.search' : 'list',
+          q_present: Boolean(q),
+          result_count: rows.length,
+        },
+      });
+    }
+
+    return {
+      total,
+      page,
+      limit,
+      users: rows.map((row) => this.toProjection(row, canReadPii)),
+    };
   }
 
   async updateUserRole(
@@ -270,11 +343,13 @@ export class AdminUsersService {
     }
   }
 
-  private toProjection(user: User): Record<string, unknown> {
+  private toProjection(user: User, canReadPii = true): Record<string, unknown> {
     return {
       user_id: user.user_id,
-      email: user.email,
-      phone_number: user.phone_number,
+      email: canReadPii ? user.email : AdminUsersService.maskEmail(user.email),
+      phone_number: canReadPii
+        ? user.phone_number
+        : AdminUsersService.maskPhone(user.phone_number),
       role: user.role,
       status: user.status,
       invited_by: user.invited_by,
@@ -283,5 +358,22 @@ export class AdminUsersService {
       last_login: user.last_login,
       created_at: user.created_at,
     };
+  }
+
+  /**
+   * Deterministic PII masks (documented in OpenAPI). The masked form proves a
+   * value EXISTS without revealing it; `null` stays `null`.
+   */
+  static maskEmail(email: string | null): string | null {
+    if (!email) return null;
+    const [local, domain] = email.split('@');
+    if (!domain) return '***';
+    return `${local.slice(0, 1)}***@${domain.slice(0, 1)}***`;
+  }
+
+  static maskPhone(phone: string | null): string | null {
+    if (!phone) return null;
+    if (phone.length <= 6) return '***';
+    return `${phone.slice(0, 4)}***${phone.slice(-2)}`;
   }
 }
