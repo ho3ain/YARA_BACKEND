@@ -43,6 +43,14 @@ export class Pharmacy {
   @Column({ type: 'uuid', name: 'owner_pharmacist_id' })
   owner_pharmacist_id: string;
 
+  /**
+   * The organization this pharmacy is the professional profile of (OPS-012).
+   * The org is the authorization boundary; this link is how membership
+   * resolves to a pharmacy. Null-able until the backfill; UNIQUE.
+   */
+  @Column({ type: 'uuid', nullable: true, name: 'organization_id' })
+  organization_id: string | null;
+
   @ManyToOne(() => Pharmacist, {
     onDelete: 'RESTRICT',
     nullable: false,

@@ -31,6 +31,7 @@ import { RoutineModule } from './modules/routine/routine.module';
 import { SecurityModule, IdempotencyMiddleware } from './modules/security/security.module';
 import { ConsentsModule } from './modules/consents/consents.module';
 import { AdminUsersModule } from './modules/admin-users/admin-users.module';
+import { OrganizationModule } from './modules/organization/organization.module';
 import { ContentModule } from './modules/content/content.module';
 import { AccountDataModule } from './modules/account-data/account-data.module';
 import { HealthConnectionModule } from './modules/health-connection/health-connection.module';
@@ -65,6 +66,7 @@ import { LoggingModule } from './utils/logging.module';
     LoggingModule,
     SecurityModule,
     AdminUsersModule,
+    OrganizationModule,
     // Settings surfaces (SET-001..014): consent matrix, data portability and the
     // health-connector state model. All three are account-scoped and authorised
     // by the same JWT guard chain the rest of the API uses.

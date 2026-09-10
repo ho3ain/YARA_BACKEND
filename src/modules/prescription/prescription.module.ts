@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { OrganizationModule } from '../organization/organization.module';
 
 import { PatientPrescriptionController } from './controllers/PatientPrescription.controller';
 import { PharmacistPrescriptionController } from './controllers/pharmacistPrescription.controller';
@@ -26,6 +27,7 @@ import { UserProfileModule } from '../userProfile/userProfile.module';
 
 @Module({
   imports: [
+    OrganizationModule,
     TypeOrmModule.forFeature([
       Prescription,
       PrescriptionItem,

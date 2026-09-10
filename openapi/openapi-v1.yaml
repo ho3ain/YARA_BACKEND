@@ -45,6 +45,10 @@ tags:
     description: >-
       OPS-010 staff account provisioning (admin panel): create staff accounts,
       change roles, suspend/reactivate — admin-only, every mutation audited
+  - name: admin-organizations
+    description: >-
+      OPS-012 organization + membership foundation (admin panel): create organizations,
+      manage members with per-kind role vocabularies — org.member.manage, audited
   - name: auth
     description: Authentication & user session
   - name: userProfile
@@ -90,6 +94,90 @@ security:
   - bearer: []
 
 paths:
+
+  /admin/organizations:
+    get:
+      tags: [admin-organizations]
+      operationId: adminListOrganizations
+      summary: 'List organizations (explicit projection)'
+      security: [{ bearer: [] }]
+      responses:
+        '200': { description: 'List organizations (explicit projection)' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+    post:
+      tags: [admin-organizations]
+      operationId: adminCreateOrganization
+      summary: 'Create an organization (pharmacy | support_team | clinic), audited'
+      security: [{ bearer: [] }]
+      responses:
+        '201': { description: 'Create an organization (pharmacy | support_team | clinic), audited' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+
+  /admin/organizations/{org_id}/members:
+    get:
+      tags: [admin-organizations]
+      operationId: adminListOrganizationMembers
+      summary: 'List members of an organization (explicit projection)'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: org_id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'List members of an organization (explicit projection)' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: NotFoundException }
+    post:
+      tags: [admin-organizations]
+      operationId: adminAddOrganizationMember
+      summary: 'Add a member (per-kind role vocabulary; re-activates an ended membership), audited'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: org_id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '201': { description: 'Add a member (per-kind role vocabulary; re-activates an ended membership), audited' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: NotFoundException }
+        '409': { description: ConflictException }
+
+  /admin/organizations/{org_id}/members/{member_id}/status:
+    patch:
+      tags: [admin-organizations]
+      operationId: adminSetOrganizationMemberStatus
+      summary: "Suspend or reactivate a membership ('suspended' ⇒ immediate zero access), audited"
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: org_id, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: member_id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: "Suspend or reactivate a membership ('suspended' ⇒ immediate zero access), audited" }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: NotFoundException }
+        '409': { description: ConflictException }
+
+  /admin/organizations/{org_id}/members/{member_id}:
+    delete:
+      tags: [admin-organizations]
+      operationId: adminRemoveOrganizationMember
+      summary: 'Remove a member (membership row is kept as history with ended_at), audited'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: org_id, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: member_id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Remove a member (membership row is kept as history with ended_at), audited' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: NotFoundException }
+        '409': { description: ConflictException }
+
 
   /admin/users:
     get:
