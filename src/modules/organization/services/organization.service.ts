@@ -94,9 +94,43 @@ export class OrganizationService {
     return this.toProjection(org);
   }
 
-  async listOrganizations(): Promise<{ organizations: Record<string, unknown>[] }> {
-    const rows = await this.organizations.find({ order: { created_at: 'DESC' } });
-    return { organizations: rows.map((row) => this.toProjection(row)) };
+  /**
+   * OPS-034 — paged, filtered roster (1-based pagination, same convention as
+   * /admin/users and /admin/audit). Real organizations only; q is a bounded
+   * name search with escaped LIKE wildcards.
+   */
+  async listOrganizations(params: {
+    page?: number;
+    limit?: number;
+    q?: string;
+    kind?: string;
+  }): Promise<Record<string, unknown>> {
+    const page = params.page ?? 1;
+    const limit = params.limit ?? 20;
+    const qb = this.organizations
+      .createQueryBuilder('o')
+      .orderBy('o.created_at', 'DESC')
+      .addOrderBy('o.org_id', 'ASC')
+      .take(limit)
+      .skip((page - 1) * limit);
+
+    const q = params.q?.trim();
+    if (q) {
+      const escaped = q.replace(/[\\%_]/g, (c) => `\\${c}`);
+      qb.andWhere(`o.name ILIKE :pattern ESCAPE '\\'`, { pattern: `%${escaped}%` });
+    }
+
+    if (params.kind) {
+      qb.andWhere('o.kind = :kind', { kind: params.kind });
+    }
+
+    const [rows, total] = await qb.getManyAndCount();
+    return {
+      total,
+      page,
+      limit,
+      organizations: rows.map((row) => this.toProjection(row)),
+    };
   }
 
   async listMembers(orgId: string): Promise<{ members: Record<string, unknown>[] }> {

@@ -7,6 +7,8 @@ import { CaregiverProfileController } from './controllers/caregiverProfile.contr
 import { PatientProfileController } from './controllers/patientProfile.controller';
 import { PharmacistProfileController } from './controllers/pharmacistProfile.controller';
 import { DoctorProfileController } from './controllers/doctorProfile.controller';
+import { AdminDoctorsController } from './controllers/admin-doctors.controller';
+import { AdminDoctorsService } from './services/admin-doctors.service';
 
 /* services */
 import { CaregiverService } from './services/caregiver.service';
@@ -33,6 +35,7 @@ import { PatientCaregiverAuditLog } from '../../entities/user-profiles/patient-c
 import { UserProfileNotificationPreferences } from '../../entities/user-profiles/notification-preferences.entity';
 import { Pharmacist } from 'src/entities/user-profiles/pharmacist.entity';
 import { Doctor } from '../../entities/user-profiles/doctor.entity';
+import { User } from '../../entities/auth/user.entity';
 import { PharmacistContextService } from '../prescription/services/pharmacistContext.service';
 
 @Module({
@@ -49,6 +52,7 @@ import { PharmacistContextService } from '../prescription/services/pharmacistCon
       UserProfileNotificationPreferences,
       Pharmacist,
       Doctor,
+      User,
     ]),
     AuditModule,
   ],
@@ -58,6 +62,7 @@ import { PharmacistContextService } from '../prescription/services/pharmacistCon
     PatientProfileController,
     PharmacistProfileController,
     DoctorProfileController,
+    AdminDoctorsController,
   ],
 
   providers: [
@@ -66,6 +71,7 @@ import { PharmacistContextService } from '../prescription/services/pharmacistCon
     CaregiverService,
     PharmacistProfileService,
     DoctorProfileService,
+    AdminDoctorsService,
 
     /* infrastructure services */
     PatientAccessService,
@@ -89,6 +95,7 @@ import { PharmacistContextService } from '../prescription/services/pharmacistCon
     CaregiverService,
     PharmacistProfileService,
     DoctorProfileService,
+    AdminDoctorsService,
     PatientAccessService,
     ProfileEventsService,
     UserPreferencesService,

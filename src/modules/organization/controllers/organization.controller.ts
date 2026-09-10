@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   UseGuards,
+  Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
@@ -16,6 +17,7 @@ import { Permissions } from '../../auth/decorators/permissions.decorator';
 import { PermissionGuard } from '../../auth/guards/permission.guard';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
+import { ListOrganizationsQueryDto } from '../dtos/list-organizations.dto';
 import {
   AddOrganizationMemberDto,
   CreateOrganizationDto,
@@ -36,29 +38,34 @@ import { OrganizationService } from '../services/organization.service';
 @Controller('admin/organizations')
 @UseGuards(JwtAccessGuard, PermissionGuard)
 @ApiBearerAuth('bearer')
-@Permissions('org.member.manage')
 export class OrganizationController {
   constructor(private readonly organizations: OrganizationService) {}
 
   @Post()
+  @Permissions('org.member.manage')
   @ApiOperation({ summary: 'Create an organization (pharmacy | support_team | clinic), audited' })
   create(@Body() dto: CreateOrganizationDto, @AuthUser() actor: AuthenticatedUser) {
     return this.organizations.createOrganization(dto, actor);
   }
 
   @Get()
-  @ApiOperation({ summary: 'List organizations (explicit projection)' })
-  list() {
-    return this.organizations.listOrganizations();
+  @Permissions('orgs.read')
+  @ApiOperation({
+    summary: 'Organization roster — paged, filtered (orgs.read)',
+  })
+  list(@Query() query: ListOrganizationsQueryDto) {
+    return this.organizations.listOrganizations(query);
   }
 
   @Get(':org_id/members')
+  @Permissions('orgs.read')
   @ApiOperation({ summary: 'List members of an organization (explicit projection)' })
   listMembers(@Param('org_id', ParseUUIDPipe) orgId: string) {
     return this.organizations.listMembers(orgId);
   }
 
   @Post(':org_id/members')
+  @Permissions('org.member.manage')
   @ApiOperation({ summary: 'Add a member (per-kind role vocabulary; re-activates an ended membership), audited' })
   addMember(
     @Param('org_id', ParseUUIDPipe) orgId: string,
@@ -69,6 +76,7 @@ export class OrganizationController {
   }
 
   @Patch(':org_id/members/:member_id/status')
+  @Permissions('org.member.manage')
   @ApiOperation({ summary: "Suspend or reactivate a membership ('suspended' ⇒ immediate zero access), audited" })
   setStatus(
     @Param('org_id', ParseUUIDPipe) orgId: string,
@@ -80,6 +88,7 @@ export class OrganizationController {
   }
 
   @Delete(':org_id/members/:member_id')
+  @Permissions('org.member.manage')
   @ApiOperation({ summary: 'Remove a member (membership row is kept as history with ended_at), audited' })
   remove(
     @Param('org_id', ParseUUIDPipe) orgId: string,
