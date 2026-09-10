@@ -31,6 +31,7 @@ import { RoutineModule } from './modules/routine/routine.module';
 import { SecurityModule, IdempotencyMiddleware } from './modules/security/security.module';
 import { ConsentsModule } from './modules/consents/consents.module';
 import { AdminUsersModule } from './modules/admin-users/admin-users.module';
+import { AdminOverviewModule } from './modules/admin-overview/admin-overview.module';
 import { OrganizationModule } from './modules/organization/organization.module';
 import { AdminVerificationModule } from './modules/admin-verification/admin-verification.module';
 import { ContentModule } from './modules/content/content.module';
@@ -67,6 +68,7 @@ import { LoggingModule } from './utils/logging.module';
     LoggingModule,
     SecurityModule,
     AdminUsersModule,
+    AdminOverviewModule,
     OrganizationModule,
     AdminVerificationModule,
     // Settings surfaces (SET-001..014): consent matrix, data portability and the
