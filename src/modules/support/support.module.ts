@@ -23,6 +23,8 @@ import { User } from '../../entities/auth/user.entity';
 import { SupportTicketsController } from './controllers/support-tickets.controller';
 import { SupportCategoriesController } from './controllers/support-categories.controller';
 import { SupportTaxonomyService } from './services/support-taxonomy.service';
+import { SupportAdminController } from './controllers/support-admin.controller';
+import { SupportCategoryAdminService } from './services/support-category-admin.service';
 import { SupportAccessPolicyService } from './services/support-access-policy.service';
 import { SupportTicketsService } from './services/support-tickets.service';
 import { SupportLifecycleController } from './controllers/support-lifecycle.controller';
@@ -65,6 +67,7 @@ import { SupportTicketMessagesService } from './services/support-ticket-messages
     SupportTicketsController,
     SupportLifecycleController,
     SupportCategoriesController,
+    SupportAdminController,
   ],
   providers: [
     SupportAccessPolicyService,
@@ -77,6 +80,7 @@ import { SupportTicketMessagesService } from './services/support-ticket-messages
     SupportCustomerContextService,
     SupportTicketMessagesService,
     SupportTaxonomyService,
+    SupportCategoryAdminService,
   ],
   exports: [
     SupportAccessPolicyService,
@@ -89,6 +93,7 @@ import { SupportTicketMessagesService } from './services/support-ticket-messages
     SupportCustomerContextService,
     SupportTicketMessagesService,
     SupportTaxonomyService,
+    SupportCategoryAdminService,
   ],
 })
 export class SupportModule {}
