@@ -16,6 +16,11 @@ export class AuditService {
     action: string;
     userId: string;
     payload?: any;
+    /** OPS-033, optional: 'allowed' | 'denied' | … (never required by old callers). */
+    result?: string;
+    correlationId?: string;
+    ip?: string;
+    organizationId?: string;
   }) {
     const log = this.auditRepo.create({
       entity_type: params.entityType,
@@ -23,6 +28,10 @@ export class AuditService {
       action: params.action,
       performed_by: params.userId,
       payload: params.payload,
+      result: params.result ?? null,
+      correlation_id: params.correlationId ?? null,
+      ip: params.ip ?? null,
+      organization_id: params.organizationId ?? null,
     });
 
     await this.auditRepo.save(log);
