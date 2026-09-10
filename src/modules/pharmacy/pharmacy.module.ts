@@ -21,6 +21,14 @@ import { RefillRequest } from '../../entities/medication/refill-request.entity';
 
 import { AuthModule } from '../auth/auth.module';
 import { AuditModule } from '../audit/audit.module';
+import { OrganizationModule } from '../organization/organization.module';
+import { ConnectionModule } from '../connection/connection.module';
+import { NotificationModule } from '../notification/notification.module';
+import { PharmacyStaffController } from './controllers/pharmacy-staff.controller';
+import { PharmacyStaffService } from './services/pharmacyStaff.service';
+import { OrganizationStaffInvite } from '../../entities/organization/organization-staff-invite.entity';
+import { Organization } from '../../entities/organization/organization.entity';
+import { User } from '../../entities/auth/user.entity';
 import { PharmacyCustomerController } from './controllers/pharmacy-customer.controller';
 import { PharmacyCustomerService } from './services/pharmacyCustomer.service';
 import { Patient } from '../../entities/user-profiles/patient.entity';
@@ -41,11 +49,17 @@ import { UserProfileModule } from '../userProfile/userProfile.module';
       Pharmacist,
       RefillRequest,
       Patient,
+      OrganizationStaffInvite,
+      User,
+      Organization,
     ]),
     PrescriptionModule,
     UserProfileModule,
     AuthModule,
     AuditModule,
+    OrganizationModule,
+    ConnectionModule,
+    NotificationModule,
   ],
   controllers: [
     PharmacyController,
@@ -53,6 +67,7 @@ import { UserProfileModule } from '../userProfile/userProfile.module';
     PharmacyPrescriptionController,
     AdminPharmaciesController,
     PharmacyCustomerController,
+    PharmacyStaffController,
   ],
   providers: [
     PharmacyManagementService,
@@ -61,6 +76,7 @@ import { UserProfileModule } from '../userProfile/userProfile.module';
     PrescriptionStatusService,
     AdminPharmaciesService,
     PharmacyCustomerService,
+    PharmacyStaffService,
   ],
   exports: [
     PharmacyManagementService,

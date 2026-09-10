@@ -151,6 +151,14 @@ export class OrganizationService {
     orgId: string,
     dto: AddOrganizationMemberDto,
     actor: AuthenticatedUser,
+    // OPS-062 (additive, optional — existing callers unchanged): the staff
+    // invite accept flow reuses THIS method so the OPS-012 membership rules
+    // stay the single source of truth.
+    opts?: {
+      viaStaffInvite?: boolean;
+      invitedBy?: string;
+      skipInviteMail?: boolean;
+    },
   ): Promise<Record<string, unknown>> {
     const org = await this.assertOrganization(orgId);
     this.assertRoleAllowedForKind(org.kind, dto.role_in_org);
@@ -179,7 +187,7 @@ export class OrganizationService {
       existing.role_in_org = dto.role_in_org;
       existing.status = 'active';
       existing.ended_at = null;
-      existing.invited_by = actor.user_id;
+      existing.invited_by = opts?.invitedBy ?? actor.user_id;
       member = await this.members.save(existing);
       reactivated = true;
     } else {
@@ -189,13 +197,13 @@ export class OrganizationService {
           user_id: dto.user_id,
           role_in_org: dto.role_in_org,
           status: 'active',
-          invited_by: actor.user_id,
+          invited_by: opts?.invitedBy ?? actor.user_id,
         }),
       );
     }
 
     let invite_mail: Record<string, unknown> | null = null;
-    if (target.email) {
+    if (target.email && !opts?.skipInviteMail) {
       invite_mail = await this.sendInviteMail(
         target.email,
         org.name,
@@ -216,6 +224,12 @@ export class OrganizationService {
         reactivated,
         added_by: actor.user_id,
         invite_mail,
+        ...(opts?.viaStaffInvite
+          ? {
+              invited_via: 'staff_invite',
+              invite_invited_by: opts.invitedBy ?? null,
+            }
+          : {}),
       },
     });
 
