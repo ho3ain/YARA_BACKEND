@@ -81,6 +81,8 @@ export class DoctorProfileService {
         last_name: dto.last_name,
         license_number: dto.license_number,
         profile_picture_url: dto.profile_picture_url ?? null,
+        // OPS-014: a new professional identity enters the verification queue.
+        verification_status: 'PENDING',
       }),
     );
 

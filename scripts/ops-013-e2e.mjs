@@ -191,8 +191,10 @@ async function main() {
     `SELECT verification_status, verified_at, verified_by FROM user_profiles.doctors WHERE user_id = $1`,
     [doctors.a.user_id],
   );
-  ok('verification fields remain NULL (workflow owned by OPS-014)',
-    verState.rows[0].verification_status === null && verState.rows[0].verified_at === null);
+  // Since OPS-014 the lifecycle starts at PENDING (the honest default for a
+  // professional awaiting review); the decision stamps stay untouched here.
+  ok('profile starts PENDING with untouched decision stamps',
+    verState.rows[0].verification_status === 'PENDING' && verState.rows[0].verified_at === null);
 }
 
 let errored = false;

@@ -53,6 +53,10 @@ tags:
     description: >-
       OPS-013 doctor professional profile: self-service GET/PATCH me (upsert),
       admin access via users.manage — doctor.profile.manage permission, audited
+  - name: admin-verification
+    description: >-
+      OPS-014 professionals' verification queue (pharmacy/doctor): list by status,
+      approve/reject with reason — org.verify, self-approval impossible, audited
   - name: auth
     description: Authentication & user session
   - name: userProfile
@@ -98,6 +102,54 @@ security:
   - bearer: []
 
 paths:
+
+  /admin/verifications:
+    get:
+      tags: [admin-verification]
+      operationId: adminListVerifications
+      summary: 'The verification queue (default PENDING) — the real rows behind the dashboard alert'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: query, name: status, required: false, schema: { type: string, enum: [PENDING, APPROVED, REJECTED], default: PENDING } }
+      responses:
+        '200': { description: 'The verification queue (default PENDING) — the real rows behind the dashboard alert' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+
+  /admin/verifications/{entity_type}/{entity_id}/approve:
+    post:
+      tags: [admin-verification]
+      operationId: adminApproveVerification
+      summary: 'Approve a PENDING verification case (never your own), audited'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: entity_type, required: true, schema: { type: string, enum: [pharmacy, doctor] } }
+        - { in: path, name: entity_id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '201': { description: 'Approve a PENDING verification case (never your own), audited' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: NotFoundException }
+        '409': { description: ConflictException }
+
+  /admin/verifications/{entity_type}/{entity_id}/reject:
+    post:
+      tags: [admin-verification]
+      operationId: adminRejectVerification
+      summary: 'Reject a PENDING verification case with a mandatory reason, audited'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: entity_type, required: true, schema: { type: string, enum: [pharmacy, doctor] } }
+        - { in: path, name: entity_id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '201': { description: 'Reject a PENDING verification case with a mandatory reason, audited' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: NotFoundException }
+        '409': { description: ConflictException }
+
 
   /doctor/profile/me:
     get:

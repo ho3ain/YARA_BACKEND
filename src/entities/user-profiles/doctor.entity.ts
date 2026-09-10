@@ -44,15 +44,19 @@ export class Doctor {
   @Column({ type: 'varchar', length: 500, nullable: true, name: 'profile_picture_url' })
   profile_picture_url: string | null;
 
-  /** Vocabulary owned by OPS-014 (pending/approved/rejected). Null until then. */
-  @Column({ type: 'varchar', length: 30, nullable: true, name: 'verification_status' })
-  verification_status: string | null;
+  /** Lifecycle: PENDING | APPROVED | REJECTED (OPS-014). Every profile starts PENDING. */
+  @Column({ type: 'varchar', length: 30, default: 'PENDING' })
+  verification_status: string;
 
   @Column({ type: 'timestamptz', nullable: true, name: 'verified_at' })
   verified_at: Date | null;
 
   @Column({ type: 'uuid', nullable: true, name: 'verified_by' })
   verified_by: string | null;
+
+  /** The admin's approve/reject reason (required on reject). */
+  @Column({ type: 'varchar', length: 500, nullable: true, name: 'verified_note' })
+  verified_note: string | null;
 
   @CreateDateColumn({ type: 'timestamptz', name: 'created_at' })
   created_at: Date;
