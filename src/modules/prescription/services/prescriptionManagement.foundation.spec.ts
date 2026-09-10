@@ -15,17 +15,28 @@ describe('PrescriptionManagementService (PRE-002, PRE-003, PRE-004, PRE-005)', (
       create: jest.fn((v: any) => v),
       save: jest.fn(async (v: any) => v),
     } as any;
-    const itemRepo = { save: jest.fn(async (v: any) => v) } as any;
+    const itemRepo = {
+      create: jest.fn((v: any) => v),
+      save: jest.fn(async (v: any) => v),
+    } as any;
     const medicationRepo = { find: jest.fn() } as any;
     const pharmacistRepo = {} as any;
     const dataSource = {
       transaction: jest.fn(async (cb: any) =>
         cb({
-          getRepository: () => ({
-            create: (e: any, v: any) => v,
-            save: jest.fn(async (e: any, v: any) => v),
-            findOne: jest.fn(),
-          }),
+          // The service resolves its transaction repositories with the
+          // standard one-arg repository style
+          // (`manager.getRepository(Entity).create(value)/.save(value)`), so
+          // the manager must hand back the SAME mocks the assertions inspect
+          // (the old mock built a detached two-arg repo per call, so nothing
+          // the service wrote was ever observable and `save()` returned
+          // undefined).
+          getRepository: (entity: any) =>
+            entity === PrescriptionItem
+              ? itemRepo
+              : entity === Medication
+                ? medicationRepo
+                : prescriptionRepo,
         }),
       ),
     } as any;

@@ -9,6 +9,14 @@ import {
 } from '../providers/smsProvider.service';
 
 describe('NotificationProvider contract (NOT-006)', () => {
+  /**
+   * Phase 5 gave PushProviderService a required device-repository constructor
+   * argument; these metadata-level tests never dispatch, so an inert device
+   * repository is all the constructor needs.
+   */
+  const makePushProvider = () =>
+    new PushProviderService({ find: jest.fn() } as any);
+
   const fakeNotification = {
     notification_id: 'n-1',
     user_id: 'u-1',
@@ -45,8 +53,19 @@ describe('NotificationProvider contract (NOT-006)', () => {
   });
 
   it('push provider returns ACCEPTED with provider_message_id', async () => {
-    const p = new PushProviderService();
+    // Phase 5 gave PushProviderService a device lookup: it resolves the user's
+    // active devices before dispatch and reports FAILED only when none exist.
+    // The contract under test is unchanged (ACCEPTED + provider_message_id),
+    // so the test provides an active-device repository instead of the
+    // constructor-arg-less construction this spec predates.
+    const deviceRepo = {
+      find: jest.fn().mockResolvedValue([{ device_token: 'token-1', is_active: true }]),
+    };
+    const p = new PushProviderService(deviceRepo as any);
     const r = await p.send(fakeNotification as any);
+    expect(deviceRepo.find).toHaveBeenCalledWith({
+      where: { user_id: fakeNotification.user_id, is_active: true },
+    });
     expect(r.status).toBe('ACCEPTED');
     expect(r.provider_message_id).toBeTruthy();
   });
@@ -62,9 +81,7 @@ describe('NotificationProvider contract (NOT-006)', () => {
     expect(new EmailProviderService().supportsDeliveryConfirmation()).toBe(
       false,
     );
-    expect(new PushProviderService().supportsDeliveryConfirmation()).toBe(
-      false,
-    );
+    expect(makePushProvider().supportsDeliveryConfirmation()).toBe(false);
     expect(new SmsProviderService().supportsDeliveryConfirmation()).toBe(
       false,
     );
@@ -72,7 +89,7 @@ describe('NotificationProvider contract (NOT-006)', () => {
 
   it('provider names are stable', () => {
     expect(new EmailProviderService().getName()).toBe('EMAIL');
-    expect(new PushProviderService().getName()).toBe('PUSH');
+    expect(makePushProvider().getName()).toBe('PUSH');
     expect(new SmsProviderService().getName()).toBe('SMS');
   });
 });

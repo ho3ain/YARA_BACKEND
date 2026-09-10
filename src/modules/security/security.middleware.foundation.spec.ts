@@ -22,9 +22,15 @@ describe('IdempotencyMiddleware (STAB-12)', () => {
     ),
     save: jest.fn(async (row: any) => row),
   });
-  const makeDataSource = (rows: any[]) => ({
-    getRepository: () => makeRepo(rows),
-  });
+  const makeDataSource = (rows: any[]) => {
+    // One repository per DataSource: the middleware resolves the repository
+    // once and reuses it for both the lookup and the cache write, so the
+    // save-assertions must inspect the SAME mock instance the middleware got.
+    const repo = makeRepo(rows);
+    return {
+      getRepository: () => repo,
+    };
+  };
   const makeReq = (
     key: string | undefined,
     url = '/prescriptions/pharmacist',
@@ -46,9 +52,12 @@ describe('IdempotencyMiddleware (STAB-12)', () => {
     };
     return res as Response & { body: any };
   };
-  const next: NextFunction = jest.fn();
+  // A fresh spy per test: the assertions count calls made BY THAT TEST, and a
+  // shared spy leaked earlier tests' next() calls into later expectations.
+  const makeNext = () => jest.fn() as unknown as NextFunction;
 
   it('1. no idempotency-key header → next() is called, no DB read', async () => {
+    const next = makeNext();
     const ds = makeDataSource([]);
     const mw = new IdempotencyMiddleware(ds as any);
     const req = makeReq(undefined);
@@ -58,6 +67,7 @@ describe('IdempotencyMiddleware (STAB-12)', () => {
   });
 
   it('2. header + cached response for same endpoint → returns cached', async () => {
+    const next = makeNext();
     const ds = makeDataSource([
       {
         key: 'abc',
@@ -74,6 +84,7 @@ describe('IdempotencyMiddleware (STAB-12)', () => {
   });
 
   it('3. header + no cached row → next(), response captured', async () => {
+    const next = makeNext();
     const ds = makeDataSource([]);
     const mw = new IdempotencyMiddleware(ds as any);
     const req = makeReq('xyz', '/prescriptions/pharmacist');
@@ -91,6 +102,7 @@ describe('IdempotencyMiddleware (STAB-12)', () => {
   });
 
   it('4. header + cached row but DIFFERENT endpoint → does NOT replay', async () => {
+    const next = makeNext();
     const ds = makeDataSource([
       {
         key: 'abc',

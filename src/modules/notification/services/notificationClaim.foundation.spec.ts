@@ -5,19 +5,23 @@ import { NotificationClaimService } from './notificationClaim.service';
 describe('NotificationClaimService (NOT-005)', () => {
   const buildService = () => {
     const affected = { value: 0 };
-    const set = jest.fn();
-    const where = jest.fn().mockReturnThis();
-    const andWhere = jest.fn().mockReturnThis();
-    const execute = jest.fn(async () => ({ affected: affected.value }));
-    const createQueryBuilder = jest.fn(() => ({
-      update: () => ({ set, where, andWhere, execute }),
-    }));
+    // The service chains update().set().where().andWhere().execute(), so every
+    // builder method must return the same chain object (the previous flat mock
+    // returned undefined from set(), breaking the chain inside the service).
+    const chain = {
+      update: jest.fn().mockReturnThis(),
+      set: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      execute: jest.fn(async () => ({ affected: affected.value })),
+    };
+    const createQueryBuilder = jest.fn(() => chain);
     const attemptRepo = {
       createQueryBuilder,
     } as unknown as Repository<NotificationAttempt>;
     return {
       service: new NotificationClaimService(attemptRepo),
-      set,
+      execute: chain.execute,
       affected,
     };
   };
