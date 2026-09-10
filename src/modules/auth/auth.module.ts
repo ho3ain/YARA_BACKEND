@@ -11,16 +11,20 @@ import { UserDeviceService } from './services/user-device.service';
 import { UserSettingsService } from './services/userSettings.service';
 import { UserSettingsController } from './controllers/user-settings.controller';
 import { User } from '../../entities/auth/user.entity';
+import { Permission } from '../../entities/auth/permission.entity';
+import { RolePermission } from '../../entities/auth/role-permission.entity';
 import { UserSession } from '../../entities/auth/user-session.entity';
 import { UserDevice } from '../../entities/auth/user-device.entity';
 import { UserVerificationToken } from '../../entities/auth/user-verification-token.entity';
 import { JwtAccessStrategy } from './strategies/jwt-access.strategy';
 import { JwtRefreshStrategy } from './strategies/jwt-refresh.strategy';
 import { RolesGuard } from './guards/roles.guard';
+import { PermissionsService } from './services/permissions.service';
+import { PermissionGuard } from './guards/permission.guard';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([User, UserSession, UserVerificationToken, UserDevice]),
+    TypeOrmModule.forFeature([User, UserSession, UserVerificationToken, UserDevice, Permission, RolePermission]),
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -35,16 +39,20 @@ import { RolesGuard } from './guards/roles.guard';
   controllers: [AuthController, UserDeviceController, UserSettingsController],
   providers: [
     AuthService,
+    PermissionsService,
     JwtAccessStrategy,
     JwtRefreshStrategy,
     RolesGuard,
+    PermissionGuard,
     JwtAccessGuard,
     UserDeviceService,
     UserSettingsService,
   ],
   exports: [
     AuthService,
+    PermissionsService,
     RolesGuard,
+    PermissionGuard,
     // Exported because a module may compose the access guard into its own guard
     // (account-data's install-or-jwt guard injects it). Guards used through
     // @UseGuards resolve lazily; a guard injected into a provider resolves at boot,

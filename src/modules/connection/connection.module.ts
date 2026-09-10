@@ -9,7 +9,8 @@ import { ConnectionRequestService } from './services/connectionRequest.service';
 import { ConnectionService } from './services/connection.service';
 import { ConnectionController } from './controllers/connection.controller';
 import { ConnectionRequestController } from './controllers/connectionRequest.controller';
-import { ConnectionRolesGuard } from './guards/connection-roles.guard';
+import { AuthModule } from '../auth/auth.module';
+import { PermissionGuard } from '../auth/guards/permission.guard';
 
 /**
  * ConnectionModule — Generic Connection System (V1.1.0 additive).
@@ -34,14 +35,14 @@ import { ConnectionRolesGuard } from './guards/connection-roles.guard';
  *   - All events audited
  */
 @Module({
-  imports: [TypeOrmModule.forFeature([Connection, ConnectionRequest, ConnectionAudit])],
+  imports: [TypeOrmModule.forFeature([Connection, ConnectionRequest, ConnectionAudit]), AuthModule],
   controllers: [ConnectionController, ConnectionRequestController],
   providers: [
     ConnectionCodeService,
     ConnectionRequestService,
     ConnectionService,
     ConnectionAuditService,
-    ConnectionRolesGuard,
+    PermissionGuard,
   ],
   exports: [ConnectionService, ConnectionRequestService, ConnectionCodeService],
 })

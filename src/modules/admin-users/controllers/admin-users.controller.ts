@@ -12,10 +12,9 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { AuthUser } from '../../auth/decorators/user.decorator';
-import { Roles } from '../../auth/decorators/roles.decorator';
-import { UserRole } from '../../auth/enums/user-role.enum';
+import { Permissions } from '../../auth/decorators/permissions.decorator';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
-import { RolesGuard } from '../../auth/guards/roles.guard';
+import { PermissionGuard } from '../../auth/guards/permission.guard';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import {
   CreateStaffUserDto,
@@ -28,19 +27,20 @@ import { AdminUsersService } from '../services/admin-users.service';
 /**
  * OPS-010 — the admin surface for staff account provisioning.
  *
- * Every route is `@Roles(UserRole.ADMIN)` and guarded before it reads or
- * writes anything. The `users.manage` permission from the locked contract is
- * attached in OPS-011, when the shared PermissionGuard lands — this step
- * predates the permission layer by roadmap sequencing.
+ * Every route requires the `users.manage` permission (seeded to `admin` by the
+ * OPS-011 data migration) and is guarded before it reads or writes anything.
+ * Since OPS-011 the gate is the permission, not the role: a grant delegates
+ * this surface to another role without a code change, and revocation cuts
+ * access on the next request. RolesGuard no longer fronts this controller.
  *
  * The service owns every rule (self-lockout, last-admin, audit); this
  * controller only translates HTTP.
  */
 @ApiTags('admin-users')
 @Controller('admin/users')
-@UseGuards(JwtAccessGuard, RolesGuard)
+@UseGuards(JwtAccessGuard, PermissionGuard)
 @ApiBearerAuth('bearer')
-@Roles(UserRole.ADMIN)
+@Permissions('users.manage')
 export class AdminUsersController {
   constructor(private readonly adminUsers: AdminUsersService) {}
 
