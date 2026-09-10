@@ -41,6 +41,10 @@ tags:
     description: 'Personalised content platform: feed, article detail, reader signals (mobile app)'
   - name: content-admin
     description: 'Content administration: articles, workflow, targeting, slots, products, journeys (admin panel)'
+  - name: admin-users
+    description: >-
+      OPS-010 staff account provisioning (admin panel): create staff accounts,
+      change roles, suspend/reactivate — admin-only, every mutation audited
   - name: auth
     description: Authentication & user session
   - name: userProfile
@@ -86,6 +90,64 @@ security:
   - bearer: []
 
 paths:
+
+  /admin/users:
+    get:
+      tags: [admin-users]
+      operationId: adminListStaffUsers
+      summary: 'Admin list of accounts (explicit projection, never the full entity)'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: query, name: limit, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { in: query, name: offset, required: false, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200': { description: 'Admin list of accounts (explicit projection, never the full entity)' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+    post:
+      tags: [admin-users]
+      operationId: adminCreateStaffUser
+      summary: 'Provision a staff account (support/pharmacist/doctor/admin) with an invite'
+      security: [{ bearer: [] }]
+      responses:
+        '201': { description: 'Provision a staff account (support/pharmacist/doctor/admin) with an invite' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '409': { description: ConflictException }
+
+  /admin/users/{user_id}/role:
+    patch:
+      tags: [admin-users]
+      operationId: adminUpdateStaffUserRole
+      summary: 'Change a staff account role (self-lockout and last-admin guarded, audited)'
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: user_id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Change a staff account role (self-lockout and last-admin guarded, audited)' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: NotFoundException }
+        '409': { description: ConflictException }
+
+  /admin/users/{user_id}/status:
+    patch:
+      tags: [admin-users]
+      operationId: adminSetStaffUserStatus
+      summary: "Set an account status ('active'/'suspended'); suspended ⇒ login refused"
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: user_id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: "Set an account status ('active'/'suspended'); suspended ⇒ login refused" }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: NotFoundException }
+        '409': { description: ConflictException }
+
   # ======================================================================
   # Auth (hand-curated subset)
   # ======================================================================

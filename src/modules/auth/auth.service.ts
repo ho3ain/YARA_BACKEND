@@ -273,6 +273,14 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
+    // OPS-010: a suspended staff account verifies its password (so only the
+    // credential holder learns the state) and is then refused. The check is
+    // deliberately after verification to avoid exposing suspension status to
+    // credential-guessing callers.
+    if (user.status !== 'active') {
+      throw new UnauthorizedException('Account is suspended');
+    }
+
     return user;
   }
 

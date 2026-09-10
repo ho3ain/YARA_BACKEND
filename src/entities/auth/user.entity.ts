@@ -27,6 +27,20 @@ export class User {
   @Column({ type: 'varchar', length: 50, default: UserRole.PATIENT })
   role: UserRole;
 
+  /**
+   * The admin who provisioned this account (OPS-010). Null for
+   * self-registered accounts — patients and caregivers have no inviter.
+   */
+  @Column({ type: 'uuid', nullable: true, name: 'invited_by' })
+  invited_by: string | null;
+
+  /**
+   * True when the initial password was chosen by someone other than the
+   * account owner (every admin-provisioned staff account, OPS-010).
+   */
+  @Column({ type: 'boolean', default: false, name: 'must_change_password' })
+  must_change_password: boolean;
+
   @Column({ type: 'varchar', length: 50, default: 'active' })
   status: string;
 
