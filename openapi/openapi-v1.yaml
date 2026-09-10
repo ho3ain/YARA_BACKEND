@@ -375,6 +375,25 @@ paths:
         '401': { description: UnauthorizedException }
         '403': { description: ForbiddenException }
 
+  /support/tickets/{ticket_id}:
+    get:
+      tags: [support]
+      operationId: getSupportTicket
+      summary: 'Ticket detail (SupportAccessPolicy-enforced: org isolation + customer ownership)'
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: ticket_id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 'Ticket detail for the authorized viewer'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupportTicketDetailResponse' }
+        '401': { description: UnauthorizedException }
+        '403':
+          description: 'SUPPORT_CROSS_ORG | SUPPORT_PERMISSION_DENIED | SUPPORT_FORBIDDEN (non-staff actors receive 404 — no existence leak)'
+        '404': { description: NotFoundException }
+
   /admin/audit:
     get:
       tags: [audit]
@@ -5494,6 +5513,25 @@ components:
               payload:
                 type: [object, 'null']
                 description: 'MASKED + truncated — email/phone shapes masked, secret/clinical keys redacted'
+
+    SupportTicketDetailResponse:
+      type: object
+      required: [conversation_id, status, priority, created_at, updated_at, viewer]
+      properties:
+        conversation_id: { type: string, format: uuid }
+        subject: { type: [string, 'null'] }
+        status: { type: string, enum: [NEW, OPEN, IN_PROGRESS, WAITING_USER, RESOLVED, CLOSED] }
+        priority: { type: string, enum: [LOW, NORMAL, HIGH, URGENT] }
+        category_id: { type: [string, 'null'], format: uuid }
+        assignee_id: { type: [string, 'null'], format: uuid }
+        escalated: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        viewer:
+          type: object
+          required: [scope]
+          properties:
+            scope: { type: string, enum: [staff, customer] }
 
     AdminOrganizationsListResponse:
       type: object

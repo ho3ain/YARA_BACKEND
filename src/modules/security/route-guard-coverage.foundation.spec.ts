@@ -124,6 +124,13 @@ const PERMISSION_NAMESPACE_ALLOWLIST: Array<{
   retiresWith: string;
 }> = [
   {
+    pathPrefix: '/support/tickets',
+    reason:
+      'OPS-041: ticket detail/messages are DUAL AUDIENCE (support staff via support.ticket.* permissions + the ticket OWN customer by relationship); route-level staff @Permissions would block legitimate customers — the gate is the centralized SupportAccessPolicy (org isolation + ownership + live permission re-check, deny-audited). Staff-ONLY support surfaces (list, mutations) still declare explicit @Permissions.',
+    owner: 'OPS-041 support domain',
+    retiresWith: 'only if support splits customer/self-service surfaces from staff surfaces (not in the V1 roadmap)',
+  },
+  {
     pathPrefix: '/admin/notifications',
     reason:
       'Pre-OPS-011 content-era admin surface, gated @Roles(admin) class-wide; no sensitive mutation beyond broadcast templates',

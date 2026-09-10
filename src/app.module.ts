@@ -16,6 +16,7 @@ import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 
 import { AuthModule } from './modules/auth/auth.module';
 import { CommunicationModule } from './modules/communication/communication.module';
+import { SupportModule } from './modules/support/support.module';
 import { ProgressModule } from './modules/progress/progress.module';
 import { ConnectionModule } from './modules/connection/connection.module';
 import { MedicationModule } from './modules/medication/medication.module';
@@ -139,6 +140,7 @@ import { LoggingModule } from './utils/logging.module';
 
     AuthModule,
     CommunicationModule,
+    SupportModule,
     ConnectionModule,
 
     MedicationModule,
