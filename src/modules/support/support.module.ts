@@ -17,6 +17,9 @@ import { User } from '../../entities/auth/user.entity';
 import { SupportTicketsController } from './controllers/support-tickets.controller';
 import { SupportAccessPolicyService } from './services/support-access-policy.service';
 import { SupportTicketsService } from './services/support-tickets.service';
+import { SupportLifecycleController } from './controllers/support-lifecycle.controller';
+import { SupportLifecycleService } from './services/support-lifecycle.service';
+import { TicketStateMachineService } from './services/ticket-state-machine.service';
 
 /**
  * OPS-041 — the Support domain module. Reuses the platform authorization
@@ -39,8 +42,18 @@ import { SupportTicketsService } from './services/support-tickets.service';
     AuthModule,
     AuditModule,
   ],
-  controllers: [SupportTicketsController],
-  providers: [SupportAccessPolicyService, SupportTicketsService],
-  exports: [SupportAccessPolicyService, SupportTicketsService],
+  controllers: [SupportTicketsController, SupportLifecycleController],
+  providers: [
+    SupportAccessPolicyService,
+    SupportTicketsService,
+    SupportLifecycleService,
+    TicketStateMachineService,
+  ],
+  exports: [
+    SupportAccessPolicyService,
+    SupportTicketsService,
+    SupportLifecycleService,
+    TicketStateMachineService,
+  ],
 })
 export class SupportModule {}

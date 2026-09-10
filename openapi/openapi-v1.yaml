@@ -375,6 +375,37 @@ paths:
         '401': { description: UnauthorizedException }
         '403': { description: ForbiddenException }
 
+  /support/tickets/{ticket_id}/status:
+    patch:
+      tags: [support]
+      operationId: transitionSupportTicketStatus
+      summary: 'Atomic lifecycle transition — state machine + transactional audit (support.ticket.status; escalate/reopen need support.ticket.escalate + supervisor role)'
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: ticket_id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [NEW, OPEN, IN_PROGRESS, WAITING_USER, RESOLVED, CLOSED] }
+                resolution_summary: { type: string, maxLength: 2000, description: 'REQUIRED when status=RESOLVED' }
+                escalated: { type: boolean, description: 'supervisor escalation' }
+      responses:
+        '200':
+          description: 'Transitioned (transactionally audited + domain history row)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupportTicketTransitionResponse' }
+        '400': { description: 'INVALID_TICKET_TRANSITION | RESOLUTION_SUMMARY_REQUIRED | TICKET_REOPEN_WINDOW_EXPIRED' }
+        '401': { description: UnauthorizedException }
+        '403': { description: 'SUPPORT_PERMISSION_DENIED | SUPPORT_FORBIDDEN | SUPPORT_CROSS_ORG' }
+        '404': { description: NotFoundException }
+        '409': { description: 'TICKET_CHANGED — concurrent modification' }
+
   /support/tickets/{ticket_id}:
     get:
       tags: [support]
@@ -5513,6 +5544,17 @@ components:
               payload:
                 type: [object, 'null']
                 description: 'MASKED + truncated — email/phone shapes masked, secret/clinical keys redacted'
+
+    SupportTicketTransitionResponse:
+      type: object
+      required: [conversation_id, status, escalated, updated_at]
+      properties:
+        conversation_id: { type: string, format: uuid }
+        status: { type: string, enum: [NEW, OPEN, IN_PROGRESS, WAITING_USER, RESOLVED, CLOSED] }
+        escalated: { type: boolean }
+        resolved_at: { type: [string, 'null'], format: date-time }
+        closed_at: { type: [string, 'null'], format: date-time }
+        updated_at: { type: string, format: date-time }
 
     SupportTicketDetailResponse:
       type: object

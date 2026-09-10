@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { MedicalAuditLog } from '../../../entities/audit/medical-audit-log.entity';
 
 @Injectable()
@@ -21,8 +21,17 @@ export class AuditService {
     correlationId?: string;
     ip?: string;
     organizationId?: string;
+    /**
+     * OPS-042, optional: an EntityManager when the audit row MUST commit in
+     * the SAME transaction as the mutation it witnesses (all-or-nothing).
+     * Omitted → the standalone insert behaves exactly as before.
+     */
+    entityManager?: EntityManager;
   }) {
-    const log = this.auditRepo.create({
+    const repo: Repository<MedicalAuditLog> = params.entityManager
+      ? params.entityManager.getRepository(MedicalAuditLog)
+      : this.auditRepo;
+    const log = repo.create({
       entity_type: params.entityType,
       entity_id: params.entityId,
       action: params.action,
@@ -34,6 +43,6 @@ export class AuditService {
       organization_id: params.organizationId ?? null,
     });
 
-    await this.auditRepo.save(log);
+    await repo.save(log);
   }
 }

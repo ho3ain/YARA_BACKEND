@@ -129,6 +129,10 @@ export class ChatConversation {
   @Column({ type: 'timestamptz', nullable: true, name: 'closed_at' })
   closed_at: Date | null;
 
+  /** Written summary REQUIRED to resolve (OPS-042). */
+  @Column({ type: 'varchar', length: 2000, nullable: true, name: 'resolution_summary' })
+  resolution_summary: string | null;
+
   @UpdateDateColumn({ type: 'timestamptz', name: 'updated_at' })
   updated_at: Date;
 
