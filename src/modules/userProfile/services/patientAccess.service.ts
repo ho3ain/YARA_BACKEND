@@ -13,6 +13,12 @@ import {
   CaregiverPermission,
   normalizeCaregiverPermission,
 } from '../enums/caregiver-permission.enum';
+import { UserRole } from '../../auth/enums/user-role.enum';
+import {
+  AuthorizationPolicyService,
+  HealthViewRequest,
+} from '../../authorization/services/authorization-policy.service';
+import { HealthAccessLevel } from '../../authorization/health-access-level';
 
 @Injectable()
 export class PatientAccessService {
@@ -23,6 +29,7 @@ export class PatientAccessService {
     private readonly patientRepo: Repository<Patient>,
     @InjectRepository(Caregiver)
     private readonly caregiverRepo: Repository<Caregiver>,
+    private readonly healthPolicy: AuthorizationPolicyService,
   ) {}
 
   /**
@@ -34,6 +41,7 @@ export class PatientAccessService {
     actor: AuthenticatedUser,
     requestedPatientId?: string,
     requiredPermission?: CaregiverPermission,
+    health?: Omit<HealthViewRequest, 'actor' | 'targetPatientId'>,
   ): Promise<Patient> {
     if (!requestedPatientId) {
       const selfPatient = await this.patientRepo.findOne({
@@ -51,6 +59,23 @@ export class PatientAccessService {
     if (!patient) throw new NotFoundException('Patient not found');
 
     if (patient.user_id === actor.user_id) return patient;
+
+    // OPS-015 — the doctor branch: roles let a doctor into this surface,
+    // the RELATIONSHIP decides what is visible. The decision (and its view
+    // audit) lives in the one AuthorizationPolicyService — there is no
+    // "see everything" fallback for any role. Patient/caregiver behaviour
+    // below is untouched (backward compatible).
+    if (actor.role === UserRole.DOCTOR) {
+      await this.healthPolicy.requireView({
+        actor,
+        targetPatientId: patient.patient_id,
+        level: health?.level ?? HealthAccessLevel.L2,
+        reason: health?.reason,
+        requiredPermission,
+        correlationId: health?.correlationId,
+      });
+      return patient;
+    }
 
     const caregiver = await this.caregiverRepo.findOne({
       where: { user_id: actor.user_id },
@@ -75,11 +100,13 @@ export class PatientAccessService {
     actor: AuthenticatedUser,
     requestedPatientId?: string,
     requiredPermission?: CaregiverPermission,
+    health?: Omit<HealthViewRequest, 'actor' | 'targetPatientId'>,
   ): Promise<string> {
     const patient = await this.resolvePatientForActor(
       actor,
       requestedPatientId,
       requiredPermission,
+      health,
     );
     return patient.patient_id;
   }

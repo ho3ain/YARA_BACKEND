@@ -4669,6 +4669,7 @@ paths:
         - { name: plan_id, in: query, required: true, schema: { type: string, format: uuid } }
         - { name: from, in: query, required: true, schema: { type: string, format: date } }
         - { name: to, in: query, required: true, schema: { type: string, format: date } }
+        - { name: access_reason, in: query, schema: { type: string, maxLength: 200 }, description: WHY this health view is needed; mandatory for sensitive (L2+) professional reads, recorded in the view audit }
         - { name: patient_id, in: query, schema: { type: string, format: uuid } }
       responses:
         '200':
@@ -4769,6 +4770,7 @@ paths:
         - { name: from, in: query, schema: { type: string, format: date } }
         - { name: to, in: query, schema: { type: string, format: date } }
         - { name: limit, in: query, schema: { type: integer } }
+        - { name: access_reason, in: query, schema: { type: string, maxLength: 200 }, description: WHY this health view is needed; mandatory for sensitive (L2+) professional reads, recorded in the view audit }
         - { name: patient_id, in: query, schema: { type: string, format: uuid } }
       responses:
         '200':

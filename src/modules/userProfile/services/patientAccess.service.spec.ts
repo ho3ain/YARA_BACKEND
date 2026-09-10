@@ -6,6 +6,12 @@ import { Caregiver } from '../../../entities/user-profiles/caregiver.entity';
 import { PatientCaregiver } from '../../../entities/user-profiles/patient-caregiver.entity';
 import { UserRole } from '../../auth/enums/user-role.enum';
 import { CaregiverPermission } from '../enums/caregiver-permission.enum';
+import {
+  AuthorizationPolicyService,
+  HealthViewRequest,
+} from '../../authorization/services/authorization-policy.service';
+import { HealthAccessLevel } from '../../authorization/health-access-level';
+import { ForbiddenException as HttpForbiddenException } from '@nestjs/common';
 
 const actor = { sub: 'user-1', user_id: 'user-1', role: UserRole.PATIENT };
 
@@ -14,16 +20,79 @@ describe('PatientAccessService subject resolution', () => {
   let caregiverRepo: Pick<Repository<Caregiver>, 'findOne'>;
   let relationRepo: Pick<Repository<PatientCaregiver>, 'findOne'>;
   let service: PatientAccessService;
+  let healthPolicy: AuthorizationPolicyService;
 
   beforeEach(() => {
     patientRepo = { findOne: jest.fn() };
     caregiverRepo = { findOne: jest.fn() };
     relationRepo = { findOne: jest.fn() };
+    healthPolicy = {
+      requireView: jest.fn(),
+      canView: jest.fn(),
+    } as unknown as AuthorizationPolicyService;
     service = new PatientAccessService(
       relationRepo as Repository<PatientCaregiver>,
       patientRepo as Repository<Patient>,
       caregiverRepo as Repository<Caregiver>,
+      healthPolicy,
     );
+  });
+
+  describe('doctor branch (OPS-015)', () => {
+    const doctor = { sub: 'doc-1', user_id: 'doc-1', role: UserRole.DOCTOR };
+
+    it('delegates to the AuthorizationPolicyService for a doctor target view', async () => {
+      const patient = { patient_id: 'p9', user_id: 'patient-9' } as Patient;
+      (patientRepo.findOne as jest.Mock).mockResolvedValue(patient);
+      (healthPolicy.requireView as jest.Mock).mockResolvedValue({
+        allowed: true,
+        reasonCode: 'ACTIVE_CONNECTION',
+      });
+
+      await expect(
+        service.resolvePatientForActor(doctor, 'p9', undefined, {
+          level: HealthAccessLevel.L2,
+          reason: 'treatment review',
+          correlationId: 'corr-1',
+        }),
+      ).resolves.toBe(patient);
+
+      expect(healthPolicy.requireView).toHaveBeenCalledWith({
+        actor: doctor,
+        targetPatientId: 'p9',
+        level: HealthAccessLevel.L2,
+        reason: 'treatment review',
+        requiredPermission: undefined,
+        correlationId: 'corr-1',
+      });
+    });
+
+    it('propagates a policy denial as a 403 (fail closed)', async () => {
+      const patient = { patient_id: 'p9', user_id: 'patient-9' } as Patient;
+      (patientRepo.findOne as jest.Mock).mockResolvedValue(patient);
+      (healthPolicy.requireView as jest.Mock).mockRejectedValue(
+        new HttpForbiddenException('denied'),
+      );
+
+      await expect(
+        service.resolvePatientForActor(doctor, 'p9'),
+      ).rejects.toThrow(HttpForbiddenException);
+    });
+
+    it('defaults the doctor exposure level to the sensitive floor (L2)', async () => {
+      const patient = { patient_id: 'p9', user_id: 'patient-9' } as Patient;
+      (patientRepo.findOne as jest.Mock).mockResolvedValue(patient);
+      (healthPolicy.requireView as jest.Mock).mockResolvedValue({
+        allowed: true,
+        reasonCode: 'ACTIVE_CONNECTION',
+      });
+
+      await service.resolvePatientForActor(doctor, 'p9');
+
+      const call = (healthPolicy.requireView as jest.Mock).mock
+        .calls[0][0] as HealthViewRequest;
+      expect(call.level).toBe(HealthAccessLevel.L2);
+    });
   });
 
   it('resolves the actor own Patient from user_id without is_self', async () => {

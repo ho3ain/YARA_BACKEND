@@ -15,6 +15,7 @@ import { PharmacistProfileService } from './services/pharmacistProfile.service';
 import { DoctorProfileService } from './services/doctorProfile.service';
 import { AuditModule } from '../audit/audit.module';
 import { AuthModule } from '../auth/auth.module';
+import { AuthorizationModule } from '../authorization/authorization.module';
 import { PatientAccessService } from './services/patientAccess.service';
 import { ProfileCompletionService } from './services/profileCompletion.service';
 import { ProfileEventsService } from './services/profileEvents.service';
@@ -38,6 +39,7 @@ import { PharmacistContextService } from '../prescription/services/pharmacistCon
   imports: [
     OrganizationModule,
     AuthModule,
+    AuthorizationModule,
     TypeOrmModule.forFeature([
       Patient,
       Caregiver,

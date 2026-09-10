@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Query,
+  Req,
   UseGuards,
   BadRequestException,
 } from '@nestjs/common';
@@ -15,6 +16,7 @@ import { PatientContextQueryDto } from '../../userProfile/dto/patient-context-qu
 import { CaregiverPermission } from '../../userProfile/enums/caregiver-permission.enum';
 import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
 import { MeasurementAnalyticsService } from '../analytics/measurementAnalytics.service';
+import { HealthAccessLevel } from '../../authorization/health-access-level';
 
 @ApiTags('measurement-analytics')
 @Controller('measurement/analytics')
@@ -36,6 +38,7 @@ export class MeasurementAnalyticsController {
   async getTrend(
     @AuthUser() actor: AuthenticatedUser,
     @Query() query: PatientContextQueryDto,
+    @Req() request: { headers: Record<string, string | string[] | undefined> },
     @Query('component_key') componentKey: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
@@ -49,6 +52,13 @@ export class MeasurementAnalyticsController {
       actor,
       query.patient_id,
       CaregiverPermission.VIEW_MEASUREMENTS,
+      {
+        // Raw measurement values are sensitive (L2): an explicit access
+        // reason is required and every view is audited (OPS-015).
+        level: HealthAccessLevel.L2,
+        reason: query.access_reason,
+        correlationId: request.headers?.['x-request-id'] as string | undefined,
+      },
     );
 
     // Using the existing trend method. Since the existing one doesn't take from/to inherently,

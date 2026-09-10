@@ -1,5 +1,10 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsOptional, IsUUID } from 'class-validator';
+import {
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+} from 'class-validator';
 
 /** Optional explicit Health Subject for caregiver-managed operations. */
 export class PatientContextQueryDto {
@@ -13,4 +18,16 @@ export class PatientContextQueryDto {
   @IsOptional()
   @IsUUID()
   patient_id?: string;
+
+  @ApiProperty({
+    description:
+      'WHY this health view is needed. Mandatory for L2+ (sensitive) reads by professionals; recorded in the view audit.',
+    example: 'Reviewing measurements for the ongoing treatment plan',
+    required: false,
+    maxLength: 200,
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  access_reason?: string;
 }

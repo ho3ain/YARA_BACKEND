@@ -4,6 +4,7 @@ import {
   Query,
   UseGuards,
   BadRequestException,
+  Req,
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import { AuthUser } from '../../auth/decorators/user.decorator';
@@ -14,6 +15,7 @@ import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user
 import { PatientContextQueryDto } from '../../userProfile/dto/patient-context-query.dto';
 import { CaregiverPermission } from '../../userProfile/enums/caregiver-permission.enum';
 import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
+import { HealthAccessLevel } from '../../authorization/health-access-level';
 import { ActivityAggregationService } from '../analytics/activityAggregation.service';
 import { ActivityPlanService } from '../services/activityPlan.service';
 
@@ -37,6 +39,7 @@ export class ActivityAnalyticsController {
   async getStats(
     @AuthUser() actor: AuthenticatedUser,
     @Query() query: PatientContextQueryDto,
+    @Req() request: { headers: Record<string, string | string[] | undefined> },
     @Query('plan_id') planId: string,
     @Query('from') from: string,
     @Query('to') to: string,
@@ -49,6 +52,13 @@ export class ActivityAnalyticsController {
       actor,
       query.patient_id,
       CaregiverPermission.VIEW_ACTIVITIES,
+      {
+        // Aggregated activity stats are L1: a relationship is required and
+        // every view is audited, but no explicit reason is mandatory yet.
+        level: HealthAccessLevel.L1,
+        reason: query.access_reason,
+        correlationId: request.headers?.['x-request-id'] as string | undefined,
+      },
     );
     
     // First retrieve the plan to ensure ownership and pass it to rebuild
