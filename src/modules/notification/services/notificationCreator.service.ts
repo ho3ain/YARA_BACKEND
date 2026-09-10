@@ -4,7 +4,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { QueryFailedError, Repository } from 'typeorm';
 
 import { User } from 'src/entities/auth/user.entity';
 import { Patient } from 'src/entities/user-profiles/patient.entity';
@@ -26,7 +26,8 @@ import { NotificationProducerService } from './notificationProducer.service';
 import { NotificationRoutingService } from './notificationRouting.service';
 
 const NEUTRAL_SUBJECT = 'یادآوری';
-const NEUTRAL_BODY = 'یک یادآوری برای شما ثبت شد. برای مشاهده وارد برنامه شوید.';
+const NEUTRAL_BODY =
+  'یک یادآوری برای شما ثبت شد. برای مشاهده وارد برنامه شوید.';
 
 /**
  * Notification Creator (NOT-001..006).
@@ -196,9 +197,7 @@ export class NotificationCreatorService {
           symptom_plan_id,
           activity_plan_id,
           measurement_plan_id,
-          idempotency_key: idempotency_key
-            ? `${idempotency_key}-in_app`
-            : null,
+          idempotency_key: idempotency_key ? `${idempotency_key}-in_app` : null,
         });
         entities.push(entity);
         continue;
@@ -254,7 +253,22 @@ export class NotificationCreatorService {
     }
     if (!filtered.length) return [];
 
-    const saved = await this.notificationRepository.save(filtered);
+    let saved: Notification[];
+    try {
+      saved = await this.notificationRepository.save(filtered);
+    } catch (error) {
+      // OPS-044: the SELECT-skip above cannot stop a true concurrent
+      // double-insert. UQ_notification_idempotency_key (partial unique) is
+      // the canonical at-most-once backstop: the race loser reports the
+      // event as already-created — never a second row.
+      if (
+        error instanceof QueryFailedError &&
+        (error.driverError as { code?: string } | undefined)?.code === '23505'
+      ) {
+        return [];
+      }
+      throw error;
+    }
 
     for (const notification of saved) {
       if (notification.channel !== NotificationChannel.IN_APP) {

@@ -2311,7 +2311,10 @@ paths:
   /notifications/unread-count:
     get:
       tags: [notification]
-      summary: Get unread notification count
+      summary: >-
+        Get unread notification count (type-agnostic — SUPPORT lifecycle
+        notifications of OPS-044 participate; accessible to patient,
+        support-staff and admin actors for their OWN notifications)
       responses:
         '200':
           description: Unread count

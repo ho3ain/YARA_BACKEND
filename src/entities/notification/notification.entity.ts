@@ -31,6 +31,8 @@ export enum NotificationType {
   ESCALATION = 'ESCALATION',
   SYSTEM = 'SYSTEM',
   MARKETING = 'MARKETING',
+  /** OPS-044 — support lifecycle notifications (in_app only; no fake providers). */
+  SUPPORT = 'SUPPORT',
 }
 
 /**

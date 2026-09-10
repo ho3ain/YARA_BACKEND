@@ -26,6 +26,7 @@ import { Organization } from '../../../entities/organization/organization.entity
 import { OrganizationMember } from '../../../entities/organization/organization-member.entity';
 import { User } from '../../../entities/auth/user.entity';
 import { AuditService } from '../../audit/services/audit.service';
+import { SupportNotificationService } from './support-notification.service';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { SupportTicketsService } from './support-tickets.service';
 
@@ -96,6 +97,7 @@ export class SupportTicketMutationsService {
     private readonly supportTickets: SupportTicketsService,
     private readonly audit: AuditService,
     private readonly config: ConfigService,
+    private readonly notifications: SupportNotificationService,
   ) {}
 
   async setPriority(
@@ -204,7 +206,7 @@ export class SupportTicketMutationsService {
         });
       }
     }
-    return this.applyFieldMutation(
+    const result = await this.applyFieldMutation(
       ticketId,
       'assignee_id',
       assigneeId ?? null,
@@ -213,6 +215,11 @@ export class SupportTicketMutationsService {
       'support.ticket.assigned',
       ticket,
     );
+    if (assigneeId) {
+      ticket.assignee_id = assigneeId;
+      await this.notifications.notify('ticket.assigned', ticket, actor);
+    }
+    return result;
   }
 
   /**
@@ -271,8 +278,9 @@ export class SupportTicketMutationsService {
     const initialMessage = dto.initial_message?.trim();
     const now = new Date();
 
+    let lastResult: unknown;
     try {
-      return await this.dataSource.transaction(async (em) => {
+      lastResult = await this.dataSource.transaction(async (em) => {
         const inserted = await em.insert(ChatConversation, {
           type: 'support_ticket',
           subject,
@@ -350,6 +358,27 @@ export class SupportTicketMutationsService {
           updated_at: now,
         };
       });
+      // Post-commit fan-out: the notification witnesses a COMMITTED fact and
+      // never joins/rolls back the mutation transaction (best-effort).
+      const created = await this.tickets.findOne({
+        where: {
+          conversation_id: (lastResult as { conversation_id: string })
+            .conversation_id,
+        },
+      });
+      if (created) {
+        await this.notifications.notify('ticket.created', created, actor);
+      }
+      return lastResult as {
+        conversation_id: string;
+        subject: string;
+        status: 'NEW';
+        priority: SupportTicketPriority;
+        category_id: string;
+        escalated: boolean;
+        created_at: Date;
+        updated_at: Date;
+      };
     } catch (error) {
       // OPS-004 decision #2 — ONE open case per (customer, category). The
       // partial unique index is the integrity backstop; the race-safe

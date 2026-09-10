@@ -20,6 +20,7 @@ import {
   type LifecyclePatch,
 } from './ticket-state-machine.service';
 import { SupportAccessPolicyService } from './support-access-policy.service';
+import { SupportNotificationService } from './support-notification.service';
 
 /**
  * OPS-042 — the ONLY production path that mutates ticket status. Every
@@ -44,6 +45,7 @@ export class SupportLifecycleService {
     private readonly stateMachine: TicketStateMachineService,
     private readonly policy: SupportAccessPolicyService,
     private readonly audit: AuditService,
+    private readonly notifications: SupportNotificationService,
   ) {}
 
   async transition(
@@ -106,7 +108,7 @@ export class SupportLifecycleService {
     }
 
     const now = new Date();
-    return this.dataSource.transaction(async (em) => {
+    const result = await this.dataSource.transaction(async (em) => {
       // Re-read under a row lock INSIDE the transaction so a concurrent
       // transition cannot slip between validation and the write.
       const locked = await em
@@ -230,5 +232,17 @@ export class SupportLifecycleService {
       };
       return projected as ChatConversation;
     });
+
+    // Post-commit fan-out (OPS-044): notifications witness committed facts —
+    // the transaction itself stays mutation + domain-history + audit only.
+    if (target === 'RESOLVED') {
+      await this.notifications.notify('ticket.resolved', result, actor);
+    } else if (isReopen || target === 'OPEN') {
+      await this.notifications.notify('ticket.reopened', result, actor);
+    }
+    if (isEscalation) {
+      await this.notifications.notify('ticket.escalated', result, actor);
+    }
+    return result;
   }
 }

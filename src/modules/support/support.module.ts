@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { AuthModule } from '../auth/auth.module';
 import { AuditModule } from '../audit/audit.module';
+import { NotificationModule } from '../notification/notification.module';
 import { ChatConversation } from '../../entities/communication/chat-conversation.entity';
 import { ChatMessage } from '../../entities/communication/chat-message.entity';
 import { ConversationParticipant } from '../../entities/communication/conversation-participant.entity';
@@ -10,6 +11,7 @@ import {
   SupportCategory,
   SupportTicketEvent,
 } from '../../entities/communication/support-taxonomy.entity';
+import { NotificationTemplate } from '../../entities/notification/notification-template.entity';
 import { OrganizationMember } from '../../entities/organization/organization-member.entity';
 import { Organization } from '../../entities/organization/organization.entity';
 import { User } from '../../entities/auth/user.entity';
@@ -22,6 +24,7 @@ import { SupportLifecycleService } from './services/support-lifecycle.service';
 import { TicketStateMachineService } from './services/ticket-state-machine.service';
 import { SupportTicketQueriesService } from './services/support-ticket-queries.service';
 import { SupportTicketMutationsService } from './services/support-ticket-mutations.service';
+import { SupportNotificationService } from './services/support-notification.service';
 
 /**
  * OPS-041 — the Support domain module. Reuses the platform authorization
@@ -37,12 +40,14 @@ import { SupportTicketMutationsService } from './services/support-ticket-mutatio
       ConversationParticipant,
       SupportCategory,
       SupportTicketEvent,
+      NotificationTemplate,
       OrganizationMember,
       Organization,
       User,
     ]),
     AuthModule,
     AuditModule,
+    NotificationModule,
   ],
   controllers: [SupportTicketsController, SupportLifecycleController],
   providers: [
@@ -52,6 +57,7 @@ import { SupportTicketMutationsService } from './services/support-ticket-mutatio
     TicketStateMachineService,
     SupportTicketQueriesService,
     SupportTicketMutationsService,
+    SupportNotificationService,
   ],
   exports: [
     SupportAccessPolicyService,
@@ -60,6 +66,7 @@ import { SupportTicketMutationsService } from './services/support-ticket-mutatio
     TicketStateMachineService,
     SupportTicketQueriesService,
     SupportTicketMutationsService,
+    SupportNotificationService,
   ],
 })
 export class SupportModule {}

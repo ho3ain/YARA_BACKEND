@@ -148,6 +148,7 @@ const setup = (opts: SetupOpts = {}) => {
     { authorizeTicket: authorize } as unknown as SupportTicketsService,
     audit as unknown as AuditService,
     config as unknown as ConfigService,
+    { notify: jest.fn().mockResolvedValue(0) } as never,
   );
   const actor = { user_id: 'agent-1', role: 'support' } as never;
   return {
@@ -327,7 +328,11 @@ describe('SupportTicketMutationsService.create — routing resolution (OPS-043)'
     };
     const service = new SupportTicketMutationsService(
       dataSource as never,
-      {} as never,
+      {
+        findOne: jest
+          .fn()
+          .mockResolvedValue({ conversation_id: 'new-1', subject: 's' }),
+      } as never,
       {
         findOne: jest
           .fn()
@@ -343,6 +348,7 @@ describe('SupportTicketMutationsService.create — routing resolution (OPS-043)'
       { authorizeTicket: jest.fn() } as unknown as SupportTicketsService,
       { log: jest.fn() } as unknown as AuditService,
       config as unknown as ConfigService,
+      { notify: jest.fn().mockResolvedValue(0) } as never,
     );
     return { service, organizations, insertedRows };
   };
