@@ -7,6 +7,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { createHash } from 'crypto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
 import { DataSource, IsNull, Repository } from 'typeorm';
@@ -17,6 +18,7 @@ import {
   type SupportTicketPriority,
 } from '../../../entities/communication/chat-conversation.entity';
 import { ChatMessage } from '../../../entities/communication/chat-message.entity';
+import { ApiIdempotencyKey } from '../../../entities/public/idempotency-key.entity';
 import { ConversationParticipant } from '../../../entities/communication/conversation-participant.entity';
 import {
   SupportCategory,
@@ -29,6 +31,10 @@ import { AuditService } from '../../audit/services/audit.service';
 import { SupportNotificationService } from './support-notification.service';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { SupportTicketsService } from './support-tickets.service';
+import {
+  SUPPORT_IDEMPOTENCY_KEY_CONFLICT,
+  SUPPORT_IDEMPOTENCY_KEY_REQUIRED,
+} from './support-ticket-messages.service';
 
 /** New stable codes — implemented here, documented in OpenAPI (OPS-043). */
 export const SUPPORT_ASSIGNEE_INVALID_CODE = 'SUPPORT_ASSIGNEE_INVALID';
@@ -227,6 +233,61 @@ export class SupportTicketMutationsService {
    * (pre-ticket: no relationship exists yet): the account must be LIVE
    * (fail-closed on suspension — audited as support.access_denied).
    */
+  /**
+   * OPS-047 — strict, principal-scoped idempotency for ticket creation,
+   * reusing public.api_idempotency_keys (NO second table, NO schema change):
+   *   storage key = sha256(`${principal}:${rawKey}`)  → keys are namespaced
+   *     per authenticated principal (header/ID churn can never replay or
+   *     collide across users);
+   *   endpoint    = `POST /support/tickets#sha256(canonical payload)` → the
+   *     same key with a DIFFERENT payload is a 409 conflict, not a replay.
+   * The record is written INSIDE the create transaction; a concurrent race
+   * loser hits the PK and re-reads the winner (replay or conflict).
+   * The pre-guard IdempotencyMiddleware is deliberately EXCLUDED for this
+   * route (app.module) — a principal-less cache must not answer here.
+   */
+  private static readonly CREATE_ENDPOINT = 'POST /support/tickets';
+
+  private principalKey(userId: string, rawKey: string): string {
+    return createHash('sha256').update(`${userId}:${rawKey}`).digest('hex');
+  }
+
+  private static canonicalPayload(dto: {
+    subject: string;
+    category_id: string;
+    priority?: SupportTicketPriority;
+    initial_message?: string;
+  }): string {
+    const sorted = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.map(sorted);
+      if (value && typeof value === 'object') {
+        return Object.fromEntries(
+          Object.entries(value as Record<string, unknown>)
+            .sort(([a], [b]) => (a < b ? -1 : 1))
+            .map(([k, v]) => [k, sorted(v)]),
+        );
+      }
+      return value;
+    };
+    return JSON.stringify(sorted(dto));
+  }
+
+  private createEndpointFor(dto: {
+    subject: string;
+    category_id: string;
+    priority?: SupportTicketPriority;
+    initial_message?: string;
+  }): string {
+    return `${SupportTicketMutationsService.CREATE_ENDPOINT}#${createHash('sha256').update(SupportTicketMutationsService.canonicalPayload(dto)).digest('hex')}`;
+  }
+
+  private idempotencyConflict(detail: string): ConflictException {
+    return new ConflictException({
+      error_code: SUPPORT_IDEMPOTENCY_KEY_CONFLICT,
+      message: detail,
+    });
+  }
+
   async create(
     actor: AuthenticatedUser,
     dto: {
@@ -235,7 +296,44 @@ export class SupportTicketMutationsService {
       priority?: SupportTicketPriority;
       initial_message?: string;
     },
+    idempotencyKey?: string,
   ) {
+    const trimmedKey = idempotencyKey?.trim();
+    if (!trimmedKey) {
+      throw new BadRequestException({
+        error_code: SUPPORT_IDEMPOTENCY_KEY_REQUIRED,
+        message: 'An Idempotency-Key header is required to create a ticket',
+      });
+    }
+    const keyHash = this.principalKey(actor.user_id, trimmedKey);
+    const endpoint = this.createEndpointFor(dto);
+
+    // Retry fast path (and the mandated payload-conflict semantics): the
+    // SAME principal + SAME key + SAME payload replays the original
+    // response; ANY difference in the endpoint hash (payload) is a 409.
+    const existing = await this.dataSource
+      .getRepository(ApiIdempotencyKey)
+      .findOne({ where: { key: keyHash } });
+    if (existing) {
+      if (existing.endpoint !== endpoint) {
+        throw this.idempotencyConflict(
+          'This Idempotency-Key was already used with a different request',
+        );
+      }
+      // jsonb column (`response?: any`) — typed here to the exact create()
+      // contract so the replay is byte-compatible with the original response.
+      return existing.response as {
+        conversation_id: string;
+        subject: string;
+        status: 'NEW';
+        priority: SupportTicketPriority;
+        category_id: string;
+        escalated: boolean;
+        created_at: Date;
+        updated_at: Date;
+      };
+    }
+
     const account = await this.users.findOne({
       where: { user_id: actor.user_id },
       select: ['user_id', 'status'],
@@ -347,7 +445,7 @@ export class SupportTicketMutationsService {
           entityManager: em,
         });
 
-        return {
+        const result = {
           conversation_id: ticketId,
           subject,
           status: 'NEW' as const,
@@ -357,6 +455,23 @@ export class SupportTicketMutationsService {
           created_at: now,
           updated_at: now,
         };
+        // OPS-047: the idempotency record commits in the SAME transaction —
+        // a replayed key can never resurrect a half-created ticket, and a
+        // concurrent key race rolls THIS write back (exactly-once).
+        await em
+          .createQueryBuilder(ApiIdempotencyKey, 'k')
+          .insert()
+          .values({
+            key: keyHash,
+            user_id: actor.user_id,
+            endpoint,
+            // TypeORM's QueryDeepPartialEntity maps the jsonb `response?: any`
+            // column to a primitive-only union — the value is exactly the
+            // documented jsonb payload (the created ticket projection).
+            response: result as never,
+          })
+          .execute();
+        return result;
       });
       // Post-commit fan-out: the notification witnesses a COMMITTED fact and
       // never joins/rolls back the mutation transaction (best-effort).
@@ -389,6 +504,35 @@ export class SupportTicketMutationsService {
           message:
             'An active ticket already exists for this category — continue it instead',
         });
+      }
+      // Concurrent create with the SAME Idempotency-Key: exactly one
+      // transaction can win the api_idempotency_keys PK; the loser's whole
+      // transaction rolled back — resolve to the winner (replay or conflict).
+      if (error instanceof QueryFailedError) {
+        const driver = error.driverError as { code?: string; table?: string };
+        if (
+          driver?.code === '23505' &&
+          driver.table === 'api_idempotency_keys'
+        ) {
+          const winner = await this.dataSource
+            .getRepository(ApiIdempotencyKey)
+            .findOne({ where: { key: keyHash } });
+          if (winner && winner.endpoint === endpoint) {
+            return winner.response as {
+              conversation_id: string;
+              subject: string;
+              status: 'NEW';
+              priority: SupportTicketPriority;
+              category_id: string;
+              escalated: boolean;
+              created_at: Date;
+              updated_at: Date;
+            };
+          }
+          throw this.idempotencyConflict(
+            'This Idempotency-Key was already used with a different request',
+          );
+        }
       }
       throw error;
     }

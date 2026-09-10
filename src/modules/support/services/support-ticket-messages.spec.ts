@@ -10,6 +10,7 @@ import { ChatConversation } from '../../../entities/communication/chat-conversat
 import { ChatMessage } from '../../../entities/communication/chat-message.entity';
 import { ConversationParticipant } from '../../../entities/communication/conversation-participant.entity';
 import {
+  SUPPORT_IDEMPOTENCY_KEY_CONFLICT,
   SUPPORT_IDEMPOTENCY_KEY_REQUIRED,
   SUPPORT_MESSAGE_TOO_LONG,
   SUPPORT_MESSAGE_VISIBILITY_INVALID,
@@ -163,8 +164,9 @@ const setup = (opts: Opts = {}) => {
   };
   // Honors the creator-only WHERE (sender_id) the way the real DB does —
   // a mock that returned any row regardless would make creator-only
-  // enforcement untestable.
-  const currentRow = opts.messageRow ?? message();
+  // enforcement untestable. A dedupe replay returns the EXISTING row, so
+  // the post-write read resolves to it as well.
+  const currentRow = opts.messageRow ?? opts.existing ?? message();
   const messages = {
     findOne: jest
       .fn()
@@ -339,10 +341,10 @@ describe('SupportTicketMessagesService — create (OPS-046)', () => {
   });
 
   it('10. retried Idempotency-Key hits the dedupe fast path → SAME row, no second insert', async () => {
-    const { service, messages, messageEmRepo } = setup({
-      existing: message({ message_id: 'm-original' }),
+    const { service, messageEmRepo } = setup({
+      // identical replay: same author + same content
+      existing: message({ message_id: 'm-original', content: 'hi' }),
     });
-    messages.findOne.mockResolvedValue(message({ message_id: 'm-original' }));
     const row = await service.create(
       actor(),
       't-1',
@@ -356,7 +358,7 @@ describe('SupportTicketMessagesService — create (OPS-046)', () => {
   it('11. concurrent retry losing the unique race (23505 UQ_support_message_dedupe) resolves to the winner row — exactly one row', async () => {
     const { service, messages, messageEmRepo } = setup({ uniqueRace: true });
     messages.findOne.mockResolvedValue(
-      message({ message_id: 'm-winner', dedupe_key: 'deadbeef' }),
+      message({ message_id: 'm-winner', content: 'hi' }),
     );
     const row = await service.create(
       actor(),
@@ -419,6 +421,63 @@ describe('SupportTicketMessagesService — create (OPS-046)', () => {
     const { service, notify } = setup();
     await service.create(actor(), 't-1', { content: 'hi' }, 'key-1');
     expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('25. same key + DIFFERENT content → 409 SUPPORT_IDEMPOTENCY_KEY_CONFLICT (never a duplicate row)', async () => {
+    const { service, messageEmRepo } = setup({
+      existing: message({ sender_id: 'agent-1', content: 'original' }),
+    });
+    await expect(
+      service.create(actor(), 't-1', { content: 'changed' }, 'key-1'),
+    ).rejects.toMatchObject({
+      response: { error_code: SUPPORT_IDEMPOTENCY_KEY_CONFLICT },
+    });
+    expect(messageEmRepo.insert).not.toHaveBeenCalled();
+  });
+
+  it('26. same key reused by a DIFFERENT author on the same conversation → 409 (principal conflict)', async () => {
+    const { service, messageEmRepo } = setup({
+      existing: message({ sender_id: 'someone-else', content: 'hi' }),
+    });
+    await expect(
+      service.create(actor(), 't-1', { content: 'hi' }, 'key-1'),
+    ).rejects.toMatchObject({
+      response: { error_code: SUPPORT_IDEMPOTENCY_KEY_CONFLICT },
+    });
+    expect(messageEmRepo.insert).not.toHaveBeenCalled();
+  });
+
+  it('27. concurrent race: winner has DIFFERENT content → 409 for the loser (no silent duplicate)', async () => {
+    const { service } = setup({ uniqueRace: true });
+    // race loser re-reads the winner via messages.findOne
+    const s2 = setup({ uniqueRace: true });
+    s2.messages.findOne.mockResolvedValue(
+      message({ message_id: 'm-winner', content: 'other-text' }),
+    );
+    await expect(
+      s2.service.create(actor(), 't-1', { content: 'hi' }, 'key-1'),
+    ).rejects.toMatchObject({
+      response: { error_code: SUPPORT_IDEMPOTENCY_KEY_CONFLICT },
+    });
+    await expect(
+      service.create(actor(), 't-1', { content: 'hi' }, 'key-1'),
+    ).rejects.toBeDefined();
+  });
+
+  it('28. concurrent race: winner by a DIFFERENT author → 409 for the loser', async () => {
+    const { service, messages } = setup({ uniqueRace: true });
+    messages.findOne.mockResolvedValue(
+      message({
+        message_id: 'm-winner',
+        sender_id: 'someone-else',
+        content: 'hi',
+      }),
+    );
+    await expect(
+      service.create(actor(), 't-1', { content: 'hi' }, 'key-1'),
+    ).rejects.toMatchObject({
+      response: { error_code: SUPPORT_IDEMPOTENCY_KEY_CONFLICT },
+    });
   });
 });
 

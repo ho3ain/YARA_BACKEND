@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -25,6 +26,8 @@ export const SUPPORT_MESSAGE_VISIBILITY_INVALID =
   'SUPPORT_MESSAGE_VISIBILITY_INVALID';
 export const SUPPORT_MESSAGE_NOT_AUTHOR = 'SUPPORT_MESSAGE_NOT_AUTHOR';
 export const SUPPORT_MESSAGE_EMPTY_CODE = 'SUPPORT_MESSAGE_EMPTY';
+export const SUPPORT_IDEMPOTENCY_KEY_CONFLICT =
+  'SUPPORT_IDEMPOTENCY_KEY_CONFLICT';
 export const SUPPORT_MESSAGE_TOO_LONG = 'SUPPORT_MESSAGE_TOO_LONG';
 
 /** Bounded normalized content (same bound as the OpenAPI contract). */
@@ -191,15 +194,32 @@ export class SupportTicketMessagesService {
           .where('t.conversation_id = :id', { id: ticket.conversation_id })
           .getOne();
 
-        // Fast path: a retry (same Idempotency-Key) resolves to the SAME row.
+        // Fast path: a retry (same Idempotency-Key) resolves to the SAME row
+        // ONLY when it is the SAME principal replaying the SAME payload —
+        // OPS-047 conflict semantics: different content under the same key,
+        // or a key reused by a DIFFERENT author on this conversation, is a
+        // 409 — never a silent replay or a duplicate row.
         const existing = await em.getRepository(ChatMessage).findOne({
           where: {
             conversation_id: ticket.conversation_id,
             dedupe_key: dedupe,
           },
-          select: ['message_id'],
         });
         if (existing) {
+          if (existing.sender_id !== actor.user_id) {
+            throw new ConflictException({
+              error_code: SUPPORT_IDEMPOTENCY_KEY_CONFLICT,
+              message:
+                'This Idempotency-Key was already used by a different author on this ticket',
+            });
+          }
+          if (existing.content !== content) {
+            throw new ConflictException({
+              error_code: SUPPORT_IDEMPOTENCY_KEY_CONFLICT,
+              message:
+                'This Idempotency-Key was already used with different content on this ticket',
+            });
+          }
           return existing.message_id;
         }
 
@@ -252,17 +272,31 @@ export class SupportTicketMessagesService {
       })
       .catch(async (error: unknown) => {
         // Concurrent retries race past the fast path onto the unique index —
-        // the loser re-reads the winner's row (exactly-once semantics).
+        // the loser re-reads the winner's row and applies the SAME conflict
+        // semantics (exactly-once for identical replays, 409 otherwise).
         if (isPgUniqueViolation(error, 'UQ_support_message_dedupe')) {
           const winner = await this.messages.findOne({
             where: {
               conversation_id: ticket.conversation_id,
               dedupe_key: dedupe,
             },
-            select: ['message_id'],
           });
+          if (winner && winner.sender_id === actor.user_id) {
+            if (winner.content === content) {
+              return winner.message_id;
+            }
+            throw new ConflictException({
+              error_code: SUPPORT_IDEMPOTENCY_KEY_CONFLICT,
+              message:
+                'This Idempotency-Key was already used with different content on this ticket',
+            });
+          }
           if (winner) {
-            return winner.message_id;
+            throw new ConflictException({
+              error_code: SUPPORT_IDEMPOTENCY_KEY_CONFLICT,
+              message:
+                'This Idempotency-Key was already used by a different author on this ticket',
+            });
           }
         }
         throw error;

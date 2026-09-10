@@ -4,6 +4,7 @@ import { SupportTicketMutationsService } from './support-ticket-mutations.servic
 import { SupportTicketsService } from './support-tickets.service';
 import { AuditService } from '../../audit/services/audit.service';
 import { ConfigService } from '@nestjs/config';
+import { ApiIdempotencyKey } from '../../../entities/public/idempotency-key.entity';
 import type { ChatConversation } from '../../../entities/communication/chat-conversation.entity';
 
 /**
@@ -77,9 +78,23 @@ const setup = (opts: SetupOpts = {}) => {
       ),
   };
   const insertedRows: InsertRow[] = [];
+  // OPS-047: the idempotency record goes through a query-builder insert on
+  // ApiIdempotencyKey INSIDE the transaction — routed to its own builder.
+  const idemQb = {
+    insert: jest.fn().mockReturnThis(),
+    values: jest.fn().mockReturnThis(),
+    execute: jest.fn().mockResolvedValue({ identifiers: [] }),
+  };
+  const idemRepo = { createQueryBuilder: () => idemQb };
   const em = {
-    getRepository: jest.fn(() => ({ createQueryBuilder: () => lockBuilder })),
-    createQueryBuilder: jest.fn(() => updateBuilder),
+    getRepository: jest.fn((entity: unknown) =>
+      entity === ApiIdempotencyKey
+        ? idemRepo
+        : { createQueryBuilder: () => lockBuilder },
+    ),
+    createQueryBuilder: jest.fn((entity?: unknown) =>
+      entity === ApiIdempotencyKey ? idemQb : updateBuilder,
+    ),
     insert: jest.fn(
       (
         entity: unknown,
@@ -101,6 +116,10 @@ const setup = (opts: SetupOpts = {}) => {
   };
   const dataSource = {
     transaction: (cb: (m: unknown) => unknown) => Promise.resolve(cb(em)),
+    // OPS-047 pre-check lookup (null = fresh key)
+    getRepository: jest.fn(() => ({
+      findOne: jest.fn().mockResolvedValue(null),
+    })),
   };
 
   const categories = {
@@ -293,7 +312,15 @@ describe('SupportTicketMutationsService.create — routing resolution (OPS-043)'
     activeOrgs: Array<{ org_id: string }>;
   }) => {
     const insertedRows: InsertRow[] = [];
+    // OPS-047: the in-transaction idempotency record (query-builder insert).
+    const idemQb = {
+      insert: jest.fn().mockReturnThis(),
+      values: jest.fn().mockReturnThis(),
+      execute: jest.fn().mockResolvedValue({ identifiers: [] }),
+    };
     const emLocal = {
+      createQueryBuilder: (entity?: unknown) =>
+        entity === ApiIdempotencyKey ? idemQb : undefined,
       insert: (
         entity: unknown,
         row: Record<string, unknown>,
@@ -312,6 +339,10 @@ describe('SupportTicketMutationsService.create — routing resolution (OPS-043)'
     const dataSource = {
       transaction: (cb: (m: unknown) => unknown) =>
         Promise.resolve(cb(emLocal)),
+      // OPS-047 pre-check lookup (null = fresh key)
+      getRepository: jest.fn(() => ({
+        findOne: jest.fn().mockResolvedValue(null),
+      })),
     };
     const config = { get: jest.fn(() => opts.configured) };
     const organizations = {
@@ -360,7 +391,7 @@ describe('SupportTicketMutationsService.create — routing resolution (OPS-043)'
       configured: 'org-A',
       activeOrgs: [{ org_id: 'org-A' }],
     });
-    await service.create(actor, dto);
+    await service.create(actor, dto, 'idem-key');
     expect(organizations.findOne).toHaveBeenCalledWith({
       where: { org_id: 'org-A' },
     });
@@ -368,21 +399,25 @@ describe('SupportTicketMutationsService.create — routing resolution (OPS-043)'
 
   it('fails CLOSED (503) with zero active support orgs and no configuration', async () => {
     const { service } = buildWithRouting({ activeOrgs: [] });
-    await expect(service.create(actor, dto)).rejects.toThrow(/SUPPORT_ORG_ID/);
+    await expect(service.create(actor, dto, 'idem-key')).rejects.toThrow(
+      /SUPPORT_ORG_ID/,
+    );
   });
 
   it('fails CLOSED (503) when multiple support orgs are active and nothing disambiguates', async () => {
     const { service } = buildWithRouting({
       activeOrgs: [{ org_id: 'org-A' }, { org_id: 'org-B' }],
     });
-    await expect(service.create(actor, dto)).rejects.toThrow(/routing needs/);
+    await expect(service.create(actor, dto, 'idem-key')).rejects.toThrow(
+      /routing needs/,
+    );
   });
 
   it('one active support org resolves without configuration', async () => {
     const { service, insertedRows } = buildWithRouting({
       activeOrgs: [{ org_id: 'org-A' }],
     });
-    await service.create(actor, dto);
+    await service.create(actor, dto, 'idem-key');
     const convRow = insertedRows.find((r) =>
       String((r.entity as { name?: string }).name ?? '').includes(
         'ChatConversation',

@@ -17,6 +17,7 @@ import { Throttle } from '@nestjs/throttler';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiConflictResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOperation,
@@ -97,12 +98,24 @@ export class SupportTicketsController {
   }
 
   @Post()
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @ApiOperation({
     summary:
-      'Create a support ticket (self-service) — opened_by/organization/customer relationship derived server-side; one active case per (customer, category)',
+      'Create a support ticket (self-service) — Idempotency-Key REQUIRED (principal-scoped: same key + same request replays, same key + different request → 409 SUPPORT_IDEMPOTENCY_KEY_CONFLICT); opened_by/organization/customer relationship derived server-side; one active case per (customer, category); throttled 20/min',
   })
-  create(@Body() dto: CreateTicketDto, @AuthUser() actor: AuthenticatedUser) {
-    return this.mutations.create(actor, dto);
+  @ApiBadRequestResponse({
+    description: 'VALIDATION_FAILED | SUPPORT_IDEMPOTENCY_KEY_REQUIRED',
+  })
+  @ApiConflictResponse({
+    description:
+      'SUPPORT_ACTIVE_CASE_EXISTS | SUPPORT_IDEMPOTENCY_KEY_CONFLICT (same key, different request)',
+  })
+  create(
+    @Body() dto: CreateTicketDto,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @AuthUser() actor: AuthenticatedUser,
+  ) {
+    return this.mutations.create(actor, dto, idempotencyKey);
   }
 
   @Get(':ticket_id/messages')
@@ -125,9 +138,10 @@ export class SupportTicketsController {
 
   @Post(':ticket_id/messages')
   @HttpCode(HttpStatus.CREATED)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @ApiOperation({
     summary:
-      'Post a ticket message — Idempotency-Key REQUIRED; visibility CUSTOMER|INTERNAL only (SYSTEM is server-only); author_role server-derived (customer→CUSTOMER, staff→AGENT); conversation_seq assigned under a row lock; INTERNAL requires support.ticket.note_internal; CLOSED denies replies',
+      'Post a ticket message — Idempotency-Key REQUIRED (per-conversation exactly-once; same key + different content/author → 409 SUPPORT_IDEMPOTENCY_KEY_CONFLICT); visibility CUSTOMER|INTERNAL only (SYSTEM is server-only); author_role server-derived (customer→CUSTOMER, staff→AGENT); conversation_seq assigned under a row lock; INTERNAL requires support.ticket.note_internal; CLOSED denies replies; throttled 60/min',
   })
   @ApiForbiddenResponse({
     description:

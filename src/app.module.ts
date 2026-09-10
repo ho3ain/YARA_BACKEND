@@ -201,21 +201,41 @@ export class AppModule implements NestModule {
     // Other modules (auth, userProfile, reminder-core, activities)
     // either do not need idempotency (read-mostly) or rely on
     // server-side request semantics (login/refresh).
-    consumer.apply(IdempotencyMiddleware).forRoutes(
-      // Replace legacy string wildcards with explicit controller boundaries
-      // to avoid `path-to-regexp` v8 deprecation warnings.
-      { path: 'prescriptions/(.*)', method: RequestMethod.ALL },
-      { path: 'pharmacy/(.*)', method: RequestMethod.ALL },
-      { path: 'symptoms/(.*)', method: RequestMethod.ALL },
-      { path: 'routines/(.*)', method: RequestMethod.ALL },
-      { path: 'notifications/(.*)', method: RequestMethod.ALL },
-      { path: 'medication/(.*)', method: RequestMethod.ALL },
-      { path: 'measurement/(.*)', method: RequestMethod.ALL },
-      // Personalised content platform: reader signals, journey enrolment,
-      // campaign telemetry and every admin mutation are retry-safe when the
-      // client sends an `idempotency-key` (the middleware is a no-op without
-      // it, so reads and non-retried writes are untouched).
-      { path: 'content/(.*)', method: RequestMethod.ALL },
-    );
+    consumer
+      .apply(IdempotencyMiddleware)
+      .exclude(
+        { path: 'support/tickets', method: RequestMethod.POST },
+        { path: 'support/tickets/{*path}', method: RequestMethod.POST },
+      )
+      .forRoutes(
+        // Replace legacy string wildcards with explicit controller boundaries
+        // to avoid `path-to-regexp` v8 deprecation warnings.
+        { path: 'prescriptions/(.*)', method: RequestMethod.ALL },
+        { path: 'pharmacy/(.*)', method: RequestMethod.ALL },
+        { path: 'symptoms/(.*)', method: RequestMethod.ALL },
+        { path: 'routines/(.*)', method: RequestMethod.ALL },
+        { path: 'notifications/(.*)', method: RequestMethod.ALL },
+        { path: 'medication/(.*)', method: RequestMethod.ALL },
+        { path: 'measurement/(.*)', method: RequestMethod.ALL },
+        // Personalised content platform: reader signals, journey enrolment,
+        // campaign telemetry and every admin mutation are retry-safe when the
+        // client sends an `idempotency-key` (the middleware is a no-op without
+        // it, so reads and non-retried writes are untouched).
+        { path: 'content/(.*)', method: RequestMethod.ALL },
+        // OPS-047: the support surface joins the same best-effort replay
+        // cache. The path uses the NATIVE path-to-regexp v8 named-wildcard
+        // syntax (`{*path}`) — verified against path-to-regexp 8.4.2 +
+        // @nestjs/core 11.2.3 (the legacy `support/(.*)` spelling is rejected
+        // by v8 outright and only survives through Nest's LegacyRouteConverter
+        // auto-convert, which also logs a deprecation warning; `support/{*path}`
+        // compiles natively). The two STRICT-idempotency mutations are
+        // EXCLUDED from this principal-less cache: POST /support/tickets and
+        // POST /support/tickets/{*path}/messages enforce the OPS-047 contract
+        // INSIDE the service (method+path+key+PRINCIPAL scoping, payload-conflict
+        // 409) against public.api_idempotency_keys / the OPS-040 message dedupe
+        // — a pre-guard replay would silently answer a different principal and
+        // hide those conflicts.
+        { path: 'support/{*path}', method: RequestMethod.ALL },
+      );
   }
 }

@@ -470,9 +470,14 @@ paths:
         customer relationship are derived server-side (SUPPORT_ORG_ID routing
         or the single active support org; otherwise 503
         SUPPORT_ROUTING_UNAVAILABLE). One ACTIVE case per (customer, category)
-        → 409 SUPPORT_ACTIVE_CASE_EXISTS. No idempotency mechanism yet
-        (finalized in OPS-047).
+        → 409 SUPPORT_ACTIVE_CASE_EXISTS. Idempotency-Key REQUIRED
+        (OPS-047): scoped to the authenticated principal + method + path +
+        canonical payload — an identical retry replays the original response,
+        the same key with a DIFFERENT request is 409
+        SUPPORT_IDEMPOTENCY_KEY_CONFLICT. Throttled 20/min.
       security: [{ bearer: [] }]
+      parameters:
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, minLength: 1, maxLength: 200 }, description: 'principal-scoped retry safety; keys never replay across different users' }
       requestBody:
         required: true
         content:
@@ -484,10 +489,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/SupportTicketCreateResponse' }
-        '400': { description: 'VALIDATION_FAILED | SUPPORT_CATEGORY_UNKNOWN | SUPPORT_CATEGORY_DISABLED' }
+        '400': { description: 'VALIDATION_FAILED | SUPPORT_CATEGORY_UNKNOWN | SUPPORT_CATEGORY_DISABLED | SUPPORT_IDEMPOTENCY_KEY_REQUIRED' }
         '401': { description: UnauthorizedException }
         '403': { description: 'SUPPORT_PERMISSION_DENIED — suspended account (audited)' }
-        '409': { description: 'SUPPORT_ACTIVE_CASE_EXISTS — one active case per (customer, category)' }
+        '409': { description: 'SUPPORT_ACTIVE_CASE_EXISTS | SUPPORT_IDEMPOTENCY_KEY_CONFLICT (same key, different request)' }
+        '429': { description: 'Throttled (20 create-requests/min per actor)' }
         '503': { description: 'SUPPORT_ROUTING_UNAVAILABLE — no unique handling organization resolvable' }
 
   /support/tickets/{ticket_id}/customer-context:
@@ -581,6 +587,8 @@ paths:
         '401': { description: UnauthorizedException }
         '403': { description: 'SUPPORT_TICKET_CLOSED | SUPPORT_CROSS_ORG | SUPPORT_PERMISSION_DENIED | SUPPORT_FORBIDDEN (non-staff foreign actors receive 404)' }
         '404': { description: NotFoundException }
+        '409': { description: 'SUPPORT_IDEMPOTENCY_KEY_CONFLICT — same key, different content or a different author on this ticket' }
+        '429': { description: 'Throttled (60 message-posts/min per actor)' }
 
   /support/tickets/{ticket_id}/messages/{message_id}:
     patch:
