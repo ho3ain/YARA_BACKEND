@@ -30,6 +30,7 @@ import { SupportTicketQueriesService } from './services/support-ticket-queries.s
 import { SupportTicketMutationsService } from './services/support-ticket-mutations.service';
 import { SupportNotificationService } from './services/support-notification.service';
 import { SupportCustomerContextService } from './services/support-customer-context.service';
+import { SupportTicketMessagesService } from './services/support-ticket-messages.service';
 
 /**
  * OPS-041 — the Support domain module. Reuses the platform authorization
@@ -68,6 +69,7 @@ import { SupportCustomerContextService } from './services/support-customer-conte
     SupportTicketMutationsService,
     SupportNotificationService,
     SupportCustomerContextService,
+    SupportTicketMessagesService,
   ],
   exports: [
     SupportAccessPolicyService,
@@ -78,6 +80,7 @@ import { SupportCustomerContextService } from './services/support-customer-conte
     SupportTicketMutationsService,
     SupportNotificationService,
     SupportCustomerContextService,
+    SupportTicketMessagesService,
   ],
 })
 export class SupportModule {}

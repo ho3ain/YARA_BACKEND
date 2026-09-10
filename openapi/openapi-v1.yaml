@@ -542,6 +542,121 @@ paths:
         '401': { description: UnauthorizedException }
         '403': { description: 'SUPPORT_CROSS_ORG | SUPPORT_PERMISSION_DENIED | SUPPORT_FORBIDDEN (non-staff foreign actors receive 404)' }
         '404': { description: NotFoundException }
+    post:
+      tags: [support]
+      operationId: postSupportTicketMessage
+      summary: >-
+        Post a ticket message (OPS-046). Idempotency-Key header REQUIRED —
+        a retry with the same key resolves to the SAME row (exactly-once).
+        visibility is CLIENT-SELECTABLE only as CUSTOMER | INTERNAL — SYSTEM
+        is server-only (400 SUPPORT_MESSAGE_VISIBILITY_INVALID).
+        author_role is SERVER-DERIVED (customer relationship → CUSTOMER,
+        staff → AGENT). INTERNAL requires the locked permission
+        support.ticket.note_internal. conversation_seq is assigned under a
+        conversation row lock (monotonic, gapless). CLOSED tickets accept no
+        replies (403 SUPPORT_TICKET_CLOSED). A customer-authored message
+        raises the locked support.customer_reply notification. Audits carry
+        metadata (author_role/visibility/length) — NEVER the text.
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: ticket_id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, minLength: 1, maxLength: 200 }, description: 'retry safety: same key + same ticket ⇒ the original row is returned' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content: { type: string, minLength: 1, maxLength: 5000, description: 'normalized (trimmed) bounded text' }
+                visibility: { type: string, enum: [CUSTOMER, INTERNAL], default: CUSTOMER, description: 'SYSTEM is server-only and rejected' }
+      responses:
+        '201':
+          description: 'Message created (or the identical row of a retried key)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupportMessage' }
+        '400': { description: 'VALIDATION_FAILED | SUPPORT_IDEMPOTENCY_KEY_REQUIRED | SUPPORT_MESSAGE_VISIBILITY_INVALID | SUPPORT_MESSAGE_EMPTY | SUPPORT_MESSAGE_TOO_LONG' }
+        '401': { description: UnauthorizedException }
+        '403': { description: 'SUPPORT_TICKET_CLOSED | SUPPORT_CROSS_ORG | SUPPORT_PERMISSION_DENIED | SUPPORT_FORBIDDEN (non-staff foreign actors receive 404)' }
+        '404': { description: NotFoundException }
+
+  /support/tickets/{ticket_id}/messages/{message_id}:
+    patch:
+      tags: [support]
+      operationId: editSupportTicketMessage
+      summary: >-
+        Edit OWN message (creator-only; the row is PRESERVED — same id/seq/
+        author — content replaced, edited_at set). Editing INTERNAL notes
+        still requires support.ticket.note_internal (live re-check). Audited
+        (support.message.edit) with ticket/visibility/length — never text.
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: ticket_id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: message_id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content: { type: string, minLength: 1, maxLength: 5000 }
+      responses:
+        '200':
+          description: Edited message (same row)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupportMessage' }
+        '400': { description: 'VALIDATION_FAILED | SUPPORT_MESSAGE_EMPTY | SUPPORT_MESSAGE_TOO_LONG' }
+        '401': { description: UnauthorizedException }
+        '403': { description: 'SUPPORT_TICKET_CLOSED | SUPPORT_CROSS_ORG | SUPPORT_FORBIDDEN' }
+        '404': { description: 'NotFoundException (unknown message AND messages you do not author — no existence leak)' }
+    delete:
+      tags: [support]
+      operationId: deleteSupportTicketMessage
+      summary: >-
+        Soft-delete OWN message (creator-only; deleted_at set, the row is
+        preserved and disappears from every thread view). Audited
+        (support.message.delete) with length — never text.
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: ticket_id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: message_id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: '{ deleted: true }'
+        '401': { description: UnauthorizedException }
+        '403': { description: 'SUPPORT_TICKET_CLOSED | SUPPORT_CROSS_ORG | SUPPORT_FORBIDDEN' }
+        '404': { description: 'NotFoundException (unknown message AND messages you do not author)' }
+
+  /support/tickets/{ticket_id}/read:
+    patch:
+      tags: [support]
+      operationId: markSupportTicketRead
+      summary: >-
+        Mark the ticket read for THIS actor (OPS-046 read state): bumps the
+        caller's participant last_read_at server-side (a staff viewer gets an
+        AGENT participant row on first use). Read state is per-actor; the
+        list unread filter never counts INTERNAL messages for customers.
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: ticket_id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: '{ last_read_at: <server timestamp> }'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [last_read_at]
+                properties:
+                  last_read_at: { type: string, format: date-time }
+        '401': { description: UnauthorizedException }
+        '403': { description: 'SUPPORT_CROSS_ORG | SUPPORT_PERMISSION_DENIED | SUPPORT_FORBIDDEN (non-staff foreign actors receive 404)' }
+        '404': { description: NotFoundException }
 
   /support/tickets/{ticket_id}/priority:
     patch:
@@ -5904,6 +6019,20 @@ components:
         message_type: { type: string }
         visibility: { type: string, enum: [CUSTOMER, INTERNAL, SYSTEM], description: 'INTERNAL never exposed to customers (data-access enforced)' }
         author_role: { type: string, enum: [CUSTOMER, AGENT, SYSTEM] }
+        sent_at: { type: string, format: date-time }
+        edited_at: { type: [string, 'null'], format: date-time }
+
+    SupportMessage:
+      type: object
+      required: [message_id, conversation_id, conversation_seq, sender_id, content, visibility, author_role, sent_at]
+      properties:
+        message_id: { type: string, format: uuid }
+        conversation_id: { type: string, format: uuid }
+        conversation_seq: { type: [integer, 'null'], description: 'assigned under a conversation row lock — monotonic, gapless' }
+        sender_id: { type: string, format: uuid, description: 'server-derived from the authenticated actor' }
+        content: { type: string, description: 'normalized (trimmed), bounded to 5000' }
+        visibility: { type: string, enum: [CUSTOMER, INTERNAL], description: 'SYSTEM is server-only — never returned from a client write' }
+        author_role: { type: string, enum: [CUSTOMER, AGENT], description: 'server-derived; the client never chooses it' }
         sent_at: { type: string, format: date-time }
         edited_at: { type: [string, 'null'], format: date-time }
 

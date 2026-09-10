@@ -2,6 +2,29 @@ import { SupportNotificationService } from './support-notification.service';
 import { NotificationCreatorService } from '../../notification/services/notificationCreator.service';
 import type { ChatConversation } from '../../../entities/communication/chat-conversation.entity';
 
+/** Typed accessor for the creator.create call at `index` (mock.calls is any[]). */
+const createDtoAt = (
+  creator: { create: jest.Mock },
+  index: number,
+): {
+  user_id: string;
+  idempotency_key: string;
+  type: string;
+  metadata: unknown;
+} =>
+  (
+    creator.create.mock.calls as Array<
+      [
+        {
+          user_id: string;
+          idempotency_key: string;
+          type: string;
+          metadata: unknown;
+        },
+      ]
+    >
+  )[index][0];
+
 /**
  * OPS-044 unit gate — the recipient matrix derives ONLY from the existing
  * org/membership model: same-org staff for team events, exactly the assigned
@@ -109,7 +132,7 @@ describe('SupportNotificationService recipient matrix (OPS-044)', () => {
     });
     expect(n).toBe(1); // agent-2 is the actor → only agent-1 notified
     expect(creator.create).toHaveBeenCalledTimes(1);
-    expect(creator.create.mock.calls[0][0].user_id).toBe('agent-1');
+    expect(createDtoAt(creator, 0).user_id).toBe('agent-1');
   });
 
   it('ticket.assigned → EXACTLY the assigned agent (never other agents)', async () => {
@@ -122,8 +145,10 @@ describe('SupportNotificationService recipient matrix (OPS-044)', () => {
       { user_id: 'sup-1' },
     );
     expect(n).toBe(1);
-    expect(creator.create.mock.calls[0][0].user_id).toBe('agent-2');
-    const recipients = creator.create.mock.calls.map((c) => c[0].user_id);
+    expect(createDtoAt(creator, 0).user_id).toBe('agent-2');
+    const recipients = (
+      creator.create.mock.calls as Array<[{ user_id: string }]>
+    ).map((c) => c[0].user_id);
     expect(recipients).not.toContain('agent-1');
   });
 
@@ -145,9 +170,7 @@ describe('SupportNotificationService recipient matrix (OPS-044)', () => {
       'customer_reply',
       ticket({ assignee_id: 'agent-9' }),
     );
-    expect(withAssignee.creator.create.mock.calls[0][0].user_id).toBe(
-      'agent-9',
-    );
+    expect(createDtoAt(withAssignee.creator, 0).user_id).toBe('agent-9');
 
     const unassigned = setup({ teamMembers: ['agent-1', 'agent-2'] });
     const n = await unassigned.service.notify(
@@ -164,7 +187,9 @@ describe('SupportNotificationService recipient matrix (OPS-044)', () => {
       supervisors: ['sup-1'],
     });
     await service.notify('ticket.escalated', ticket());
-    const recipients = creator.create.mock.calls.map((c) => c[0].user_id);
+    const recipients = (
+      creator.create.mock.calls as Array<[{ user_id: string }]>
+    ).map((c) => c[0].user_id);
     expect(recipients).toEqual(['sup-1']);
   });
 
@@ -174,13 +199,13 @@ describe('SupportNotificationService recipient matrix (OPS-044)', () => {
       'ticket.resolved',
       ticket({ opened_by: 'customer-1' }),
     );
-    expect(creator.create.mock.calls[0][0].user_id).toBe('customer-1');
+    expect(createDtoAt(creator, 0).user_id).toBe('customer-1');
   });
 
   it('dedupe key is stable per (event, ticket, recipient) and typed SUPPORT with ticket metadata only', async () => {
     const { service, creator } = setup();
     await service.notify('ticket.created', ticket(), { user_id: 'someone' });
-    const dto = creator.create.mock.calls[0][0];
+    const dto = createDtoAt(creator, 0);
     expect(dto.idempotency_key).toBe(
       service.dedupeKeyFor('ticket.created', 't-1', 'agent-1'),
     );

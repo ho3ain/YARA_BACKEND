@@ -39,7 +39,7 @@ except ImportError:
 
 
 CONTROLLER_RE = re.compile(r"@Controller\(['\"]([^'\"]+)['\"]\)")
-ROUTE_RE = re.compile(r"@(Get|Post|Put|Patch|Delete|Options|Head)(?:\(['\"]([^'\"]*)['\"]\))?")
+ROUTE_RE = re.compile(r"@(Get|Post|Put|Patch|Delete|Options|Head(?!ers))(?:\(['\"]([^'\"]*)['\"]\))?")  # Head(?!ers): @Headers is a param decorator, not a route
 HTTP_METHODS = {"get", "post", "put", "patch", "delete", "options", "head"}
 
 

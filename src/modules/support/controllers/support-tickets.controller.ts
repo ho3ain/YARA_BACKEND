@@ -1,7 +1,11 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  Headers,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -11,6 +15,7 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
+  ApiBadRequestResponse,
   ApiBearerAuth,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
@@ -31,7 +36,12 @@ import {
   TicketMessagesQueryDto,
 } from '../dto/support-ticket-query.dto';
 import { SupportCustomerContextService } from '../services/support-customer-context.service';
+import { SupportTicketMessagesService } from '../services/support-ticket-messages.service';
 import { IsIn, IsOptional, IsString } from 'class-validator';
+import {
+  CreateTicketMessageDto,
+  EditTicketMessageDto,
+} from '../dto/support-ticket-message.dto';
 
 /** OPS-045 — context query contract: access_reason is an EXACT value. */
 export class CustomerContextQueryDto {
@@ -71,6 +81,7 @@ export class SupportTicketsController {
     private readonly queries: SupportTicketQueriesService,
     private readonly mutations: SupportTicketMutationsService,
     private readonly context: SupportCustomerContextService,
+    private readonly ticketMessages: SupportTicketMessagesService,
   ) {}
 
   @Get()
@@ -110,6 +121,72 @@ export class SupportTicketsController {
     @AuthUser() actor: AuthenticatedUser,
   ) {
     return this.queries.getTicketMessages(actor, ticketId, query);
+  }
+
+  @Post(':ticket_id/messages')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary:
+      'Post a ticket message — Idempotency-Key REQUIRED; visibility CUSTOMER|INTERNAL only (SYSTEM is server-only); author_role server-derived (customer→CUSTOMER, staff→AGENT); conversation_seq assigned under a row lock; INTERNAL requires support.ticket.note_internal; CLOSED denies replies',
+  })
+  @ApiForbiddenResponse({
+    description:
+      'SUPPORT_TICKET_CLOSED | SUPPORT_CROSS_ORG | SUPPORT_PERMISSION_DENIED | SUPPORT_FORBIDDEN (non-staff foreign actors receive 404)',
+  })
+  @ApiBadRequestResponse({
+    description:
+      'SUPPORT_IDEMPOTENCY_KEY_REQUIRED | SUPPORT_MESSAGE_VISIBILITY_INVALID | SUPPORT_MESSAGE_EMPTY | SUPPORT_MESSAGE_TOO_LONG',
+  })
+  postMessage(
+    @Param('ticket_id', ParseUUIDPipe) ticketId: string,
+    @Body() dto: CreateTicketMessageDto,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @AuthUser() actor: AuthenticatedUser,
+  ) {
+    return this.ticketMessages.create(actor, ticketId, dto, idempotencyKey);
+  }
+
+  @Patch(':ticket_id/messages/:message_id')
+  @ApiOperation({
+    summary:
+      'Edit OWN message (creator-only, row preserved, edited_at set; INTERNAL edits still require support.ticket.note_internal) — audited with length only, never text',
+  })
+  @ApiForbiddenResponse({
+    description:
+      'SUPPORT_MESSAGE_NOT_AUTHOR semantics → 404 for non-authors (no existence leak) | SUPPORT_TICKET_CLOSED | SUPPORT_FORBIDDEN',
+  })
+  editMessage(
+    @Param('ticket_id', ParseUUIDPipe) ticketId: string,
+    @Param('message_id', ParseUUIDPipe) messageId: string,
+    @Body() dto: EditTicketMessageDto,
+    @AuthUser() actor: AuthenticatedUser,
+  ) {
+    return this.ticketMessages.edit(actor, ticketId, messageId, dto);
+  }
+
+  @Delete(':ticket_id/messages/:message_id')
+  @ApiOperation({
+    summary:
+      'Soft-delete OWN message (creator-only; deleted_at set, row preserved) — audited with length only, never text',
+  })
+  deleteMessage(
+    @Param('ticket_id', ParseUUIDPipe) ticketId: string,
+    @Param('message_id', ParseUUIDPipe) messageId: string,
+    @AuthUser() actor: AuthenticatedUser,
+  ) {
+    return this.ticketMessages.remove(actor, ticketId, messageId);
+  }
+
+  @Patch(':ticket_id/read')
+  @ApiOperation({
+    summary:
+      'Mark ticket read for THIS actor (server-side participant last_read_at; per-actor state, unread math in the list filters INTERNAL for customers)',
+  })
+  markRead(
+    @Param('ticket_id', ParseUUIDPipe) ticketId: string,
+    @AuthUser() actor: AuthenticatedUser,
+  ) {
+    return this.ticketMessages.markRead(actor, ticketId);
   }
 
   @Patch(':ticket_id/priority')

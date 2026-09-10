@@ -48,32 +48,28 @@ const setup = (opts: Opts = {}) => {
     staff: true,
   });
   const users = {
-    findOne: jest
-      .fn()
-      .mockResolvedValue(
-        opts.account === undefined
-          ? {
-              user_id: 'customer-1',
-              email: 'cust@example.com',
-              role: 'patient',
-              status: 'active',
-              created_at: new Date('2026-01-01'),
-            }
-          : (opts.account ?? null),
-      ),
+    findOne: jest.fn().mockResolvedValue(
+      opts.account === undefined
+        ? {
+            user_id: 'customer-1',
+            email: 'cust@example.com',
+            role: 'patient',
+            status: 'active',
+            created_at: new Date('2026-01-01'),
+          }
+        : (opts.account ?? null),
+    ),
   };
   const patients = {
-    findOne: jest
-      .fn()
-      .mockResolvedValue(
-        opts.patient === undefined
-          ? {
-              patient_id: 'pat-1',
-              user_id: 'customer-1',
-              created_at: new Date(),
-            }
-          : (opts.patient ?? null),
-      ),
+    findOne: jest.fn().mockResolvedValue(
+      opts.patient === undefined
+        ? {
+            patient_id: 'pat-1',
+            user_id: 'customer-1',
+            created_at: new Date(),
+          }
+        : (opts.patient ?? null),
+    ),
   };
   const patientMedications = {
     find: jest.fn().mockResolvedValue(
@@ -123,15 +119,13 @@ const setup = (opts: Opts = {}) => {
     },
   };
   const ticketEvents = {
-    find: jest
-      .fn()
-      .mockResolvedValue([
-        {
-          ticket_id: 't-1',
-          action: 'ticket.status_changed',
-          created_at: new Date(),
-        },
-      ]),
+    find: jest.fn().mockResolvedValue([
+      {
+        ticket_id: 't-1',
+        action: 'ticket.status_changed',
+        created_at: new Date(),
+      },
+    ]),
   };
   const tickets = {
     createQueryBuilder: () => {
@@ -243,7 +237,16 @@ describe('SupportCustomerContextService (OPS-045)', () => {
   it('audit row carries levels + field KEYS only — never medication data', async () => {
     const { service, actor, audit } = setup({ careAllowed: true });
     await service.getCustomerContext(actor, 't-1', 'ticket_id');
-    const payload = audit.log.mock.calls[0][0];
+    const payload = (
+      audit.log.mock.calls as Array<
+        [
+          {
+            action: string;
+            payload: { levels: string[]; fields: Record<string, string[]> };
+          },
+        ]
+      >
+    )[0][0];
     expect(payload.action).toBe('support.context.view');
     expect(payload.payload.levels).toContain('care_summary');
     expect(payload.payload.fields.account).toContain('masked_email');

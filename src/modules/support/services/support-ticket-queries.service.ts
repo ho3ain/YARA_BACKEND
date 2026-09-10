@@ -233,10 +233,20 @@ export class SupportTicketQueriesService {
       // Real unread math on the participant read-marker (last_read_at,
       // OPS-040/046): another actor's message newer than MY last read.
       // No participant row ⇒ never read ⇒ any non-own message is unread.
+      // Visibility-aware (OPS-046): INTERNAL notes count only for viewers
+      // who can actually SEE them (active staff of the ticket's org) — a
+      // customer's unread is computed over CUSTOMER + SYSTEM only, exactly
+      // matching what their thread endpoint returns.
       const unreadExists =
         'EXISTS (SELECT 1 FROM communication.chat_messages um ' +
         'WHERE um.conversation_id = t.conversation_id ' +
         'AND um.deleted_at IS NULL ' +
+        "AND um.visibility IN ('CUSTOMER', 'SYSTEM', 'INTERNAL') " +
+        "AND (um.visibility <> 'INTERNAL' OR EXISTS (" +
+        'SELECT 1 FROM organization.organization_member sm ' +
+        'WHERE sm.user_id = :actor_id ' +
+        'AND sm.organization_id = t.organization_id ' +
+        'AND sm.status = :staff_status AND sm.ended_at IS NULL)) ' +
         'AND um.sender_id <> :actor_id ' +
         'AND um.sent_at > COALESCE((' +
         'SELECT up.last_read_at FROM communication.conversation_participants up ' +
@@ -244,6 +254,7 @@ export class SupportTicketQueriesService {
         'AND up.user_id = :actor_id), to_timestamp(0)))';
       qb.andWhere(dto.has_unread ? unreadExists : `NOT ${unreadExists}`, {
         actor_id: actor.user_id,
+        staff_status: 'active',
       });
     }
 
