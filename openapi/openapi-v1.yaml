@@ -2456,23 +2456,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
-    get:
-      tags: [connection]
-      summary: Get a connection request by ID
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
-      responses:
-        '200':
-          description: Connection request details
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ConnectionRequestResponse'
-        '404':
-          $ref: '#/components/responses/NotFound'
 
   /connection-requests/lookup:
     get:
@@ -2533,6 +2516,21 @@ paths:
           $ref: '#/components/responses/Gone'
 
   /connection-requests/{id}:
+    get:
+      tags: [connection]
+      summary: Get a connection request by ID (requester only; non-requesters get an empty body)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Connection request details (empty body when the caller is not the requester)
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
     delete:
       tags: [connection]
       summary: Revoke a pending connection request (requester only)
@@ -4402,6 +4400,509 @@ paths:
         '200': { description: 'The settings now in force' }
         '400': { description: 'ValidationErrorException — a field outside its accepted range' }
         '401': { description: UnauthorizedException }
+  # ======================================================================
+  # Phase 0 / OPS-003 — previously-undocumented application endpoints.
+  # Every entry below was verified against its controller + DTO at HEAD
+  # (decorators, guards, query params, request bodies, real status codes).
+  # ======================================================================
+  /activities/analytics/stats:
+    get:
+      tags: [activity-analytics]
+      summary: Get daily stats for activity charts
+      parameters:
+        - { name: plan_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date } }
+        - { name: patient_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Daily activity stats for the requested plan and date range
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /activities/catalog:
+    get:
+      tags: [activity]
+      summary: List or search activity templates (catalog)
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Activity templates matching the optional search term
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /auth/dev-login:
+    post:
+      tags: [auth]
+      summary: DEVELOPMENT-ONLY login bypass
+      description: >-
+        No idempotency support. Answers 404 (DEV_LOGIN_DISABLED) unless the
+        server runs with AUTH_DEV_BYPASS=true outside production; the route
+        never authenticates in a production deployment.
+      responses:
+        '200':
+          description: Development session tokens
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /auth/phone/request-otp:
+    post:
+      tags: [auth]
+      summary: Request a phone OTP (creates the account if absent)
+      description: >-
+        No idempotency support (login semantics rely on server-side request
+        handling). Creates the user with onboarding_completed=false when the
+        phone number is new.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestOtpDto'
+      responses:
+        '200':
+          description: OTP dispatched
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /auth/phone/verify-otp:
+    post:
+      tags: [auth]
+      summary: Verify a phone OTP and obtain session tokens
+      description: >-
+        No idempotency support (server-side one-time code consumption makes
+        replays harmless). The OTP is single-use.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyOtpDto'
+      responses:
+        '200':
+          description: Verification result; access/refresh tokens on success
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /conditions:
+    get:
+      tags: [medication]
+      summary: Search medical conditions dynamically
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: Matching medical conditions
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /measurement/analytics/trend:
+    get:
+      tags: [measurement-analytics]
+      summary: Get measurement trend data for charts
+      parameters:
+        - { name: component_key, in: query, required: true, schema: { type: string } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: limit, in: query, schema: { type: integer } }
+        - { name: patient_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Measurement trend series for the component
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /medication/my/plans/schedule-preview:
+    post:
+      tags: [medication]
+      summary: Preview the next scheduled doses for a candidate plan schedule
+      description: >-
+        Computed by the canonical reminder engine (the identical pipeline used
+        for real occurrence generation); returns up to 5 upcoming doses. Pure
+        schedule computation — no persisted medication is required.
+      parameters:
+        - { in: header, name: Idempotency-Key, required: false, schema: { type: string, format: uuid } }
+        - { name: patient_id, in: query, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreviewMedicationPlanScheduleDto'
+      responses:
+        '200':
+          description: Upcoming scheduled doses
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /progress/persons:
+    get:
+      tags: [progress]
+      summary: Health subjects whose progress this account may open
+      responses:
+        '200':
+          description: Person list (never empty for a valid account)
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /progress/aggregate:
+    get:
+      tags: [progress]
+      summary: Aggregated dashboard payload for one tab (or all readable tabs)
+      description: >-
+        Day grouping, month bucketing and Jalali labels are computed in the
+        subject timezone. `share_code` switches authorization to a share grant.
+      parameters:
+        - { name: patient_id, in: query, schema: { type: string, format: uuid } }
+        - { name: tab, in: query, schema: { type: string, enum: [medications, measurements, activities, symptoms] } }
+        - { name: range, in: query, schema: { type: string, enum: [last_7_days, last_30_days, last_3_months, last_6_months, last_12_months, month, custom] } }
+        - { name: month, in: query, schema: { type: string, pattern: '^\d{4}-\d{2}$' } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200 } }
+        - { name: share_code, in: query, schema: { type: string, pattern: '^\d{6}$' } }
+      responses:
+        '200':
+          description: Aggregated dashboard payload
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /progress/months:
+    get:
+      tags: [progress]
+      summary: Months that actually contain data (the export picker)
+      description: >-
+        The only source of truth for the PDF month picker: months without data
+        are never offered, and future months are excluded.
+      parameters:
+        - { name: patient_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Month keys (YYYY-MM) that contain data
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /progress/view-config:
+    get:
+      tags: [progress]
+      summary: Saved layout (list/chart mode, hidden cards, ranges)
+      parameters:
+        - { name: patient_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The saved view config for this (account, subject) pair
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    put:
+      tags: [progress]
+      summary: Persist the layout for this (account, subject) pair
+      description: >-
+        No idempotency middleware on this route; a full-layout PUT is naturally
+        idempotent (the client always PUTs the complete desired layout, so a
+        second save replaces instead of half-merging). Unknown section ids are
+        dropped, not echoed back.
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProgressViewConfigDto'
+      responses:
+        '200':
+          description: Saved layout
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /progress/view-config/sections/{section_id}:
+    put:
+      tags: [progress]
+      summary: Per-card override from the three-dot menu (hide / time range)
+      description: No idempotency middleware on this route.
+      parameters:
+        - { name: section_id, in: path, required: true, schema: { type: string } }
+        - { name: patient_id, in: query, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProgressSectionPatchDto'
+      responses:
+        '200':
+          description: Updated section override
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /progress/export/pdf:
+    post:
+      tags: [progress]
+      summary: Render a month of progress and email it as a PDF
+      description: >-
+        No idempotency header on this route; duplicate protection is the month
+        key itself — a repeat export for the same month is rejected with 409.
+        Metadata-only response (no PDF bytes; inline base64 requires
+        PROGRESS_EXPORT_ALLOW_INLINE_PDF=true on the server). The email is
+        required and is never silently defaulted from the stored account.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExportProgressPdfDto'
+      responses:
+        '200':
+          description: Export job metadata
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /progress/share-codes:
+    post:
+      tags: [progress]
+      summary: Generate a 6-digit "view online" code
+      description: >-
+        No idempotency header on this route. Cryptographically random, stored
+        only as a SHA-256 hash, expiring, single-use by default; the plaintext
+        is returned exactly once. Refused (403) unless the account granted the
+        HEALTH_DATA consent. Rate-limited (10/min).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProgressShareCodeDto'
+      responses:
+        '201':
+          description: Share code created (plaintext code returned once)
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+    get:
+      tags: [progress]
+      summary: Active codes issued by this account for a subject
+      parameters:
+        - { name: patient_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Active share codes
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /progress/share-codes/{id}/revoke:
+    post:
+      tags: [progress]
+      summary: Revoke a code (access dies on the next read)
+      description: No idempotency header on this route; revoke is inherently safe to repeat.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: patient_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Revoked
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /progress/share-codes/redeem:
+    post:
+      tags: [progress]
+      summary: Redeem a code and open the granted read-only view
+      description: >-
+        No idempotency header on this route. Locked per code after repeated
+        failures (codes are 10^6-enumerable), constant-time hash comparison,
+        every attempt logged. Rate-limited (5/min).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RedeemProgressShareCodeDto'
+      responses:
+        '200':
+          description: Redemption result (granted tabs and expiry)
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /progress/share-view/granted:
+    get:
+      tags: [progress]
+      summary: Inspect a share code without consuming it (banner + expiry display)
+      description: Rate-limited (10/min).
+      parameters:
+        - { name: share_code, in: query, required: true, schema: { type: string, pattern: '^\d{6}$' } }
+      responses:
+        '200':
+          description: Code preview (grant, expiry) without consuming the code
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /progress/share-view/aggregate:
+    get:
+      tags: [progress]
+      summary: The granted tabs of a subject, read-only
+      description: >-
+        Same payload shape as GET /progress/aggregate so the app reuses one
+        renderer; `share_code` is the authorization source here and is
+        mandatory. Rate-limited (30/min).
+      parameters:
+        - { name: share_code, in: query, required: true, schema: { type: string, pattern: '^\d{6}$' } }
+        - { name: tab, in: query, schema: { type: string, enum: [medications, measurements, activities, symptoms] } }
+        - { name: range, in: query, schema: { type: string, enum: [last_7_days, last_30_days, last_3_months, last_6_months, last_12_months, month, custom] } }
+        - { name: month, in: query, schema: { type: string } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200 } }
+      responses:
+        '200':
+          description: Read-only aggregated payload for the granted tabs
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /reminders/occurrences/{id}:
+    patch:
+      tags: [reminder-core]
+      summary: Edit one reminder occurrence (override time / dose / note)
+      description: >-
+        No idempotency middleware on reminder-core routes; the edit is a
+        last-write-wins field update.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateReminderOccurrenceDto'
+      responses:
+        '200':
+          description: Updated occurrence
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /reminders/performance:
+    get:
+      tags: [reminder-core]
+      summary: Reminder performance window for a subject
+      parameters:
+        - { name: patient_id, in: query, schema: { type: string, format: uuid } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Performance metrics for the window
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /reminders/streak:
+    get:
+      tags: [reminder-core]
+      summary: Current reminder streak for a subject
+      parameters:
+        - { name: patient_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Streak information
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /symptoms/analytics/trend:
+    get:
+      tags: [symptom-analytics]
+      summary: Get symptom/mood trend data bounded by date
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date } }
+        - { name: patient_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Symptom/mood trend series
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /user/devices:
+    post:
+      tags: [user-profile]
+      summary: Register a device push token for the authenticated account
+      description: No idempotency middleware on this route.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterDeviceDto'
+      responses:
+        '201':
+          description: Device registered
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
 components:
   securitySchemes:
@@ -4492,6 +4993,219 @@ components:
             $ref: '#/components/schemas/ErrorResponse'
 
   schemas:
+    RequestOtpDto:
+      type: object
+      required: [phone]
+      properties:
+        phone:
+          type: string
+          description: Phone number of the user (E.164-ish, +? and 8-15 digits)
+          example: '+989121234567'
+
+    VerifyOtpDto:
+      type: object
+      required: [phone, code]
+      properties:
+        phone:
+          type: string
+          example: '+989121234567'
+        code:
+          type: string
+          minLength: 6
+          maxLength: 6
+          description: 6-digit verification code
+
+    RegisterDeviceDto:
+      type: object
+      required: [device_token, platform]
+      properties:
+        device_token:
+          type: string
+          maxLength: 255
+          description: Push notification token (FCM/APNs/Expo)
+        platform:
+          type: string
+          enum: [ios, android, web]
+
+    UpdateReminderOccurrenceDto:
+      type: object
+      properties:
+        override_time:
+          type: string
+          format: date-time
+          nullable: true
+          description: Override time for this occurrence
+        override_dose:
+          type: string
+          maxLength: 100
+          nullable: true
+          description: Override dose for this occurrence
+        note:
+          type: string
+          maxLength: 150
+          nullable: true
+          description: Note for this occurrence
+
+    PreviewMedicationPlanScheduleDto:
+      type: object
+      required: [plan_type]
+      properties:
+        plan_type:
+          type: string
+          enum: [once_daily, twice_daily, as_needed, interval, multiple_times_daily, specific_days, cyclic]
+        frequency_count:
+          type: integer
+          minimum: 1
+          maximum: 365
+          description: Interval value (INTERVAL plans only)
+        frequency_unit:
+          type: string
+          enum: [hour, day, month]
+        specific_days:
+          type: array
+          items: { type: string }
+          description: Weekdays as ISO numbers '1'..'7' (Mon=1) or mon..sun
+        time_of_day:
+          type: array
+          items: { type: string, pattern: '^([01]\d|2[0-3]):([0-5]\d)$' }
+          description: Wall-clock reminder times, strict HH:mm
+        cyclic_days:
+          type: integer
+          minimum: 1
+          maximum: 29
+          description: Cyclic medication days (1-29)
+
+    ExportProgressPdfDto:
+      type: object
+      required: [month, email]
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+          nullable: true
+        month:
+          type: string
+          pattern: '^\d{4}-\d{2}$'
+          description: Gregorian YYYY-MM month key; must be one of the months returned by GET /progress/months
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: Target inbox; never silently defaulted from the stored account address
+        tabs:
+          type: array
+          nullable: true
+          items: { type: string, enum: [medications, measurements, activities, symptoms] }
+          description: Sections to include; defaults to the user saved layout
+        include_pdf:
+          type: boolean
+          nullable: true
+          description: >-
+            Return the rendered PDF inline (base64) for preview; rejected unless
+            the server opts in with PROGRESS_EXPORT_ALLOW_INLINE_PDF=true.
+
+    CreateProgressShareCodeDto:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+          nullable: true
+        scopes:
+          type: array
+          nullable: true
+          items: { type: string, enum: [medications, measurements, activities, symptoms] }
+          description: Which tabs the code exposes. Read-only, always.
+        expires_in_minutes:
+          type: integer
+          minimum: 1
+          maximum: 1440
+          default: 15
+          description: Minutes until the code expires.
+        recipient_label:
+          type: string
+          minLength: 2
+          maxLength: 160
+          nullable: true
+          description: Optional display label for the intended recipient (never used for authZ).
+        issued_to_user_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Restrict redemption to one known account.
+        single_use:
+          type: boolean
+          nullable: true
+          default: true
+          description: Single use (default). Set false only for an explicitly long-lived grant, which still expires.
+
+    RedeemProgressShareCodeDto:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          minLength: 6
+          maxLength: 6
+          pattern: '^\d{6}$'
+          description: 6-digit code
+
+    UpdateProgressViewConfigDto:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+          nullable: true
+        view_mode:
+          type: string
+          enum: [list, charts]
+          nullable: true
+        time_range:
+          type: string
+          enum: [last_7_days, last_30_days, last_3_months, last_6_months, last_12_months, month, custom]
+          nullable: true
+        custom_from:
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}$'
+          nullable: true
+        custom_to:
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}$'
+          nullable: true
+        hidden_sections:
+          type: array
+          nullable: true
+          items: { type: string }
+        section_ranges:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: Per-section time-range overrides, keyed by section id
+
+    ProgressSectionPatchDto:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+          nullable: true
+        hidden:
+          type: boolean
+          nullable: true
+          description: Hide this card (persisted, not local state).
+        range:
+          type: string
+          enum: [last_7_days, last_30_days, last_3_months, last_6_months, last_12_months, month, custom]
+          nullable: true
+        from:
+          type: string
+          format: date
+          nullable: true
+        to:
+          type: string
+          format: date
+          nullable: true
     # ---------- Auth DTOs ----------
     LoginDto:
       type: object
