@@ -15,6 +15,35 @@ import { Pharmacy } from '../pharmacy/pharmacy.entity';
 export type RefillRequestStatus =
   'PENDING' | 'APPROVED' | 'REJECTED' | 'FULFILLED';
 
+/**
+ * OPS-060 — the authoritative refill transition graph.
+ *
+ * The vocabulary is the LOCKED one (OPS-004 ledger contains NO decision
+ * adding INFO_REQUESTED/READY — they are deliberately NOT introduced).
+ * Product decision (Phase-6 preflight, signed by the owner):
+ *   PENDING   → APPROVED | REJECTED (reason required on reject)
+ *   APPROVED  → FULFILLED | REJECTED (reason required — pre-delivery reversal)
+ *   REJECTED  → terminal (no re-approval without a new explicit contract)
+ *   FULFILLED → terminal, IRREVERSIBLE (any transition attempt → 409)
+ * Every status write MUST go through RefillStateMachineService + the
+ * atomic `WHERE id AND status = current` update — no direct assignment.
+ */
+export const REFILL_TRANSITIONS: Record<
+  RefillRequestStatus,
+  readonly RefillRequestStatus[]
+> = {
+  PENDING: ['APPROVED', 'REJECTED'],
+  APPROVED: ['FULFILLED', 'REJECTED'],
+  REJECTED: [],
+  FULFILLED: [],
+};
+
+/** Terminal statuses: no outgoing transitions, ever. */
+export const REFILL_TERMINAL_STATUSES: readonly RefillRequestStatus[] = [
+  'REJECTED',
+  'FULFILLED',
+];
+
 @Entity({ schema: 'pharmacy', name: 'refill_requests' })
 @Index(['patient_id'])
 @Index(['patient_medication_id'])

@@ -1,26 +1,80 @@
 import {
-  Injectable,
-  NotFoundException,
+  BadRequestException,
+  ConflictException,
   ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource, Repository } from 'typeorm';
+
 import { RefillRequest } from 'src/entities/medication/refill-request.entity';
-import { Repository } from 'typeorm';
+import {
+  NotificationPriority,
+  NotificationType,
+} from '../../../entities/notification/notification.entity';
+import { NotificationChannel } from '../../notification/enums/notification-channel.enum';
+import { NotificationCreatorService } from '../../notification/services/notificationCreator.service';
+import { AuditService } from '../../audit/services/audit.service';
 import { PharmacistContextService } from './pharmacistContext.service';
+import { RefillStateMachineService } from './refillStateMachine.service';
 
 /**
- * OPS-012: every scope in this service derives from the actor's ACTIVE
- * pharmacy-organization membership (via PharmacistContextService) — never
- * from the deprecated `Pharmacist.pharmacy_id` column. Suspending or removing
- * the membership therefore cuts refill access on the actor's next request.
+ * OPS-060 — refill lifecycle management, made authoritative.
+ *
+ * Every status change goes through RefillStateMachineService and ONE atomic
+ * gated update (`WHERE id = :id AND status = :expected`) inside a
+ * transaction that also writes the audit row — the loser of a race gets 409
+ * REFILL_CHANGED and can never overwrite the winner. A terminal refill
+ * (REJECTED/FULFILLED) is immutable: any further transition attempt is 409
+ * (FULFILLED is the end of the road — the signed Phase-6 product decision).
+ * `APPROVED → REJECTED` is allowed ONLY with a reason (note) — and per the
+ * OpenAPI contract a reason is required for EVERY reject.
+ *
+ * Scoping stays exactly as repaired in OPS-012: the pharmacy comes from the
+ * actor's ACTIVE membership via PharmacistContextService — never from the
+ * deprecated legacy pharmacist-to-pharmacy column as a boundary (a row from
+ * another pharmacy is a 403, never a silent empty read).
+ *
+ * Audit events: pharmacy.refill.approve | pharmacy.refill.reject |
+ * pharmacy.refill.fulfill — WHO/WHAT/target/status-change/note-length only
+ * (the note TEXT is never audited). The patient is notified in-app via the
+ * canonical notifications domain (idempotency-keyed per logical event);
+ * notification failures are best-effort and never fail the mutation.
  */
+
+/** Stable conflict code, mirroring the TICKET_CHANGED convention. */
+export const REFILL_CHANGED_CODE = 'REFILL_CHANGED';
+
+const FA_STATUS: Record<string, string> = {
+  PENDING: 'در انتظار بررسی',
+  APPROVED: 'تأییدشده',
+  REJECTED: 'ردشده',
+  FULFILLED: 'تحویل‌شده',
+};
+
+type ManagedStatus = 'APPROVED' | 'REJECTED' | 'FULFILLED';
+
+const AUDIT_ACTION_BY_TARGET: Record<ManagedStatus, string> = {
+  APPROVED: 'pharmacy.refill.approve',
+  REJECTED: 'pharmacy.refill.reject',
+  FULFILLED: 'pharmacy.refill.fulfill',
+};
+
 @Injectable()
 export class RefillManagementService {
+  private readonly logger = new Logger(RefillManagementService.name);
+
   constructor(
     private readonly pharmacistContext: PharmacistContextService,
+    private readonly stateMachine: RefillStateMachineService,
+    private readonly audit: AuditService,
+    private readonly notifications: NotificationCreatorService,
 
     @InjectRepository(RefillRequest)
     private readonly refillRequestRepo: Repository<RefillRequest>,
+    private readonly dataSource: DataSource,
   ) {}
 
   async getPharmacistRefillRequests(pharmacistUserId: string, status?: string) {
@@ -51,17 +105,7 @@ export class RefillManagementService {
     refillId: string,
     note?: string,
   ) {
-    const { refill, pharmacyId } = await this.loadScopedRefill(
-      pharmacistUserId,
-      refillId,
-    );
-
-    refill.status = 'APPROVED';
-    refill.note = note ?? refill.note ?? null;
-
-    await this.refillRequestRepo.save(refill);
-
-    return { success: true, data: refill, pharmacy_id: pharmacyId };
+    return this.transition(pharmacistUserId, refillId, 'APPROVED', note);
   }
 
   async rejectRefill(
@@ -69,17 +113,16 @@ export class RefillManagementService {
     refillId: string,
     note?: string,
   ) {
-    const { refill, pharmacyId } = await this.loadScopedRefill(
-      pharmacistUserId,
-      refillId,
-    );
-
-    refill.status = 'REJECTED';
-    refill.note = note ?? refill.note ?? null;
-
-    await this.refillRequestRepo.save(refill);
-
-    return { success: true, data: refill, pharmacy_id: pharmacyId };
+    // The OpenAPI contract has ALWAYS documented reject with a REQUIRED
+    // reason; the old controller/service simply ignored that. A missing
+    // reason is an INPUT validation failure (400), not a state conflict.
+    if (!note || !note.trim()) {
+      throw new BadRequestException({
+        error_code: 'REFILL_REJECT_REASON_REQUIRED',
+        message: 'A rejection reason (reason) is required',
+      });
+    }
+    return this.transition(pharmacistUserId, refillId, 'REJECTED', note);
   }
 
   async fulfillRefill(
@@ -87,17 +130,130 @@ export class RefillManagementService {
     refillId: string,
     note?: string,
   ) {
+    return this.transition(pharmacistUserId, refillId, 'FULFILLED', note);
+  }
+
+  /**
+   * The ONE transition path: scope → machine-validate → atomic gated
+   * UPDATE (+ transactional audit) → authoritative re-read → best-effort
+   * patient notification.
+   */
+  private async transition(
+    pharmacistUserId: string,
+    refillId: string,
+    target: ManagedStatus,
+    note?: string,
+  ): Promise<{ success: true; data: RefillRequest; pharmacy_id: string }> {
     const { refill, pharmacyId } = await this.loadScopedRefill(
       pharmacistUserId,
       refillId,
     );
 
-    refill.status = 'FULFILLED';
-    refill.note = note ?? refill.note ?? null;
+    const current = refill.status;
 
-    await this.refillRequestRepo.save(refill);
+    // A stale writer (someone else already moved it, or it reached a
+    // terminal state) is a CONFLICT, never a silent overwrite: REJECTED and
+    // FULFILLED are terminal and FULFILLED is irreversible (409), and a
+    // same-status request means the caller's view was stale (409).
+    if (current === target || this.stateMachine.isTerminal(current)) {
+      throw new ConflictException({
+        error_code: REFILL_CHANGED_CODE,
+        message: `Refill is ${current} and cannot transition to ${target} — reload and retry`,
+      });
+    }
+    // Illegal non-terminal move (e.g. PENDING → FULFILLED) is a validation
+    // failure — the machine owns the graph.
+    this.stateMachine.assertTransition(current, target);
 
-    return { success: true, data: refill, pharmacy_id: pharmacyId };
+    const trimmedNote = note?.trim() ? note.trim() : (refill.note ?? null);
+
+    const updated = await this.dataSource.transaction(async (manager) => {
+      // Atomic, gated: another actor's intervening change makes affected = 0.
+      const result = await manager
+        .createQueryBuilder()
+        .update(RefillRequest)
+        .set({ status: target, note: trimmedNote })
+        .where('id = :id AND status = :current', {
+          id: refill.id,
+          current,
+        })
+        .execute();
+
+      if (!result.affected) {
+        throw new ConflictException({
+          error_code: REFILL_CHANGED_CODE,
+          message: 'The refill was modified concurrently — reload and retry',
+        });
+      }
+
+      // Transactionally-adjacent audit (the support-lifecycle convention):
+      // WHO, WHAT, the target id, the status change and the note LENGTH.
+      // OWNER-SIGNED Phase-6 decision: the REJECT audit additionally carries
+      // the pharmacist-entered reason verbatim (bounded at 1000 chars,
+      // operational text — no patient PII). Approve/fulfill notes are NOT
+      // audited verbatim (length only).
+      await this.audit.log({
+        entityType: 'refill_request',
+        entityId: refill.id,
+        action: AUDIT_ACTION_BY_TARGET[target],
+        userId: pharmacistUserId,
+        result: 'success',
+        payload: {
+          pharmacy_id: pharmacyId,
+          from_status: current,
+          to_status: target,
+          patient_medication_id: refill.patient_medication_id,
+          note_length: trimmedNote ? trimmedNote.length : 0,
+          ...(target === 'REJECTED' ? { reason: trimmedNote } : {}),
+        },
+      });
+
+      // Authoritative re-read inside the same transaction.
+      return manager.findOne(RefillRequest, {
+        where: { id: refill.id },
+      }) as Promise<RefillRequest>;
+    });
+
+    // Best-effort patient notification AFTER the mutation is durable —
+    // a notification failure never fails the transition.
+    await this.notifyPatient(updated, target, current);
+
+    return { success: true, data: updated, pharmacy_id: pharmacyId };
+  }
+
+  /**
+   * In-app notification to the refill's own patient through the canonical
+   * notifications domain — idempotency-keyed per logical event, no fake
+   * delivery channels (in_app only; no push/SMS claims).
+   */
+  private async notifyPatient(
+    refill: RefillRequest,
+    target: ManagedStatus,
+    from: string,
+  ): Promise<void> {
+    try {
+      await this.notifications.create({
+        user_id: refill.patient_id,
+        custom_subject: 'وضعیت درخواست تمدید دارو',
+        custom_body: `درخواست تمدید داروی شما از ${FA_STATUS[from] ?? from} به ${
+          FA_STATUS[target] ?? target
+        } تغییر کرد.`,
+        channels: [NotificationChannel.IN_APP],
+        type: NotificationType.SYSTEM,
+        priority: NotificationPriority.MEDIUM,
+        metadata: {
+          refill_id: refill.id,
+          pharmacy_id: refill.pharmacy_id,
+          from_status: from,
+          to_status: target,
+        },
+        idempotency_key: `pharmacy.refill:${target}:${refill.id}`,
+      });
+    } catch (error) {
+      this.logger.error(
+        `refill patient notification failed (${target}, refill ${refill.id}): ${String(error)}`,
+      );
+    }
   }
 
   /**

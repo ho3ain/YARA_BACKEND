@@ -4,6 +4,8 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 
 import { RefillRequestService } from './refillRequest.service';
+import { PatientMedicationService } from './patientMedication.service';
+import { ReminderCoreService } from '../../reminder-core/services/reminderCore.service';
 
 import { RefillRequest } from '../../../entities/medication/refill-request.entity';
 import { MedicationInventory } from '../../../entities/medication/medication-inventory.entity';
@@ -27,9 +29,18 @@ describe('RefillRequestService', () => {
   const patientMedicationId = '22222222-2222-2222-2222-222222222222';
   const refillRequestId = '33333333-3333-3333-3333-333333333333';
 
+  // Repair (OPS-060 gate): the constructor moved to class tokens —
+  // ReminderCoreService (with cancelReminderByEntity), not the legacy
+  // 'ReminderService' string this harness used to fake.
   const reminderService = {
-    cancelRefillReminder: jest.fn(),
-    cancelReminder: jest.fn(),
+    cancelReminderByEntity: jest.fn().mockResolvedValue(undefined),
+  };
+
+  // Repair (OPS-060 gate): the service gained a PatientMedicationService
+  // dependency (ownership-scoped medication lookup); the harness never
+  // provided it, so the whole suite failed at DI — not a behavior change.
+  const patientMedicationService = {
+    getPatientMedicationOrFail: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -58,14 +69,15 @@ describe('RefillRequestService', () => {
           useValue: dataSource,
         },
         {
-          provide: 'ReminderService',
+          provide: ReminderCoreService,
           useValue: reminderService,
         },
+        {
+          provide: PatientMedicationService,
+          useValue: patientMedicationService,
+        },
       ],
-    })
-      .overrideProvider('ReminderService')
-      .useValue(reminderService)
-      .compile();
+    }).compile();
 
     service = module.get<RefillRequestService>(RefillRequestService);
   });
@@ -76,7 +88,10 @@ describe('RefillRequestService', () => {
 
   describe('createRefillRequest', () => {
     it('should throw NotFoundException when patient medication does not exist', async () => {
-      patientMedicationRepo.findOne.mockResolvedValue(null);
+      // Repair: ownership/existence lookup moved into PatientMedicationService
+      patientMedicationService.getPatientMedicationOrFail.mockRejectedValue(
+        new NotFoundException('Patient medication not found'),
+      );
 
       await expect(
         service.createRefillRequest(patientId, {
@@ -86,16 +101,13 @@ describe('RefillRequestService', () => {
     });
 
     it('should throw ConflictException when refill is already in progress', async () => {
-      patientMedicationRepo.findOne.mockResolvedValue({
-        id: patientMedicationId,
+      patientMedicationService.getPatientMedicationOrFail.mockResolvedValue({
+        patient_medication_id: patientMedicationId,
         patient_id: patientId,
+        is_active: true,
       });
 
-      inventoryRepo.findOne.mockResolvedValue({
-        id: 'inventory-id',
-        patient_medication_id: patientMedicationId,
-        refill_in_progress: true,
-      });
+      refillRequestRepo.exist.mockResolvedValue(true);
 
       await expect(
         service.createRefillRequest(patientId, {
@@ -105,24 +117,24 @@ describe('RefillRequestService', () => {
     });
 
     it('should create refill request inside transaction', async () => {
-      patientMedicationRepo.findOne.mockResolvedValue({
-        id: patientMedicationId,
-        patient_id: patientId,
-      });
-
-      inventoryRepo.findOne.mockResolvedValue({
-        id: 'inventory-id',
+      patientMedicationService.getPatientMedicationOrFail.mockResolvedValue({
         patient_medication_id: patientMedicationId,
-        refill_in_progress: false,
+        patient_id: patientId,
+        is_active: true,
       });
 
       const transactionalManager = {
         create: jest.fn().mockImplementation((entity, payload) => payload),
-        save: jest.fn().mockImplementation(async (entity) => ({
+        save: jest.fn().mockImplementation(async (_entity, value) => ({
+          inventory_id: 'inventory-id',
           id: refillRequestId,
-          ...entity,
+          ...(value ?? {}),
         })),
-        update: jest.fn().mockResolvedValue({ affected: 1 }),
+        findOne: jest.fn().mockResolvedValue({
+          inventory_id: 'inventory-id',
+          patient_medication_id: patientMedicationId,
+          refill_in_progress: false,
+        }),
       };
 
       dataSource.transaction.mockImplementation(async (callback) => {
@@ -132,34 +144,37 @@ describe('RefillRequestService', () => {
       const result = await service.createRefillRequest(patientId, {
         patient_medication_id: patientMedicationId,
         note: 'Need refill',
-      } as any);
+      });
 
       expect(dataSource.transaction).toHaveBeenCalled();
       expect(transactionalManager.create).toHaveBeenCalled();
       expect(transactionalManager.save).toHaveBeenCalled();
-      expect(transactionalManager.update).toHaveBeenCalled();
-      expect(result).toBeDefined();
+      expect(transactionalManager.findOne).toHaveBeenCalledWith(
+        MedicationInventory,
+        { where: { patient_medication_id: patientMedicationId } },
+      );
+      expect(result).toMatchObject({ id: refillRequestId, status: 'PENDING' });
     });
 
     it('should cancel refill reminder after successful request when reminder service exists', async () => {
-      patientMedicationRepo.findOne.mockResolvedValue({
-        id: patientMedicationId,
-        patient_id: patientId,
-      });
-
-      inventoryRepo.findOne.mockResolvedValue({
-        id: 'inventory-id',
+      patientMedicationService.getPatientMedicationOrFail.mockResolvedValue({
         patient_medication_id: patientMedicationId,
-        refill_in_progress: false,
+        patient_id: patientId,
+        is_active: true,
       });
 
       const transactionalManager = {
         create: jest.fn().mockImplementation((entity, payload) => payload),
-        save: jest.fn().mockImplementation(async (entity) => ({
+        save: jest.fn().mockImplementation(async (_entity, value) => ({
+          inventory_id: 'inventory-id',
           id: refillRequestId,
-          ...entity,
+          ...(value ?? {}),
         })),
-        update: jest.fn().mockResolvedValue({ affected: 1 }),
+        findOne: jest.fn().mockResolvedValue({
+          inventory_id: 'inventory-id',
+          patient_medication_id: patientMedicationId,
+          refill_in_progress: false,
+        }),
       };
 
       dataSource.transaction.mockImplementation(async (callback) => {
@@ -168,23 +183,20 @@ describe('RefillRequestService', () => {
 
       await service.createRefillRequest(patientId, {
         patient_medication_id: patientMedicationId,
-      } as any);
+      });
 
-      expect(
-        reminderService.cancelRefillReminder || reminderService.cancelReminder,
-      ).toBeDefined();
+      // service calls cancelReminderByEntity(entityType, entityId)
+      expect(reminderService.cancelReminderByEntity).toHaveBeenCalledWith(
+        'medication_refill',
+        'inventory-id',
+      );
     });
 
     it('should propagate transaction errors', async () => {
-      patientMedicationRepo.findOne.mockResolvedValue({
-        id: patientMedicationId,
-        patient_id: patientId,
-      });
-
-      inventoryRepo.findOne.mockResolvedValue({
-        id: 'inventory-id',
+      patientMedicationService.getPatientMedicationOrFail.mockResolvedValue({
         patient_medication_id: patientMedicationId,
-        refill_in_progress: false,
+        patient_id: patientId,
+        is_active: true,
       });
 
       dataSource.transaction.mockRejectedValue(new Error('transaction failed'));

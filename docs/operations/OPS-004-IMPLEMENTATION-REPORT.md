@@ -38,10 +38,13 @@ Each row was traced against the approved spec (`YARA_OPERATIONS_PANEL_V1.md` v2.
 | 20 | Feature-flag **mechanism decided later**; principles locked (server-side enforcement; UI flag ≠ security) | PO-SIGNED | Roadmap row 20; spec §29F | OPS-009 contract records direction | Prevents UI-only "security flags" | None | later |
 | 21 | **RPO/RTO + DR test program = later ops/product decision**; architecture requirements locked | PO-SIGNED | Roadmap row 21; spec §29H | No invented numbers anywhere | Continuity honesty | None | OPS-120…123 |
 | 22 | **Business Analytics NOT in V1** | PO-SIGNED | Roadmap row 22; spec §29E | OPS-102 = operational analytics only | No fabricated KPIs | None | Phase 10 |
+| 23 | **Refill lifecycle (OPS-060)**: `APPROVED → REJECTED` allowed ONLY before FULFILLED, with a REQUIRED reason; `FULFILLED` terminal & irreversible (attempts → 409); `REJECTED` terminal (no re-approve absent an explicit contract change); ALL transitions only via `RefillStateMachine` with atomic gated UPDATE; vocabulary stays the locked four states (PENDING\|APPROVED\|REJECTED\|FULFILLED — NO INFO_REQUESTED/READY); `pharmacy.refill.reject` audit carries actor, refill, reason (verbatim — owner-directed exception to the note-length-only rule, disclosed), timestamp | PO-SIGNED | Q&A 2026-09-11 (owner); Phase-6 OPS-060 | `RefillStateMachineService` + rewritten `RefillManagementService` + migration `1794000000000-RefillLifecycle` (CHECK + composite index); reject reason REQUIRED by contract (400 REFILL_REJECT_REASON_REQUIRED; legacy `note` alias accepted) | No status mutation outside the machine; race loser always 409 REFILL_CHANGED; membership-scoped (deprecated `Pharmacist.pharmacy_id` never a boundary) | Additive: CHECK `ck_refill_requests_status` + `ix_refill_requests_pharmacy_status_created`; verified up/down/up | OPS-060, mobile `/medication/my/refill-requests` (vocab unchanged), OPS-070 dashboard counts |
 
 ## 4. Classification totals
 
 **PO-SIGNED this turn: 11 rows** (1, 2, 3, 7, 8, 10, 12, 14, 15, 17 + the 18–22 confirmation batch counted once each: 18, 19, 20, 21, 22 → 15 rows signed) · **RESOLVED-BY-SPEC: 7 rows** (4, 5, 6, 9, 11, 13, 16). Total = 22/22 rows with a recorded, auditable answer. **DECISION_REQUIRED remaining: 0.**
+
+**Addendum 2026-09-11 (Phase 6):** row 23 added — OPS-060 refill lifecycle decision signed by the owner this session. Disclosed: the REJECT audit payload carries the pharmacist-entered rejection reason verbatim (bounded 1000 chars, operational text, no patient PII) per explicit owner instruction; approve/fulfill notes remain length-only.
 
 ## 5. Sync impact — salamat_patientApp (explicit per the platform rule "mobile must stay in sync")
 

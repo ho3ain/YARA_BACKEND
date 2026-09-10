@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { OrganizationModule } from '../organization/organization.module';
+import { AuditModule } from '../audit/audit.module';
+import { NotificationModule } from '../notification/notification.module';
 
 import { PatientPrescriptionController } from './controllers/PatientPrescription.controller';
 import { PharmacistPrescriptionController } from './controllers/pharmacistPrescription.controller';
@@ -11,6 +13,7 @@ import { PrescriptionManagementService } from './services/prescriptionManagement
 import { PrescriptionStateMachineService } from './services/prescriptionStateMachine.service';
 import { RefillDetectionService } from './services/refillDetection.service';
 import { RefillManagementService } from './services/refillManagement.service';
+import { RefillStateMachineService } from './services/refillStateMachine.service';
 import { PharmacistContextService } from './services/pharmacistContext.service';
 
 import { Prescription } from '../../entities/prescription/prescription.entity';
@@ -28,6 +31,8 @@ import { UserProfileModule } from '../userProfile/userProfile.module';
 @Module({
   imports: [
     OrganizationModule,
+    AuditModule,
+    NotificationModule,
     TypeOrmModule.forFeature([
       Prescription,
       PrescriptionItem,
@@ -52,6 +57,7 @@ import { UserProfileModule } from '../userProfile/userProfile.module';
     PatientPrescriptionService,
     RefillDetectionService,
     RefillManagementService,
+    RefillStateMachineService,
     PharmacistContextService,
   ],
   exports: [
@@ -60,6 +66,7 @@ import { UserProfileModule } from '../userProfile/userProfile.module';
     PatientPrescriptionService,
     RefillDetectionService,
     RefillManagementService,
+    RefillStateMachineService,
     PharmacistContextService,
   ],
 })

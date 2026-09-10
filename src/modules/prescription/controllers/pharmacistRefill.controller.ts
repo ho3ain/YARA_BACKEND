@@ -8,7 +8,7 @@ import {
   UseGuards,
   ValidationPipe,
 } from '@nestjs/common';
-import {ApiTags, ApiBearerAuth} from '@nestjs/swagger';
+import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { RefillManagementService } from '../services/refillManagement.service';
 import { RefillDetectionService } from '../services/refillDetection.service';
 import { DetectRefillDto } from '../dto/detect-refill.dto';
@@ -55,7 +55,11 @@ export class PharmacistRefillController {
     @Body(new ValidationPipe({ whitelist: true, transform: true }))
     dto: ManageRefillDto,
   ) {
-    return this.refillService.approveRefill(actor.user_id, id, dto.note);
+    return this.refillService.approveRefill(
+      actor.user_id,
+      id,
+      dto.reason ?? dto.note,
+    );
   }
 
   @Post(':id/reject')
@@ -65,7 +69,11 @@ export class PharmacistRefillController {
     @Body(new ValidationPipe({ whitelist: true, transform: true }))
     dto: ManageRefillDto,
   ) {
-    return this.refillService.rejectRefill(actor.user_id, id, dto.note);
+    return this.refillService.rejectRefill(
+      actor.user_id,
+      id,
+      dto.reason ?? dto.note,
+    );
   }
 
   @Post(':id/fulfill')
@@ -75,6 +83,10 @@ export class PharmacistRefillController {
     @Body(new ValidationPipe({ whitelist: true, transform: true }))
     dto: ManageRefillDto,
   ) {
-    return this.refillService.fulfillRefill(actor.user_id, id, dto.note);
+    return this.refillService.fulfillRefill(
+      actor.user_id,
+      id,
+      dto.reason ?? dto.note,
+    );
   }
 }
