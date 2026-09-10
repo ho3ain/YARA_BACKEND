@@ -9,6 +9,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import {
   ApiBearerAuth,
   ApiForbiddenResponse,
@@ -29,6 +30,21 @@ import {
   ListSupportTicketsQueryDto,
   TicketMessagesQueryDto,
 } from '../dto/support-ticket-query.dto';
+import { SupportCustomerContextService } from '../services/support-customer-context.service';
+import { IsIn, IsOptional, IsString } from 'class-validator';
+
+/** OPS-045 — context query contract: access_reason is an EXACT value. */
+export class CustomerContextQueryDto {
+  @IsIn(['ticket_id'], {
+    message: 'access_reason must be exactly "ticket_id"',
+  })
+  access_reason!: 'ticket_id';
+
+  /** Reserved for future level narrowing — only the exact value is valid. */
+  @IsOptional()
+  @IsString()
+  level?: string;
+}
 import {
   CreateTicketDto,
   TicketAssigneeDto,
@@ -54,6 +70,7 @@ export class SupportTicketsController {
     private readonly supportTickets: SupportTicketsService,
     private readonly queries: SupportTicketQueriesService,
     private readonly mutations: SupportTicketMutationsService,
+    private readonly context: SupportCustomerContextService,
   ) {}
 
   @Get()
@@ -150,6 +167,30 @@ export class SupportTicketsController {
     @AuthUser() actor: AuthenticatedUser,
   ) {
     return this.mutations.setAssignee(actor, ticketId, dto.assignee_id ?? null);
+  }
+
+  @Get(':ticket_id/customer-context')
+  @Permissions('support.context.read_basic')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({
+    summary:
+      'MINIMUM-NECESSARY customer context (support.context.read_basic; care_summary additionally requires support.context.read_care). access_reason=ticket_id EXACTLY required; CLOSED ticket → 403; every access audited as support.context.view with levels + returned field KEYS only',
+  })
+  @ApiForbiddenResponse({
+    description:
+      'SUPPORT_PERMISSION_DENIED | SUPPORT_FORBIDDEN | SUPPORT_CROSS_ORG | SUPPORT_TICKET_CLOSED | SUPPORT_CONTEXT_REASON_INVALID (non-staff foreign actors receive 404)',
+  })
+  @ApiNotFoundResponse({ description: 'Unknown ticket (hidden tickets 404)' })
+  customerContext(
+    @Param('ticket_id', ParseUUIDPipe) ticketId: string,
+    @Query() query: CustomerContextQueryDto,
+    @AuthUser() actor: AuthenticatedUser,
+  ) {
+    return this.context.getCustomerContext(
+      actor,
+      ticketId,
+      query.access_reason,
+    );
   }
 
   @Get(':ticket_id')

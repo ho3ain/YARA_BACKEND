@@ -12,6 +12,10 @@ import {
   SupportTicketEvent,
 } from '../../entities/communication/support-taxonomy.entity';
 import { NotificationTemplate } from '../../entities/notification/notification-template.entity';
+import { Patient } from '../../entities/user-profiles/patient.entity';
+import { PatientMedication } from '../../entities/medication/patient-medication.entity';
+import { MedicationPlan } from '../../entities/medication/medication-plan.entity';
+import { MedicationAdherence } from '../../entities/medication/medication-adherence.entity';
 import { OrganizationMember } from '../../entities/organization/organization-member.entity';
 import { Organization } from '../../entities/organization/organization.entity';
 import { User } from '../../entities/auth/user.entity';
@@ -25,6 +29,7 @@ import { TicketStateMachineService } from './services/ticket-state-machine.servi
 import { SupportTicketQueriesService } from './services/support-ticket-queries.service';
 import { SupportTicketMutationsService } from './services/support-ticket-mutations.service';
 import { SupportNotificationService } from './services/support-notification.service';
+import { SupportCustomerContextService } from './services/support-customer-context.service';
 
 /**
  * OPS-041 — the Support domain module. Reuses the platform authorization
@@ -41,6 +46,10 @@ import { SupportNotificationService } from './services/support-notification.serv
       SupportCategory,
       SupportTicketEvent,
       NotificationTemplate,
+      Patient,
+      PatientMedication,
+      MedicationPlan,
+      MedicationAdherence,
       OrganizationMember,
       Organization,
       User,
@@ -58,6 +67,7 @@ import { SupportNotificationService } from './services/support-notification.serv
     SupportTicketQueriesService,
     SupportTicketMutationsService,
     SupportNotificationService,
+    SupportCustomerContextService,
   ],
   exports: [
     SupportAccessPolicyService,
@@ -67,6 +77,7 @@ import { SupportNotificationService } from './services/support-notification.serv
     SupportTicketQueriesService,
     SupportTicketMutationsService,
     SupportNotificationService,
+    SupportCustomerContextService,
   ],
 })
 export class SupportModule {}

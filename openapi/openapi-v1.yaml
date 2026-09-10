@@ -490,6 +490,35 @@ paths:
         '409': { description: 'SUPPORT_ACTIVE_CASE_EXISTS — one active case per (customer, category)' }
         '503': { description: 'SUPPORT_ROUTING_UNAVAILABLE — no unique handling organization resolvable' }
 
+  /support/tickets/{ticket_id}/customer-context:
+    get:
+      tags: [support]
+      operationId: getSupportCustomerContext
+      summary: >-
+        MINIMUM-NECESSARY customer context for support (NOT a medical-record
+        viewer). account + product_state require support.context.read_basic;
+        care_summary additionally requires support.context.read_care and
+        returns ONLY active medication names (bounded), the active plan flag,
+        a 14-day adherence BAND (good/medium/low — aggregates, never raw
+        logs) and the customer's recent TECHNICAL support events (same org).
+        Closed tickets → 403. Every access is audited (support.context.view)
+        with the level and returned field KEYS only.
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: ticket_id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: access_reason, required: true, schema: { type: string, enum: [ticket_id] }, description: 'EXACT value required — free-form reasons are rejected' }
+      responses:
+        '200':
+          description: 'Context projection (explicit allow-list; unavailable sources are omitted, never fabricated)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupportCustomerContextResponse' }
+        '400': { description: 'VALIDATION_FAILED — malformed query parameters' }
+        '401': { description: UnauthorizedException }
+        '403': { description: 'SUPPORT_PERMISSION_DENIED | SUPPORT_FORBIDDEN | SUPPORT_CROSS_ORG | SUPPORT_TICKET_CLOSED | SUPPORT_CONTEXT_REASON_INVALID' }
+        '404': { description: NotFoundException }
+        '429': { description: 'Throttled (20 req/min per actor on this endpoint)' }
+
   /support/tickets/{ticket_id}/messages:
     get:
       tags: [support]
@@ -5772,6 +5801,50 @@ components:
         messages_preview:
           type: array
           items: { $ref: '#/components/schemas/SupportTicketMessage' }
+
+    SupportCustomerContextResponse:
+      type: object
+      required: [ticket_id, access_reason, levels, account, product_state]
+      properties:
+        ticket_id: { type: string, format: uuid }
+        access_reason: { type: string, enum: [ticket_id] }
+        levels:
+          type: array
+          items: { type: string, enum: [account, product_state, care_summary] }
+        account:
+          type: object
+          description: 'read_basic level — masked email, role, status, member_since, has_patient_profile'
+          properties:
+            masked_email: { type: [string, 'null'] }
+            role: { type: [string, 'null'] }
+            account_status: { type: [string, 'null'] }
+            member_since: { type: [string, 'null'], format: date-time }
+            has_patient_profile: { type: boolean }
+        product_state:
+          type: object
+          description: 'read_basic level — counts/flags only, no names'
+          properties:
+            active_medication_count: { type: integer }
+            active_plan_flag: { type: boolean }
+        care_summary:
+          type: object
+          description: 'read_care level ONLY — the locked minimum projection; measurements/symptoms/diagnoses/notes/raw logs are structurally excluded'
+          properties:
+            active_medication_names:
+              type: array
+              maxItems: 20
+              items: { type: string }
+            active_plan_flag: { type: boolean }
+            adherence_band: { type: [string, 'null'], enum: [good, medium, low, null], description: '14-day aggregate of completed adherence occurrences; null = no data' }
+            recent_technical_events:
+              type: array
+              maxItems: 5
+              items:
+                type: object
+                properties:
+                  ticket_id: { type: string, format: uuid }
+                  action: { type: string }
+                  created_at: { type: string, format: date-time }
 
     SupportTicketListItem:
       type: object
