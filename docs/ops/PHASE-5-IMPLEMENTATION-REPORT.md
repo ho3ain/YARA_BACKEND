@@ -1,6 +1,20 @@
 # PHASE 5 — IMPLEMENTATION REPORT (Support Workspace UI)
 
-Status: **IN PROGRESS** — OPS-050 delivered; OPS-051…OPS-054 not started.
+Status: **COMPLETE** — OPS-050…OPS-054 all implemented, gated, independently committed.
+Per-OPS details: §OPS-050 below + `PHASE-5-OPS-051-IMPLEMENTATION-REPORT.md` +
+`PHASE-5-OPS-052-054-BATCH-REPORT.md` (contracts, security, audits, static audits,
+baseline comparison, risks). Final commit map — backend `b7f81ab`, panel `6882a56`,
+patientApp `a1e2b3a`.
+
+Verdicts:
+- OPS-050 — COMPLETE / commits: backend `0e80743`, panel `7031bb7`, patientApp `a1e2b3a`
+- OPS-051 — COMPLETE / commits: backend `07a3fbe`, panel `5308c64`
+- OPS-052 — COMPLETE / commit: panel `e6773c9`
+- OPS-053 — COMPLETE / commit: panel `1473f17`
+- OPS-054 — COMPLETE / commits: backend `b7f81ab`, panel `6882a56`
+
+**PHASE 5 — COMPLETE** (all gates green; baselines unchanged: backend 14 suites/80
+tests + 21 tsc; static/mock audits zero).
 
 Repos at Phase-5 start: backend `bab1d88`, panel `dfc8b31`, patientApp `485a872`.
 Preflight (decisions locked before implementation): `salamat_backend/docs/ops/PHASE-5-PREFLIGHT.md`.
@@ -97,6 +111,8 @@ server contract) · `tsc --noEmit` clean.
 
 ---
 
-## OPS-051 — Support Inbox on the OPS-043 list API
+## OPS-051…OPS-054 — see the dedicated reports
 
-_NOT RUN — next up._
+- `PHASE-5-OPS-051-IMPLEMENTATION-REPORT.md` (inbox; category-read endpoint disclosure)
+- `PHASE-5-OPS-052-054-BATCH-REPORT.md` (detail workspace, context panel, admin
+  management; workload-source deviation disclosed in its §7/§16)
