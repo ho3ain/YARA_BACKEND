@@ -4081,8 +4081,7 @@ paths:
       parameters:
         - { in: query, name: page, required: false, schema: { type: integer, minimum: 1, default: 1 } }
         - { in: query, name: limit, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
-        - { in: query, name: status, required: false, schema: { type: string, enum: [DRAFT, READY_FOR_REVIEW, APPROVED, SCHEDULED, PUBLISHED, ARCHIVED] } }
-        - { in: query, name: search, required: false, schema: { type: string, maxLength: 120 } }
+        - { in: query, name: q, required: false, schema: { type: string, maxLength: 120 }, description: 'title search — the DTO field is q (was wrongly documented as search)' }
         - { in: query, name: topic_id, required: false, schema: { type: string, format: uuid } }
         - { in: query, name: language, required: false, schema: { type: string, maxLength: 10 } }
       responses:
