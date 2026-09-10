@@ -5514,6 +5514,10 @@ components:
         role:
           type: string
           enum: [patient, caregiver, pharmacist, doctor, admin, support]
+        permissions:
+          type: array
+          description: Live permission codes for the caller (same fail-closed resolver the PermissionGuard enforces per request).
+          items: { type: string }
         onboarding_completed: { type: boolean }
         preferred_language: { type: string }
 

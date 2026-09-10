@@ -14,6 +14,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 
 import { AuthService } from './auth.service';
+import { PermissionsService } from './services/permissions.service';
 import { RegisterDto } from './dtos/register.dto';
 import { LoginDto } from './dtos/login.dto';
 import { RefreshTokenDto } from './dtos/refresh-token.dto';
@@ -32,7 +33,10 @@ import { VerifyOtpDto } from './dtos/verify-otp.dto';
 @ApiTags('auth')
 @Controller('auth')
 export class AuthController {
-  constructor(private service: AuthService) {}
+  constructor(
+    private service: AuthService,
+    private readonly permissions: PermissionsService,
+  ) {}
 
   @Post('dev-login')
   @HttpCode(200)
@@ -110,10 +114,15 @@ export class AuthController {
   @HttpCode(200)
   async me(@AuthUser() actor: AuthenticatedUser) {
     const user = await this.service.getUserById(actor.user_id);
+    // OPS-023 (permitted backend clarification): the panel consumes the SAME
+    // live permission contract the PermissionGuard enforces per request —
+    // resolved fail-closed here, never from token claims.
+    const permissions = await this.permissions.loadForUser(actor.user_id);
     return {
       user_id: user.user_id,
       email: user.email,
       role: actor.role,
+      permissions,
       onboarding_completed: user.onboarding_completed,
       preferred_language: user.preferred_language,
     };
