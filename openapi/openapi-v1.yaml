@@ -49,6 +49,10 @@ tags:
     description: >-
       OPS-012 organization + membership foundation (admin panel): create organizations,
       manage members with per-kind role vocabularies — org.member.manage, audited
+  - name: doctor-profile
+    description: >-
+      OPS-013 doctor professional profile: self-service GET/PATCH me (upsert),
+      admin access via users.manage — doctor.profile.manage permission, audited
   - name: auth
     description: Authentication & user session
   - name: userProfile
@@ -94,6 +98,56 @@ security:
   - bearer: []
 
 paths:
+
+  /doctor/profile/me:
+    get:
+      tags: [doctor-profile]
+      operationId: getDoctorProfileMe
+      summary: 'The authenticated doctor''s professional profile'
+      security: [{ bearer: [] }]
+      responses:
+        '200': { description: 'The authenticated doctor''s professional profile' }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: NotFoundException }
+    patch:
+      tags: [doctor-profile]
+      operationId: updateDoctorProfileMe
+      summary: 'Create (upsert) or update the doctor''s own profile; creation requires names + license, audited'
+      security: [{ bearer: [] }]
+      responses:
+        '200': { description: 'Create (upsert) or update the doctor''s own profile; creation requires names + license, audited' }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+
+  /doctor/profile/{user_id}:
+    get:
+      tags: [doctor-profile]
+      operationId: adminGetDoctorProfile
+      summary: "Admin view of a doctor's profile (users.manage)"
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: user_id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: "Admin view of a doctor's profile (users.manage)" }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: NotFoundException }
+    patch:
+      tags: [doctor-profile]
+      operationId: adminUpdateDoctorProfile
+      summary: "Admin edit of a specific doctor's profile (users.manage), audited"
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: user_id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: "Admin edit of a specific doctor's profile (users.manage), audited" }
+        '400': { description: BadRequestException }
+        '401': { description: UnauthorizedException }
+        '403': { description: ForbiddenException }
+        '404': { description: NotFoundException }
+
 
   /admin/organizations:
     get:
