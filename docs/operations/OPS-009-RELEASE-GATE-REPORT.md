@@ -49,3 +49,23 @@ Ledger: OPS-001…009 all DONE (9 rows, each with commit + evidence note). §C d
 
 ## NEXT STEP (named, NOT started)
 **OPS-010** — per the roadmap, the first post-lock step (Phase 1 / Identity-Permission foundation start). It has **not** been started: no code, no scaffolding, no branch, no plan beyond this naming — awaiting explicit user authorization per the one-step authorization rule.
+
+---
+
+## ADDENDUM (2026-09-10, post-commit d26559d) — lint-gate anomaly, root cause, remediation
+
+**Anomaly.** After the gates above were recorded, the repo's lint verification (`npm run lint`) mutated the working tree: the script is `eslint "{src,apps,libs,test}/**/*.ts" --fix`, so it **auto-rewrote 281 files (276 src + 5 test; +8,835/−3,913 lines — pure stylistic fixes: import re-wrapping, call-site reformatting)**. No source file was intentionally modified in Phase 0.5.
+
+**Remediation.** All auto-fix output was discarded (`git restore .` — worktree-only; no history touched). Verified: `git status --porcelain` = 0 dirty; content again byte-identical to `d26559d`.
+
+**Clean-tree re-verification (exact, post-restore):**
+| Gate | Result |
+|---|---|
+| `npx tsc --noEmit` | **21 errors — identical to baseline** (was 23 on the contaminated tree: the auto-fix pass itself introduced 2 new tsc errors, which the restore removed) |
+| `npx jest --silent` | **107 suites (93/14); 717 tests (637/80) — identical to baseline** |
+| `npm run openapi:check` | **EXIT=0** |
+| `npx eslint "{src,apps,libs,test}/**/*.ts"` (NO `--fix`, non-mutating) | **EXIT=1 — 4,769 errors / 159 warnings** |
+
+**Classification: lint gate = BLOCKED_ENVIRONMENT** (not FAIL). Evidence: the code is byte-identical to the commits where the recorded baseline was `0 errors / 242 warnings`; jest, tsc, and the OpenAPI gate reproduce their baselines exactly on that identical content. The lint divergence is therefore toolchain-resolution drift, not code drift: this environment resolves `eslint@9.39.5` under the floating `^9.18.0` range (and `typescript@5.9.3` under `^5.7.3`) with a freshly provisioned `node_modules`. The prior `0e/242w` figure was produced under a different resolution and remains the historical record; it could not be reproduced here.
+
+**Discipline notes.** The 4,769 findings were NOT "fixed" (that would be a massive unauthorized code change) and NOT silenced (no config/rule/disabled-line edits). No `--fix`-bearing lint command may be treated as read-only in this repo again; the non-mutating invocation (`npx eslint …` without `--fix`) is the only safe verification form. Follow-up (not done here, owned by a later infra step): pin eslint + parser/plugin versions (lockfile adherence) and re-baseline lint in one controlled environment before any future "lint must be green" claim.
