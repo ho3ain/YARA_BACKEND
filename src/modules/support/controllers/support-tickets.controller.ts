@@ -1,8 +1,12 @@
 import {
+  Body,
   Controller,
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -15,27 +19,143 @@ import {
 
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 import { PermissionGuard } from '../../auth/guards/permission.guard';
+import { Permissions } from '../../auth/decorators/permissions.decorator';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { SupportTicketsService } from '../services/support-tickets.service';
+import { SupportTicketQueriesService } from '../services/support-ticket-queries.service';
+import { SupportTicketMutationsService } from '../services/support-ticket-mutations.service';
+import {
+  ListSupportTicketsQueryDto,
+  TicketMessagesQueryDto,
+} from '../dto/support-ticket-query.dto';
+import {
+  CreateTicketDto,
+  TicketAssigneeDto,
+  TicketCategoryDto,
+  TicketPriorityDto,
+} from '../dto/support-ticket-mutation.dto';
 
 /**
- * OPS-041 — the guarded ticket read surface (minimum needed to exercise the
- * real IDOR matrix). OPS-043 extends this controller with the list/thread
- * and lifecycle mutations; every id-based route MUST go through
- * SupportTicketsService.authorizeTicket (route-policy coverage spec).
+ * OPS-041/043 — the Support ticket surface. Every id-based route re-enters
+ * SupportTicketsService.authorizeTicket (the ONE policy gate — route-policy
+ * coverage spec); staff-only routes additionally declare explicit
+ * @Permissions. Ticket creation and the message thread are DUAL AUDIENCE
+ * (the ticket's own customer by relationship) — a staff-only route gate
+ * would block legitimate customers, so the policy decides inside
+ * (fail-closed, deny-audited).
  */
 @ApiTags('support')
 @ApiBearerAuth('bearer')
 @Controller('support/tickets')
 @UseGuards(JwtAccessGuard, PermissionGuard)
 export class SupportTicketsController {
-  constructor(private readonly supportTickets: SupportTicketsService) {}
+  constructor(
+    private readonly supportTickets: SupportTicketsService,
+    private readonly queries: SupportTicketQueriesService,
+    private readonly mutations: SupportTicketMutationsService,
+  ) {}
+
+  @Get()
+  @ApiOperation({
+    summary:
+      "DUAL AUDIENCE list — staff inbox (requires support.ticket.read, live-checked, deny-audited) + the actor's own tickets by relationship; server-derived scope, server-side filters, bounded page/limit, stable ordering",
+  })
+  list(
+    @Query() query: ListSupportTicketsQueryDto,
+    @AuthUser() actor: AuthenticatedUser,
+  ) {
+    return this.queries.listTickets(actor, query);
+  }
+
+  @Post()
+  @ApiOperation({
+    summary:
+      'Create a support ticket (self-service) — opened_by/organization/customer relationship derived server-side; one active case per (customer, category)',
+  })
+  create(@Body() dto: CreateTicketDto, @AuthUser() actor: AuthenticatedUser) {
+    return this.mutations.create(actor, dto);
+  }
+
+  @Get(':ticket_id/messages')
+  @ApiOperation({
+    summary:
+      'Bounded message thread (cursor before_seq) — visibility enforced at the data-access layer (customers never see INTERNAL)',
+  })
+  @ApiForbiddenResponse({
+    description:
+      'SUPPORT_CROSS_ORG | SUPPORT_PERMISSION_DENIED | SUPPORT_FORBIDDEN (non-staff foreign actors receive 404)',
+  })
+  @ApiNotFoundResponse({ description: 'Unknown ticket (hidden tickets 404)' })
+  messages(
+    @Param('ticket_id', ParseUUIDPipe) ticketId: string,
+    @Query() query: TicketMessagesQueryDto,
+    @AuthUser() actor: AuthenticatedUser,
+  ) {
+    return this.queries.getTicketMessages(actor, ticketId, query);
+  }
+
+  @Patch(':ticket_id/priority')
+  @Permissions('support.ticket.priority')
+  @ApiOperation({
+    summary:
+      'Set ticket priority (support.ticket.priority; transactionally audited)',
+  })
+  @ApiForbiddenResponse({
+    description:
+      'SUPPORT_PERMISSION_DENIED | SUPPORT_FORBIDDEN | SUPPORT_CROSS_ORG',
+  })
+  @ApiNotFoundResponse({ description: 'Unknown ticket (hidden tickets 404)' })
+  setPriority(
+    @Param('ticket_id', ParseUUIDPipe) ticketId: string,
+    @Body() dto: TicketPriorityDto,
+    @AuthUser() actor: AuthenticatedUser,
+  ) {
+    return this.mutations.setPriority(actor, ticketId, dto.priority);
+  }
+
+  @Patch(':ticket_id/category')
+  @Permissions('support.ticket.category')
+  @ApiOperation({
+    summary:
+      'Move ticket to another (existing, enabled) category (support.ticket.category; transactionally audited)',
+  })
+  @ApiForbiddenResponse({
+    description:
+      'SUPPORT_PERMISSION_DENIED | SUPPORT_FORBIDDEN | SUPPORT_CROSS_ORG',
+  })
+  @ApiNotFoundResponse({ description: 'Unknown ticket (hidden tickets 404)' })
+  setCategory(
+    @Param('ticket_id', ParseUUIDPipe) ticketId: string,
+    @Body() dto: TicketCategoryDto,
+    @AuthUser() actor: AuthenticatedUser,
+  ) {
+    return this.mutations.setCategory(actor, ticketId, dto.category_id);
+  }
+
+  @Patch(':ticket_id/assignee')
+  @Permissions('support.ticket.assign')
+  @ApiOperation({
+    summary:
+      'Assign/unassign (support.ticket.assign) — target must be an active support-team member of THIS org; assignment never grants access by itself',
+  })
+  @ApiForbiddenResponse({
+    description:
+      'SUPPORT_PERMISSION_DENIED | SUPPORT_FORBIDDEN | SUPPORT_CROSS_ORG',
+  })
+  @ApiNotFoundResponse({ description: 'Unknown ticket (hidden tickets 404)' })
+  setAssignee(
+    @Param('ticket_id', ParseUUIDPipe) ticketId: string,
+    @Body() dto: TicketAssigneeDto,
+    @AuthUser() actor: AuthenticatedUser,
+  ) {
+    return this.mutations.setAssignee(actor, ticketId, dto.assignee_id ?? null);
+  }
 
   @Get(':ticket_id')
   @ApiOperation({
     summary:
-      'Ticket detail (SupportAccessPolicy-enforced: org isolation, customer ownership, 403/404 semantics)',
+      'Ticket detail (SupportAccessPolicy-enforced: org isolation, customer ownership, 403/404 semantics) + backend-calculated allowed_actions',
   })
   @ApiForbiddenResponse({
     description:
@@ -49,6 +169,6 @@ export class SupportTicketsController {
     @Param('ticket_id', ParseUUIDPipe) ticketId: string,
     @AuthUser() actor: AuthenticatedUser,
   ) {
-    return this.supportTickets.getTicketDetail(actor, ticketId);
+    return this.queries.getTicketDetail(actor, ticketId);
   }
 }

@@ -29,7 +29,6 @@ import {
   UpdateUserRoleDto,
 } from '../dtos/staff-user.dtos';
 
-
 /**
  * The projection returned by every `admin/users` read (OPS-010 risk note:
  * responses must not leak credentials, so this list is explicit — the entity
@@ -84,7 +83,9 @@ export class AdminUsersService {
     // but provisioning must fail closed even against a caller that bypassed
     // the validation pipe (internal call, future CLI, etc.).
     if (!STAFF_ASSIGNABLE_ROLES.includes(dto.role)) {
-      throw new BadRequestException('Role cannot be provisioned through admin/users');
+      throw new BadRequestException(
+        'Role cannot be provisioned through admin/users',
+      );
     }
 
     const existing = await this.users.findOne({
@@ -132,7 +133,11 @@ export class AdminUsersService {
         error: result.error ?? null,
       };
     } catch (error) {
-      invite_mail = { accepted: false, transport: 'error', error: String(error) };
+      invite_mail = {
+        accepted: false,
+        transport: 'error',
+        error: String(error),
+      };
     }
 
     await this.audit.log({
@@ -163,7 +168,12 @@ export class AdminUsersService {
   async listStaffUsers(
     dto: ListUsersQueryDto,
     actor: AuthenticatedUser,
-  ): Promise<{ total: number; page: number; limit: number; users: Record<string, unknown>[] }> {
+  ): Promise<{
+    total: number;
+    page: number;
+    limit: number;
+    users: Record<string, unknown>[];
+  }> {
     // The response itself respects the permission — masking is decided HERE,
     // never left to the frontend to hide (fail closed: no grant ⇒ masked).
     const canReadPii = await this.permissions.hasPermissions(actor.user_id, [
@@ -207,9 +217,12 @@ export class AdminUsersService {
     const q = dto.q?.trim();
     if (q) {
       const escaped = q.replace(/[\\%_]/g, (c) => `\\${c}`);
-      qb.andWhere("(u.email ILIKE :q ESCAPE '\\' OR u.phone_number ILIKE :q ESCAPE '\\')", {
-        q: `%${escaped}%`,
-      });
+      qb.andWhere(
+        "(u.email ILIKE :q ESCAPE '\\' OR u.phone_number ILIKE :q ESCAPE '\\')",
+        {
+          q: `%${escaped}%`,
+        },
+      );
     }
 
     // Stable ordering: created_at DESC with user_id as the deterministic
@@ -284,7 +297,9 @@ export class AdminUsersService {
 
     if (target.user_id === actor.user_id) {
       // Self-lockout rule: nobody suspends (or reactivates) themselves here.
-      throw new ForbiddenException('Changing your own account status is not allowed');
+      throw new ForbiddenException(
+        'Changing your own account status is not allowed',
+      );
     }
 
     if (
@@ -304,7 +319,10 @@ export class AdminUsersService {
     await this.audit.log({
       entityType: 'auth_user',
       entityId: saved.user_id,
-      action: dto.status === 'suspended' ? 'auth.user.suspend' : 'auth.user.status_change',
+      action:
+        dto.status === 'suspended'
+          ? 'auth.user.suspend'
+          : 'auth.user.status_change',
       userId: actor.user_id,
       payload: { from, to: saved.status, changed_by: actor.user_id },
     });
@@ -318,9 +336,7 @@ export class AdminUsersService {
    * state) and is then refused. Live access tokens are cut off by the
    * per-request permission resolution owned by OPS-011.
    */
-  async assertLoginAllowed(user: {
-    status: string;
-  }): Promise<void> {
+  async assertLoginAllowed(user: { status: string }): Promise<void> {
     if (user.status !== 'active') {
       throw new UnauthorizedException('Account is suspended');
     }

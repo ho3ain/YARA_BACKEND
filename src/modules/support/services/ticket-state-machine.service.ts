@@ -13,6 +13,37 @@ import {
 /** OPS-004 decision #3 — reopen RESOLVED/CLOSED within 7 days, else new ticket. */
 export const SUPPORT_REOPEN_WINDOW_DAYS = 7;
 
+/**
+ * Pure reopen-window predicate (OPS-043): shared by assertReopenWindow (the
+ * enforced gate) and SupportAccessPolicyService.allowedActions (the honest
+ * capability projection) so the two can never drift.
+ */
+export function isWithinReopenWindow(
+  ticket: Pick<
+    ChatConversation,
+    'status' | 'resolved_at' | 'closed_at' | 'updated_at' | 'created_at'
+  >,
+  now = new Date(),
+): boolean {
+  if (!isReopenSourceStatus(ticket.status)) {
+    return false;
+  }
+  const reference =
+    ticket.resolved_at ??
+    ticket.closed_at ??
+    ticket.updated_at ??
+    ticket.created_at;
+  if (!reference) {
+    return true;
+  }
+  const ageDays = (now.getTime() - new Date(reference).getTime()) / 86_400_000;
+  return ageDays <= SUPPORT_REOPEN_WINDOW_DAYS;
+}
+
+function isReopenSourceStatus(status: SupportTicketStatus): boolean {
+  return (SUPPORT_REOPEN_SOURCES as readonly string[]).includes(status);
+}
+
 export const TICKET_CHANGED_CODE = 'TICKET_CHANGED';
 export const INVALID_TICKET_TRANSITION_CODE = 'INVALID_TICKET_TRANSITION';
 export const TICKET_REOPEN_WINDOW_EXPIRED_CODE = 'TICKET_REOPEN_WINDOW_EXPIRED';
@@ -47,7 +78,7 @@ export class TicketStateMachineService {
   ) {}
 
   isReopenSource(status: SupportTicketStatus): boolean {
-    return (SUPPORT_REOPEN_SOURCES as readonly string[]).includes(status);
+    return isReopenSourceStatus(status);
   }
 
   validNextStatuses(from: SupportTicketStatus): readonly SupportTicketStatus[] {
@@ -81,17 +112,7 @@ export class TicketStateMachineService {
         message: `Reopen is only allowed from ${SUPPORT_REOPEN_SOURCES.join('/')}`,
       });
     }
-    const reference =
-      ticket.resolved_at ??
-      ticket.closed_at ??
-      ticket.updated_at ??
-      ticket.created_at;
-    if (!reference) {
-      return;
-    }
-    const ageDays =
-      (now.getTime() - new Date(reference).getTime()) / 86_400_000;
-    if (ageDays > SUPPORT_REOPEN_WINDOW_DAYS) {
+    if (!isWithinReopenWindow(ticket, now)) {
       throw new BadRequestException({
         error_code: TICKET_REOPEN_WINDOW_EXPIRED_CODE,
         message: `Reopen window (${SUPPORT_REOPEN_WINDOW_DAYS} days) has expired — please open a new ticket`,

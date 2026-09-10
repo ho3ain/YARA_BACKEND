@@ -4,6 +4,8 @@ import { Repository, IsNull } from 'typeorm';
 
 import { PermissionsService } from '../../auth/services/permissions.service';
 
+import { isWithinReopenWindow } from './ticket-state-machine.service';
+
 import { OrganizationMember } from '../../../entities/organization/organization-member.entity';
 import { Organization } from '../../../entities/organization/organization.entity';
 import { User } from '../../../entities/auth/user.entity';
@@ -117,6 +119,21 @@ export class SupportAccessPolicyService {
   }
 
   /**
+   * OPS-043 — live permission check for surfaces WITHOUT a route-level
+   * @Permissions gate (dual-audience: the ticket's own customer must pass).
+   * The grant set is resolved LIVE when not already attached by the guard —
+   * permission removal denies immediately, fail-closed.
+   */
+  async hasLivePermission(
+    userId: string,
+    code: string,
+    granted?: string[],
+  ): Promise<boolean> {
+    const set = granted ?? (await this.permissionsService.loadForUser(userId));
+    return set.includes(code);
+  }
+
+  /**
    * THE decision point. Route guards keep enforcing @Permissions; this
    * method additionally enforces relationship + state + permission
    * fail-closed for every Support operation.
@@ -225,5 +242,123 @@ export class SupportAccessPolicyService {
     staff: boolean,
   ): SupportDecision {
     return { allowed: false, reason, customerScope, staff };
+  }
+
+  /**
+   * OPS-043 — org ids where the actor holds an ACTIVE support-team staff
+   * membership (same gates as decide(): status=active, ended_at IS NULL,
+   * org.kind=support_team, staff role). The LIST endpoint's server-derived
+   * scope — never a client-supplied organization_id.
+   */
+  async staffOrganizationIds(userId: string): Promise<string[]> {
+    const rows = await this.members
+      .createQueryBuilder('m')
+      .innerJoin(Organization, 'o', 'o.org_id = m.organization_id')
+      .where('m.user_id = :userId', { userId })
+      .andWhere('m.status = :status', { status: 'active' })
+      .andWhere('m.ended_at IS NULL')
+      .andWhere('o.kind = :kind', { kind: 'support_team' })
+      .andWhere('m.role_in_org IN (:...roles)', { roles: [...STAFF_ROLES] })
+      .select('m.organization_id', 'org_id')
+      .getRawMany<{ org_id: string }>();
+    return rows.map((r) => r.org_id);
+  }
+
+  /**
+   * OPS-043 — backend-calculated capability list for one ticket + actor
+   * (the frontend NEVER infers authorization). Mirrors decide() EXACTLY —
+   * customer-first scope, suspended accounts fail closed, active org
+   * membership, live permission, supervisor-only escalate/reopen, the
+   * CLOSED-blocks-reply rule — computed against one shared load so the
+   * detail endpoint stays bounded. An empty list means "no actionable
+   * surface for this actor".
+   *
+   * Action vocabulary (ONLY operations actually supported by the policy):
+   * reply, assign, change_status, change_priority, change_category,
+   * add_internal_note, escalate, reopen.
+   */
+  async allowedActions(
+    actor: Pick<AuthenticatedUser, 'user_id' | 'permissions'>,
+    ticket: ChatConversation,
+  ): Promise<string[]> {
+    // Customer scope FIRST — identical order to decide().
+    if (ticket.opened_by === actor.user_id) {
+      return ticket.status === 'CLOSED' ? [] : ['reply'];
+    }
+    const participant = await this.participants.findOne({
+      where: {
+        conversation_id: ticket.conversation_id,
+        user_id: actor.user_id,
+      },
+    });
+    if (participant?.role === 'CUSTOMER') {
+      return ticket.status === 'CLOSED' ? [] : ['reply'];
+    }
+
+    // Suspended/unknown accounts fail closed.
+    const account = await this.users.findOne({
+      where: { user_id: actor.user_id },
+      select: ['user_id', 'status'],
+    });
+    if (!account || account.status !== 'active') {
+      return [];
+    }
+
+    // ACTIVE staff membership in the ticket's organization.
+    const membership = await this.members.findOne({
+      where: {
+        user_id: actor.user_id,
+        organization_id: ticket.organization_id ?? '',
+        status: 'active',
+        ended_at: IsNull(),
+      },
+    });
+    if (
+      !membership ||
+      !(STAFF_ROLES as readonly string[]).includes(membership.role_in_org)
+    ) {
+      return [];
+    }
+
+    const granted =
+      actor.permissions ??
+      (await this.permissionsService.loadForUser(actor.user_id));
+    const has = (code: string): boolean => granted.includes(code);
+    const supervisor = (SUPERVISOR_ROLES as readonly string[]).includes(
+      membership.role_in_org,
+    );
+
+    const actions: string[] = [];
+    // CLOSED blocks replies (staff included) — same rule as decide().
+    if (ticket.status !== 'CLOSED' && has('support.ticket.reply')) {
+      actions.push('reply');
+    }
+    if (has('support.ticket.assign')) {
+      actions.push('assign');
+    }
+    // A CLOSED ticket only supports reopen — reflected as `reopen`, not
+    // `change_status` (the transition graph has no other CLOSED move).
+    if (ticket.status !== 'CLOSED' && has('support.ticket.status')) {
+      actions.push('change_status');
+    }
+    if (has('support.ticket.priority')) {
+      actions.push('change_priority');
+    }
+    if (has('support.ticket.category')) {
+      actions.push('change_category');
+    }
+    if (has('support.ticket.note_internal')) {
+      actions.push('add_internal_note');
+    }
+    if (supervisor && has('support.ticket.escalate')) {
+      actions.push('escalate');
+      // reopen = escalate permission + supervisor role + RESOLVED/CLOSED
+      // within the 7-day window (the pure predicate the state machine's
+      // enforced gate also uses).
+      if (isWithinReopenWindow(ticket)) {
+        actions.push('reopen');
+      }
+    }
+    return actions;
   }
 }

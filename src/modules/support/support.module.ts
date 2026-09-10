@@ -20,6 +20,8 @@ import { SupportTicketsService } from './services/support-tickets.service';
 import { SupportLifecycleController } from './controllers/support-lifecycle.controller';
 import { SupportLifecycleService } from './services/support-lifecycle.service';
 import { TicketStateMachineService } from './services/ticket-state-machine.service';
+import { SupportTicketQueriesService } from './services/support-ticket-queries.service';
+import { SupportTicketMutationsService } from './services/support-ticket-mutations.service';
 
 /**
  * OPS-041 — the Support domain module. Reuses the platform authorization
@@ -48,12 +50,16 @@ import { TicketStateMachineService } from './services/ticket-state-machine.servi
     SupportTicketsService,
     SupportLifecycleService,
     TicketStateMachineService,
+    SupportTicketQueriesService,
+    SupportTicketMutationsService,
   ],
   exports: [
     SupportAccessPolicyService,
     SupportTicketsService,
     SupportLifecycleService,
     TicketStateMachineService,
+    SupportTicketQueriesService,
+    SupportTicketMutationsService,
   ],
 })
 export class SupportModule {}

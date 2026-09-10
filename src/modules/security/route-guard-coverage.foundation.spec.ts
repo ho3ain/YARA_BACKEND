@@ -126,9 +126,10 @@ const PERMISSION_NAMESPACE_ALLOWLIST: Array<{
   {
     pathPrefix: '/support/tickets',
     reason:
-      'OPS-041: ticket detail/messages are DUAL AUDIENCE (support staff via support.ticket.* permissions + the ticket OWN customer by relationship); route-level staff @Permissions would block legitimate customers — the gate is the centralized SupportAccessPolicy (org isolation + ownership + live permission re-check, deny-audited). Staff-ONLY support surfaces (list, mutations) still declare explicit @Permissions.',
+      'OPS-041/043: ticket detail/messages/list/create are DUAL AUDIENCE (support staff via support.ticket.* permissions — live-checked + deny-audited INSIDE the services — + the ticket OWN customer by relationship); route-level staff @Permissions would block legitimate customers — the gate is the centralized SupportAccessPolicy (org isolation + ownership + live permission re-check, deny-audited). Staff-ONLY support surfaces (status/priority/category/assignee mutations) still declare explicit @Permissions.',
     owner: 'OPS-041 support domain',
-    retiresWith: 'only if support splits customer/self-service surfaces from staff surfaces (not in the V1 roadmap)',
+    retiresWith:
+      'only if support splits customer/self-service surfaces from staff surfaces (not in the V1 roadmap)',
   },
   {
     pathPrefix: '/admin/notifications',
@@ -142,7 +143,8 @@ const PERMISSION_NAMESPACE_ALLOWLIST: Array<{
     reason:
       'Content-platform admin (Phase-0 era backend, complete): every route is class-wide @Roles(UserRole.ADMIN) behind JwtAccessGuard+RolesGuard; named permissions arrive with the content steps',
     owner: 'backend core',
-    retiresWith: 'OPS-090…092 (content platform) — migrate to named permissions',
+    retiresWith:
+      'OPS-090…092 (content platform) — migrate to named permissions',
   },
   {
     pathPrefix: '/admin/reminders',
@@ -181,7 +183,11 @@ function flexibleStub(): unknown {
   };
   return new Proxy(fn, {
     get(target, prop) {
-      if (prop === 'then' || prop === Symbol.toPrimitive || prop === 'constructor') {
+      if (
+        prop === 'then' ||
+        prop === Symbol.toPrimitive ||
+        prop === 'constructor'
+      ) {
         return undefined; // never a thenable, never coerced
       }
       if (prop === Symbol.iterator) {
@@ -256,7 +262,11 @@ describe('Route-coverage guard (OPS-016) — no unguarded operation', () => {
         options: {},
       })
       .overrideProvider(getQueueToken(NOTIFICATION_QUEUE))
-      .useValue({ add: async () => ({}), process: () => undefined, close: async () => undefined })
+      .useValue({
+        add: async () => ({}),
+        process: () => undefined,
+        close: async () => undefined,
+      })
       .compile();
 
     const modulesContainer = moduleRef.get(ModulesContainer, { strict: false });
@@ -270,11 +280,11 @@ describe('Route-coverage guard (OPS-016) — no unguarded operation', () => {
 
         const basePath = Reflect.getMetadata(PATH_METADATA, metatype);
         const classRoles = Reflect.getMetadata(ROLES_KEY, metatype) as
-          | unknown[]
-          | undefined;
-        const classPermissions = Reflect.getMetadata(PERMISSIONS_KEY, metatype) as
-          | unknown[]
-          | undefined;
+          unknown[] | undefined;
+        const classPermissions = Reflect.getMetadata(
+          PERMISSIONS_KEY,
+          metatype,
+        ) as unknown[] | undefined;
         const classGuards = (Reflect.getMetadata(GUARDS_METADATA, metatype) ??
           []) as Array<{ name?: string }>;
 
@@ -284,21 +294,27 @@ describe('Route-coverage guard (OPS-016) — no unguarded operation', () => {
           const requestMethod = Reflect.getMetadata(METHOD_METADATA, handler);
           if (requestMethod === undefined) continue;
 
-          const handlerGuards = (Reflect.getMetadata(GUARDS_METADATA, handler) ??
-            []) as Array<{ name?: string }>;
+          const handlerGuards = (Reflect.getMetadata(
+            GUARDS_METADATA,
+            handler,
+          ) ?? []) as Array<{ name?: string }>;
           routes.push({
             controller: metatype.name,
             handler: String(key),
             method: methodToString(requestMethod),
-            path: joinPath(basePath, Reflect.getMetadata(PATH_METADATA, handler)),
+            path: joinPath(
+              basePath,
+              Reflect.getMetadata(PATH_METADATA, handler),
+            ),
             roles:
-              (Reflect.getMetadata(ROLES_KEY, handler) as unknown[] | undefined) ??
-              classRoles,
+              (Reflect.getMetadata(ROLES_KEY, handler) as
+                unknown[] | undefined) ?? classRoles,
             permissions:
               (Reflect.getMetadata(PERMISSIONS_KEY, handler) as
-                | unknown[]
-                | undefined) ?? classPermissions,
-            guards: [...handlerGuards, ...classGuards].map((g) => g?.name ?? String(g)),
+                unknown[] | undefined) ?? classPermissions,
+            guards: [...handlerGuards, ...classGuards].map(
+              (g) => g?.name ?? String(g),
+            ),
           });
         }
       }
@@ -326,12 +342,16 @@ describe('Route-coverage guard (OPS-016) — no unguarded operation', () => {
 
   it('every operation route carries an auth boundary or an explicit allowlist reason', () => {
     const offenders = routes.filter((route) => {
-      const hasRoleMetadata = Array.isArray(route.roles) && route.roles.length > 0;
+      const hasRoleMetadata =
+        Array.isArray(route.roles) && route.roles.length > 0;
       const hasPermissionMetadata =
         Array.isArray(route.permissions) && route.permissions.length > 0;
       const hasAuthGuard = route.guards.some((g) => AUTH_GUARDS.has(g));
       return (
-        !hasRoleMetadata && !hasPermissionMetadata && !hasAuthGuard && !findAllowlistEntry(route)
+        !hasRoleMetadata &&
+        !hasPermissionMetadata &&
+        !hasAuthGuard &&
+        !findAllowlistEntry(route)
       );
     });
 
@@ -386,7 +406,9 @@ describe('Route-coverage guard (OPS-016) — no unguarded operation', () => {
       (entry) => !routes.some((route) => matches(route, entry)),
     );
     expect(
-      stalePublic.map((e) => `${e.method} ${e.pathPrefix} (stale public entry)`),
+      stalePublic.map(
+        (e) => `${e.method} ${e.pathPrefix} (stale public entry)`,
+      ),
     ).toEqual([]);
 
     const staleNamespace = PERMISSION_NAMESPACE_ALLOWLIST.filter(
@@ -397,9 +419,12 @@ describe('Route-coverage guard (OPS-016) — no unguarded operation', () => {
     ).toEqual([]);
 
     const unreasoned = [
-      ...PUBLIC_ROUTE_ALLOWLIST.map((e) => `public:${e.pathPrefix}:${e.reason}`),
+      ...PUBLIC_ROUTE_ALLOWLIST.map(
+        (e) => `public:${e.pathPrefix}:${e.reason}`,
+      ),
       ...PERMISSION_NAMESPACE_ALLOWLIST.map(
-        (e) => `namespace:${e.pathPrefix}:${e.reason}:${e.owner}:${e.retiresWith}`,
+        (e) =>
+          `namespace:${e.pathPrefix}:${e.reason}:${e.owner}:${e.retiresWith}`,
       ),
     ].filter((line) => line.split(':').slice(2).join(':').trim().length < 20);
     expect(unreasoned).toEqual([]);

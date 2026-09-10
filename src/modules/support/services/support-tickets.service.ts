@@ -76,25 +76,4 @@ export class SupportTicketsService {
 
     return { ticket, decision };
   }
-
-  /** OPS-041 minimal detail projection (full detail arrives with OPS-043). */
-  async getTicketDetail(actor: AuthenticatedUser, ticketId: string) {
-    const { ticket, decision } = await this.authorizeTicket(
-      actor,
-      ticketId,
-      'read',
-    );
-    return {
-      conversation_id: ticket.conversation_id,
-      subject: ticket.subject,
-      status: ticket.status,
-      priority: ticket.priority,
-      category_id: ticket.category_id,
-      assignee_id: ticket.assignee_id,
-      escalated: ticket.escalated,
-      created_at: ticket.created_at,
-      updated_at: ticket.updated_at,
-      viewer: { scope: decision.customerScope ? 'customer' : 'staff' },
-    };
-  }
 }

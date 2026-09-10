@@ -117,7 +117,9 @@ export class OrganizationService {
     const q = params.q?.trim();
     if (q) {
       const escaped = q.replace(/[\\%_]/g, (c) => `\\${c}`);
-      qb.andWhere(`o.name ILIKE :pattern ESCAPE '\\'`, { pattern: `%${escaped}%` });
+      qb.andWhere(`o.name ILIKE :pattern ESCAPE '\\'`, {
+        pattern: `%${escaped}%`,
+      });
     }
 
     if (params.kind) {
@@ -133,7 +135,9 @@ export class OrganizationService {
     };
   }
 
-  async listMembers(orgId: string): Promise<{ members: Record<string, unknown>[] }> {
+  async listMembers(
+    orgId: string,
+  ): Promise<{ members: Record<string, unknown>[] }> {
     await this.assertOrganization(orgId);
     const rows = await this.members.find({
       select: [...MEMBER_PROJECTION],
@@ -165,7 +169,9 @@ export class OrganizationService {
     let reactivated = false;
     if (existing) {
       if (existing.status === 'active' && existing.ended_at === null) {
-        throw new ConflictException('User is already a member of this organization');
+        throw new ConflictException(
+          'User is already a member of this organization',
+        );
       }
       // The UNIQUE(organization, user) row is the archive of a past
       // membership — re-adding flips it back to active instead of forking a
@@ -190,7 +196,11 @@ export class OrganizationService {
 
     let invite_mail: Record<string, unknown> | null = null;
     if (target.email) {
-      invite_mail = await this.sendInviteMail(target.email, org.name, dto.role_in_org);
+      invite_mail = await this.sendInviteMail(
+        target.email,
+        org.name,
+        dto.role_in_org,
+      );
     }
 
     await this.audit.log({
@@ -247,7 +257,10 @@ export class OrganizationService {
     await this.audit.log({
       entityType: 'organization_member',
       entityId: saved.member_id,
-      action: status === 'suspended' ? 'organization.member.suspend' : 'organization.member.status_change',
+      action:
+        status === 'suspended'
+          ? 'organization.member.suspend'
+          : 'organization.member.status_change',
       userId: actor.user_id,
       payload: {
         organization_id: orgId,
@@ -317,7 +330,11 @@ export class OrganizationService {
         subject: 'YARA — دعوت‌نامه همکاری',
         text: `شما به عنوان ${roleInOrg} به «${organizationName}» اضافه شدید.`,
       });
-      return { accepted: result.accepted, transport: result.transport, error: result.error ?? null };
+      return {
+        accepted: result.accepted,
+        transport: result.transport,
+        error: result.error ?? null,
+      };
     } catch (error) {
       return { accepted: false, transport: 'error', error: String(error) };
     }
@@ -329,11 +346,15 @@ export class OrganizationService {
     return org;
   }
 
-  private async assertMember(orgId: string, memberId: string): Promise<OrganizationMember> {
+  private async assertMember(
+    orgId: string,
+    memberId: string,
+  ): Promise<OrganizationMember> {
     const member = await this.members.findOne({
       where: { member_id: memberId, organization_id: orgId },
     });
-    if (!member) throw new NotFoundException('Member not found in this organization');
+    if (!member)
+      throw new NotFoundException('Member not found in this organization');
     return member;
   }
 
@@ -341,7 +362,8 @@ export class OrganizationService {
     if (!ORGANIZATION_KINDS.includes(kind as Organization['kind'])) {
       throw new BadRequestException('Unknown organization kind');
     }
-    const vocabulary = ORGANIZATION_ROLE_VOCABULARY[kind as Organization['kind']];
+    const vocabulary =
+      ORGANIZATION_ROLE_VOCABULARY[kind as Organization['kind']];
     // A kind with an empty vocabulary has NO defined member roles in V1 —
     // fail closed rather than accept an undefined role.
     if (!vocabulary.includes(roleInOrg)) {
@@ -362,7 +384,9 @@ export class OrganizationService {
     };
   }
 
-  private toMemberProjection(member: OrganizationMember): Record<string, unknown> {
+  private toMemberProjection(
+    member: OrganizationMember,
+  ): Record<string, unknown> {
     return {
       member_id: member.member_id,
       organization_id: member.organization_id,

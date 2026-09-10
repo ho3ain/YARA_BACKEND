@@ -29,7 +29,10 @@ import { ActivityModule } from './modules/activities/activity.module';
 import { SymptomModule } from './modules/symptom/symptom.module';
 import { RoutineModule } from './modules/routine/routine.module';
 
-import { SecurityModule, IdempotencyMiddleware } from './modules/security/security.module';
+import {
+  SecurityModule,
+  IdempotencyMiddleware,
+} from './modules/security/security.module';
 import { ConsentsModule } from './modules/consents/consents.module';
 import { AdminUsersModule } from './modules/admin-users/admin-users.module';
 import { AdminOverviewModule } from './modules/admin-overview/admin-overview.module';
@@ -118,6 +121,13 @@ import { LoggingModule } from './utils/logging.module';
         password: config.get<string>('DB_PASSWORD') || '',
         database: config.get<string>('DB_NAME') || 'salamat_application',
         autoLoadEntities: true,
+        // OPS-043 e2e instrumentation: DB_LOGGING=all echoes every SQL
+        // query to stdout so the query-count (N+1) gate can measure real
+        // per-request counts. Default OFF — no behavior change.
+        logging:
+          (config.get<string>('DB_LOGGING') ?? '') === 'all'
+            ? ['query']
+            : false,
         // DBCFG-001: synchronize is controlled by env. Development
         // defaults to true; Staging/Production MUST set
         // DB_SYNCHRONIZE=false. Migrations are the only path
@@ -191,23 +201,21 @@ export class AppModule implements NestModule {
     // Other modules (auth, userProfile, reminder-core, activities)
     // either do not need idempotency (read-mostly) or rely on
     // server-side request semantics (login/refresh).
-    consumer
-      .apply(IdempotencyMiddleware)
-      .forRoutes(
-        // Replace legacy string wildcards with explicit controller boundaries
-        // to avoid `path-to-regexp` v8 deprecation warnings.
-        { path: 'prescriptions/(.*)', method: RequestMethod.ALL },
-        { path: 'pharmacy/(.*)', method: RequestMethod.ALL },
-        { path: 'symptoms/(.*)', method: RequestMethod.ALL },
-        { path: 'routines/(.*)', method: RequestMethod.ALL },
-        { path: 'notifications/(.*)', method: RequestMethod.ALL },
-        { path: 'medication/(.*)', method: RequestMethod.ALL },
-        { path: 'measurement/(.*)', method: RequestMethod.ALL },
-        // Personalised content platform: reader signals, journey enrolment,
-        // campaign telemetry and every admin mutation are retry-safe when the
-        // client sends an `idempotency-key` (the middleware is a no-op without
-        // it, so reads and non-retried writes are untouched).
-        { path: 'content/(.*)', method: RequestMethod.ALL },
-      );
+    consumer.apply(IdempotencyMiddleware).forRoutes(
+      // Replace legacy string wildcards with explicit controller boundaries
+      // to avoid `path-to-regexp` v8 deprecation warnings.
+      { path: 'prescriptions/(.*)', method: RequestMethod.ALL },
+      { path: 'pharmacy/(.*)', method: RequestMethod.ALL },
+      { path: 'symptoms/(.*)', method: RequestMethod.ALL },
+      { path: 'routines/(.*)', method: RequestMethod.ALL },
+      { path: 'notifications/(.*)', method: RequestMethod.ALL },
+      { path: 'medication/(.*)', method: RequestMethod.ALL },
+      { path: 'measurement/(.*)', method: RequestMethod.ALL },
+      // Personalised content platform: reader signals, journey enrolment,
+      // campaign telemetry and every admin mutation are retry-safe when the
+      // client sends an `idempotency-key` (the middleware is a no-op without
+      // it, so reads and non-retried writes are untouched).
+      { path: 'content/(.*)', method: RequestMethod.ALL },
+    );
   }
 }

@@ -1,0 +1,497 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { ConfigService } from '@nestjs/config';
+import { DataSource, IsNull, Repository } from 'typeorm';
+import { QueryFailedError } from 'typeorm';
+
+import {
+  ChatConversation,
+  type SupportTicketPriority,
+} from '../../../entities/communication/chat-conversation.entity';
+import { ChatMessage } from '../../../entities/communication/chat-message.entity';
+import { ConversationParticipant } from '../../../entities/communication/conversation-participant.entity';
+import {
+  SupportCategory,
+  SupportTicketEvent,
+} from '../../../entities/communication/support-taxonomy.entity';
+import { Organization } from '../../../entities/organization/organization.entity';
+import { OrganizationMember } from '../../../entities/organization/organization-member.entity';
+import { User } from '../../../entities/auth/user.entity';
+import { AuditService } from '../../audit/services/audit.service';
+import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
+import { SupportTicketsService } from './support-tickets.service';
+
+/** New stable codes — implemented here, documented in OpenAPI (OPS-043). */
+export const SUPPORT_ASSIGNEE_INVALID_CODE = 'SUPPORT_ASSIGNEE_INVALID';
+export const SUPPORT_CATEGORY_UNKNOWN_CODE = 'SUPPORT_CATEGORY_UNKNOWN';
+export const SUPPORT_CATEGORY_DISABLED_CODE = 'SUPPORT_CATEGORY_DISABLED';
+export const SUPPORT_ACTIVE_CASE_EXISTS_CODE = 'SUPPORT_ACTIVE_CASE_EXISTS';
+export const SUPPORT_ROUTING_UNAVAILABLE_CODE = 'SUPPORT_ROUTING_UNAVAILABLE';
+
+/** Eligible assignee org roles (same staff vocabulary as the policy). */
+const ASSIGNABLE_ROLES = ['agent', 'supervisor', 'admin'] as const;
+
+/** The ONLY fields this service may write (status is NEVER among them). */
+interface FieldPatch {
+  priority?: SupportTicketPriority | null;
+  category_id?: string | null;
+  assignee_id?: string | null;
+  updated_at?: () => string;
+}
+
+function isPgUniqueViolation(error: unknown, constraint: string): boolean {
+  if (!(error instanceof QueryFailedError)) return false;
+  const pgError = error.driverError as { code?: string; constraint?: string };
+  return (
+    pgError?.code === '23505' &&
+    typeof pgError?.constraint === 'string' &&
+    pgError.constraint.includes(constraint)
+  );
+}
+
+/**
+ * OPS-043 — non-status ticket mutations (priority / category / assignee) and
+ * customer self-service creation.
+ *
+ * Discipline inherited from OPS-042:
+ *   - authorization FIRST via SupportTicketsService.authorizeTicket (the ONE
+ *     gate) or the policy's own rules (create is pre-ticket),
+ *   - every mutation runs in ONE transaction (pessimistic_write re-read +
+ *     atomic UPDATE), with the domain event AND the audit row committed in
+ *     the SAME transaction (all-or-nothing),
+ *   - NO direct repository writes from controllers — this service is the
+ *     only production writer for these fields,
+ *   - status is NEVER touched here (TicketStateMachineService owns it —
+ *     enforced by the no-direct-writes foundation spec).
+ *
+ * Server-derived fields on create: opened_by = actor, organization_id =
+ * routing resolution below, customer relationship = opened_by + CUSTOMER
+ * participant row. Client-supplied organization_id/opened_by/author_role/
+ * SYSTEM visibility do not exist as inputs. Notification delivery is
+ * OPS-044's; no notification logic lives here.
+ */
+@Injectable()
+export class SupportTicketMutationsService {
+  constructor(
+    @Inject(DataSource)
+    private readonly dataSource: DataSource,
+    @InjectRepository(ChatConversation)
+    private readonly tickets: Repository<ChatConversation>,
+    @InjectRepository(SupportCategory)
+    private readonly categories: Repository<SupportCategory>,
+    @InjectRepository(OrganizationMember)
+    private readonly members: Repository<OrganizationMember>,
+    @InjectRepository(Organization)
+    private readonly organizations: Repository<Organization>,
+    @InjectRepository(User)
+    private readonly users: Repository<User>,
+    private readonly supportTickets: SupportTicketsService,
+    private readonly audit: AuditService,
+    private readonly config: ConfigService,
+  ) {}
+
+  async setPriority(
+    actor: AuthenticatedUser,
+    ticketId: string,
+    priority: SupportTicketPriority,
+  ) {
+    const { ticket } = await this.supportTickets.authorizeTicket(
+      actor,
+      ticketId,
+      'priority',
+    );
+    return this.applyFieldMutation(
+      ticketId,
+      'priority',
+      priority,
+      actor,
+      'ticket.priority_changed',
+      'support.ticket.priority_changed',
+      ticket,
+    );
+  }
+
+  async setCategory(
+    actor: AuthenticatedUser,
+    ticketId: string,
+    categoryId: string,
+  ) {
+    const { ticket } = await this.supportTickets.authorizeTicket(
+      actor,
+      ticketId,
+      'category',
+    );
+    // Category must exist, be enabled, and belong to THIS domain (the
+    // support taxonomy is a global reference table — an id from another
+    // semantic scope simply does not exist here, and disabled categories
+    // are not assignable to new work).
+    const category = await this.categories.findOne({
+      where: { id: categoryId },
+    });
+    if (!category) {
+      throw new BadRequestException({
+        error_code: SUPPORT_CATEGORY_UNKNOWN_CODE,
+        message: 'Unknown support category',
+      });
+    }
+    if (!category.enabled) {
+      throw new BadRequestException({
+        error_code: SUPPORT_CATEGORY_DISABLED_CODE,
+        message: 'Support category is disabled',
+      });
+    }
+    return this.applyFieldMutation(
+      ticketId,
+      'category_id',
+      category.id,
+      actor,
+      'ticket.category_changed',
+      'support.ticket.category_changed',
+      ticket,
+    );
+  }
+
+  async setAssignee(
+    actor: AuthenticatedUser,
+    ticketId: string,
+    assigneeId: string | null,
+  ) {
+    const { ticket } = await this.supportTickets.authorizeTicket(
+      actor,
+      ticketId,
+      'assign',
+    );
+    if (assigneeId) {
+      // assignee_id = arbitrary user id must NEVER grant access: the target
+      // must be an active account AND an active member of THIS ticket's org
+      // with an eligible support role. Anything else → 400, no assignment.
+      const target = await this.users.findOne({
+        where: { user_id: assigneeId },
+        select: ['user_id', 'status'],
+      });
+      if (!target || target.status !== 'active') {
+        throw new BadRequestException({
+          error_code: SUPPORT_ASSIGNEE_INVALID_CODE,
+          message: 'assignee_id does not reference an active user',
+        });
+      }
+      const membership = await this.members.findOne({
+        where: {
+          user_id: assigneeId,
+          organization_id: ticket.organization_id ?? '',
+          status: 'active',
+          ended_at: IsNull(),
+        },
+      });
+      if (
+        !membership ||
+        !(ASSIGNABLE_ROLES as readonly string[]).includes(
+          membership.role_in_org,
+        )
+      ) {
+        throw new BadRequestException({
+          error_code: SUPPORT_ASSIGNEE_INVALID_CODE,
+          message:
+            'assignee_id is not an active support-team member of this organization',
+        });
+      }
+    }
+    return this.applyFieldMutation(
+      ticketId,
+      'assignee_id',
+      assigneeId ?? null,
+      actor,
+      'ticket.assigned',
+      'support.ticket.assigned',
+      ticket,
+    );
+  }
+
+  /**
+   * Customer self-service creation. Authorization is the policy's own rule
+   * (pre-ticket: no relationship exists yet): the account must be LIVE
+   * (fail-closed on suspension — audited as support.access_denied).
+   */
+  async create(
+    actor: AuthenticatedUser,
+    dto: {
+      subject: string;
+      category_id: string;
+      priority?: SupportTicketPriority;
+      initial_message?: string;
+    },
+  ) {
+    const account = await this.users.findOne({
+      where: { user_id: actor.user_id },
+      select: ['user_id', 'status'],
+    });
+    if (!account || account.status !== 'active') {
+      await this.audit.log({
+        entityType: 'support.ticket',
+        entityId: actor.user_id,
+        action: 'support.access_denied',
+        userId: actor.user_id,
+        result: 'denied',
+        payload: { operation: 'create', reason: 'SUPPORT_PERMISSION_DENIED' },
+      });
+      throw new ForbiddenException({
+        error_code: 'SUPPORT_PERMISSION_DENIED',
+        message: 'This account cannot open a support ticket',
+      });
+    }
+
+    const category = await this.categories.findOne({
+      where: { id: dto.category_id },
+    });
+    if (!category) {
+      throw new BadRequestException({
+        error_code: SUPPORT_CATEGORY_UNKNOWN_CODE,
+        message: 'Unknown support category',
+      });
+    }
+    if (!category.enabled) {
+      throw new BadRequestException({
+        error_code: SUPPORT_CATEGORY_DISABLED_CODE,
+        message: 'Support category is disabled',
+      });
+    }
+
+    const org = await this.resolveHandlingOrganization();
+
+    const subject = dto.subject.trim();
+    const priority = dto.priority ?? 'NORMAL';
+    const initialMessage = dto.initial_message?.trim();
+    const now = new Date();
+
+    try {
+      return await this.dataSource.transaction(async (em) => {
+        const inserted = await em.insert(ChatConversation, {
+          type: 'support_ticket',
+          subject,
+          status: 'NEW',
+          priority,
+          category_id: category.id,
+          organization_id: org.org_id,
+          opened_by: actor.user_id,
+          escalated: false,
+        });
+        const ticketId = inserted.identifiers[0].conversation_id as string;
+
+        // The customer relationship, server-derived: opened_by + CUSTOMER
+        // participant. Their own freshly written message is read.
+        await em.insert(ConversationParticipant, {
+          conversation_id: ticketId,
+          user_id: actor.user_id,
+          role: 'CUSTOMER',
+          last_read_at: now,
+        });
+
+        if (initialMessage) {
+          // Brand-new conversation: seq 1 is monotonic by construction
+          // (no concurrent writer exists before the id is returned). The
+          // row-lock + MAX-free assignment for LATER messages is OPS-046.
+          await em.insert(ChatMessage, {
+            conversation_id: ticketId,
+            sender_id: actor.user_id,
+            content: initialMessage,
+            message_type: 'text',
+            visibility: 'CUSTOMER',
+            author_role: 'CUSTOMER',
+            conversation_seq: 1,
+            sent_at: now,
+          });
+        }
+
+        // Domain history + audit — SAME transaction (OPS-042 pattern).
+        await em.insert(SupportTicketEvent, {
+          ticket_id: ticketId,
+          actor_id: actor.user_id,
+          action: 'ticket.created',
+          before: null,
+          after: {
+            status: 'NEW',
+            priority,
+            category_id: category.id,
+            subject_length: subject.length,
+          },
+        });
+        await this.audit.log({
+          entityType: 'support.ticket',
+          entityId: ticketId,
+          action: 'support.ticket.created',
+          userId: actor.user_id,
+          result: 'allowed',
+          organizationId: org.org_id,
+          payload: {
+            category_id: category.id,
+            priority,
+            subject_length: subject.length,
+            has_initial_message: Boolean(initialMessage),
+          },
+          entityManager: em,
+        });
+
+        return {
+          conversation_id: ticketId,
+          subject,
+          status: 'NEW' as const,
+          priority,
+          category_id: category.id,
+          escalated: false,
+          created_at: now,
+          updated_at: now,
+        };
+      });
+    } catch (error) {
+      // OPS-004 decision #2 — ONE open case per (customer, category). The
+      // partial unique index is the integrity backstop; the race-safe
+      // behavior is a 409, never a silent second active case.
+      if (isPgUniqueViolation(error, 'UQ_support_one_open_case')) {
+        throw new ConflictException({
+          error_code: SUPPORT_ACTIVE_CASE_EXISTS_CODE,
+          message:
+            'An active ticket already exists for this category — continue it instead',
+        });
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * V1 routing (documented limitation): the handling support organization is
+   * EITHER the configured SUPPORT_ORG_ID (must be an active support_team org)
+   * OR the single active support_team org. Anything else fails CLOSED —
+   * tickets are never created without a real owning org.
+   */
+  private async resolveHandlingOrganization(): Promise<Organization> {
+    const configured = this.config.get<string>('SUPPORT_ORG_ID');
+    if (configured) {
+      const org = await this.organizations.findOne({
+        where: { org_id: configured },
+      });
+      if (org && org.kind === 'support_team' && org.status === 'active') {
+        return org;
+      }
+      throw new ServiceUnavailableException({
+        error_code: SUPPORT_ROUTING_UNAVAILABLE_CODE,
+        message:
+          'SUPPORT_ORG_ID does not reference an active support organization',
+      });
+    }
+    const activeOrgs = await this.organizations.find({
+      where: { kind: 'support_team', status: 'active' },
+    });
+    if (activeOrgs.length === 1) {
+      return activeOrgs[0];
+    }
+    throw new ServiceUnavailableException({
+      error_code: SUPPORT_ROUTING_UNAVAILABLE_CODE,
+      message:
+        'Ticket routing needs SUPPORT_ORG_ID (zero or multiple active support organizations)',
+    });
+  }
+
+  /**
+   * Shared field-mutation path: lock, atomic UPDATE, domain event, audit —
+   * all in ONE transaction. (Status never flows through here.)
+   */
+  private async applyFieldMutation(
+    ticketId: string,
+    field: 'priority' | 'category_id' | 'assignee_id',
+    value: string | null,
+    actor: AuthenticatedUser,
+    eventAction: string,
+    auditAction: string,
+    preloaded: ChatConversation,
+  ): Promise<Record<string, unknown>> {
+    return this.dataSource.transaction(async (em) => {
+      const locked = await em
+        .getRepository(ChatConversation)
+        .createQueryBuilder('t')
+        .setLock('pessimistic_write')
+        .where('t.conversation_id = :id AND t.deleted_at IS NULL', {
+          id: ticketId,
+        })
+        .getOne();
+      if (!locked) {
+        throw new NotFoundException('Support ticket not found');
+      }
+
+      // Concrete branches keep the UPDATE payload fully typed — status is
+      // structurally impossible here (never part of FieldPatch).
+      const patch: FieldPatch = {};
+      const beforeValue =
+        (preloaded as unknown as Record<string, unknown>)[field] ?? null;
+      if (field === 'priority') {
+        patch.priority = value as SupportTicketPriority;
+      } else if (field === 'category_id') {
+        patch.category_id = value;
+      } else {
+        patch.assignee_id = value;
+      }
+      patch.updated_at = () => 'now()';
+
+      await em
+        .createQueryBuilder()
+        .update(ChatConversation)
+        .set(patch)
+        .where('conversation_id = :id AND deleted_at IS NULL', {
+          id: ticketId,
+        })
+        .execute();
+
+      // jsonb snapshots — fresh literal per branch (TypeORM's deep-partial
+      // insert type rejects a widened Record<string, unknown> here).
+      const beforeSnap =
+        field === 'priority'
+          ? { priority: beforeValue }
+          : field === 'category_id'
+            ? { category_id: beforeValue }
+            : { assignee_id: beforeValue };
+      const afterSnap =
+        field === 'priority'
+          ? { priority: value }
+          : field === 'category_id'
+            ? { category_id: value }
+            : { assignee_id: value };
+      // em.save (not em.insert): the insert deep-partial typing rejects
+      // null-valued jsonb snapshots; save's DeepPartial accepts them and
+      // issues the identical single INSERT inside this transaction.
+      await em.save(SupportTicketEvent, {
+        ticket_id: ticketId,
+        actor_id: actor.user_id,
+        action: eventAction,
+        before: beforeSnap,
+        after: afterSnap,
+      });
+      await this.audit.log({
+        entityType: 'support.ticket',
+        entityId: ticketId,
+        action: auditAction,
+        userId: actor.user_id,
+        result: 'allowed',
+        organizationId: locked.organization_id ?? undefined,
+        // masked-free snapshots: field names + values only (no content)
+        payload: {
+          before: { [field]: beforeValue },
+          after: { [field]: value },
+        },
+        entityManager: em,
+      });
+
+      return {
+        conversation_id: ticketId,
+        [field]: value,
+        updated_at: new Date(),
+      };
+    });
+  }
+}
