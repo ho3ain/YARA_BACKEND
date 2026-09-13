@@ -32,7 +32,7 @@ export class UpdatePharmacistProfileDto {
   })
   @IsOptional()
   @IsString()
-  @MaxLength(100)
+  @Length(1, 100)
   license_number?: string;
 
   @ApiProperty({
