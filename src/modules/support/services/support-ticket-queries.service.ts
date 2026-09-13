@@ -341,6 +341,9 @@ export class SupportTicketQueriesService {
       status: ticket.status,
       priority: ticket.priority,
       category_id: ticket.category_id,
+      // OPS-063 — originating screen hint (absent from list projection;
+      // ADDITIVE on detail, both scopes may read it).
+      context_page: ticket.context_page ?? null,
       assignee_id: ticket.assignee_id,
       escalated: ticket.escalated,
       // The written resolution summary is a staff workflow artifact —

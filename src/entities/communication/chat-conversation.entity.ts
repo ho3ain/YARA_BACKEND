@@ -34,6 +34,18 @@ export const SUPPORT_ACTIVE_STATUSES = [
   'WAITING_USER',
 ] as const;
 
+/** OPS-063 — the locked set of mobile screens a ticket can originate from. */
+export const SUPPORT_TICKET_CONTEXT_PAGES = [
+  'today',
+  'treatment',
+  'settings',
+  'export',
+  'reminder',
+  'content',
+] as const;
+export type SupportTicketContextPage =
+  (typeof SUPPORT_TICKET_CONTEXT_PAGES)[number];
+
 export const SUPPORT_TICKET_PRIORITIES = [
   'LOW',
   'NORMAL',
@@ -130,7 +142,16 @@ export class ChatConversation {
   closed_at: Date | null;
 
   /** Written summary REQUIRED to resolve (OPS-042). */
-  @Column({ type: 'varchar', length: 2000, nullable: true, name: 'resolution_summary' })
+  /** OPS-063 — originating mobile screen (client hint; optional, never authz). */
+  @Column({ type: 'varchar', length: 20, nullable: true, name: 'context_page' })
+  context_page: string | null;
+
+  @Column({
+    type: 'varchar',
+    length: 2000,
+    nullable: true,
+    name: 'resolution_summary',
+  })
   resolution_summary: string | null;
 
   @UpdateDateColumn({ type: 'timestamptz', name: 'updated_at' })

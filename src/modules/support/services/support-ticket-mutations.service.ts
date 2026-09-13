@@ -15,6 +15,7 @@ import { QueryFailedError } from 'typeorm';
 
 import {
   ChatConversation,
+  type SupportTicketContextPage,
   type SupportTicketPriority,
 } from '../../../entities/communication/chat-conversation.entity';
 import { ChatMessage } from '../../../entities/communication/chat-message.entity';
@@ -257,6 +258,7 @@ export class SupportTicketMutationsService {
     category_id: string;
     priority?: SupportTicketPriority;
     initial_message?: string;
+    context_page?: SupportTicketContextPage;
   }): string {
     const sorted = (value: unknown): unknown => {
       if (Array.isArray(value)) return value.map(sorted);
@@ -277,6 +279,7 @@ export class SupportTicketMutationsService {
     category_id: string;
     priority?: SupportTicketPriority;
     initial_message?: string;
+    context_page?: SupportTicketContextPage;
   }): string {
     return `${SupportTicketMutationsService.CREATE_ENDPOINT}#${createHash('sha256').update(SupportTicketMutationsService.canonicalPayload(dto)).digest('hex')}`;
   }
@@ -295,6 +298,7 @@ export class SupportTicketMutationsService {
       category_id: string;
       priority?: SupportTicketPriority;
       initial_message?: string;
+      context_page?: SupportTicketContextPage;
     },
     idempotencyKey?: string,
   ) {
@@ -388,6 +392,8 @@ export class SupportTicketMutationsService {
           organization_id: org.org_id,
           opened_by: actor.user_id,
           escalated: false,
+          // OPS-063 — optional client hint, stored verbatim (validated enum)
+          context_page: dto.context_page ?? null,
         });
         const ticketId = inserted.identifiers[0].conversation_id as string;
 

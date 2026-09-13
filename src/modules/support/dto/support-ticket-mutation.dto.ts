@@ -10,6 +10,8 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 import {
   SUPPORT_TICKET_PRIORITIES,
+  SUPPORT_TICKET_CONTEXT_PAGES,
+  type SupportTicketContextPage,
   type SupportTicketPriority,
 } from '../../../entities/communication/chat-conversation.entity';
 
@@ -66,4 +68,14 @@ export class CreateTicketDto {
   @MinLength(1)
   @MaxLength(5000)
   initial_message?: string;
+
+  /**
+   * OPS-063 — ADDITIVE, optional: the screen the user reported FROM
+   * (context-preservation playbook). Pure provenance metadata: it is never
+   * an authorization input and defaults to absent (backward compatible).
+   */
+  @ApiPropertyOptional({ enum: SUPPORT_TICKET_CONTEXT_PAGES })
+  @IsOptional()
+  @IsIn(SUPPORT_TICKET_CONTEXT_PAGES)
+  context_page?: SupportTicketContextPage;
 }
