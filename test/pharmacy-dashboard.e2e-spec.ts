@@ -32,7 +32,6 @@ const DB_READY = Boolean(process.env.DB_HOST && process.env.DB_NAME);
 const describeDb = DB_READY ? describe : describe.skip;
 
 if (!DB_READY) {
-  // eslint-disable-next-line no-console
   console.warn(
     'BLOCKED_ENVIRONMENT: pharmacy-dashboard e2e did not run — DB_HOST/DB_NAME are not set.',
   );
@@ -55,7 +54,12 @@ describeDb('OPS-070 pharmacy dashboard (real HTTP, real PostgreSQL)', () => {
   let seq = 0;
   /** per-run random suffix: repeated runs (incl. after a crashed run) never collide */
   const RUN = Date.now().toString(36);
-  const sql = (text: string, params?: unknown[]) => db.query(text, params as never[]);
+  const sql = (text: string, params?: unknown[]) =>
+    db.query(text, params as never[]);
+
+  /** Typed view of a supertest response body (the app's JSON envelope). */
+  type Json = Record<string, unknown>;
+  const body = (res: request.Response): Json => res.body as Json;
 
   /** rows we created, for surgical teardown in FK-safe order */
   const created: {
@@ -85,10 +89,16 @@ describeDb('OPS-070 pharmacy dashboard (real HTTP, real PostgreSQL)', () => {
   };
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
     app = moduleRef.createNestApplication();
     app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: false }),
+      new ValidationPipe({
+        whitelist: true,
+        transform: true,
+        forbidNonWhitelisted: false,
+      }),
     );
     app.useGlobalFilters(new AllExceptionsFilter());
     await app.init();
@@ -96,31 +106,47 @@ describeDb('OPS-070 pharmacy dashboard (real HTTP, real PostgreSQL)', () => {
   }, 120_000);
 
   afterAll(async () => {
-    await sql(`DELETE FROM pharmacy.refill_requests WHERE id = ANY($1)`, [created.refillIds]);
-    await sql(`DELETE FROM prescription.prescriptions WHERE prescription_id = ANY($1)`, [
-      created.prescriptionIds,
+    await sql(`DELETE FROM pharmacy.refill_requests WHERE id = ANY($1)`, [
+      created.refillIds,
     ]);
-    await sql(`DELETE FROM pharmacy.pharmacy_inventory WHERE pharmacy_inventory_id = ANY($1)`, [
-      created.inventoryIds,
+    await sql(
+      `DELETE FROM prescription.prescriptions WHERE prescription_id = ANY($1)`,
+      [created.prescriptionIds],
+    );
+    await sql(
+      `DELETE FROM pharmacy.pharmacy_inventory WHERE pharmacy_inventory_id = ANY($1)`,
+      [created.inventoryIds],
+    );
+    await sql(
+      `DELETE FROM medication.patient_medications WHERE patient_medication_id = ANY($1)`,
+      [created.patientMedIds],
+    );
+    await sql(
+      `DELETE FROM medication.medications WHERE medication_id = ANY($1)`,
+      [created.medicationIds],
+    );
+    await sql(`DELETE FROM user_profiles.patients WHERE patient_id = ANY($1)`, [
+      created.patientIds,
     ]);
-    await sql(`DELETE FROM medication.patient_medications WHERE patient_medication_id = ANY($1)`, [
-      created.patientMedIds,
-    ]);
-    await sql(`DELETE FROM medication.medications WHERE medication_id = ANY($1)`, [
-      created.medicationIds,
-    ]);
-    await sql(`DELETE FROM user_profiles.patients WHERE patient_id = ANY($1)`, [created.patientIds]);
-    await sql(`DELETE FROM organization.organization_member WHERE member_id = ANY($1)`, [
-      created.memberships,
-    ]);
+    await sql(
+      `DELETE FROM organization.organization_member WHERE member_id = ANY($1)`,
+      [created.memberships],
+    );
     // FK-safe order: pharmacies (-> organization) and pharmacists (-> owner FK)
     // BEFORE the organization rows themselves.
-    await sql(`DELETE FROM pharmacy.pharmacies WHERE pharmacy_id = ANY($1)`, [created.pharmacies]);
-    await sql(`DELETE FROM user_profiles.pharmacists WHERE pharmacist_id = ANY($1)`, [
-      created.pharmacists,
+    await sql(`DELETE FROM pharmacy.pharmacies WHERE pharmacy_id = ANY($1)`, [
+      created.pharmacies,
     ]);
-    await sql(`DELETE FROM organization.organization WHERE org_id = ANY($1)`, [created.orgs]);
-    await sql(`DELETE FROM auth.users WHERE user_id = ANY($1)`, [created.users]);
+    await sql(
+      `DELETE FROM user_profiles.pharmacists WHERE pharmacist_id = ANY($1)`,
+      [created.pharmacists],
+    );
+    await sql(`DELETE FROM organization.organization WHERE org_id = ANY($1)`, [
+      created.orgs,
+    ]);
+    await sql(`DELETE FROM auth.users WHERE user_id = ANY($1)`, [
+      created.users,
+    ]);
     await app.close();
   });
 
@@ -135,16 +161,22 @@ describeDb('OPS-070 pharmacy dashboard (real HTTP, real PostgreSQL)', () => {
          VALUES ($1, $2, $3, $4, 'pharmacist', 'active', true, 'fa') RETURNING user_id`,
         [phone, email, await bcrypt.hash(PASSWORD + salt, 4), salt],
       )) as Array<{ user_id: string }>
-    )[0]!.user_id;
+    )[0].user_id;
     created.users.push(user_id);
 
     const res = await request(app.getHttpServer())
       .post('/auth/login')
       .send({ email, password: PASSWORD });
     if (res.status !== 200) {
-      throw new Error(`login failed for ${email}: ${res.status} ${JSON.stringify(res.body)}`);
+      throw new Error(
+        `login failed for ${email}: ${res.status} ${JSON.stringify(body(res))}`,
+      );
     }
-    return { email, token: res.body.access_token, user_id };
+    return {
+      email,
+      token: (body(res) as { access_token: string }).access_token,
+      user_id,
+    };
   }
 
   /** pharmacist profile + pharmacy org + ACTIVE membership (tier-1 path) */
@@ -155,9 +187,13 @@ describeDb('OPS-070 pharmacy dashboard (real HTTP, real PostgreSQL)', () => {
       (await sql(
         `INSERT INTO user_profiles.pharmacists (user_id, first_name, last_name, license_number)
          VALUES ($1, 'Ops070', $2, $3) RETURNING pharmacist_id`,
-        [pharmacist.user_id, `Pharm-${label}-${seq}`, `LIC-OPS070-${RUN}-${seq}`],
+        [
+          pharmacist.user_id,
+          `Pharm-${label}-${seq}`,
+          `LIC-OPS070-${RUN}-${seq}`,
+        ],
       )) as Array<{ pharmacist_id: string }>
-    )[0]!.pharmacist_id;
+    )[0].pharmacist_id;
     created.pharmacists.push(pharmacist_id);
 
     const org_id = (
@@ -166,7 +202,7 @@ describeDb('OPS-070 pharmacy dashboard (real HTTP, real PostgreSQL)', () => {
          VALUES ('pharmacy', $1, 'active') RETURNING org_id`,
         [`ops070-pharmacy-${RUN}-${label}-${seq}`],
       )) as Array<{ org_id: string }>
-    )[0]!.org_id;
+    )[0].org_id;
     created.orgs.push(org_id);
 
     const member_id = (
@@ -175,16 +211,21 @@ describeDb('OPS-070 pharmacy dashboard (real HTTP, real PostgreSQL)', () => {
          VALUES ($1, $2, 'owner', 'active') RETURNING member_id`,
         [org_id, pharmacist.user_id],
       )) as Array<{ member_id: string }>
-    )[0]!.member_id;
+    )[0].member_id;
     created.memberships.push(member_id);
 
     const pharmacy_id = (
       (await sql(
         `INSERT INTO pharmacy.pharmacies (owner_pharmacist_id, organization_id, name, license_number, is_active)
          VALUES ($1, $2, $3, $4, true) RETURNING pharmacy_id`,
-        [pharmacist_id, org_id, `Ops070 Pharmacy ${label}`, `PH-OPS070-${RUN}-${seq}`],
+        [
+          pharmacist_id,
+          org_id,
+          `Ops070 Pharmacy ${label}`,
+          `PH-OPS070-${RUN}-${seq}`,
+        ],
       )) as Array<{ pharmacy_id: string }>
-    )[0]!.pharmacy_id;
+    )[0].pharmacy_id;
     created.pharmacies.push(pharmacy_id);
 
     return { pharmacist, pharmacist_id, pharmacy_id, org_id, member_id };
@@ -198,7 +239,7 @@ describeDb('OPS-070 pharmacy dashboard (real HTTP, real PostgreSQL)', () => {
          VALUES ('Ops070', $1) RETURNING patient_id`,
         [`Patient-${label}-${seq}`],
       )) as Array<{ patient_id: string }>
-    )[0]!.patient_id;
+    )[0].patient_id;
     created.patientIds.push(patient_id);
     return patient_id;
   }
@@ -214,9 +255,14 @@ describeDb('OPS-070 pharmacy dashboard (real HTTP, real PostgreSQL)', () => {
          VALUES ($1, $2, $3, 'ACCEPTED', $4, $4) RETURNING prescription_id`,
         // $3 is a SQL `date`, $4 a `timestamptz` — same instant, separate
         // parameters so PostgreSQL never has to deduce one type for both.
-        [patient_id, pharmacy_id, createdAt.toISOString().slice(0, 10), createdAt],
+        [
+          patient_id,
+          pharmacy_id,
+          createdAt.toISOString().slice(0, 10),
+          createdAt,
+        ],
       )) as Array<{ prescription_id: string }>
-    )[0]!.prescription_id;
+    )[0].prescription_id;
     created.prescriptionIds.push(prescription_id);
     return prescription_id;
   }
@@ -234,7 +280,7 @@ describeDb('OPS-070 pharmacy dashboard (real HTTP, real PostgreSQL)', () => {
         `INSERT INTO medication.medications (name) VALUES ($1) RETURNING medication_id`,
         [`Ops070 Refill Med ${seq}`],
       )) as Array<{ medication_id: string }>
-    )[0]!.medication_id;
+    )[0].medication_id;
     created.medicationIds.push(medication_id);
 
     const patient_medication_id = (
@@ -243,7 +289,7 @@ describeDb('OPS-070 pharmacy dashboard (real HTTP, real PostgreSQL)', () => {
          VALUES ($1, $2) RETURNING patient_medication_id`,
         [patient_id, medication_id],
       )) as Array<{ patient_medication_id: string }>
-    )[0]!.patient_medication_id;
+    )[0].patient_medication_id;
     created.patientMedIds.push(patient_medication_id);
 
     const id = (
@@ -252,7 +298,7 @@ describeDb('OPS-070 pharmacy dashboard (real HTTP, real PostgreSQL)', () => {
          VALUES ($1, $2, $3, $4) RETURNING id`,
         [patient_id, patient_medication_id, pharmacy_id, status],
       )) as Array<{ id: string }>
-    )[0]!.id;
+    )[0].id;
     created.refillIds.push(id);
     return id;
   }
@@ -264,7 +310,7 @@ describeDb('OPS-070 pharmacy dashboard (real HTTP, real PostgreSQL)', () => {
         `INSERT INTO medication.medications (name) VALUES ($1) RETURNING medication_id`,
         [`Ops070 Med ${label} ${seq}`],
       )) as Array<{ medication_id: string }>
-    )[0]!.medication_id;
+    )[0].medication_id;
     created.medicationIds.push(medication_id);
     return medication_id;
   }
@@ -281,7 +327,7 @@ describeDb('OPS-070 pharmacy dashboard (real HTTP, real PostgreSQL)', () => {
          VALUES ($1, $2, $3, $4) RETURNING pharmacy_inventory_id`,
         [pharmacy_id, medication_id, total, threshold],
       )) as Array<{ pharmacy_inventory_id: string }>
-    )[0]!.pharmacy_inventory_id;
+    )[0].pharmacy_inventory_id;
     created.inventoryIds.push(pharmacy_inventory_id);
     return pharmacy_inventory_id;
   }
@@ -310,12 +356,24 @@ describeDb('OPS-070 pharmacy dashboard (real HTTP, real PostgreSQL)', () => {
       //   brand-new (first rx 2 hours ago).
       patientA1 = await seedPatient('A1');
       patientA2 = await seedPatient('A2');
-      await seedPrescription(A.pharmacy_id, patientA1, new Date(Date.now() - 10 * 24 * 3600 * 1000));
-      await seedPrescription(A.pharmacy_id, patientA2, new Date(Date.now() - 2 * 3600 * 1000));
+      await seedPrescription(
+        A.pharmacy_id,
+        patientA1,
+        new Date(Date.now() - 10 * 24 * 3600 * 1000),
+      );
+      await seedPrescription(
+        A.pharmacy_id,
+        patientA2,
+        new Date(Date.now() - 2 * 3600 * 1000),
+      );
 
       // — Pharmacy B has its OWN customer and its OWN refills (isolation).
       const patientB1 = await seedPatient('B1');
-      await seedPrescription(B.pharmacy_id, patientB1, new Date(Date.now() - 5 * 24 * 3600 * 1000));
+      await seedPrescription(
+        B.pharmacy_id,
+        patientB1,
+        new Date(Date.now() - 5 * 24 * 3600 * 1000),
+      );
 
       // — Refills: A = 2 PENDING, 1 APPROVED, 1 REJECTED, 0 FULFILLED.
       //            B = 1 FULFILLED only.
@@ -336,7 +394,7 @@ describeDb('OPS-070 pharmacy dashboard (real HTTP, real PostgreSQL)', () => {
     it('returns the EXACT pharmacy-scoped projection for A (no B data, no consultations, truthful zeros)', async () => {
       const res = await get(A.pharmacist.token, '?days=30');
       expect(res.status).toBe(200);
-      expect(res.body).toEqual({
+      expect(body(res)).toEqual({
         pharmacy_id: A.pharmacy_id,
         generated_at: expect.any(String),
         refills: { PENDING: 2, APPROVED: 1, REJECTED: 1, FULFILLED: 0 },
@@ -345,35 +403,41 @@ describeDb('OPS-070 pharmacy dashboard (real HTTP, real PostgreSQL)', () => {
       });
       // no consultations key anywhere in the payload
       expect('consultations' in res.body).toBe(false);
-      expect(JSON.stringify(res.body).toLowerCase()).not.toContain('consultation');
+      expect(JSON.stringify(body(res)).toLowerCase()).not.toContain(
+        'consultation',
+      );
       // no foreign pharmacy id anywhere in the payload
-      expect(JSON.stringify(res.body)).not.toContain(B.pharmacy_id);
+      expect(JSON.stringify(body(res))).not.toContain(B.pharmacy_id);
     });
 
     it('range semantics: days=1 keeps the total but drops the 10-day-old customer from «new»', async () => {
       const res = await get(A.pharmacist.token, '?days=1');
       expect(res.status).toBe(200);
-      expect(res.body.customers).toEqual({ total: 2, new_in_range: 1, range_days: 1 });
+      expect(body(res).customers).toEqual({
+        total: 2,
+        new_in_range: 1,
+        range_days: 1,
+      });
     });
 
     it('pharmacy B sees only its own numbers (A/B isolation in both directions)', async () => {
       const res = await get(B.pharmacist.token, '?days=30');
       expect(res.status).toBe(200);
-      expect(res.body).toEqual({
+      expect(body(res)).toEqual({
         pharmacy_id: B.pharmacy_id,
         generated_at: expect.any(String),
         refills: { PENDING: 0, APPROVED: 0, REJECTED: 0, FULFILLED: 1 },
         customers: { total: 1, new_in_range: 1, range_days: 30 },
         inventory: { low_stock: 0 },
       });
-      expect(JSON.stringify(res.body)).not.toContain(A.pharmacy_id);
+      expect(JSON.stringify(body(res))).not.toContain(A.pharmacy_id);
     });
 
     it('rejects an out-of-bounds range (days=0) with 400', async () => {
       const res = await get(A.pharmacist.token, '?days=0');
       expect(res.status).toBe(400);
       // the app's error-envelope code for a ValidationPipe rejection
-      expect(res.body.code).toBe('BAD_REQUEST');
+      expect(body(res).code).toBe('BAD_REQUEST');
     });
   });
 
@@ -385,7 +449,7 @@ describeDb('OPS-070 pharmacy dashboard (real HTTP, real PostgreSQL)', () => {
          VALUES ($1, 'Ops070', 'Suspended', $2) RETURNING pharmacist_id`,
         [actor.user_id, `LIC-OPS070-SUS-${seq}`],
       )) as Array<{ pharmacist_id: string }>
-    )[0]!.pharmacist_id;
+    )[0].pharmacist_id;
     created.pharmacists.push(pharmacist_id);
 
     const org_id = (
@@ -394,7 +458,7 @@ describeDb('OPS-070 pharmacy dashboard (real HTTP, real PostgreSQL)', () => {
          VALUES ('pharmacy', $1, 'active') RETURNING org_id`,
         [`ops070-suspended-${RUN}-${seq}`],
       )) as Array<{ org_id: string }>
-    )[0]!.org_id;
+    )[0].org_id;
     created.orgs.push(org_id);
 
     const member_id = (
@@ -403,19 +467,19 @@ describeDb('OPS-070 pharmacy dashboard (real HTTP, real PostgreSQL)', () => {
          VALUES ($1, $2, 'pharmacist', 'suspended') RETURNING member_id`,
         [org_id, actor.user_id],
       )) as Array<{ member_id: string }>
-    )[0]!.member_id;
+    )[0].member_id;
     created.memberships.push(member_id);
 
     const res = await get(actor.token);
     expect(res.status).toBe(403);
-    expect(res.body.code).toBe('FORBIDDEN');
+    expect(body(res).code).toBe('FORBIDDEN');
   });
 
   it('an empty pharmacy reports truthful zeros — never placeholders', async () => {
     const E = await seedPharmacy('empty');
     const res = await get(E.pharmacist.token);
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({
+    expect(body(res)).toEqual({
       pharmacy_id: E.pharmacy_id,
       generated_at: expect.any(String),
       refills: { PENDING: 0, APPROVED: 0, REJECTED: 0, FULFILLED: 0 },
