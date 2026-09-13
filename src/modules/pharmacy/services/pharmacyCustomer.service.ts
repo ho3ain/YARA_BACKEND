@@ -69,13 +69,13 @@ interface CountRow {
   prescription_count?: number;
 }
 
-interface RecentPrescriptionRow {
+export interface RecentPrescriptionRow {
   prescription_id: string;
   status: string;
   created_at: Date;
 }
 
-interface RecentRefillRow {
+export interface RecentRefillRow {
   id: string;
   status: string;
   created_at: Date;
