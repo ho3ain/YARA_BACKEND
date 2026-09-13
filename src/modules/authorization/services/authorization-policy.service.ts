@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 
 import { Connection } from '../../connection/entities/connection.entity';
 import { ConnectionStatus } from '../../connection/enums/connection-status.enum';
+import { ConnectionType } from '../../connection/enums/connection-type.enum';
 import { AuditService } from '../../audit/services/audit.service';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { CaregiverPermission } from '../../userProfile/enums/caregiver-permission.enum';
@@ -22,6 +23,14 @@ export interface HealthViewRequest {
   /** The caregiver-style permission the endpoint exposes (least privilege). */
   requiredPermission?: CaregiverPermission;
   correlationId?: string;
+  /**
+   * OPS-081 — OPTIONAL relationship-type pin. When set, the active
+   * connection must ALSO be of this type. This TIGHTENS the decision (the
+   * doctor workspace must match `connection_type='doctor'`, never a
+   * caregiver connection); when omitted the behavior is EXACTLY the
+   * pre-OPS-081 semantics (any active connection type).
+   */
+  connectionType?: ConnectionType;
 }
 
 export interface HealthViewDecision {
@@ -73,6 +82,7 @@ export class AuthorizationPolicyService {
     const connection = await this.findActiveConnection(
       params.actor.user_id,
       params.targetPatientId,
+      params.connectionType,
     );
     if (!connection) {
       return { allowed: false, reasonCode: 'NO_ACTIVE_CONNECTION' };
@@ -126,20 +136,21 @@ export class AuthorizationPolicyService {
   private findActiveConnection(
     actorUserId: string,
     targetPatientId: string,
+    connectionType?: ConnectionType,
   ): Promise<Connection | null> {
-    return this.connections.findOne({
-      where: [
-        {
-          acceptor_account_id: actorUserId,
-          target_person_id: targetPatientId,
-          status: ConnectionStatus.ACTIVE,
-        },
-        {
-          acceptor_account_id: actorUserId,
-          requester_person_id: targetPatientId,
-          status: ConnectionStatus.ACTIVE,
-        },
-      ],
-    });
+    const base = {
+      acceptor_account_id: actorUserId,
+      status: ConnectionStatus.ACTIVE,
+    } as const;
+    const where = connectionType
+      ? [
+          { ...base, target_person_id: targetPatientId, connection_type: connectionType },
+          { ...base, requester_person_id: targetPatientId, connection_type: connectionType },
+        ]
+      : [
+          { ...base, target_person_id: targetPatientId },
+          { ...base, requester_person_id: targetPatientId },
+        ];
+    return this.connections.findOne({ where });
   }
 }
