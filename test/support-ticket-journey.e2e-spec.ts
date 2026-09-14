@@ -330,6 +330,56 @@ describeDb(
     });
 
     afterAll(async () => {
+      // Teardown hygiene (OPS-090 gate repair): this suite was the one
+      // fixture leak — its seeded users stayed behind and broke the OTHER
+      // suites' DB-wide absolute-count assertions on any second run. Delete
+      // this suite's OWN rows in FK-safe order. No assertion changes.
+      try {
+        const mine = [
+          customer?.user_id,
+          stranger?.user_id,
+          agent?.user_id,
+        ].filter(Boolean);
+        if (mine.length > 0) {
+          // db is a TypeORM DataSource: query() returns the rows array directly
+          const convos: Array<{ conversation_id: string }> = await db.query(
+            `SELECT conversation_id FROM communication.chat_conversations
+             WHERE opened_by = ANY($1::uuid[]) OR organization_id = $2`,
+            [mine, SUPPORT_ORG_ID],
+          );
+          const ids = convos.map((r) => r.conversation_id);
+          if (ids.length > 0) {
+            await db.query(
+              `DELETE FROM communication.support_ticket_events WHERE ticket_id = ANY($1::uuid[])`,
+              [ids],
+            );
+            await db.query(
+              `DELETE FROM communication.chat_messages WHERE conversation_id = ANY($1::uuid[])`,
+              [ids],
+            );
+            await db.query(
+              `DELETE FROM communication.conversation_participants WHERE conversation_id = ANY($1::uuid[])`,
+              [ids],
+            );
+            await db.query(
+              `DELETE FROM communication.chat_conversations WHERE conversation_id = ANY($1::uuid[])`,
+              [ids],
+            );
+          }
+          await db.query(
+            `DELETE FROM organization.organization_member WHERE organization_id = $1 AND user_id = ANY($2::uuid[])`,
+            [SUPPORT_ORG_ID, mine],
+          );
+          await db.query(
+            `DELETE FROM organization.organization WHERE org_id = $1`,
+            [SUPPORT_ORG_ID],
+          );
+          await db.query(`DELETE FROM auth.users WHERE user_id = ANY($1::uuid[])`, [mine]);
+        }
+      } catch (error) {
+        // teardown must never mask the suite's real results
+        process.stderr.write(`[journey teardown] ${(error as Error).message}\n`);
+      }
       if (BASE_URL) await db?.destroy();
       await app?.close();
     });
