@@ -51,9 +51,9 @@ function buildService() {
 
   const pharmacistContext = {
     getPharmacistWithPharmacy: jest.fn().mockResolvedValue({
-        pharmacist: { pharmacist_id: 'ph-1' },
-        pharmacyId: 'pharmacy-A',
-      }),
+      pharmacist: { pharmacist_id: 'ph-1' },
+      pharmacyId: 'pharmacy-A',
+    }),
   };
 
   const updateQb = {
@@ -79,6 +79,9 @@ function buildService() {
     transaction: jest.fn((cb: (m: typeof manager) => Promise<unknown>) =>
       cb(manager),
     ),
+    // Phase-11 repair: notifyPatient resolves the patient's LINKED auth
+    // account before creating the in-app notification.
+    query: jest.fn().mockResolvedValue([{ user_id: 'user-1' }]),
   };
 
   const refillRequestRepo = {
@@ -329,8 +332,11 @@ describe('RefillManagementService — lifecycle (OPS-060)', () => {
   it('16. the patient is notified in-app, idempotency-keyed per logical event; a notification failure never fails the mutation', async () => {
     const { service, notificationCreate } = buildService();
     await service.approveRefill('pharmacist-1', 'refill-1');
+    // Phase-11 repair: the notification targets the patient's LINKED auth
+    // account (user-1) — the old code passed the patient PROFILE id, which
+    // can never satisfy the notifications FK, so the side effect never landed.
     expect(notificationCall(notificationCreate, 0)).toMatchObject({
-      user_id: 'patient-1',
+      user_id: 'user-1',
       idempotency_key: 'pharmacy.refill:APPROVED:refill-1',
     });
 

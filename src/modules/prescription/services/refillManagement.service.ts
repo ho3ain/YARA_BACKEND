@@ -234,8 +234,25 @@ export class RefillManagementService {
     from: string,
   ): Promise<void> {
     try {
+      // Repair (Phase 11 / OPS-110 e2e finding): `user_id` here received the
+      // PATIENT PROFILE id, but notification.notifications.user_id carries an
+      // FK to auth.users — the insert failed for EVERY patient, so the
+      // contracted in-app side effect never landed. Resolve the LINKED auth
+      // account; a userless (pharmacy-managed) profile has no in-app surface
+      // and is skipped honestly — never fabricated.
+      const linked = (await this.dataSource.query(
+        `SELECT user_id FROM user_profiles.patients WHERE patient_id = $1`,
+        [refill.patient_id],
+      )) as Array<{ user_id: string | null }>;
+      const notifiedUserId = linked[0]?.user_id;
+      if (!notifiedUserId) {
+        this.logger.warn(
+          `refill patient notification skipped (no linked user; refill ${refill.id})`,
+        );
+        return;
+      }
       await this.notifications.create({
-        user_id: refill.patient_id,
+        user_id: notifiedUserId,
         custom_subject: renderMessage(null, 'refill.status.subject'),
         custom_body: renderMessage(null, 'notification.refill.status.body', {
           from: FA_STATUS[from] ?? from,
