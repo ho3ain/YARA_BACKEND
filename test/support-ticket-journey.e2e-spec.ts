@@ -374,11 +374,16 @@ describeDb(
             `DELETE FROM organization.organization WHERE org_id = $1`,
             [SUPPORT_ORG_ID],
           );
-          await db.query(`DELETE FROM auth.users WHERE user_id = ANY($1::uuid[])`, [mine]);
+          await db.query(
+            `DELETE FROM auth.users WHERE user_id = ANY($1::uuid[])`,
+            [mine],
+          );
         }
       } catch (error) {
         // teardown must never mask the suite's real results
-        process.stderr.write(`[journey teardown] ${(error as Error).message}\n`);
+        process.stderr.write(
+          `[journey teardown] ${(error as Error).message}\n`,
+        );
       }
       if (BASE_URL) await db?.destroy();
       await app?.close();
