@@ -22,7 +22,18 @@ import { User } from '../auth/user.entity';
 export const MESSAGE_VISIBILITIES = ['CUSTOMER', 'INTERNAL', 'SYSTEM'] as const;
 export type MessageVisibility = (typeof MESSAGE_VISIBILITIES)[number];
 
-export const MESSAGE_AUTHOR_ROLES = ['CUSTOMER', 'AGENT', 'SYSTEM'] as const;
+/**
+ * OPS-082 — `DOCTOR` joins the vocabulary: the doctor-patient thread's
+ * doctor-side author is DOCTOR (server-derived from the actor's role —
+ * never a client claim, and never AGENT: support staff have no doctor
+ * authorship).
+ */
+export const MESSAGE_AUTHOR_ROLES = [
+  'CUSTOMER',
+  'AGENT',
+  'SYSTEM',
+  'DOCTOR',
+] as const;
 export type MessageAuthorRole = (typeof MESSAGE_AUTHOR_ROLES)[number];
 
 @Entity({ schema: 'communication', name: 'chat_messages' })
@@ -34,7 +45,7 @@ export type MessageAuthorRole = (typeof MESSAGE_AUTHOR_ROLES)[number];
 )
 @Check(
   'CHK_support_message_author_role',
-  `"author_role" IN ('CUSTOMER', 'AGENT', 'SYSTEM')`,
+  `"author_role" IN ('CUSTOMER', 'AGENT', 'SYSTEM', 'DOCTOR')`,
 )
 export class ChatMessage {
   @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })

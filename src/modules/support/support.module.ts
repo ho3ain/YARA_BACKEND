@@ -33,6 +33,8 @@ import { TicketStateMachineService } from './services/ticket-state-machine.servi
 import { SupportTicketQueriesService } from './services/support-ticket-queries.service';
 import { SupportTicketMutationsService } from './services/support-ticket-mutations.service';
 import { SupportNotificationService } from './services/support-notification.service';
+import { DoctorConversationPolicy } from '../doctor/services/doctorConversationPolicy.service';
+import { Connection } from '../connection/entities/connection.entity';
 import { SupportCustomerContextService } from './services/support-customer-context.service';
 import { SupportTicketMessagesService } from './services/support-ticket-messages.service';
 
@@ -58,6 +60,7 @@ import { SupportTicketMessagesService } from './services/support-ticket-messages
       OrganizationMember,
       Organization,
       User,
+      Connection,
     ]),
     AuthModule,
     AuditModule,
@@ -70,6 +73,7 @@ import { SupportTicketMessagesService } from './services/support-ticket-messages
     SupportAdminController,
   ],
   providers: [
+    DoctorConversationPolicy,
     SupportAccessPolicyService,
     SupportTicketsService,
     SupportLifecycleService,

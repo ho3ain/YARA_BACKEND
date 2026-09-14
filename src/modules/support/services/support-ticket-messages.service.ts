@@ -18,6 +18,8 @@ import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user
 import { SupportTicketsService } from './support-tickets.service';
 import { SupportAccessPolicyService } from './support-access-policy.service';
 import { SupportNotificationService } from './support-notification.service';
+import { DoctorConversationPolicy } from '../../doctor/services/doctorConversationPolicy.service';
+import { UserRole } from '../../auth/enums/user-role.enum';
 
 /** Stable codes — implemented here, documented in OpenAPI (OPS-046). */
 export const SUPPORT_IDEMPOTENCY_KEY_REQUIRED =
@@ -88,6 +90,7 @@ export class SupportTicketMessagesService {
     private readonly policy: SupportAccessPolicyService,
     private readonly audit: AuditService,
     private readonly notifications: SupportNotificationService,
+    private readonly doctorPolicy: DoctorConversationPolicy,
   ) {}
 
   /**
@@ -148,6 +151,27 @@ export class SupportTicketMessagesService {
       'reply',
     );
 
+    const isDoctorThread = ticket.type === 'doctor_patient';
+    if (isDoctorThread && visibility === 'INTERNAL') {
+      await this.audit.log({
+        entityType: 'support.ticket',
+        entityId: ticket.conversation_id,
+        action: 'doctor.conversation.access_denied',
+        userId: actor.user_id,
+        result: 'denied',
+        payload: {
+          operation: 'reply',
+          reason: 'DOCTOR_CONVERSATION_INTERNAL_FORBIDDEN',
+          thread_type: 'doctor_patient',
+        },
+      });
+      throw new ForbiddenException({
+        error_code: 'DOCTOR_CONVERSATION_INTERNAL_FORBIDDEN',
+        message:
+          'Doctor-patient messages are always visible to the patient; INTERNAL notes do not exist in this conversation',
+      });
+    }
+
     if (visibility === 'INTERNAL') {
       // Locked permission name — decide() re-checks membership + LIVE
       // permissions and fails closed. Note: allowedActions() exposes
@@ -177,7 +201,16 @@ export class SupportTicketMessagesService {
       }
     }
 
-    const authorRole = decision.customerScope ? 'CUSTOMER' : 'AGENT';
+    // OPS-082 — author identity is the ACTOR's own role (doctor → DOCTOR,
+    // patient → CUSTOMER); a doctor is never an AGENT and support staff can
+    // never author here (the gate 404s).
+    const authorRole = isDoctorThread
+      ? actor.role === UserRole.DOCTOR
+        ? 'DOCTOR'
+        : 'CUSTOMER'
+      : decision.customerScope
+        ? 'CUSTOMER'
+        : 'AGENT';
     const dedupe = this.dedupeKey(
       ticket.conversation_id,
       idempotencyKey.trim(),
@@ -309,10 +342,18 @@ export class SupportTicketMessagesService {
       throw new NotFoundException('Message not found after write');
     }
 
-    // Post-commit fan-out (best-effort): a CUSTOMER-authored reply notifies
-    // the support side via the locked OPS-044 event vocabulary — no invented
-    // events, no notification for staff-authored messages.
-    if (authorRole === 'CUSTOMER') {
+    // Post-commit fan-out (best-effort). support_ticket threads use the
+    // locked OPS-044 event vocabulary; doctor_patient threads notify the
+    // OTHER party through the same truthful in-app creator (doctor-authored
+    // → the patient, patient-authored → the doctor).
+    if (isDoctorThread) {
+      await this.doctorPolicy.notifyPeer(
+        ticket,
+        actor.user_id,
+        authorRole === 'DOCTOR',
+        message.message_id,
+      );
+    } else if (authorRole === 'CUSTOMER') {
       await this.notifications.notify('customer_reply', ticket, actor);
     }
 

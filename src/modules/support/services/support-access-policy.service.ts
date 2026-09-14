@@ -143,6 +143,19 @@ export class SupportAccessPolicyService {
     ticket: ChatConversation,
     operation: SupportOperation,
   ): Promise<SupportDecision> {
+    // OPS-082 backstop — doctor_patient threads NEVER take the support
+    // decision path (authorizeTicket delegates to the doctor conversation
+    // policy; this is the fail-closed guard for any direct decide() call:
+    // support workflow operations are structurally meaningless on them).
+    if (ticket.type === 'doctor_patient') {
+      return {
+        allowed: false,
+        reason: 'SUPPORT_FORBIDDEN',
+        customerScope: false,
+        staff: false,
+      };
+    }
+
     const staff = await this.isSupportStaff(actor.user_id);
 
     // 1) Customer scope first: the ticket's own customer (opened_by) or an

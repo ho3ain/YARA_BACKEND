@@ -77,13 +77,23 @@ describe('Support entity constants (OPS-040)', () => {
       'HIGH',
       'URGENT',
     ]);
-    expect([...CONVERSATION_TYPES]).toEqual(['support_ticket']);
+    // OPS-082 — `doctor_patient` joins the (still CHECK-constrained) type
+    // vocabulary; the support_ticket semantics are untouched.
+    expect([...CONVERSATION_TYPES]).toEqual([
+      'support_ticket',
+      'doctor_patient',
+    ]);
     expect([...MESSAGE_VISIBILITIES]).toEqual([
       'CUSTOMER',
       'INTERNAL',
       'SYSTEM',
     ]);
-    expect([...MESSAGE_AUTHOR_ROLES]).toEqual(['CUSTOMER', 'AGENT', 'SYSTEM']);
+    expect([...MESSAGE_AUTHOR_ROLES]).toEqual([
+      'CUSTOMER',
+      'AGENT',
+      'SYSTEM',
+      'DOCTOR',
+    ]);
     expect([...PARTICIPANT_ROLES]).toEqual(['CUSTOMER', 'AGENT', 'SUPERVISOR']);
   });
 

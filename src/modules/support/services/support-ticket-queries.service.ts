@@ -5,7 +5,9 @@ import { Repository } from 'typeorm';
 import { ChatConversation } from '../../../entities/communication/chat-conversation.entity';
 import { ChatMessage } from '../../../entities/communication/chat-message.entity';
 import { ConversationParticipant } from '../../../entities/communication/conversation-participant.entity';
+import { UserRole } from '../../auth/enums/user-role.enum';
 import type {
+  ConversationType,
   SupportTicketPriority,
   SupportTicketStatus,
 } from '../../../entities/communication/chat-conversation.entity';
@@ -97,6 +99,7 @@ export class SupportTicketQueriesService {
   async listTickets(
     actor: AuthenticatedUser,
     dto: {
+      type?: ConversationType;
       q?: string;
       status?: SupportTicketStatus[];
       priority?: SupportTicketPriority[];
@@ -162,6 +165,19 @@ export class SupportTicketQueriesService {
         });
       }
     }
+    // OPS-082 — a doctor ALSO sees their own doctor_patient threads: the
+    // CURRENT active doctor connection to the thread's patient (server-
+    // derived, live-checked on every list). Support staff scope is UNCHANGED
+    // — doctor_patient threads have organization_id NULL and no support
+    // participant, so they structurally never appear in a staff inbox.
+    const isDoctor = actor.role === UserRole.DOCTOR;
+    // (status/type values go through bound parameters — no literals here)
+    const DOCTOR_CONNECTION_EXISTS =
+      'EXISTS (SELECT 1 FROM connections c ' +
+      'WHERE c.acceptor_account_id = :actor_id ' +
+      'AND c.target_person_id = t.opened_by ' +
+      'AND c.connection_type = :doctor_conn_type ' +
+      'AND c.status = :doctor_conn_status)';
     const CUSTOMER_PARTICIPANT_EXISTS =
       'EXISTS (SELECT 1 FROM communication.conversation_participants cp ' +
       'WHERE cp.conversation_id = t.conversation_id AND cp.user_id = :actor_id ' +
@@ -175,6 +191,15 @@ export class SupportTicketQueriesService {
         `(t.organization_id IN (:...staff_orgs) OR t.opened_by = :actor_id OR ${CUSTOMER_PARTICIPANT_EXISTS})`,
         { staff_orgs: staffOrgs, actor_id: actor.user_id },
       );
+    } else if (isDoctor) {
+      qb.andWhere(
+        `(t.opened_by = :actor_id OR ${CUSTOMER_PARTICIPANT_EXISTS} OR ${DOCTOR_CONNECTION_EXISTS})`,
+        {
+          actor_id: actor.user_id,
+          doctor_conn_type: 'doctor',
+          doctor_conn_status: 'active',
+        },
+      );
     } else {
       qb.andWhere(
         `(t.opened_by = :actor_id OR ${CUSTOMER_PARTICIPANT_EXISTS})`,
@@ -182,6 +207,12 @@ export class SupportTicketQueriesService {
           actor_id: actor.user_id,
         },
       );
+    }
+
+    // Narrowing type filter (OPS-082) — the doctor workspace lists ONLY its
+    // own thread type; the support inbox keeps listing support_ticket.
+    if (dto.type) {
+      qb.andWhere('t.type = :thread_type', { thread_type: dto.type });
     }
 
     // Client filters — narrowing ONLY.

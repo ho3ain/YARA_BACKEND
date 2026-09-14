@@ -70,11 +70,13 @@ export const SUPPORT_TICKET_TRANSITIONS: Record<
 export const SUPPORT_REOPEN_SOURCES = ['RESOLVED', 'CLOSED'] as const;
 
 /**
- * The ONLY conversation type (OPS-004 decision #1: ticket-centric — every
- * conversation is the message thread of one support ticket). Locked single
- * value; the old free-form varchar(50) is CHECK-constrained.
+ * Conversation type vocabulary. OPS-004 #1 made the model ticket-centric;
+ * OPS-082 adds `doctor_patient` — the SAME conversation/message rows now
+ * also carry the doctor↔patient care thread (NO parallel table, NO doctor_*
+ * model). The value is CHECK-constrained (migration
+ * DoctorConversationFoundation1793000000001 keeps the DB in lockstep).
  */
-export const CONVERSATION_TYPES = ['support_ticket'] as const;
+export const CONVERSATION_TYPES = ['support_ticket', 'doctor_patient'] as const;
 export type ConversationType = (typeof CONVERSATION_TYPES)[number];
 
 @Entity({ schema: 'communication', name: 'chat_conversations' })
@@ -82,7 +84,10 @@ export type ConversationType = (typeof CONVERSATION_TYPES)[number];
 @Index('IX_support_conversations_status_updated', ['status', 'updated_at'])
 @Index('IX_support_conversations_assignee_status', ['assignee_id', 'status'])
 @Index('IX_support_conversations_org_status', ['organization_id', 'status'])
-@Check('CHK_support_conversation_type', `"type" IN ('support_ticket')`)
+@Check(
+  'CHK_support_conversation_type',
+  `"type" IN ('support_ticket', 'doctor_patient')`,
+)
 @Check(
   'CHK_support_ticket_status',
   `"status" IN ('NEW', 'OPEN', 'IN_PROGRESS', 'WAITING_USER', 'RESOLVED', 'CLOSED')`,

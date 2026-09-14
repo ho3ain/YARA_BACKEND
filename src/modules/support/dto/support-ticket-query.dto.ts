@@ -17,8 +17,10 @@ import {
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
 import {
+  CONVERSATION_TYPES,
   SUPPORT_TICKET_PRIORITIES,
   SUPPORT_TICKET_STATUSES,
+  type ConversationType,
   type SupportTicketPriority,
   type SupportTicketStatus,
 } from '../../../entities/communication/chat-conversation.entity';
@@ -57,6 +59,12 @@ export const SUPPORT_SORT_ORDERS = [
 export type SupportSortOrder = (typeof SUPPORT_SORT_ORDERS)[number];
 
 export class ListSupportTicketsQueryDto {
+  /** OPS-082 — ADDITIVE narrowing filter (never broadens a scope). */
+  @ApiPropertyOptional({ enum: CONVERSATION_TYPES })
+  @IsOptional()
+  @IsIn(CONVERSATION_TYPES)
+  type?: ConversationType;
+
   @ApiPropertyOptional({
     description:
       'Bounded search over ticket subject and message content (max 64 chars; %/_ escaped server-side)',

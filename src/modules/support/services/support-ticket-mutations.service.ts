@@ -30,6 +30,13 @@ import { OrganizationMember } from '../../../entities/organization/organization-
 import { User } from '../../../entities/auth/user.entity';
 import { AuditService } from '../../audit/services/audit.service';
 import { SupportNotificationService } from './support-notification.service';
+import { DoctorConversationPolicy } from '../../doctor/services/doctorConversationPolicy.service';
+import { UserRole } from '../../auth/enums/user-role.enum';
+import { PermissionsService } from '../../auth/services/permissions.service';
+import { Patient } from '../../../entities/user-profiles/patient.entity';
+import { Connection } from '../../connection/entities/connection.entity';
+import { ConnectionType } from '../../connection/enums/connection-type.enum';
+import { ConnectionStatus } from '../../connection/enums/connection-status.enum';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { SupportTicketsService } from './support-tickets.service';
 import {
@@ -105,7 +112,267 @@ export class SupportTicketMutationsService {
     private readonly audit: AuditService,
     private readonly config: ConfigService,
     private readonly notifications: SupportNotificationService,
+    private readonly doctorPolicy: DoctorConversationPolicy,
+    private readonly permissions: PermissionsService,
+    @InjectRepository(Connection)
+    private readonly connections: Repository<Connection>,
+    @InjectRepository(Patient)
+    private readonly patients: Repository<Patient>,
   ) {}
+
+  /**
+   * OPS-082 — open (or return the existing) doctor↔patient care thread.
+   *
+   * The SAME conversation/message/idempotency/audit infrastructure as
+   * ticket creation — NO doctor_* model, NO parallel idempotency:
+   *   - the actor must BE the doctor (server-derived role — an admin or
+   *     pharmacist can never open a thread) with the LIVE
+   *     `doctor.conversation.send` permission;
+   *   - the patient must be the doctor's CURRENTLY-connected patient
+   *     (connections: type='doctor', acceptor=actor, active) — otherwise
+   *     the canonical non-disclosing 403;
+   *   - ONE active thread per (doctor, patient): a repeated call returns
+   *     the SAME conversation_id (idempotent by design; a new
+   *     Idempotency-Key is still accepted and replays the same thread);
+   *   - conversation row: type='doctor_patient', status='OPEN',
+   *     priority='NORMAL', category/organization NULL (never a ticket);
+   *     opened_by + CUSTOMER participant = the patient (server-derived);
+   *   - the optional initial message is DOCTOR-authored,
+   *     CUSTOMER-visibility (the patient sees everything here);
+   *   - ApiIdempotencyKey row commits in the SAME transaction (OPS-047);
+   *   - success audit: `doctor.conversation.created` (ids only);
+   *   - patient notification: best-effort, same truthful in-app creator.
+   */
+  async createDoctorThread(
+    actor: AuthenticatedUser,
+    dto: { patient_id: string; subject?: string; initial_message?: string },
+    idempotencyKey?: string,
+  ) {
+    const trimmedKey = idempotencyKey?.trim();
+    if (!trimmedKey) {
+      throw new BadRequestException({
+        error_code: SUPPORT_IDEMPOTENCY_KEY_REQUIRED,
+        message: 'An Idempotency-Key header is required to open a care thread',
+      });
+    }
+
+    // Only a DOCTOR opens care threads — admins do NOT inherit doctor
+    // clinical capabilities (locked Phase-8 rule).
+    if (actor.role !== UserRole.DOCTOR) {
+      throw new ForbiddenException({
+        error_code: 'DOCTOR_CONNECTION_REQUIRED',
+        message: 'Only a doctor can open a care thread',
+      });
+    }
+
+    const granted = await this.permissions.loadForUser(actor.user_id);
+    if (!granted.includes('doctor.conversation.send')) {
+      throw new ForbiddenException({
+        error_code: 'SUPPORT_PERMISSION_DENIED',
+        message: 'You do not have the doctor messaging permission',
+      });
+    }
+
+    const liveAccount = await this.users.findOne({
+      where: { user_id: actor.user_id },
+      select: ['user_id', 'status'],
+    });
+    if (!liveAccount || liveAccount.status !== 'active') {
+      throw new ForbiddenException({
+        error_code: 'SUPPORT_PERMISSION_DENIED',
+        message: 'This account cannot open a care thread',
+      });
+    }
+
+    const connection = await this.connections.findOne({
+      where: {
+        acceptor_account_id: actor.user_id,
+        target_person_id: dto.patient_id,
+        connection_type: ConnectionType.DOCTOR,
+        status: ConnectionStatus.ACTIVE,
+      },
+    });
+    if (!connection) {
+      await this.audit.log({
+        entityType: 'support.ticket',
+        entityId: dto.patient_id,
+        action: 'doctor.conversation.access_denied',
+        userId: actor.user_id,
+        result: 'denied',
+        payload: { operation: 'create', reason: 'DOCTOR_CONNECTION_REQUIRED' },
+      });
+      throw new ForbiddenException({
+        error_code: 'DOCTOR_CONNECTION_REQUIRED',
+        message:
+          'You can only open care threads with your own connected patients',
+      });
+    }
+
+    // opened_by is the patient's USER account (the FK target); connections
+    // target the patient PROFILE id — resolve the account here, fail closed.
+    const patientProfile = await this.patients.findOne({
+      where: { patient_id: dto.patient_id },
+      select: ['patient_id', 'user_id'],
+    });
+    if (!patientProfile?.user_id) {
+      throw new ForbiddenException({
+        error_code: 'DOCTOR_CONNECTION_REQUIRED',
+        message:
+          'You can only open care threads with your own connected patients',
+      });
+    }
+
+    // ONE active thread per (doctor, patient) — return the existing one.
+    const existingThread = await this.tickets.findOne({
+      where: {
+        type: 'doctor_patient',
+        opened_by: patientProfile.user_id,
+        deleted_at: IsNull(),
+      },
+      order: { created_at: 'DESC' },
+    });
+    if (existingThread) {
+      // thread identity is (doctor-connection, patient): confirm the actor's
+      // connection is the thread's live doctor side; a DIFFERENT doctor is a
+      // plain 403 (they can never see this thread anyway).
+      const doctorConn = await this.connections.findOne({
+        where: {
+          acceptor_account_id: actor.user_id,
+          target_person_id: dto.patient_id,
+          connection_type: ConnectionType.DOCTOR,
+          status: ConnectionStatus.ACTIVE,
+        },
+      });
+      if (!doctorConn) {
+        throw new ForbiddenException({
+          error_code: 'DOCTOR_CONNECTION_REQUIRED',
+          message:
+            'You can only open care threads with your own connected patients',
+        });
+      }
+      await this.audit.log({
+        entityType: 'support.ticket',
+        entityId: existingThread.conversation_id,
+        action: 'doctor.conversation.created',
+        userId: actor.user_id,
+        result: 'allowed',
+        payload: { reused: true, patient_id: dto.patient_id },
+      });
+      return {
+        conversation_id: existingThread.conversation_id,
+        subject: existingThread.subject,
+        status: existingThread.status,
+        type: existingThread.type,
+        created_at: existingThread.created_at,
+        updated_at: existingThread.updated_at,
+      };
+    }
+
+    const keyHash = this.principalKey(actor.user_id, trimmedKey);
+    const endpoint = `${SupportTicketMutationsService.DOCTOR_THREAD_ENDPOINT}`;
+    const existingKey = await this.dataSource
+      .getRepository(ApiIdempotencyKey)
+      .findOne({ where: { key: keyHash, endpoint } });
+    if (existingKey) {
+      return existingKey.response as {
+        conversation_id: string;
+        subject: string | null;
+        status: string;
+        type: string;
+        created_at: Date;
+        updated_at: Date;
+      };
+    }
+
+    const now = new Date();
+    const subject = (dto.subject?.trim() || 'گفتگوی مراقبت').slice(0, 200);
+    const initialMessage = dto.initial_message?.trim();
+
+    const created = await this.dataSource.transaction(async (em) => {
+      const inserted = await em.insert(ChatConversation, {
+        type: 'doctor_patient',
+        subject,
+        status: 'OPEN',
+        priority: 'NORMAL',
+        category_id: null,
+        organization_id: null,
+        opened_by: patientProfile.user_id,
+        escalated: false,
+        context_page: null,
+      });
+      const threadId = inserted.identifiers[0].conversation_id as string;
+
+      // The patient is the thread's customer (server-derived relationship —
+      // the doctor is authorized via the connections row, NOT a participant
+      // row; the participant role vocabulary stays untouched).
+      await em.insert(ConversationParticipant, {
+        conversation_id: threadId,
+        user_id: patientProfile.user_id as string,
+        role: 'CUSTOMER',
+        last_read_at: now,
+      });
+
+      if (initialMessage) {
+        await em.insert(ChatMessage, {
+          conversation_id: threadId,
+          sender_id: actor.user_id,
+          content: initialMessage,
+          message_type: 'text',
+          visibility: 'CUSTOMER',
+          author_role: 'DOCTOR',
+          conversation_seq: 1,
+          sent_at: now,
+        });
+      }
+
+      await this.audit.log({
+        entityType: 'support.ticket',
+        entityId: threadId,
+        action: 'doctor.conversation.created',
+        userId: actor.user_id,
+        result: 'allowed',
+        payload: {
+          reused: false,
+          patient_id: dto.patient_id,
+          has_initial_message: Boolean(initialMessage),
+        },
+        entityManager: em,
+      });
+
+      const response = {
+        conversation_id: threadId,
+        subject,
+        status: 'OPEN' as const,
+        type: 'doctor_patient' as const,
+        created_at: now,
+        updated_at: now,
+      };
+      await em
+        .createQueryBuilder(ApiIdempotencyKey, 'k')
+        .insert()
+        .values({
+          key: keyHash,
+          user_id: actor.user_id,
+          endpoint,
+          // Same jsonb typing workaround as ticket create (QueryDeepPartial
+          // maps the `response?: any` column to a primitive-only union).
+          response: response as never,
+        })
+        .orIgnore()
+        .execute();
+      return response;
+    });
+
+    // Post-commit, best-effort patient notification (same truthful creator).
+    await this.doctorPolicy.notifyThreadCreated({
+      ...({} as ChatConversation),
+      conversation_id: created.conversation_id,
+      subject: created.subject,
+      opened_by: patientProfile.user_id,
+    });
+
+    return created;
+  }
 
   async setPriority(
     actor: AuthenticatedUser,
@@ -247,6 +514,8 @@ export class SupportTicketMutationsService {
    * The pre-guard IdempotencyMiddleware is deliberately EXCLUDED for this
    * route (app.module) — a principal-less cache must not answer here.
    */
+  private static readonly DOCTOR_THREAD_ENDPOINT = 'doctor-thread#create';
+
   private static readonly CREATE_ENDPOINT = 'POST /support/tickets';
 
   private principalKey(userId: string, rawKey: string): string {

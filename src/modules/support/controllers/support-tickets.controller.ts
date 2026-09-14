@@ -56,6 +56,7 @@ export class CustomerContextQueryDto {
   @IsString()
   level?: string;
 }
+import { DoctorThreadCreateDto } from '../dto/doctor-thread-create.dto';
 import {
   CreateTicketDto,
   TicketAssigneeDto,
@@ -116,6 +117,34 @@ export class SupportTicketsController {
     @AuthUser() actor: AuthenticatedUser,
   ) {
     return this.mutations.create(actor, dto, idempotencyKey);
+  }
+
+  /**
+   * OPS-082 — open (or return) the doctor↔patient care thread with one of
+   * the doctor's OWN connected patients. Same ONE conversation/message
+   * model + idempotency + audit infrastructure as ticket creation; NO
+   * doctor_* model. The actor must be the authenticated doctor with the
+   * LIVE `doctor.conversation.send` permission — admins/pharmacists do NOT
+   * inherit doctor capabilities. Throttled like ticket creation.
+   */
+  @Post('doctor-threads')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({
+    summary:
+      'Open (idempotently) a doctor_patient care thread with one connected patient — Idempotency-Key REQUIRED (principal-scoped); one active thread per (doctor, patient); the patient must be CURRENTLY connected to the requesting doctor (server-derived), otherwise the canonical non-disclosing 403',
+  })
+  @ApiForbiddenResponse({
+    description: 'DOCTOR_CONNECTION_REQUIRED | SUPPORT_PERMISSION_DENIED',
+  })
+  @ApiBadRequestResponse({
+    description: 'VALIDATION_FAILED | SUPPORT_IDEMPOTENCY_KEY_REQUIRED',
+  })
+  createDoctorThread(
+    @Body() dto: DoctorThreadCreateDto,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @AuthUser() actor: AuthenticatedUser,
+  ) {
+    return this.mutations.createDoctorThread(actor, dto, idempotencyKey);
   }
 
   @Get(':ticket_id/messages')

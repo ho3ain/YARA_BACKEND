@@ -14,6 +14,7 @@ import type {
   SupportOperation,
 } from './support-access-policy.service';
 import { SupportAccessPolicyService } from './support-access-policy.service';
+import { DoctorConversationPolicy } from '../../doctor/services/doctorConversationPolicy.service';
 
 /**
  * OPS-041 — the single read/authorize path for support tickets. EVERY route
@@ -34,6 +35,7 @@ export class SupportTicketsService {
     @InjectRepository(ChatConversation)
     private readonly tickets: Repository<ChatConversation>,
     private readonly policy: SupportAccessPolicyService,
+    private readonly doctorPolicy: DoctorConversationPolicy,
     private readonly audit: AuditService,
   ) {}
 
@@ -47,6 +49,13 @@ export class SupportTicketsService {
     });
     if (!ticket) {
       throw new NotFoundException('Support ticket not found');
+    }
+
+    // OPS-082 — doctor_patient threads NEVER enter the support decide():
+    // the doctor conversation policy is the gate (support staff receive the
+    // identical 404 as an unknown ticket — non-disclosure).
+    if (ticket.type === 'doctor_patient') {
+      return this.doctorPolicy.enforce(actor, ticket, operation);
     }
 
     const decision = await this.policy.decide(actor, ticket, operation);
