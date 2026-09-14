@@ -190,6 +190,7 @@ const setup = (opts: Opts = {}) => {
     { decide } as unknown as SupportAccessPolicyService,
     audit as unknown as AuditService,
     { notify } as unknown as SupportNotificationService,
+    { notifyPeer: jest.fn() } as never, // doctorPolicy (OPS-082)
   );
 
   return {

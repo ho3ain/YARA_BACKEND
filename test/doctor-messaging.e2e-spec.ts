@@ -129,7 +129,7 @@ describeDb('OPS-082 doctor messaging matrix (real HTTP)', () => {
   ): Promise<{ token: string; user_id: string }> {
     seq += 1;
     // RUN-scoped: re-runs NEVER collide with leftovers of a timed-out run
-    const email = `ops082-${RUN}-${role}-${label}-${seq}@verify.local`;
+    const email = `ops082-${RUN}-${role}-${label}-${seq}@verify-doctor.local`;
     const phone = `+3286${RUN.slice(-6)}${String(seq).padStart(3, '0')}`;
     const user_id = (
       (await sql(
@@ -152,12 +152,12 @@ describeDb('OPS-082 doctor messaging matrix (real HTTP)', () => {
 
   async function mkDoctor(label: string) {
     const d = await mkUser('doctor', label);
-    await sql(
+    const doctorRow = (await sql(
       `INSERT INTO user_profiles.doctors (user_id, first_name, last_name, license_number)
-       VALUES ($1, 'Ops082', $2, $3)`,
+       VALUES ($1, 'Ops082', $2, $3) RETURNING doctor_id`,
       [d.user_id, `Dr-${label}-${seq}`, `MD-OPS082-${RUN}-${seq}`],
-    );
-    created.doctors.push(d.user_id);
+    )) as Array<{ doctor_id: string }>;
+    created.doctors.push(doctorRow[0]!.doctor_id);
     return d;
   }
 

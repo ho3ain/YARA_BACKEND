@@ -95,7 +95,7 @@ describeDb(
       label: string,
     ): Promise<{ token: string; user_id: string }> {
       seq += 1;
-      const email = `ops081-${RUN}-${label}-${seq}@verify.local`;
+      const email = `ops081-${RUN}-${label}-${seq}@verify-doctor.local`;
       const phone = `+3283${RUN.slice(-6)}${String(seq).padStart(3, '0')}`;
       const salt = '13'.repeat(16);
       const user_id = (
@@ -106,11 +106,12 @@ describeDb(
         )) as Array<{ user_id: string }>
       )[0].user_id;
       created.users.push(user_id);
-      await sql(
+      const doctorRow = (await sql(
         `INSERT INTO user_profiles.doctors (user_id, first_name, last_name, license_number)
-       VALUES ($1, 'Ops081', $2, $3)`,
+       VALUES ($1, 'Ops081', $2, $3) RETURNING doctor_id`,
         [user_id, `Dr-${label}-${seq}`, `MD-OPS081-${RUN}-${seq}`],
-      );
+      )) as Array<{ doctor_id: string }>;
+      created.doctors.push(doctorRow[0]!.doctor_id);
       const login = await request(app.getHttpServer())
         .post('/auth/login')
         .send({ email, password: PASSWORD });
@@ -126,7 +127,7 @@ describeDb(
       label: string,
     ): Promise<{ patient_id: string; user_id: string }> {
       seq += 1;
-      const email = `ops081-p-${RUN}-${label}-${seq}@verify.local`;
+      const email = `ops081-p-${RUN}-${label}-${seq}@verify-doctor.local`;
       const phone = `+3284${RUN.slice(-6)}${String(seq).padStart(3, '0')}`;
       const salt = '13'.repeat(16);
       const user_id = (
@@ -223,7 +224,9 @@ describeDb(
       const view = await overview(C.token, X.patient_id);
       expect(view.status).toBe(403);
       expect(body(view).code).toBe('HEALTH_ACCESS_DENIED');
-      expect(body(view).details?.reason_code).toBe('NO_ACTIVE_CONNECTION');
+      expect(
+      (body(view).details as Record<string, unknown> | undefined)?.reason_code,
+    ).toBe('NO_ACTIVE_CONNECTION');
     });
 
     it('CASE B — A sees exactly its connected patients and the overview is allowed + audited', async () => {
@@ -337,7 +340,7 @@ describeDb(
 
     it('route permission gate: a doctor WITHOUT doctor.patients.view gets 403 PERMISSION_DENIED', async () => {
       seq += 1;
-      const email = `ops081-noperm-${RUN}-${seq}@verify.local`;
+      const email = `ops081-noperm-${RUN}-${seq}@verify-doctor.local`;
       const salt = '13'.repeat(16);
       const user_id = (
         (await sql(

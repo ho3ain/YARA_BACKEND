@@ -96,7 +96,7 @@ describeDb(
       license_number: string;
     }> {
       seq += 1;
-      const email = `ops080-${RUN}-${label}-${seq}@verify.local`;
+      const email = `ops080-${RUN}-${label}-${seq}@verify-doctor.local`;
       const phone = `+3281${RUN.slice(-6)}${String(seq).padStart(3, '0')}`;
       const salt = '13'.repeat(16);
       const user_id = (
@@ -136,7 +136,7 @@ describeDb(
 
     async function seedRoleUser(label: string, role: string): Promise<string> {
       seq += 1;
-      const email = `ops080-${role}-${RUN}-${seq}@verify.local`;
+      const email = `ops080-${role}-${RUN}-${seq}@verify-doctor.local`;
       const phone = `+3282${RUN.slice(-6)}${String(seq).padStart(3, '0')}`;
       const salt = '13'.repeat(16);
       const user_id = (
