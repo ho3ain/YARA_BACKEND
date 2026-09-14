@@ -163,7 +163,7 @@ describeDb('guest, export, consent and erasure over HTTP (real PostgreSQL)', () 
     for (let i = 0; i < policy.guestLimit; i += 1) {
       await db.query(
         `INSERT INTO auth.data_export_jobs (principal_id, recipient_email, format, status)
-         VALUES ($1, $2, 'csv', 'PENDING')`,
+         VALUES ($1, $2, 'csv', 'pending') -- CHECK requires lowercase`,
         [install.principal_id, `guest${i}@mobile.local`],
       );
     }
@@ -201,7 +201,7 @@ describeDb('guest, export, consent and erasure over HTTP (real PostgreSQL)', () 
     for (let i = 0; i < 2; i += 1) {
       await db.query(
         `INSERT INTO auth.data_export_jobs (principal_id, recipient_email, format, status)
-         VALUES ($1, $2, 'csv', 'PENDING')`,
+         VALUES ($1, $2, 'csv', 'pending') -- CHECK requires lowercase`,
         [install.principal_id, `merge${i}@mobile.local`],
       );
     }

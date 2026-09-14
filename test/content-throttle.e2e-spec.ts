@@ -36,7 +36,7 @@ describeDb('content rate limits over HTTP', () => {
     const salt = '11'.repeat(16);
     const rows = (await db.query(
       `INSERT INTO auth.users (phone_number, email, password_hash, salt, role, status, onboarding_completed)
-       VALUES ($1, $2, $3, $4, 'ADMIN', 'active', true)
+       VALUES ($1, $2, $3, $4, 'admin', 'active', true) -- lowercase per CHECK
        ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash
        RETURNING user_id`,
       [`+310009999`, 'verify-throttle-admin@verify.local', await bcrypt.hash(PASSWORD + salt, 4), salt],

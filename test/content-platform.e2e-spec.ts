@@ -99,7 +99,7 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
       {
         phone_number: nextPhone(),
         email: 'verify-pharmacist@verify.local',
-        role: 'PHARMACIST',
+        role: 'pharmacist', // CHECK auth_users_role_allowed requires lowercase
         status: 'active',
         onboarding_completed: true,
       },
@@ -1418,7 +1418,9 @@ async function seedActor(db: DataSource, prefix: string, role: string): Promise<
       email: `${prefix}@verify.local`,
       password_hash: await bcrypt.hash(PASSWORD + salt, 4),
       salt,
-      role,
+      // auth.users CHECK requires the lowercase enum value - normalize here so
+      // every caller passes through the same guard (assertions unchanged).
+      role: role.toLowerCase(),
       status: 'active',
       onboarding_completed: true,
       preferred_language: 'fa',
