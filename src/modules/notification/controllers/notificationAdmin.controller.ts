@@ -1,6 +1,7 @@
-import { Controller, Post, Body, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Body, UseGuards, HttpCode } from '@nestjs/common';
 
 import { NotificationCreatorService } from '../services/notificationCreator.service';
+import { NotificationChannelStatusService } from '../services/notificationChannelStatus.service';
 import { CreateNotificationDto } from '../dto/create-notification.dto';
 
 import { Notification } from '../../../entities/notification/notification.entity';
@@ -19,7 +20,29 @@ import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user
 @Controller('admin/notifications')
 @UseGuards(JwtAccessGuard, RolesGuard)
 export class NotificationAdminController {
-  constructor(private readonly creatorService: NotificationCreatorService) {}
+  constructor(
+    private readonly creatorService: NotificationCreatorService,
+    private readonly channelStatusService: NotificationChannelStatusService,
+  ) {}
+
+  /**
+   * OPS-100 — truthful delivery-channel status for the admin surface.
+   * Read-only aggregate over the existing attempts/notifications tables plus
+   * the deployment's real provider configuration. Unconfigured channels are
+   * reported as PROVIDER_NOT_CONFIGURED — never as success counters.
+   */
+  @ApiBearerAuth('bearer')
+  @Get('channel-status')
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      'Per-channel delivery truth: configured provider + outcome aggregates (admin only)',
+  })
+  @ApiResponse({ status: 200, description: 'Channel status map' })
+  @Roles(UserRole.ADMIN)
+  async channelStatus() {
+    return this.channelStatusService.summary();
+  }
 
   @ApiBearerAuth('bearer')
   @Post()

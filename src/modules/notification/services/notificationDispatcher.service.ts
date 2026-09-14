@@ -137,7 +137,13 @@ export class NotificationDispatcherService {
 
     await this.notificationRepo.update(notification.notification_id, {
       status: nextNotificationStatus,
-      sent_at: nextNotificationStatus !== NotificationStatus.PENDING ? new Date() : notification.sent_at ?? null,
+      // OPS-100: sent_at marks an actual provider acceptance (SENT/DELIVERED)
+      // — a FAILED outcome must never carry a sent timestamp.
+      sent_at:
+        nextNotificationStatus === NotificationStatus.SENT ||
+        nextNotificationStatus === NotificationStatus.DELIVERED
+          ? new Date()
+          : notification.sent_at ?? null,
       delivered_at:
         nextNotificationStatus === NotificationStatus.DELIVERED
           ? new Date()
@@ -223,16 +229,19 @@ export class NotificationDispatcherService {
       case 'REJECTED':
         return 'REJECTED';
       case 'FAILED':
-        return 'FAILED';
       case 'UNKNOWN':
       default:
-        return 'PROVIDER_ACCEPTED';
+        // OPS-100: UNKNOWN must never be recorded as PROVIDER_ACCEPTED —
+        // the attempt schema has no UNKNOWN value and the only truthful
+        // representation of "we could not establish the outcome" here is
+        // FAILED (the provider_result error_code carries the reason).
+        return 'FAILED';
     }
   }
 
   private mapProviderResultToNotificationStatus(
     s: ProviderResult['status'],
-    supportsDeliveryConfirmation: boolean,
+    _supportsDeliveryConfirmation: boolean,
   ): NotificationStatus {
     switch (s) {
       case 'ACCEPTED':
@@ -240,14 +249,11 @@ export class NotificationDispatcherService {
       case 'DELIVERED':
         return NotificationStatus.DELIVERED;
       case 'REJECTED':
-        return NotificationStatus.FAILED;
       case 'FAILED':
-        return NotificationStatus.FAILED;
       case 'UNKNOWN':
       default:
-        return supportsDeliveryConfirmation
-          ? NotificationStatus.SENT
-          : NotificationStatus.SENT;
+        // OPS-100: an undetermined provider outcome is NOT a sent message.
+        return NotificationStatus.FAILED;
     }
   }
 }

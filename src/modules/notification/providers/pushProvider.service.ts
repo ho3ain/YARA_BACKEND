@@ -8,6 +8,28 @@ import {
   ProviderResult,
 } from './notificationProvider.interface';
 
+/**
+ * PushProviderService (OPS-100 — delivery truth).
+ *
+ * This repository has NO push-provider integration: there is no Expo
+ * (expo-server-sdk) or Firebase Admin dependency, no provider credentials in
+ * configuration, and no delivery-receipt/webhook path. The previous
+ * implementation simulated a successful dispatch (log lines + a fabricated
+ * `push-<timestamp>` message id) and reported ACCEPTED — fake provider
+ * success, which OPS-100 removes.
+ *
+ * Truthful behaviour now:
+ *   - recipient has no active devices → FAILED + NO_ACTIVE_DEVICES
+ *     (nothing was sent; deterministic, so FAILED not UNKNOWN);
+ *   - devices exist but no real provider is wired → FAILED +
+ *     PROVIDER_NOT_CONFIGURED. NEVER ACCEPTED, NEVER DELIVERED, no
+ *     fabricated provider message id.
+ *
+ * When a real provider integration lands (external credentials required —
+ * deferred), `send` must be extended to call it here and to return
+ * ACCEPTED only for an actual provider acceptance, keeping
+ * DELIVERED gated behind real receipt/webhook semantics.
+ */
 @Injectable()
 export class PushProviderService implements NotificationProvider {
   private readonly logger = new Logger(PushProviderService.name);
@@ -18,38 +40,30 @@ export class PushProviderService implements NotificationProvider {
   ) {}
 
   async send(notification: Notification): Promise<ProviderResult> {
-    this.logger.log(`Preparing Push to user ${notification.user_id}`);
-
     const devices = await this.deviceRepo.find({
       where: { user_id: notification.user_id, is_active: true },
     });
 
     if (!devices.length) {
-      this.logger.warn(`No active devices found for user ${notification.user_id}`);
+      this.logger.warn(
+        `No active devices found for user ${notification.user_id}`,
+      );
       return {
         status: 'FAILED',
-        provider_message_id: undefined,
+        error_code: 'NO_ACTIVE_DEVICES',
+        error_message: 'recipient has no active push devices',
       };
     }
 
-    const payload = {
-      title: notification.custom_subject || 'یادآور سلامت',
-      body: notification.custom_body || 'پیام جدیدی دریافت کرده‌اید.',
-      data: notification.metadata || {},
-    };
-
-    // In a real production setup, here we would inject Firebase Admin SDK or Expo Push SDK.
-    // Example: await expo.sendPushNotificationsAsync(messages);
-    this.logger.log(`[PUSH ABSTRACTION] Sending payload to ${devices.length} devices:`, JSON.stringify(payload));
-    
-    // Simulate successful dispatch for all tokens
-    for (const device of devices) {
-      this.logger.log(`[PUSH ABSTRACTION] Dispatched to token: ${device.device_token}`);
-    }
-
+    this.logger.warn(
+      `Push delivery for user ${notification.user_id} attempted with ${devices.length} active device(s) but no push provider is integrated — reporting PROVIDER_NOT_CONFIGURED`,
+    );
     return {
-      status: 'ACCEPTED',
-      provider_message_id: `push-${Date.now()}`,
+      status: 'FAILED',
+      error_code: 'PROVIDER_NOT_CONFIGURED',
+      error_message:
+        'no push provider is integrated in this deployment (Expo/Firebase credentials required)',
+      metadata: { active_devices: devices.length },
     };
   }
 
@@ -61,4 +75,3 @@ export class PushProviderService implements NotificationProvider {
     return false;
   }
 }
-

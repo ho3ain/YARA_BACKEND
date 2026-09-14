@@ -30,10 +30,10 @@ describe('Notification status mapping (NOT-006)', () => {
       case 'REJECTED':
         return NotificationStatus.FAILED;
       case 'FAILED':
-        return NotificationStatus.FAILED;
       case 'UNKNOWN':
       default:
-        return NotificationStatus.SENT;
+        // OPS-100: an undetermined provider outcome is NOT a sent message.
+        return NotificationStatus.FAILED;
     }
   };
 
@@ -46,9 +46,10 @@ describe('Notification status mapping (NOT-006)', () => {
       case 'REJECTED':
         return 'REJECTED';
       case 'FAILED':
-        return 'FAILED';
+      case 'UNKNOWN':
       default:
-        return 'PROVIDER_ACCEPTED';
+        // OPS-100: UNKNOWN must never be recorded as PROVIDER_ACCEPTED.
+        return 'FAILED';
     }
   };
 
@@ -80,9 +81,10 @@ describe('Notification status mapping (NOT-006)', () => {
     expect(mapToAttemptStatus('FAILED')).toBe('FAILED');
   });
 
-  it('UNKNOWN defaults to SENT (accepted) for audit', () => {
+  it('UNKNOWN maps to FAILED — never faked as sent/accepted (OPS-100)', () => {
     expect(mapToNotificationStatus('UNKNOWN', true)).toBe(
-      NotificationStatus.SENT,
+      NotificationStatus.FAILED,
     );
+    expect(mapToAttemptStatus('UNKNOWN')).toBe('FAILED');
   });
 });

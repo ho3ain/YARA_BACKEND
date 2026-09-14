@@ -17,7 +17,13 @@ export type MessageKey =
   | 'challenge.subject.pin'
   | 'challenge.body.pin'
   | 'challenge.subject.erase'
-  | 'challenge.body.erase';
+  | 'challenge.body.erase'
+  // OPS-100 — neutral defaults for push/email notification content. These are
+  // deliberately clinical-data-free: the notification pipeline may only send
+  // recipient-authored content (custom_subject/custom_body) or this neutral
+  // copy — never unreviewed health context.
+  | 'notification.default.subject'
+  | 'notification.default.body';
 
 const MESSAGES: Record<string, Record<MessageKey, string>> = {
   fa: {
@@ -43,6 +49,8 @@ const MESSAGES: Record<string, Record<MessageKey, string>> = {
       'این کد برای حذف دائمی اطلاعات حساب استفاده می‌شود و ۱۰ دقیقه اعتبار دارد.',
       'اگر شما چنین درخواستی نکرده‌اید، این پیام را نادیده بگیرید و رمز ورود حساب خود را تغییر دهید.',
     ].join('\n'),
+    'notification.default.subject': 'YARA — اعلان جدید حساب',
+    'notification.default.body': 'پیام جدیدی برای شما ثبت شد. برای مشاهده وارد برنامه شوید.',
   },
   en: {
     'export.subject': 'YARA — your account data export',
@@ -67,6 +75,8 @@ const MESSAGES: Record<string, Record<MessageKey, string>> = {
       'This code confirms permanent deletion of the account data and is valid for 10 minutes.',
       'If you did not request this, ignore the message and change your account password.',
     ].join('\n'),
+    'notification.default.subject': 'YARA — new account notification',
+    'notification.default.body': 'You have a new message. Open the app to view it.',
   },
 };
 
