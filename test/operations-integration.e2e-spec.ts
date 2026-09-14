@@ -256,7 +256,7 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
       }
       if (created.invites.length) {
         await sql(
-          `DELETE FROM pharmacy.pharmacy_staff_invites WHERE invite_id = ANY($1)`,
+          `DELETE FROM organization.staff_invites WHERE invite_id = ANY($1)`,
           [created.invites],
         );
       }
