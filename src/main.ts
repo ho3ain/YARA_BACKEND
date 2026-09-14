@@ -58,6 +58,9 @@ async function bootstrap() {
       'Authorization',
       'Idempotency-Key',
       'X-Requested-With',
+      // the operations panel stamps every request with a correlation id
+      // (axios interceptor); without it cross-origin preflights fail
+      'X-Request-Id',
     ],
     exposedHeaders: ['X-Request-Id', 'X-RateLimit-Remaining'],
     maxAge: 86400, // 24h preflight cache
