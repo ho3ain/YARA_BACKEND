@@ -323,7 +323,8 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
           [created.categories],
         );
       }
-      const mine = created.users;
+      // admin-created staff accounts live in staffUsers, not users
+      const mine = [...created.users, ...created.staffUsers];
       if (mine.length) {
         // notifications + attempts reference users (avoid FK noise on teardown)
         await sql(
@@ -337,6 +338,12 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
         );
         await sql(
           `DELETE FROM organization.organization_member WHERE user_id = ANY($1)`,
+          [mine],
+        );
+        // the invite-accept flow points invited_by at our own admin; a single
+        // DELETE cannot order that self-reference, so cut it first
+        await sql(
+          `UPDATE auth.users SET invited_by = NULL WHERE invited_by = ANY($1)`,
           [mine],
         );
         await sql(`DELETE FROM auth.users WHERE user_id = ANY($1)`, [mine]);
