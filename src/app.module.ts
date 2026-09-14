@@ -36,6 +36,7 @@ import {
 } from './modules/security/security.module';
 import { ConsentsModule } from './modules/consents/consents.module';
 import { AdminUsersModule } from './modules/admin-users/admin-users.module';
+import { AdminAnalyticsModule } from './modules/admin-analytics/admin-analytics.module';
 import { AdminOverviewModule } from './modules/admin-overview/admin-overview.module';
 import { OrganizationModule } from './modules/organization/organization.module';
 import { AdminVerificationModule } from './modules/admin-verification/admin-verification.module';
@@ -73,6 +74,7 @@ import { LoggingModule } from './utils/logging.module';
     LoggingModule,
     SecurityModule,
     AdminUsersModule,
+    AdminAnalyticsModule,
     AdminOverviewModule,
     OrganizationModule,
     AdminVerificationModule,

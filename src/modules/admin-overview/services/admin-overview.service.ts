@@ -78,8 +78,14 @@ export class AdminOverviewService {
       ? new Date(dto.from)
       : new Date(to.getTime() - DEFAULT_RANGE_DAYS * 24 * 60 * 60 * 1000);
 
-    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from > to) {
-      throw new BadRequestException('from must be an ISO-8601 timestamp not after to');
+    if (
+      Number.isNaN(from.getTime()) ||
+      Number.isNaN(to.getTime()) ||
+      from > to
+    ) {
+      throw new BadRequestException(
+        'from must be an ISO-8601 timestamp not after to',
+      );
     }
 
     const [
@@ -101,8 +107,12 @@ export class AdminOverviewService {
         .where('u.created_at >= :from', { from })
         .andWhere('u.created_at <= :to', { to })
         .getCount(),
-      this.articles.count({ where: { status: ContentArticleStatus.PUBLISHED } }),
-      this.articles.count({ where: { status: ContentArticleStatus.SCHEDULED } }),
+      this.articles.count({
+        where: { status: ContentArticleStatus.PUBLISHED },
+      }),
+      this.articles.count({
+        where: { status: ContentArticleStatus.SCHEDULED },
+      }),
       this.refills.count({ where: { status: 'PENDING' } }),
       this.pharmacies.count({ where: { is_active: true } }),
       this.doctors
@@ -127,7 +137,8 @@ export class AdminOverviewService {
       pharmacies: { active: pharmaciesActive },
       doctors: { active: doctorsActive },
       alerts: {
-        pending_verifications: verificationsPendingDoctors + verificationsPendingPharmacies,
+        pending_verifications:
+          verificationsPendingDoctors + verificationsPendingPharmacies,
       },
     };
   }
