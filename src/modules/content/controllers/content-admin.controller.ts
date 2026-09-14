@@ -562,6 +562,22 @@ export class ContentAdminController {
 
   // ------------------------------------------------------------ read-only QA
 
+  /**
+   * OPS-090 — the ONLY additive backend surface of Phase 9 (explicitly
+   * permitted): read the article's existing AuditService rows. Admin-only
+   * via this controller's class guard; strictly article-scoped; no new
+   * entity/table and no panel-side audit writes.
+   */
+  @Get('articles/:id/audit')
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      'The article audit trail - the existing AuditService rows for this article only (create/update/status:*/schedule), newest first, bounded to 100',
+  })
+  auditTrail(@Param('id', ParseUUIDPipe) id: string) {
+    return this.articles.auditTrail(id);
+  }
+
   @Get('articles/:id/analytics')
   @ApiOperation({
     summary: 'Volume counts per interaction kind for one article',

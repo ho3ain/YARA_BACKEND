@@ -382,6 +382,46 @@ export class ContentArticleService {
    * warnings are returned with the result so the editor sees what the app decided
    * rather than getting a bare 200.
    */
+  /**
+   * OPS-090 — the article's OWN audit trail, read from the EXISTING
+   * AuditService rows (audit.medical_audit_log). No new entity, no parallel
+   * audit store, no panel-side audit writes. Admin-only by the controller
+   * guard; strictly scoped to entity_type='content.article' AND this id, so
+   * unrelated audit records can never leak into a response.
+   */
+  async auditTrail(articleId: string): Promise<
+    Array<{
+      id: string;
+      action: string;
+      performed_by: string;
+      result: string | null;
+      correlation_id: string | null;
+      payload: Record<string, unknown> | null;
+      created_at: Date;
+    }>
+  > {
+    await this.findOneOrFail(articleId);
+    const rows = await this.dataSource.query<
+      Array<{
+        id: string;
+        action: string;
+        performed_by: string;
+        result: string | null;
+        correlation_id: string | null;
+        payload: Record<string, unknown> | null;
+        created_at: Date;
+      }>
+    >(
+      `SELECT id, action, performed_by, result, correlation_id, payload, created_at
+         FROM audit.medical_audit_log
+        WHERE entity_type = 'content.article' AND entity_id = $1
+        ORDER BY created_at DESC
+        LIMIT 100`,
+      [articleId],
+    );
+    return rows;
+  }
+
   async changeStatus(params: {
     article_id: string;
     to: ContentArticleStatus;
@@ -603,7 +643,9 @@ export class ContentArticleService {
   /** Full assembled article for the admin panel and the app detail screen. */
   async assemble(
     article: ContentArticle,
-    options: { includeAudienceRules?: boolean } = { includeAudienceRules: true },
+    options: { includeAudienceRules?: boolean } = {
+      includeAudienceRules: true,
+    },
   ): Promise<{
     article: ContentArticle;
     topics: ContentTopic[];
