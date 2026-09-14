@@ -20,14 +20,17 @@ import { CreateNotificationDto } from '../dto/create-notification.dto';
 
 import { NotificationChannel } from '../enums/notification-channel.enum';
 import { NotificationStatus } from '../enums/notification-status.enum';
+import { renderMessage } from 'src/common/i18n/message-catalog';
 
 import { NotificationPreferencesService } from './notificationPreferences.service';
 import { NotificationProducerService } from './notificationProducer.service';
 import { NotificationRoutingService } from './notificationRouting.service';
 
-const NEUTRAL_SUBJECT = 'یادآوری';
-const NEUTRAL_BODY =
-  'یک یادآوری برای شما ثبت شد. برای مشاهده وارد برنامه شوید.';
+// OPS-101 — runtime copy comes from the message catalog (product-default
+// language at creation; the app renders stored content).
+const NEUTRAL_SUBJECT = () =>
+  renderMessage(null, 'notification.reminder.subject');
+const NEUTRAL_BODY = () => renderMessage(null, 'notification.reminder.body');
 
 /**
  * Notification Creator (NOT-001..006).
@@ -78,10 +81,14 @@ export class NotificationCreatorService {
         ? input.metadata.medication_name.trim()
         : '';
     if (!name) {
-      return { subject: NEUTRAL_SUBJECT, body: NEUTRAL_BODY };
+      return { subject: NEUTRAL_SUBJECT(), body: NEUTRAL_BODY() };
     }
     const scrub = (text: string | null): string | null =>
-      text == null ? null : text.split(name).join('دارو');
+      text == null
+        ? null
+        : text
+            .split(name)
+            .join(renderMessage(null, 'notification.medication.redacted'));
     return { subject: scrub(input.subject), body: scrub(input.body) };
   }
 

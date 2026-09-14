@@ -7,7 +7,7 @@ export class RefreshTokenDto {
       'Refresh token issued by the login or refresh endpoint. Sent in the request body (NOT in a header or cookie).',
     example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
   })
-  @IsNotEmpty({ message: 'Refresh token الزامی است' })
+  @IsNotEmpty({ message: 'AUTH.REFRESH_TOKEN_REQUIRED' })
   @IsString()
   refresh_token: string;
 }

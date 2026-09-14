@@ -285,7 +285,10 @@ export class SupportTicketMutationsService {
     }
 
     const now = new Date();
-    const subject = (dto.subject?.trim() || 'گفتگوی مراقبت').slice(0, 200);
+    const subject = (
+      dto.subject?.trim() ||
+      renderMessage(null, 'notification.support.subject.care')
+    ).slice(0, 200);
     const initialMessage = dto.initial_message?.trim();
 
     const created = await this.dataSource.transaction(async (em) => {
@@ -943,3 +946,4 @@ export class SupportTicketMutationsService {
     });
   }
 }
+import { renderMessage } from 'src/common/i18n/message-catalog';

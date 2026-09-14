@@ -7,6 +7,7 @@ import { NotificationType } from '../../../entities/notification/notification.en
 import { NotificationChannel } from '../../notification/enums/notification-channel.enum';
 import { NotificationCreatorService } from '../../notification/services/notificationCreator.service';
 import { ReminderEntityType } from '../enums/reminder-entity-type.enum';
+import { renderMessage } from 'src/common/i18n/message-catalog';
 import type { ReminderEventPayloadV1 } from '../contracts/reminder-event.contract';
 
 /**
@@ -42,8 +43,8 @@ export class MedicationReminderListener {
     await this.notificationCreator.create({
       user_id: patient.user_id,
       patient_id: patient.patient_id,
-      custom_subject: 'یادآور سلامت',
-      custom_body: 'زمان انجام یکی از یادآورهای شما فرا رسیده است.',
+      custom_subject: renderMessage(null, 'notification.reminder.push.subject'),
+      custom_body: renderMessage(null, 'notification.reminder.push.body'),
       channels: [NotificationChannel.IN_APP, NotificationChannel.PUSH],
       type: NotificationType.REMINDER,
       medication_plan_id: payload.entityId,
@@ -60,4 +61,3 @@ export class MedicationReminderListener {
     });
   }
 }
-

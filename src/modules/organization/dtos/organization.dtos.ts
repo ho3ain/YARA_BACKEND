@@ -13,11 +13,13 @@ import { ORGANIZATION_KINDS } from '../../../entities/organization/organization.
 
 export class CreateOrganizationDto {
   @ApiProperty({ description: 'Organization kind', enum: ORGANIZATION_KINDS })
-  @IsIn(ORGANIZATION_KINDS as unknown as string[], { message: 'نوع سازمان مجاز نیست' })
+  @IsIn(ORGANIZATION_KINDS, {
+    message: 'ORGANIZATION.KIND_NOT_ALLOWED',
+  })
   kind: string;
 
   @ApiProperty({ description: 'Organization display name' })
-  @IsNotEmpty({ message: 'نام سازمان الزامی است' })
+  @IsNotEmpty({ message: 'ORGANIZATION.NAME_REQUIRED' })
   @IsString()
   @MaxLength(150)
   name: string;
@@ -36,16 +38,21 @@ export class AddOrganizationMemberDto {
 
   @ApiProperty({
     description:
-      "Role inside the organization — vocabulary depends on kind: pharmacy → owner|pharmacist|staff, support_team → agent|supervisor|admin",
+      'Role inside the organization — vocabulary depends on kind: pharmacy → owner|pharmacist|staff, support_team → agent|supervisor|admin',
   })
   @IsString()
-  @IsNotEmpty({ message: 'نقش الزامی است' })
+  @IsNotEmpty({ message: 'ORGANIZATION.ROLE_REQUIRED' })
   @MaxLength(30)
   role_in_org: string;
 }
 
 export class SetMemberStatusDto {
-  @ApiProperty({ description: "Membership status: 'active' or 'suspended'", enum: MEMBER_STATUSES })
-  @IsIn(MEMBER_STATUSES as unknown as string[], { message: 'وضعیت مجاز نیست' })
+  @ApiProperty({
+    description: "Membership status: 'active' or 'suspended'",
+    enum: MEMBER_STATUSES,
+  })
+  @IsIn(MEMBER_STATUSES, {
+    message: 'AUTH.STATUS_NOT_ALLOWED',
+  })
   status: string;
 }

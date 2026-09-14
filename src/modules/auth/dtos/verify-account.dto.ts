@@ -6,7 +6,7 @@ export class VerifyAccountDto {
     description: 'Account verification token (received via email/SMS)',
     example: 'abc123def456...',
   })
-  @IsNotEmpty({ message: 'توکن الزاماً باید وارد شود' })
+  @IsNotEmpty({ message: 'AUTH.VERIFY_TOKEN_REQUIRED' })
   @IsString()
   token: string;
 }

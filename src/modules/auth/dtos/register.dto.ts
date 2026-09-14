@@ -21,7 +21,7 @@ export class RegisterDto {
     example: '+989123456789',
     pattern: '^\\+[1-9]\\d{1,14}$',
   })
-  @IsNotEmpty({ message: 'شماره تماس الزامی است' })
+  @IsNotEmpty({ message: 'AUTH.PHONE_REQUIRED' })
   @IsString()
   phone_number: string;
 
@@ -32,12 +32,12 @@ export class RegisterDto {
     format: 'password',
     minLength: 8,
   })
-  @IsNotEmpty({ message: 'پسورد الزامی است' })
+  @IsNotEmpty({ message: 'AUTH.PASSWORD_REQUIRED' })
   @IsString()
-  @MinLength(8, { message: 'رمز عبور باید حداقل 8 کاراکتر باشد' })
-  @Matches(/[A-Z]/, { message: 'رمز عبور باید حاوی یک حرف بزرگ باشد' })
-  @Matches(/[a-z]/, { message: 'رمز عبور باید حاوی یک حرف کوچک باشد' })
-  @Matches(/[0-9]/, { message: 'رمز عبور باید حاوی یک عدد باشد' })
-  @Matches(/[\W_]/, { message: 'رمز عبور باید حاوی کاراکتر خاص باشد' })
+  @MinLength(8, { message: 'AUTH.PASSWORD_MIN_LENGTH' })
+  @Matches(/[A-Z]/, { message: 'AUTH.PASSWORD_UPPERCASE_REQUIRED' })
+  @Matches(/[a-z]/, { message: 'AUTH.PASSWORD_LOWERCASE_REQUIRED' })
+  @Matches(/[0-9]/, { message: 'AUTH.PASSWORD_DIGIT_REQUIRED' })
+  @Matches(/[\W_]/, { message: 'AUTH.PASSWORD_SPECIAL_REQUIRED' })
   password: string;
 }

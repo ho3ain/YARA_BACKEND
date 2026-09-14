@@ -43,7 +43,10 @@ export class SymptomPlanService {
     patient: Patient,
     dto: CreateSymptomPlanDto,
   ): Promise<SymptomPlan> {
-    this.subjectService.validateLegacyProfile(patient.patient_id, dto.profile_id);
+    this.subjectService.validateLegacyProfile(
+      patient.patient_id,
+      dto.profile_id,
+    );
 
     if (!dto.symptoms || dto.symptoms.length === 0) {
       throw new BadRequestException('At least one symptom is required');
@@ -59,7 +62,7 @@ export class SymptomPlanService {
         created_by_user_id: actor.user_id,
         user_id: actor.user_id, // legacy compatibility, nullable
         profile_id: dto.profile_id ?? patient.patient_id,
-        frequency_type: dto.frequency_type as SymptomFrequencyType,
+        frequency_type: dto.frequency_type,
         frequency_config: dto.frequency_config ?? null,
         default_baseline:
           typeof dto.default_baseline === 'number'
@@ -90,8 +93,8 @@ export class SymptomPlanService {
     }
 
     // Reminder Core integration (canonical, no parallel scheduler)
-    await this.ensureReminder(actor, patient, savedPlan!);
-    return this.findOne(savedPlan!.plan_id);
+    await this.ensureReminder(actor, patient, savedPlan);
+    return this.findOne(savedPlan.plan_id);
   }
 
   async updatePlan(
@@ -102,7 +105,7 @@ export class SymptomPlanService {
   ): Promise<SymptomPlan> {
     const plan = await this.getOwnedPlan(patient.patient_id, planId);
     if (dto.frequency_type) {
-      plan.frequency_type = dto.frequency_type as SymptomFrequencyType;
+      plan.frequency_type = dto.frequency_type;
     }
     if (dto.frequency_config !== undefined) {
       plan.frequency_config = dto.frequency_config;
@@ -215,7 +218,7 @@ export class SymptomPlanService {
       schedule_config: {
         ...this.toReminderSchedule(plan),
         metadata: {
-          title: 'بررسی علائم',
+          title: renderMessage(null, 'notification.symptom.subject'),
           symptoms: symptomsMetadata,
         },
       },
@@ -250,7 +253,11 @@ export class SymptomPlanService {
       }
       case SymptomFrequencyType.EVERY_X_DAYS: {
         const interval = Number(config.interval_days);
-        return { type: 'interval', interval_count: interval, interval_unit: 'day' };
+        return {
+          type: 'interval',
+          interval_count: interval,
+          interval_unit: 'day',
+        };
       }
       case SymptomFrequencyType.AS_NEEDED:
         return { type: 'as_needed' };
@@ -261,3 +268,4 @@ export class SymptomPlanService {
     }
   }
 }
+import { renderMessage } from 'src/common/i18n/message-catalog';

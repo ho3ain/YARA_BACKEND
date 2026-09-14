@@ -23,7 +23,45 @@ export type MessageKey =
   // recipient-authored content (custom_subject/custom_body) or this neutral
   // copy — never unreviewed health context.
   | 'notification.default.subject'
-  | 'notification.default.body';
+  | 'notification.default.body'
+  // OPS-101 — every notification/e-mail string the backend composes at
+  // runtime lives here (keyed, interpolated, fa/en); module code passes
+  // stable keys, never hard-coded copy.
+  | 'notification.reminder.subject'
+  | 'notification.reminder.body'
+  | 'notification.medication.redacted'
+  | 'notification.medication.redacted_with_id'
+  | 'notification.reminder.push.subject'
+  | 'notification.reminder.push.body'
+  | 'notification.refill.status.body'
+  | 'notification.support.subject.medication'
+  | 'notification.support.subject.care'
+  | 'notification.symptom.subject'
+  | 'refill.status.PENDING'
+  | 'refill.status.APPROVED'
+  | 'refill.status.REJECTED'
+  | 'refill.status.FULFILLED'
+  | 'verification.approved.subject'
+  | 'verification.approved.body'
+  | 'verification.rejected.subject'
+  | 'verification.rejected.body'
+  | 'pharmacy.invite.accepted.subject'
+  | 'pharmacy.invite.accepted.body'
+  | 'invite.staff.email.subject'
+  | 'invite.staff.email.body'
+  | 'invite.staff.welcome.subject'
+  | 'invite.staff.welcome.body'
+  | 'invite.member.email.subject'
+  | 'invite.member.email.body'
+  | 'invite.member.notification.subject'
+  | 'invite.member.notification.body'
+  | 'share.note.single_use'
+  | 'share.note.readonly'
+  | 'refill.status.subject'
+  | 'invite.pharmacy.staff.subject'
+  | 'invite.pharmacy.staff.body'
+  | 'common.fallback.user'
+  | 'common.fallback.patient';
 
 const MESSAGES: Record<string, Record<MessageKey, string>> = {
   fa: {
@@ -50,7 +88,55 @@ const MESSAGES: Record<string, Record<MessageKey, string>> = {
       'اگر شما چنین درخواستی نکرده‌اید، این پیام را نادیده بگیرید و رمز ورود حساب خود را تغییر دهید.',
     ].join('\n'),
     'notification.default.subject': 'YARA — اعلان جدید حساب',
-    'notification.default.body': 'پیام جدیدی برای شما ثبت شد. برای مشاهده وارد برنامه شوید.',
+    'notification.default.body':
+      'پیام جدیدی برای شما ثبت شد. برای مشاهده وارد برنامه شوید.',
+    'notification.reminder.subject': 'یادآوری',
+    'notification.reminder.body':
+      'یک یادآوری برای شما ثبت شد. برای مشاهده وارد برنامه شوید.',
+    'notification.medication.redacted': 'دارو',
+    'notification.reminder.push.subject': 'یادآور سلامت',
+    'notification.reminder.push.body':
+      'زمان انجام یکی از یادآورهای شما فرا رسیده است.',
+    'notification.refill.status.body':
+      'درخواست تمدید داروی شما از {{from}} به {{to}} تغییر کرد.',
+    'notification.support.subject.medication': 'دارو',
+    'notification.support.subject.care': 'گفتگوی مراقبت',
+    'notification.symptom.subject': 'بررسی علائم',
+    'refill.status.PENDING': 'در انتظار بررسی',
+    'refill.status.APPROVED': 'تأییدشده',
+    'refill.status.REJECTED': 'ردشده',
+    'refill.status.FULFILLED': 'تحویل‌شده',
+    'verification.approved.subject': 'تأییدیه صادر شد',
+    'verification.approved.body': 'حساب حرفه‌ای «{{name}}» تأیید شد.',
+    'verification.rejected.subject': 'درخواست تأیید رد شد',
+    'verification.rejected.body':
+      'حساب حرفه‌ای «{{name}}» رد شد. دلیل: {{note}}',
+    'pharmacy.invite.accepted.subject': 'دعوت همکاری پذیرفته شد',
+    'pharmacy.invite.accepted.body':
+      '{{email}} دعوت همکاری در سازمان شما را پذیرفت.',
+    'invite.staff.email.subject': 'YARA Operations Platform — دعوت‌نامه همکاری',
+    'invite.staff.email.body':
+      'حساب کاری شما ساخته شد. نقش: {{role}}. رمز عبور اولیه توسط مدیر سیستم برای شما ارسال شده و باید در اولین ورود تغییر کند.',
+    'invite.staff.welcome.subject': 'به YARA خوش آمدید',
+    'invite.staff.welcome.body':
+      'حساب کاری شما ساخته شد. رمز عبور اولیه باید در اولین ورود تغییر کند.',
+    'invite.member.email.subject': 'YARA — دعوت‌نامه همکاری',
+    'invite.member.email.body':
+      'شما به عنوان {{role}} به «{{org}}» اضافه شدید.',
+    'invite.member.notification.subject': 'به سازمان جدید شما اضافه شدید',
+    'invite.member.notification.body':
+      'شما به عنوان {{role}} به سازمان «{{org}}» اضافه شدید.',
+    'notification.medication.redacted_with_id': 'داروی #{{id}}',
+    'share.note.single_use':
+      'این کد یک‌بارمصرف بود و پس از این مشاهده باطل شده است. برای ادامهٔ مشاهدهٔ داده‌ها باید کد تازه‌ای ساخته شود.',
+    'share.note.readonly':
+      'داده‌ها فقط‌خواندنی هستند و دسترسی تا انقضای کد معتبر است.',
+    'refill.status.subject': 'وضعیت درخواست تمدید دارو',
+    'invite.pharmacy.staff.subject': 'دعوت به همکاری در {{org}}',
+    'invite.pharmacy.staff.body':
+      'برای پذیرش دعوت، توکن زیر را در پنل داروخانه وارد کنید:\n{{token}}',
+    'common.fallback.user': 'کاربر',
+    'common.fallback.patient': 'بیمار',
   },
   en: {
     'export.subject': 'YARA — your account data export',
@@ -76,9 +162,98 @@ const MESSAGES: Record<string, Record<MessageKey, string>> = {
       'If you did not request this, ignore the message and change your account password.',
     ].join('\n'),
     'notification.default.subject': 'YARA — new account notification',
-    'notification.default.body': 'You have a new message. Open the app to view it.',
+    'notification.default.body':
+      'You have a new message. Open the app to view it.',
+    'notification.reminder.subject': 'Reminder',
+    'notification.reminder.body':
+      'A reminder was created for you. Open the app to view it.',
+    'notification.medication.redacted': 'medication',
+    'notification.reminder.push.subject': 'Health reminder',
+    'notification.reminder.push.body': 'One of your reminders is now due.',
+    'notification.refill.status.body':
+      'Your refill request moved from {{from}} to {{to}}.',
+    'notification.support.subject.medication': 'Medication',
+    'notification.support.subject.care': 'Care conversation',
+    'notification.symptom.subject': 'Symptom check-in',
+    'refill.status.PENDING': 'pending review',
+    'refill.status.APPROVED': 'approved',
+    'refill.status.REJECTED': 'rejected',
+    'refill.status.FULFILLED': 'fulfilled',
+    'verification.approved.subject': 'Verification approved',
+    'verification.approved.body':
+      'The professional account "{{name}}" has been verified.',
+    'verification.rejected.subject': 'Verification rejected',
+    'verification.rejected.body':
+      'The professional account "{{name}}" was rejected. Reason: {{note}}',
+    'pharmacy.invite.accepted.subject': 'Collaboration invite accepted',
+    'pharmacy.invite.accepted.body':
+      '{{email}} accepted your organization invite.',
+    'invite.staff.email.subject': 'YARA Operations Platform — staff invitation',
+    'invite.staff.email.body':
+      'Your staff account was created. Role: {{role}}. An initial password was sent to you by the administrator and must be changed at first sign-in.',
+    'invite.staff.welcome.subject': 'Welcome to YARA',
+    'invite.staff.welcome.body':
+      'Your staff account was created. The initial password must be changed at first sign-in.',
+    'invite.member.email.subject': 'YARA — collaboration invitation',
+    'invite.member.email.body': 'You were added to "{{org}}" as {{role}}.',
+    'invite.member.notification.subject':
+      'You were added to a new organization',
+    'invite.member.notification.body':
+      'You were added to the organization "{{org}}" as {{role}}.',
+    'notification.medication.redacted_with_id': 'Medication #{{id}}',
+    'share.note.single_use':
+      'This code was single-use and has now been consumed. Create a new code to keep viewing the data.',
+    'share.note.readonly':
+      'The data is read-only and access stays valid until the code expires.',
+    'refill.status.subject': 'Your refill request status',
+    'invite.pharmacy.staff.subject': 'Invitation to join {{org}}',
+    'invite.pharmacy.staff.body':
+      'To accept the invitation, enter the following token in the pharmacy panel:\n{{token}}',
+    'common.fallback.user': 'User',
+    'common.fallback.patient': 'Patient',
   },
 };
+
+/**
+ * Every stable message code the backend may put into `message`/detail fields
+ * instead of human-readable text. Clients translate these at ONE central
+ * boundary; the backend never rewords them (OPS-101).
+ */
+export const MESSAGE_CODES = [
+  // DTO validation (envelope details.validation_errors[].message)
+  'AUTH.PHONE_REQUIRED',
+  'AUTH.PHONE_E164_FORMAT',
+  'AUTH.PASSWORD_REQUIRED',
+  'AUTH.PASSWORD_MIN_LENGTH',
+  'AUTH.PASSWORD_UPPERCASE_REQUIRED',
+  'AUTH.PASSWORD_LOWERCASE_REQUIRED',
+  'AUTH.PASSWORD_DIGIT_REQUIRED',
+  'AUTH.PASSWORD_SPECIAL_REQUIRED',
+  'AUTH.REFRESH_TOKEN_REQUIRED',
+  'AUTH.VERIFY_TOKEN_REQUIRED',
+  'AUTH.ROLE_NOT_ALLOWED',
+  'AUTH.STATUS_NOT_ALLOWED',
+  'ORGANIZATION.KIND_NOT_ALLOWED',
+  'ORGANIZATION.NAME_REQUIRED',
+  'ORGANIZATION.ROLE_REQUIRED',
+  'PHARMACY.INVITE_EMAIL_INVALID',
+  // domain exceptions (envelope message)
+  'SHARE.CODE_INVALID',
+  'SHARE.CODE_MALFORMED',
+  'SHARE.CODE_EXPIRED',
+  'SHARE.CODE_REVOKED',
+  'SHARE.CODE_EXHAUSTED',
+  'SHARE.CODE_LOCKED',
+  'SHARE.CODE_RECIPIENT_MISMATCH',
+  'SHARE.SCOPE_DENIED',
+  'EXPORT.MONTH_ALREADY_IN_PROGRESS',
+  'EXPORT.FUTURE_MONTH_FORBIDDEN',
+] as const;
+
+export type MessageCode = (typeof MESSAGE_CODES)[number];
+
+/** Every catalog key — tests and tooling iterate this; never hard-code lists. */
+export const ALL_MESSAGE_KEYS = Object.keys(MESSAGES.fa) as MessageKey[];
 
 const FALLBACK_LANGUAGE = 'fa';
 
@@ -98,8 +273,7 @@ export function renderMessage(
   params: Record<string, string | number> = {},
 ): string {
   const language = resolveMessageLanguage(preferred);
-  const template =
-    MESSAGES[language][key] ?? MESSAGES[FALLBACK_LANGUAGE][key];
+  const template = MESSAGES[language][key] ?? MESSAGES[FALLBACK_LANGUAGE][key];
   return template.replace(/\{\{(\w+)\}\}/g, (_match, name: string) =>
     Object.prototype.hasOwnProperty.call(params, name)
       ? String(params[name])

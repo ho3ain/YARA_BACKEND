@@ -32,12 +32,12 @@ import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user
  */
 export class InviteStaffDto {
   @ApiProperty({ example: 'colleague@pharmacy.ir' })
-  @IsEmail({}, { message: 'ایمیل معتبر نیست' })
+  @IsEmail({}, { message: 'PHARMACY.INVITE_EMAIL_INVALID' })
   @MaxLength(255)
   email: string;
 
   @ApiProperty({ enum: ['pharmacist', 'staff'] })
-  @IsIn(['pharmacist', 'staff'], { message: 'نقش مجاز نیست' })
+  @IsIn(['pharmacist', 'staff'], { message: 'AUTH.ROLE_NOT_ALLOWED' })
   role_in_org: string;
 }
 

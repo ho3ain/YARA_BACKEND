@@ -14,7 +14,10 @@ import {
   normalizeCaregiverPermission,
 } from '../../userProfile/enums/caregiver-permission.enum';
 import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
-import { PROGRESS_TAB_PERMISSIONS, ProgressTab } from '../enums/progress-tab.enum';
+import {
+  PROGRESS_TAB_PERMISSIONS,
+  ProgressTab,
+} from '../enums/progress-tab.enum';
 import { resolveTimezone } from '../utils/timezone.util';
 
 /**
@@ -80,7 +83,11 @@ export class ProgressAccessService {
   async resolveSubject(
     actor: AuthenticatedUser,
     requestedPatientId: string | undefined,
-  ): Promise<{ patient: Patient; permittedTabs: ProgressTab[]; permissions: CaregiverPermission[] }> {
+  ): Promise<{
+    patient: Patient;
+    permittedTabs: ProgressTab[];
+    permissions: CaregiverPermission[];
+  }> {
     const patient = await this.patientAccess.resolvePatientForActor(
       actor,
       requestedPatientId,
@@ -118,7 +125,10 @@ export class ProgressAccessService {
         message: `Missing permission to read the "${tab}" tab for this health subject`,
       });
     }
-    return { patient, context: await this.toContext(actor, patient, permittedTabs) };
+    return {
+      patient,
+      context: await this.toContext(actor, patient, permittedTabs),
+    };
   }
 
   /**
@@ -137,7 +147,9 @@ export class ProgressAccessService {
       .getRepository(Patient)
       .findOne({ where: { patient_id: grant.patient_id } });
     if (!patient) {
-      throw new NotFoundException('Health subject for this code no longer exists');
+      throw new NotFoundException(
+        'Health subject for this code no longer exists',
+      );
     }
     const permittedTabs = grant.permittedTabs.filter((tab) =>
       Object.values(ProgressTab).includes(tab),
@@ -145,7 +157,7 @@ export class ProgressAccessService {
     if (!permittedTabs.length) {
       throw new ForbiddenException({
         code: 'SHARE_SCOPE_DENIED',
-        message: 'این کد هیچ‌کدام از بخش‌های درخواستی را پوشش نمی‌دهد',
+        message: 'SHARE.SCOPE_DENIED',
       });
     }
     return {
@@ -183,7 +195,9 @@ export class ProgressAccessService {
       });
     }
 
-    const [caregiverRow] = await this.dataSource.query<Array<{ caregiver_id: string }>>(
+    const [caregiverRow] = await this.dataSource.query<
+      Array<{ caregiver_id: string }>
+    >(
       `SELECT caregiver_id FROM user_profiles.caregivers WHERE user_id = $1 LIMIT 1`,
       [actor.user_id],
     );
@@ -289,9 +303,11 @@ export class ProgressAccessService {
   }
 
   private normalizePermissions(raw: unknown): CaregiverPermission[] {
-    const list = Array.isArray(raw) ? raw : typeof raw === 'string'
-      ? raw.replace(/[{}]/g, '').split(',')
-      : [];
+    const list = Array.isArray(raw)
+      ? raw
+      : typeof raw === 'string'
+        ? raw.replace(/[{}]/g, '').split(',')
+        : [];
     const out: CaregiverPermission[] = [];
     for (const item of list) {
       const normalized = normalizeCaregiverPermission(
@@ -302,9 +318,14 @@ export class ProgressAccessService {
     return out;
   }
 
-  private displayName(patient: Pick<Patient, 'first_name' | 'last_name' | 'nickname'>): string {
-    const full = `${patient.first_name ?? ''} ${patient.last_name ?? ''}`.trim();
-    return full || patient.nickname || 'بیمار';
+  private displayName(
+    patient: Pick<Patient, 'first_name' | 'last_name' | 'nickname'>,
+  ): string {
+    const full =
+      `${patient.first_name ?? ''} ${patient.last_name ?? ''}`.trim();
+    return (
+      full || patient.nickname || renderMessage(null, 'common.fallback.patient')
+    );
   }
 
   /** Shared-code reads must never widen beyond the granted tabs. */
@@ -312,7 +333,7 @@ export class ProgressAccessService {
     if (!granted.includes(requested)) {
       throw new ForbiddenException({
         code: 'SHARE_SCOPE_DENIED',
-        message: `This share code does not include "${requested}"`,
+        message: 'SHARE.SCOPE_DENIED',
       });
     }
   }
@@ -326,3 +347,4 @@ export class ProgressAccessService {
     return value;
   }
 }
+import { renderMessage } from 'src/common/i18n/message-catalog';

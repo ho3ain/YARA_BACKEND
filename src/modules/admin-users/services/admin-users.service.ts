@@ -122,10 +122,10 @@ export class AdminUsersService {
     try {
       const result = await this.mail.send({
         to: user.email as string,
-        subject: 'YARA Operations Platform — دعوت‌نامه همکاری',
-        text:
-          `حساب کاری شما ساخته شد. نقش: ${user.role}. ` +
-          'رمز عبور اولیه توسط مدیر سیستم برای شما ارسال شده و باید در اولین ورود تغییر کند.',
+        subject: renderMessage(null, 'invite.staff.email.subject'),
+        text: renderMessage(null, 'invite.staff.email.body', {
+          role: user.role,
+        }),
       });
       invite_mail = {
         accepted: result.accepted,
@@ -156,9 +156,8 @@ export class AdminUsersService {
 
     await this.notifications.create({
       user_id: user.user_id,
-      custom_subject: 'به YARA خوش آمدید',
-      custom_body:
-        'حساب کاری شما ساخته شد. رمز عبور اولیه باید در اولین ورود تغییر کند.',
+      custom_subject: renderMessage(null, 'invite.staff.welcome.subject'),
+      custom_body: renderMessage(null, 'invite.staff.welcome.body'),
       channels: [NotificationChannel.IN_APP],
     });
 
@@ -393,3 +392,4 @@ export class AdminUsersService {
     return `${phone.slice(0, 4)}***${phone.slice(-2)}`;
   }
 }
+import { renderMessage } from 'src/common/i18n/message-catalog';

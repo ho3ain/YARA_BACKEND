@@ -1,7 +1,4 @@
-import {
-  ApiProperty,
-  ApiPropertyOptional,
-} from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsArray,
@@ -37,7 +34,10 @@ export class CreateProgressShareCodeDto {
   @IsIn(Object.values(ProgressTab), { each: true })
   scopes?: ProgressTab[];
 
-  @ApiPropertyOptional({ default: 15, description: 'Minutes until the code expires.' })
+  @ApiPropertyOptional({
+    default: 15,
+    description: 'Minutes until the code expires.',
+  })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -46,8 +46,9 @@ export class CreateProgressShareCodeDto {
   expires_in_minutes?: number;
 
   @ApiPropertyOptional({
-    example: 'پدر همسر',
-    description: 'Optional display label for the intended recipient (never used for authZ).',
+    example: 'aunt-in-law',
+    description:
+      'Optional display label for the intended recipient (never used for authZ).',
   })
   @IsOptional()
   @IsString()
@@ -77,7 +78,10 @@ export class CreateProgressShareCodeDto {
 export class ListProgressShareCodesQueryDto extends ProgressPatientQueryDto {}
 
 export class RevokeProgressShareCodeDto {
-  @ApiPropertyOptional({ format: 'uuid', description: 'Subject the code belongs to (re-checked server-side).' })
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Subject the code belongs to (re-checked server-side).',
+  })
   @IsOptional()
   @IsUUID()
   patient_id?: string;

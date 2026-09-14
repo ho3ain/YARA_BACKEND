@@ -16,7 +16,10 @@ import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user
 import { Patient } from '../../../entities/user-profiles/patient.entity';
 import { ConnectionCodeService } from '../../connection/services/connectionCode.service';
 import { ProgressViewShareCode } from '../entities/progress-share-code.entity';
-import { ProgressAccessService, ProgressShareGrant } from './progress-access.service';
+import {
+  ProgressAccessService,
+  ProgressShareGrant,
+} from './progress-access.service';
 import { ProgressShareCodeStatus } from '../enums/progress-share-code-status.enum';
 import { PROGRESS_TABS, ProgressTab } from '../enums/progress-tab.enum';
 import { resolveTimezone } from '../utils/timezone.util';
@@ -144,7 +147,10 @@ export class ProgressShareCodeService {
       if (!clash) return candidate;
     }
     throw new HttpException(
-      { code: 'SHARE_CODE_UNAVAILABLE', message: 'Could not allocate a code, try again' },
+      {
+        code: 'SHARE_CODE_UNAVAILABLE',
+        message: 'Could not allocate a code, try again',
+      },
       HttpStatus.SERVICE_UNAVAILABLE,
     );
   }
@@ -208,10 +214,17 @@ export class ProgressShareCodeService {
   }
 
   /** Used by subject deletion / caregiver removal: kill every grant for a subject. */
-  async revokeAllForSubject(patientId: string, reason: string): Promise<number> {
+  async revokeAllForSubject(
+    patientId: string,
+    reason: string,
+  ): Promise<number> {
     const result = await this.repo.update(
       { patient_id: patientId, status: ProgressShareCodeStatus.ACTIVE },
-      { status: ProgressShareCodeStatus.REVOKED, revoked_at: new Date(), note: reason },
+      {
+        status: ProgressShareCodeStatus.REVOKED,
+        revoked_at: new Date(),
+        note: reason,
+      },
     );
     return result.affected ?? 0;
   }
@@ -250,7 +263,7 @@ export class ProgressShareCodeService {
     if (!scopes.length) {
       throw new ForbiddenException({
         code: 'SHARE_SCOPE_DENIED',
-        message: 'شما دسترسی لازم برای اشتراک این بخش‌ها را ندارید',
+        message: 'SHARE.SCOPE_DENIED',
       });
     }
     return this.generate(actor, {
@@ -269,7 +282,10 @@ export class ProgressShareCodeService {
     actor: AuthenticatedUser,
     query: { patient_id?: string },
   ): Promise<ShareCodeView[]> {
-    const { patient } = await this.access.resolveSubject(actor, query.patient_id);
+    const { patient } = await this.access.resolveSubject(
+      actor,
+      query.patient_id,
+    );
     return this.listForSubject(actor, patient.patient_id);
   }
 
@@ -279,7 +295,10 @@ export class ProgressShareCodeService {
     codeId: string,
     query: { patient_id?: string },
   ): Promise<{ revoked: true }> {
-    const { patient } = await this.access.resolveSubject(actor, query.patient_id);
+    const { patient } = await this.access.resolveSubject(
+      actor,
+      query.patient_id,
+    );
     return this.revoke(actor, codeId, patient.patient_id);
   }
 
@@ -304,10 +323,9 @@ export class ProgressShareCodeService {
       // revocation and expiry take effect on the next request rather than at
       // the end of a client-side session.
       share_token: null,
-      note:
-        view.single_use
-          ? 'این کد یک‌بارمصرف بود و پس از این مشاهده باطل شده است. برای ادامهٔ مشاهدهٔ داده‌ها باید کد تازه‌ای ساخته شود.'
-          : 'داده‌ها فقط‌خواندنی هستند و دسترسی تا انقضای کد معتبر است.',
+      note: view.single_use
+        ? renderMessage(null, 'share.note.single_use')
+        : renderMessage(null, 'share.note.readonly'),
     };
   }
 
@@ -342,7 +360,10 @@ export class ProgressShareCodeService {
   /** Local copy of the IP hash helper (avoids importing the mail layer here). */
   private hashIp(ip: string | null): string | null {
     if (!ip) return null;
-    return createHash('sha256').update(`salamat-ip:${ip}`).digest('hex').slice(0, 32);
+    return createHash('sha256')
+      .update(`salamat-ip:${ip}`)
+      .digest('hex')
+      .slice(0, 32);
   }
 
   async redeem(
@@ -351,17 +372,26 @@ export class ProgressShareCodeService {
     context: { ipHash: string | null },
     requestedTab?: ProgressTab,
     options: { consume?: boolean } = {},
-  ): Promise<{ view: ShareCodeView; code: ProgressViewShareCode; patient: Patient }> {
+  ): Promise<{
+    view: ShareCodeView;
+    code: ProgressViewShareCode;
+    patient: Patient;
+  }> {
     const consume = options.consume !== false;
     const code = this.normalizeCode(plaintextCode);
     const hash = this.codes.hash(code);
     const row = await this.repo.findOne({ where: { code_hash: hash } });
 
     if (!row) {
-      await this.log({ outcome: 'unknown_code', shareCode: null, actor, ipHash: context.ipHash });
+      await this.log({
+        outcome: 'unknown_code',
+        shareCode: null,
+        actor,
+        ipHash: context.ipHash,
+      });
       throw new NotFoundException({
         code: 'SHARE_CODE_INVALID',
-        message: 'کد وارد شده معتبر نیست',
+        message: 'SHARE.CODE_INVALID',
       });
     }
 
@@ -391,7 +421,12 @@ export class ProgressShareCodeService {
     row.failed_attempts = 0;
     row.locked_until = null;
     await this.repo.save(row);
-    await this.log({ outcome: 'redeemed', shareCode: row, actor, ipHash: context.ipHash });
+    await this.log({
+      outcome: 'redeemed',
+      shareCode: row,
+      actor,
+      ipHash: context.ipHash,
+    });
 
     const patient = await this.loadPatient(row.patient_id);
     return { view: this.toView(row, patient), code: row, patient };
@@ -448,9 +483,14 @@ export class ProgressShareCodeService {
     };
   }
 
-  private displayName(patient: Pick<Patient, 'first_name' | 'last_name' | 'nickname'>): string {
-    const full = `${patient.first_name ?? ''} ${patient.last_name ?? ''}`.trim();
-    return full || patient.nickname || 'بیمار';
+  private displayName(
+    patient: Pick<Patient, 'first_name' | 'last_name' | 'nickname'>,
+  ): string {
+    const full =
+      `${patient.first_name ?? ''} ${patient.last_name ?? ''}`.trim();
+    return (
+      full || patient.nickname || renderMessage(null, 'common.fallback.patient')
+    );
   }
 
   /**
@@ -481,34 +521,49 @@ export class ProgressShareCodeService {
     if (row.expires_at.getTime() <= Date.now()) {
       // Lazy expiry: the row is corrected here so nothing else has to remember.
       if (row.status === ProgressShareCodeStatus.ACTIVE) {
-        await this.repo.update({ id: row.id }, { status: ProgressShareCodeStatus.EXPIRED });
+        await this.repo.update(
+          { id: row.id },
+          { status: ProgressShareCodeStatus.EXPIRED },
+        );
         row.status = ProgressShareCodeStatus.EXPIRED;
       }
       return 'expired';
     }
-    if (row.locked_until && row.locked_until.getTime() > Date.now()) return 'locked';
-    if (row.status === ProgressShareCodeStatus.CONSUMED || row.use_count >= row.max_uses) {
+    if (row.locked_until && row.locked_until.getTime() > Date.now())
+      return 'locked';
+    if (
+      row.status === ProgressShareCodeStatus.CONSUMED ||
+      row.use_count >= row.max_uses
+    ) {
       return 'exhausted';
     }
     if (row.issued_to_user_id && row.issued_to_user_id !== actor.user_id) {
       return 'wrong_recipient';
     }
-    if (requestedTab && !this.normalizeScopes(row.scopes).includes(requestedTab)) {
+    if (
+      requestedTab &&
+      !this.normalizeScopes(row.scopes).includes(requestedTab)
+    ) {
       return 'scope_denied';
     }
     return null;
   }
 
-  private failureException(outcome: Outcome, row: ProgressViewShareCode): HttpException {
+  private failureException(
+    outcome: Outcome,
+    row: ProgressViewShareCode,
+  ): HttpException {
+    // OPS-101: `message` is the stable machine-readable code; the envelope's
+    // `code` (set by the caller next to it) remains the domain identifier.
     const messages: Record<Outcome, string> = {
       redeemed: '',
-      unknown_code: 'کد وارد شده معتبر نیست',
-      expired: 'این کد منقضی شده است',
-      revoked: 'این کد لغو شده است',
-      exhausted: 'این کد قبلاً استفاده شده است',
-      locked: 'تلاش‌های ناموفق زیاد بود؛ چند دقیقه دیگر دوباره امتحان کنید',
-      wrong_recipient: 'این کد فقط برای حساب کاربری مشخصی صادر شده است',
-      scope_denied: 'این کد آن بخش از اطلاعات را پوشش نمی‌دهد',
+      unknown_code: 'SHARE.CODE_INVALID',
+      expired: 'SHARE.CODE_EXPIRED',
+      revoked: 'SHARE.CODE_REVOKED',
+      exhausted: 'SHARE.CODE_EXHAUSTED',
+      locked: 'SHARE.CODE_LOCKED',
+      wrong_recipient: 'SHARE.CODE_RECIPIENT_MISMATCH',
+      scope_denied: 'SHARE.SCOPE_DENIED',
     };
     const status =
       outcome === 'locked'
@@ -519,14 +574,22 @@ export class ProgressShareCodeService {
             ? HttpStatus.NOT_FOUND
             : HttpStatus.BAD_REQUEST;
 
-    const body: Record<string, unknown> = { code: `SHARE_CODE_${outcome.toUpperCase()}`, message: messages[outcome] };
+    const body: Record<string, unknown> = {
+      code: `SHARE_CODE_${outcome.toUpperCase()}`,
+      message: messages[outcome],
+    };
     if (outcome === 'locked' && row.locked_until) {
-      body.retry_after_seconds = Math.ceil((row.locked_until.getTime() - Date.now()) / 1000);
+      body.retry_after_seconds = Math.ceil(
+        (row.locked_until.getTime() - Date.now()) / 1000,
+      );
     }
     return new HttpException(body, status);
   }
 
-  private async registerFailure(row: ProgressViewShareCode, ipHash: string | null): Promise<void> {
+  private async registerFailure(
+    row: ProgressViewShareCode,
+    ipHash: string | null,
+  ): Promise<void> {
     const attempts = row.failed_attempts + 1;
     const limit = this.attemptLimit();
     row.failed_attempts = attempts;
@@ -545,7 +608,7 @@ export class ProgressShareCodeService {
     if (digits.length !== 6) {
       throw new BadRequestException({
         code: 'SHARE_CODE_MALFORMED',
-        message: 'کد باید ۶ رقمی باشد',
+        message: 'SHARE.CODE_MALFORMED',
       });
     }
     return digits;
@@ -563,7 +626,9 @@ export class ProgressShareCodeService {
       .getRepository(Patient)
       .findOne({ where: { patient_id: patientId } });
     if (!patient) {
-      throw new NotFoundException('Health subject for this code no longer exists');
+      throw new NotFoundException(
+        'Health subject for this code no longer exists',
+      );
     }
     return patient;
   }
@@ -574,13 +639,17 @@ export class ProgressShareCodeService {
       scopes: this.normalizeScopes(row.scopes),
       expires_at: row.expires_at.toISOString(),
       single_use: row.single_use,
-      uses_remaining: row.single_use ? (row.use_count >= 1 ? 0 : 1) : Math.max(0, row.max_uses - row.use_count),
+      uses_remaining: row.single_use
+        ? row.use_count >= 1
+          ? 0
+          : 1
+        : Math.max(0, row.max_uses - row.use_count),
       subject: {
         patient_id: patient.patient_id,
         display_name:
           `${patient.first_name ?? ''} ${patient.last_name ?? ''}`.trim() ||
           patient.nickname ||
-          'بیمار',
+          renderMessage(null, 'common.fallback.patient'),
         timezone: resolveTimezone(row.timezone ?? patient.timezone),
       },
     };
@@ -590,9 +659,13 @@ export class ProgressShareCodeService {
    * Flip rows whose TTL has elapsed and return only the live ones, so the
    * "active grants" list can never show a code that no longer works.
    */
-  private async decorate(rows: ProgressViewShareCode[]): Promise<ShareCodeView[]> {
+  private async decorate(
+    rows: ProgressViewShareCode[],
+  ): Promise<ShareCodeView[]> {
     const now = Date.now();
-    const staleIds = rows.filter((row) => row.expires_at.getTime() <= now).map((row) => row.id);
+    const staleIds = rows
+      .filter((row) => row.expires_at.getTime() <= now)
+      .map((row) => row.id);
     if (staleIds.length) {
       await this.repo.update(
         { id: In(staleIds), status: ProgressShareCodeStatus.ACTIVE },
@@ -615,7 +688,11 @@ export class ProgressShareCodeService {
       if (!patient) {
         await this.repo.update(
           { id: row.id, status: ProgressShareCodeStatus.ACTIVE },
-          { status: ProgressShareCodeStatus.REVOKED, revoked_at: new Date(), note: 'subject deleted' },
+          {
+            status: ProgressShareCodeStatus.REVOKED,
+            revoked_at: new Date(),
+            note: 'subject deleted',
+          },
         );
         continue;
       }
@@ -646,7 +723,9 @@ export class ProgressShareCodeService {
     } catch (error) {
       // Auditing must never be the reason a legitimate view fails; the DB
       // trigger/alerting path is the backstop for this log line.
-      this.logger.warn(`share access log write skipped: ${(error as Error).message}`);
+      this.logger.warn(
+        `share access log write skipped: ${(error as Error).message}`,
+      );
     }
   }
 
@@ -654,16 +733,21 @@ export class ProgressShareCodeService {
 
   private clampTtl(minutes: number | undefined): number {
     const requested = Number(minutes ?? this.defaultTtlMinutes());
-    if (!Number.isFinite(requested) || requested <= 0) return this.defaultTtlMinutes();
+    if (!Number.isFinite(requested) || requested <= 0)
+      return this.defaultTtlMinutes();
     return Math.min(Math.max(Math.trunc(requested), 1), this.maxTtlMinutes());
   }
 
   private defaultTtlMinutes(): number {
-    return Number(this.config.get<string>('PROGRESS_SHARE_DEFAULT_TTL_MINUTES') ?? 15);
+    return Number(
+      this.config.get<string>('PROGRESS_SHARE_DEFAULT_TTL_MINUTES') ?? 15,
+    );
   }
 
   private maxTtlMinutes(): number {
-    return Number(this.config.get<string>('PROGRESS_SHARE_MAX_TTL_MINUTES') ?? 1440);
+    return Number(
+      this.config.get<string>('PROGRESS_SHARE_MAX_TTL_MINUTES') ?? 1440,
+    );
   }
 
   private maxUses(): number {
@@ -675,10 +759,15 @@ export class ProgressShareCodeService {
   }
 
   private lockoutSeconds(): number {
-    return Number(this.config.get<string>('PROGRESS_SHARE_LOCKOUT_SECONDS') ?? 900);
+    return Number(
+      this.config.get<string>('PROGRESS_SHARE_LOCKOUT_SECONDS') ?? 900,
+    );
   }
 
   private codeAttempts(): number {
-    return Number(this.config.get<string>('PROGRESS_SHARE_ALLOCATION_ATTEMPTS') ?? 6);
+    return Number(
+      this.config.get<string>('PROGRESS_SHARE_ALLOCATION_ATTEMPTS') ?? 6,
+    );
   }
 }
+import { renderMessage } from 'src/common/i18n/message-catalog';

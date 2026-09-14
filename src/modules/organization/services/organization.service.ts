@@ -235,8 +235,11 @@ export class OrganizationService {
 
     await this.notifications.create({
       user_id: dto.user_id,
-      custom_subject: 'به سازمان جدید شما اضافه شدید',
-      custom_body: `شما به عنوان ${dto.role_in_org} به سازمان «${org.name}» اضافه شدید.`,
+      custom_subject: renderMessage(null, 'invite.member.notification.subject'),
+      custom_body: renderMessage(null, 'invite.member.notification.body', {
+        role: dto.role_in_org,
+        org: org.name,
+      }),
       channels: [NotificationChannel.IN_APP],
     });
 
@@ -341,8 +344,11 @@ export class OrganizationService {
     try {
       const result = await this.mail.send({
         to,
-        subject: 'YARA — دعوت‌نامه همکاری',
-        text: `شما به عنوان ${roleInOrg} به «${organizationName}» اضافه شدید.`,
+        subject: renderMessage(null, 'invite.member.email.subject'),
+        text: renderMessage(null, 'invite.member.email.body', {
+          role: roleInOrg,
+          org: organizationName,
+        }),
       });
       return {
         accepted: result.accepted,
@@ -413,3 +419,4 @@ export class OrganizationService {
     };
   }
 }
+import { renderMessage } from 'src/common/i18n/message-catalog';

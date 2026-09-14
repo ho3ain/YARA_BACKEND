@@ -1,4 +1,10 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
@@ -9,7 +15,10 @@ import { AuditService } from '../../audit/services/audit.service';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { NotificationCreatorService } from '../../notification/services/notificationCreator.service';
 import { NotificationChannel } from '../../notification/enums/notification-channel.enum';
-import type { VerifiableEntityType, VerificationStatus } from '../dtos/verification.dtos';
+import type {
+  VerifiableEntityType,
+  VerificationStatus,
+} from '../dtos/verification.dtos';
 
 /**
  * The verification decision record handed back to the panel — the queue row
@@ -52,13 +61,17 @@ export class AdminVerificationService {
     private readonly notifications: NotificationCreatorService,
   ) {}
 
-  async listQueue(status: VerificationStatus): Promise<{ total: number; items: VerificationQueueRow[] }> {
+  async listQueue(
+    status: VerificationStatus,
+  ): Promise<{ total: number; items: VerificationQueueRow[] }> {
     const [doctorRows, pharmacyRows] = await Promise.all([
       this.doctors.find({ where: { verification_status: status } }),
       this.pharmacies.find({ where: { verification_status: status } }),
     ]);
 
-    const ownerUserIds = await this.resolvePharmacyOwnerUserIds(pharmacyRows.map((p) => p.owner_pharmacist_id));
+    const ownerUserIds = await this.resolvePharmacyOwnerUserIds(
+      pharmacyRows.map((p) => p.owner_pharmacist_id),
+    );
     const items: VerificationQueueRow[] = [
       ...doctorRows.map((d) => ({
         entity_type: 'doctor' as const,
@@ -91,12 +104,14 @@ export class AdminVerificationService {
     decision: 'APPROVED' | 'REJECTED',
     note: string | undefined,
     actor: AuthenticatedUser,
-  ): Promise<VerificationQueueRow & {
-    verification_status: string;
-    verified_at: Date;
-    verified_by: string;
-    verified_note: string | null;
-  }> {
+  ): Promise<
+    VerificationQueueRow & {
+      verification_status: string;
+      verified_at: Date;
+      verified_by: string;
+      verified_note: string | null;
+    }
+  > {
     if (decision === 'REJECTED' && !note?.trim()) {
       throw new BadRequestException('A rejection requires a reason (note)');
     }
@@ -131,7 +146,8 @@ export class AdminVerificationService {
     await this.audit.log({
       entityType: `${entityType}_verification`,
       entityId,
-      action: decision === 'APPROVED' ? 'org.verify.approve' : 'org.verify.reject',
+      action:
+        decision === 'APPROVED' ? 'org.verify.approve' : 'org.verify.reject',
       userId: actor.user_id,
       payload: {
         entity_type: entityType,
@@ -144,11 +160,19 @@ export class AdminVerificationService {
 
     await this.notifications.create({
       user_id: row.owning_user_id,
-      custom_subject: decision === 'APPROVED' ? 'تأییدیه صادر شد' : 'درخواست تأیید رد شد',
+      custom_subject:
+        decision === 'APPROVED'
+          ? renderMessage(null, 'verification.approved.subject')
+          : renderMessage(null, 'verification.rejected.subject'),
       custom_body:
         decision === 'APPROVED'
-          ? `حساب حرفه‌ای «${row.name}» تأیید شد.`
-          : `حساب حرفه‌ای «${row.name}» رد شد. دلیل: ${note}`,
+          ? renderMessage(null, 'verification.approved.body', {
+              name: row.name,
+            })
+          : renderMessage(null, 'verification.rejected.body', {
+              name: row.name,
+              note: note ?? '',
+            }),
       channels: [NotificationChannel.IN_APP],
     });
 
@@ -160,8 +184,11 @@ export class AdminVerificationService {
     entityId: string,
   ): Promise<VerificationQueueRow> {
     if (entityType === 'doctor') {
-      const doctor = await this.doctors.findOne({ where: { doctor_id: entityId } });
-      if (!doctor) throw new NotFoundException('Doctor verification case not found');
+      const doctor = await this.doctors.findOne({
+        where: { doctor_id: entityId },
+      });
+      if (!doctor)
+        throw new NotFoundException('Doctor verification case not found');
       return {
         entity_type: 'doctor',
         entity_id: doctor.doctor_id,
@@ -174,9 +201,14 @@ export class AdminVerificationService {
       };
     }
 
-    const pharmacy = await this.pharmacies.findOne({ where: { pharmacy_id: entityId } });
-    if (!pharmacy) throw new NotFoundException('Pharmacy verification case not found');
-    const ownerUserIds = await this.resolvePharmacyOwnerUserIds([pharmacy.owner_pharmacist_id]);
+    const pharmacy = await this.pharmacies.findOne({
+      where: { pharmacy_id: entityId },
+    });
+    if (!pharmacy)
+      throw new NotFoundException('Pharmacy verification case not found');
+    const ownerUserIds = await this.resolvePharmacyOwnerUserIds([
+      pharmacy.owner_pharmacist_id,
+    ]);
     return {
       entity_type: 'pharmacy',
       entity_id: pharmacy.pharmacy_id,
@@ -208,3 +240,4 @@ export class AdminVerificationService {
     return map;
   }
 }
+import { renderMessage } from 'src/common/i18n/message-catalog';

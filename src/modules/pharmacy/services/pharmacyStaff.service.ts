@@ -185,8 +185,13 @@ export class PharmacyStaffService {
     try {
       const result = await this.mail.send({
         to: email,
-        subject: `دعوت به همکاری در ${org.name}`,
-        text: `برای پذیرش دعوت، توکن زیر را در پنل داروخانه وارد کنید:\n${token}`,
+        subject: renderMessage(null, 'invite.pharmacy.staff.subject', {
+          org: org.name,
+        }),
+        text: renderMessage(null, 'invite.pharmacy.staff.body', {
+          org: org.name,
+          token,
+        }),
       });
       invite_mail = {
         attempted: true,
@@ -348,8 +353,10 @@ export class PharmacyStaffService {
 
       await this.notifications.create({
         user_id: invite.invited_by,
-        custom_subject: 'دعوت همکاری پذیرفته شد',
-        custom_body: `${invite.email} دعوت همکاری در سازمان شما را پذیرفت.`,
+        custom_subject: renderMessage(null, 'pharmacy.invite.accepted.subject'),
+        custom_body: renderMessage(null, 'pharmacy.invite.accepted.body', {
+          email: invite.email,
+        }),
         channels: [NotificationChannel.IN_APP],
         type: NotificationType.SYSTEM,
         priority: NotificationPriority.MEDIUM,
@@ -446,3 +453,4 @@ export class PharmacyStaffService {
     );
   }
 }
+import { renderMessage } from 'src/common/i18n/message-catalog';

@@ -46,12 +46,14 @@ import { RefillStateMachineService } from './refillStateMachine.service';
 
 /** Stable conflict code, mirroring the TICKET_CHANGED convention. */
 export const REFILL_CHANGED_CODE = 'REFILL_CHANGED';
+import { renderMessage } from 'src/common/i18n/message-catalog';
 
+// OPS-101 — status display names come from the catalog (fa default).
 const FA_STATUS: Record<string, string> = {
-  PENDING: 'در انتظار بررسی',
-  APPROVED: 'تأییدشده',
-  REJECTED: 'ردشده',
-  FULFILLED: 'تحویل‌شده',
+  PENDING: renderMessage(null, 'refill.status.PENDING'),
+  APPROVED: renderMessage(null, 'refill.status.APPROVED'),
+  REJECTED: renderMessage(null, 'refill.status.REJECTED'),
+  FULFILLED: renderMessage(null, 'refill.status.FULFILLED'),
 };
 
 type ManagedStatus = 'APPROVED' | 'REJECTED' | 'FULFILLED';
@@ -234,10 +236,11 @@ export class RefillManagementService {
     try {
       await this.notifications.create({
         user_id: refill.patient_id,
-        custom_subject: 'وضعیت درخواست تمدید دارو',
-        custom_body: `درخواست تمدید داروی شما از ${FA_STATUS[from] ?? from} به ${
-          FA_STATUS[target] ?? target
-        } تغییر کرد.`,
+        custom_subject: renderMessage(null, 'refill.status.subject'),
+        custom_body: renderMessage(null, 'notification.refill.status.body', {
+          from: FA_STATUS[from] ?? from,
+          to: FA_STATUS[target] ?? target,
+        }),
         channels: [NotificationChannel.IN_APP],
         type: NotificationType.SYSTEM,
         priority: NotificationPriority.MEDIUM,

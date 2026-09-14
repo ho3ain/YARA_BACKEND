@@ -101,7 +101,10 @@ export class ProgressExportService {
   async months(
     actor: AuthenticatedUser,
     patientId?: string,
-  ): Promise<{ subject: { patient_id: string; display_name: string; timezone: string }; months: ProgressMonthInfo[] }> {
+  ): Promise<{
+    subject: { patient_id: string; display_name: string; timezone: string };
+    months: ProgressMonthInfo[];
+  }> {
     const { patient, context } = await this.access.requireTab(
       actor,
       patientId,
@@ -128,7 +131,11 @@ export class ProgressExportService {
     const email = this.access.assertValidEmail(input.email);
     const tabs = this.resolveTabs(input.tabs);
 
-    const { patient, context } = await this.access.requireTab(actor, input.patient_id, tabs[0]);
+    const { patient, context } = await this.access.requireTab(
+      actor,
+      input.patient_id,
+      tabs[0],
+    );
     for (const tab of tabs) {
       if (!context.permitted_tabs.includes(tab)) {
         throw new NotFoundException(
@@ -138,7 +145,9 @@ export class ProgressExportService {
     }
 
     const available = await this.aggregation.availableMonths(patient, { tabs });
-    const match = available.find((month) => month.month_key === monthKey && month.has_data);
+    const match = available.find(
+      (month) => month.month_key === monthKey && month.has_data,
+    );
     if (!match) {
       throw new BadRequestException({
         code: 'PROGRESS_MONTH_EMPTY',
@@ -152,13 +161,16 @@ export class ProgressExportService {
         requested_by: actor.user_id,
         patient_id: patient.patient_id,
         month_key: monthKey,
-        status: In([ProgressExportStatus.PENDING, ProgressExportStatus.RUNNING]),
+        status: In([
+          ProgressExportStatus.PENDING,
+          ProgressExportStatus.RUNNING,
+        ]),
       },
     });
     if (open) {
       throw new ConflictException({
         code: 'PROGRESS_EXPORT_IN_FLIGHT',
-        message: 'یک درخواست خروجی برای این ماه در حال انجام است',
+        message: 'EXPORT.MONTH_ALREADY_IN_PROGRESS',
         export_id: open.id,
       });
     }
@@ -179,7 +191,10 @@ export class ProgressExportService {
         limit: 200,
         tab: tabs.length === 1 ? tabs[0] : undefined,
       });
-      const scoped = tabs.length === 1 ? response : await this.mergeTabs(actor, patient, tabs, monthKey, response);
+      const scoped =
+        tabs.length === 1
+          ? response
+          : await this.mergeTabs(actor, patient, tabs, monthKey, response);
 
       const periodLabel = `${scoped.range.from_day_key} – ${scoped.range.to_day_key}`;
       const layout = buildProgressPdfLayout({
@@ -193,7 +208,9 @@ export class ProgressExportService {
 
       job.status = ProgressExportStatus.RUNNING;
       job.pdf_bytes = rendered.buffer.length;
-      job.event_count = scoped.range.days ? match.event_count : match.event_count;
+      job.event_count = scoped.range.days
+        ? match.event_count
+        : match.event_count;
       job.period_label = periodLabel;
       await this.jobs.save(job);
 
@@ -204,7 +221,10 @@ export class ProgressExportService {
           subjectName: context.display_name,
           monthKey,
           periodLabel,
-          eventCount: tabs.reduce((sum, tab) => sum + (scoped.tabs[tab]?.event_count ?? 0), 0),
+          eventCount: tabs.reduce(
+            (sum, tab) => sum + (scoped.tabs[tab]?.event_count ?? 0),
+            0,
+          ),
           timezone: context.timezone,
           pages: rendered.pages,
           fontEmbedded: rendered.embedded_font,
@@ -234,7 +254,9 @@ export class ProgressExportService {
         .log({
           entityType: 'progress_export_job',
           entityId: job.id,
-          action: send.accepted ? 'export_pdf_sent' : 'export_pdf_delivery_failed',
+          action: send.accepted
+            ? 'export_pdf_sent'
+            : 'export_pdf_delivery_failed',
           userId: actor.user_id,
           payload: {
             patient_id: patient.patient_id,
@@ -247,7 +269,9 @@ export class ProgressExportService {
             transport: send.transport,
           },
         })
-        .catch((error: Error) => this.logger.warn(`audit log skipped: ${error.message}`));
+        .catch((error: Error) =>
+          this.logger.warn(`audit log skipped: ${error.message}`),
+        );
 
       return {
         export_id: job.id,
@@ -324,7 +348,9 @@ export class ProgressExportService {
       // The section registry is per-tab; extend it so "customize" metadata and
       // the PDF agree on which cards exist for the whole month.
       for (const section of response.view.sections) {
-        if (!merged.view.sections.some((existing) => existing.id === section.id)) {
+        if (
+          !merged.view.sections.some((existing) => existing.id === section.id)
+        ) {
           merged.view.sections.push(section);
         }
       }
@@ -360,25 +386,36 @@ export class ProgressExportService {
       if (this.isUniqueViolation(error)) {
         throw new ConflictException({
           code: 'PROGRESS_EXPORT_IN_FLIGHT',
-          message: 'یک درخواست خروجی برای این ماه در حال انجام است',
+          message: 'EXPORT.MONTH_ALREADY_IN_PROGRESS',
         });
       }
       throw error;
     }
   }
 
-  private async failJob(job: ProgressPdfExportJob, error: unknown): Promise<void> {
+  private async failJob(
+    job: ProgressPdfExportJob,
+    error: unknown,
+  ): Promise<void> {
     const message = (error as Error)?.message ?? 'export failed';
     try {
       await this.jobs.update(
-        { id: job.id, status: In([ProgressExportStatus.PENDING, ProgressExportStatus.RUNNING]) },
+        {
+          id: job.id,
+          status: In([
+            ProgressExportStatus.PENDING,
+            ProgressExportStatus.RUNNING,
+          ]),
+        },
         {
           status: ProgressExportStatus.FAILED,
           error_message: message.slice(0, 250),
         },
       );
     } catch (inner) {
-      this.logger.error(`could not mark export ${job.id} failed: ${(inner as Error).message}`);
+      this.logger.error(
+        `could not mark export ${job.id} failed: ${(inner as Error).message}`,
+      );
     }
   }
 
@@ -390,26 +427,36 @@ export class ProgressExportService {
     if (month > current) {
       throw new BadRequestException({
         code: 'PROGRESS_MONTH_IN_FUTURE',
-        message: 'نمی‌توان ماهی را در آینده خروجی گرفت',
+        message: 'EXPORT.FUTURE_MONTH_FORBIDDEN',
       });
     }
     return month;
   }
 
   private resolveTabs(tabs?: ProgressTab[]): ProgressTab[] {
-    const list = (tabs ?? PROGRESS_TABS).filter((tab) => PROGRESS_TABS.includes(tab));
+    const list = (tabs ?? PROGRESS_TABS).filter((tab) =>
+      PROGRESS_TABS.includes(tab),
+    );
     if (!list.length) {
-      throw new BadRequestException('At least one tab must be included in the export');
+      throw new BadRequestException(
+        'At least one tab must be included in the export',
+      );
     }
     return [...new Set(list)];
   }
 
   private allowInlinePdf(): boolean {
-    return String(this.config.get('PROGRESS_EXPORT_ALLOW_INLINE_PDF') ?? 'false') === 'true';
+    return (
+      String(this.config.get('PROGRESS_EXPORT_ALLOW_INLINE_PDF') ?? 'false') ===
+      'true'
+    );
   }
 
   private isUniqueViolation(error: any): boolean {
-    return error?.code === '23505' || /duplicate key value/i.test(String(error?.message));
+    return (
+      error?.code === '23505' ||
+      /duplicate key value/i.test(String(error?.message))
+    );
   }
 
   private plainTextBody(input: {
@@ -433,7 +480,9 @@ export class ProgressExportService {
       'در صورت باز نشدن فارسی، فایل PDF را با یک نمایش‌دهندهٔ فارسی‌بازخوان باز کنید.',
     ];
     if (!input.fontEmbedded) {
-      lines.push('توجه: فونت فارسی روی سرور در دسترس نبود؛ متن فارسی در این نسخه ساده‌سازی شده است.');
+      lines.push(
+        'توجه: فونت فارسی روی سرور در دسترس نبود؛ متن فارسی در این نسخه ساده‌سازی شده است.',
+      );
     }
     return lines.join('\n');
   }

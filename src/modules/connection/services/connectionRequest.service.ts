@@ -11,9 +11,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, LessThan, Repository } from 'typeorm';
 import { ConnectionRequest } from '../entities/connectionRequest.entity';
-import {
-  ConnectionRequestStatus,
-} from '../enums/connection-request-status.enum';
+import { ConnectionRequestStatus } from '../enums/connection-request-status.enum';
 import {
   ConnectionTargetType,
   ConnectionType,
@@ -31,8 +29,8 @@ export interface CreatedConnectionRequest {
   connection_type: ConnectionType;
   target_type: ConnectionTargetType;
   requested_permissions: string[];
-  code: string;             // PLAINTEXT — returned only here
-  qr_ref: string;           // PLAINTEXT — returned only here
+  code: string; // PLAINTEXT — returned only here
+  qr_ref: string; // PLAINTEXT — returned only here
   expires_at: string;
   status: ConnectionRequestStatus;
   created_at: string;
@@ -100,14 +98,22 @@ export class ConnectionRequestService {
     targetType: ConnectionTargetType,
     requestedPermissions: string[],
   ): Promise<CreatedConnectionRequest> {
-    
     // Strict Backend Enforcement: If the requested connection is a DOCTOR, enforce Read-Only boundaries.
     if (connectionType === ConnectionType.DOCTOR) {
-      const allowedReadPermissions = ['view_measurements', 'view_symptoms', 'view_adherence', 'view_activities'];
-      const hasUnauthorizedPermissions = requestedPermissions.some(p => !allowedReadPermissions.includes(p));
-      
+      const allowedReadPermissions = [
+        'view_measurements',
+        'view_symptoms',
+        'view_adherence',
+        'view_activities',
+      ];
+      const hasUnauthorizedPermissions = requestedPermissions.some(
+        (p) => !allowedReadPermissions.includes(p),
+      );
+
       if (hasUnauthorizedPermissions) {
-        throw new ForbiddenException('Doctor connections are strictly limited to read-only progress permissions.');
+        throw new ForbiddenException(
+          'Doctor connections are strictly limited to read-only progress permissions.',
+        );
       }
     }
 
@@ -190,9 +196,7 @@ export class ConnectionRequestService {
     qrRef?: string,
   ): Promise<LookupResult> {
     if (!code && !qrRef) {
-      throw new BadRequestException(
-        'Either code or qr_ref must be provided',
-      );
+      throw new BadRequestException('Either code or qr_ref must be provided');
     }
 
     // Find by hash
@@ -200,26 +204,26 @@ export class ConnectionRequestService {
       ? this.codeService.hash(code)
       : this.codeService.hash(qrRef!);
 
-    const whereCondition = code
-      ? { code_hash: hash }
-      : { qr_ref_hash: hash };
+    const whereCondition = code ? { code_hash: hash } : { qr_ref_hash: hash };
 
     const request = await this.requestRepo.findOne({
       where: whereCondition,
     });
 
     if (!request) {
-      await this.auditService.record('CONNECTION_LOOKUP_FAILED', actor.user_id, {
-        metadata: { lookup_type: code ? 'code' : 'qr_ref' },
-      });
+      await this.auditService.record(
+        'CONNECTION_LOOKUP_FAILED',
+        actor.user_id,
+        {
+          metadata: { lookup_type: code ? 'code' : 'qr_ref' },
+        },
+      );
       throw new NotFoundException('Connection request not found');
     }
 
     // Self-connection check
     if (request.requester_account_id === actor.user_id) {
-      throw new ForbiddenException(
-        'You cannot connect to your own account',
-      );
+      throw new ForbiddenException('You cannot connect to your own account');
     }
 
     // Status checks
@@ -234,11 +238,9 @@ export class ConnectionRequestService {
         { id: request.id },
         { status: ConnectionRequestStatus.EXPIRED },
       );
-      await this.auditService.record(
-        'CONNECTION_EXPIRED',
-        actor.user_id,
-        { connectionRequestId: request.id },
-      );
+      await this.auditService.record('CONNECTION_EXPIRED', actor.user_id, {
+        connectionRequestId: request.id,
+      });
       throw new GoneException('This connection request has expired');
     }
 
@@ -262,7 +264,7 @@ export class ConnectionRequestService {
         status: request.status,
       },
       requester_identity: {
-        display_name: 'کاربر', // Placeholder — enriched by controller
+        display_name: renderMessage(null, 'common.fallback.user'), // Placeholder — enriched by controller
         avatar_url: undefined,
         account_type: 'patient',
       },
@@ -327,7 +329,11 @@ export class ConnectionRequestService {
           consumed_at: new Date(),
         },
       );
-      return { ...request, status: ConnectionRequestStatus.ACCEPTED, consumed_at: new Date() };
+      return {
+        ...request,
+        status: ConnectionRequestStatus.ACCEPTED,
+        consumed_at: new Date(),
+      };
     });
   }
 
@@ -347,11 +353,9 @@ export class ConnectionRequestService {
       { id: requestId },
       { status: ConnectionRequestStatus.REJECTED },
     );
-    await this.auditService.record(
-      'CONNECTION_REJECTED',
-      actorAccountId,
-      { connectionRequestId: requestId },
-    );
+    await this.auditService.record('CONNECTION_REJECTED', actorAccountId, {
+      connectionRequestId: requestId,
+    });
   }
 
   async revoke(requestId: string, actorAccountId: string): Promise<void> {
@@ -370,11 +374,9 @@ export class ConnectionRequestService {
       { id: requestId },
       { status: ConnectionRequestStatus.REVOKED },
     );
-    await this.auditService.record(
-      'CONNECTION_REVOKED',
-      actorAccountId,
-      { connectionRequestId: requestId },
-    );
+    await this.auditService.record('CONNECTION_REVOKED', actorAccountId, {
+      connectionRequestId: requestId,
+    });
   }
 
   /**
@@ -401,14 +403,10 @@ export class ConnectionRequestService {
       { id: requestId },
       { status: ConnectionRequestStatus.REVOKED },
     );
-    await this.auditService.record(
-      'CONNECTION_REVOKED',
-      actor.account_id,
-      {
-        connectionRequestId: requestId,
-        metadata: { reason: 'regenerated' },
-      },
-    );
+    await this.auditService.record('CONNECTION_REVOKED', actor.account_id, {
+      connectionRequestId: requestId,
+      metadata: { reason: 'regenerated' },
+    });
     // Create new (audit "regenerated" as well)
     const created = await this.create(
       actor,
@@ -416,14 +414,10 @@ export class ConnectionRequestService {
       old.target_type,
       old.requested_permissions,
     );
-    await this.auditService.record(
-      'CONNECTION_REGENERATED',
-      actor.account_id,
-      {
-        connectionRequestId: created.id,
-        metadata: { previous_request_id: requestId },
-      },
-    );
+    await this.auditService.record('CONNECTION_REGENERATED', actor.account_id, {
+      connectionRequestId: created.id,
+      metadata: { previous_request_id: requestId },
+    });
     return created;
   }
 
@@ -444,3 +438,4 @@ export class ConnectionRequestService {
     return result.affected || 0;
   }
 }
+import { renderMessage } from 'src/common/i18n/message-catalog';

@@ -41,22 +41,22 @@ export class UpdateNotificationPreferencesDto {
   // enforced in `NotificationRoutingService`, not here, so a producer cannot
   // bypass it by sending a REMINDER with a category attached.
 
-  @ApiPropertyOptional({ description: 'اخبار و قابلیت‌های جدید' })
+  @ApiPropertyOptional({ description: 'Product news and features category' })
   @IsOptional()
   @IsBoolean()
   category_product_news?: boolean;
 
-  @ApiPropertyOptional({ description: 'نکات سلامتی' })
+  @ApiPropertyOptional({ description: 'Health tips category' })
   @IsOptional()
   @IsBoolean()
   category_health_tips?: boolean;
 
-  @ApiPropertyOptional({ description: 'دربارهٔ امتیازها' })
+  @ApiPropertyOptional({ description: 'Rewards category' })
   @IsOptional()
   @IsBoolean()
   category_rewards?: boolean;
 
-  @ApiPropertyOptional({ description: 'پیشنهادها و تخفیف‌ها' })
+  @ApiPropertyOptional({ description: 'Offers and discounts category' })
   @IsOptional()
   @IsBoolean()
   category_offers?: boolean;
@@ -65,7 +65,7 @@ export class UpdateNotificationPreferencesDto {
 
   @ApiPropertyOptional({
     description:
-      'مخفی کردن نام دارو: when true, reminder payloads must not name the treatment.',
+      'Hide medication name: when true, reminder payloads must not name the treatment.',
   })
   @IsOptional()
   @IsBoolean()
@@ -77,7 +77,8 @@ export class UpdateNotificationPreferencesDto {
   reminder_style?: 'large' | 'standard' | 'fullscreen';
 
   @ApiPropertyOptional({
-    description: 'Sound id known to the device (`default`, a bundled id, or `custom:<name>`).',
+    description:
+      'Sound id known to the device (`default`, a bundled id, or `custom:<name>`).',
   })
   @IsOptional()
   @IsString()
@@ -90,7 +91,9 @@ export class UpdateNotificationPreferencesDto {
       'Repeating nudge interval in minutes. `null` turns repetition off; any other value is rejected, so the client cannot invent an interval the scheduler would ignore.',
   })
   @IsOptional()
-  @Transform(({ value }) => (value === null || value === '' ? null : Number(value)))
+  @Transform(({ value }) =>
+    value === null || value === '' ? null : Number(value),
+  )
   @IsInt()
   @Min(5)
   @IsIn([5, 10, 15, 20, 25])

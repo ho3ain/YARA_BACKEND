@@ -16,8 +16,8 @@ export class LoginDto {
     format: 'password',
     minLength: 8,
   })
-  @IsNotEmpty({ message: 'پسورد الزامی است' })
+  @IsNotEmpty({ message: 'AUTH.PASSWORD_REQUIRED' })
   @IsString()
-  @MinLength(8, { message: 'رمز عبور باید حداقل 8 کاراکتر باشد' })
+  @MinLength(8, { message: 'AUTH.PASSWORD_MIN_LENGTH' })
   password: string;
 }

@@ -9,9 +9,7 @@ import {
   validateMedicationSchedule,
 } from './medication-plan-schedule.contract';
 import type { MedicationScheduleDefinition } from './medication-plan-schedule.contract';
-import type {
-  ReminderScheduleConfig,
-} from '../../reminder-core/contracts/reminder-schedule.contract';
+import type { ReminderScheduleConfig } from '../../reminder-core/contracts/reminder-schedule.contract';
 import {
   ReminderIntervalUnit,
   ReminderScheduleType,
@@ -56,8 +54,7 @@ export function mapIntervalUnit(
   }
 }
 
-export interface MedicationReminderScheduleInput
-  extends MedicationScheduleDefinition {
+export interface MedicationReminderScheduleInput extends MedicationScheduleDefinition {
   /** ISO date (YYYY-MM-DD) in the patient's local timezone. */
   start_date?: string;
   /** Free-text dose (e.g. "2 قرص"); persisted in reminder metadata. */
@@ -90,9 +87,7 @@ export function buildMedicationReminderSchedule(
 
   // Canonical weekday representation ('1'..'7', Monday=1).
   if (schedule.specific_days) {
-    schedule.specific_days = normalizeSpecificDays(
-      schedule.specific_days,
-    ) as string[];
+    schedule.specific_days = normalizeSpecificDays(schedule.specific_days);
   }
 
   const times = (schedule.time_of_day ?? []).map(normalizeTimeOfDay);
@@ -173,7 +168,7 @@ export function validateDoseQuantity(value: string | null | undefined): void {
   const match = trimmed.match(/^(\d+(?:\.\d+)?)\s*(.*)$/);
   if (!match || !Number.isFinite(Number(match[1])) || Number(match[1]) <= 0) {
     throw new BadRequestException(
-      'dose quantity must be a positive number followed by a unit (e.g. "2 قرص")',
+      'dose quantity must be a positive number followed by a unit (e.g. 2 tablets)',
     );
   }
   if (match[1].length > 9 || Number(match[1]) > 10000) {
@@ -181,7 +176,7 @@ export function validateDoseQuantity(value: string | null | undefined): void {
   }
   if (!match[2].trim()) {
     throw new BadRequestException(
-      'dose quantity must include a unit (e.g. "2 قرص", "5 ml")',
+      'dose quantity must include a unit (e.g. 2 tablets, 5 ml)',
     );
   }
 }

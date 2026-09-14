@@ -40,7 +40,10 @@ function transformIntervalUnit({ value }: TransformFnParams): unknown {
  * schedule computation and must not require a persisted medication.
  */
 export class PreviewMedicationPlanScheduleDto {
-  @ApiProperty({ enum: MedicationPlanType, example: MedicationPlanType.TWICE_DAILY })
+  @ApiProperty({
+    enum: MedicationPlanType,
+    example: MedicationPlanType.TWICE_DAILY,
+  })
   @Transform(transformPlanType)
   @IsEnum(MedicationPlanType)
   plan_type: MedicationPlanType;
@@ -86,7 +89,10 @@ export class PreviewMedicationPlanScheduleDto {
   @Matches(/^([01]\d|2[0-3]):([0-5]\d)$/, { each: true })
   time_of_day?: string[];
 
-  @ApiProperty({ description: 'Cyclic medication days (1-29)', required: false })
+  @ApiProperty({
+    description: 'Cyclic medication days (1-29)',
+    required: false,
+  })
   @IsOptional()
   @IsInt()
   @Min(1)
@@ -110,7 +116,7 @@ export class PreviewMedicationPlanScheduleDto {
   start_date?: string;
 
   @ApiProperty({
-    description: 'Dose per administration, e.g. "2 قرص"',
+    description: 'Dose per administration, e.g. 2 tablets',
     required: false,
   })
   @IsOptional()

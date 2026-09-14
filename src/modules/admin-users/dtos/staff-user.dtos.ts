@@ -39,7 +39,10 @@ export const STAFF_ASSIGNABLE_ROLES: UserRole[] = [
 export const SETTABLE_USER_STATUSES = ['active', 'suspended'] as const;
 
 export class CreateStaffUserDto {
-  @ApiProperty({ description: 'Staff account email (unique)', example: 'agent@yara.example' })
+  @ApiProperty({
+    description: 'Staff account email (unique)',
+    example: 'agent@yara.example',
+  })
   @IsEmail()
   email: string;
 
@@ -47,9 +50,9 @@ export class CreateStaffUserDto {
     description: 'Staff account phone number (E.164, unique)',
     example: '+989123456789',
   })
-  @IsNotEmpty({ message: 'شماره تماس الزامی است' })
+  @IsNotEmpty({ message: 'AUTH.PHONE_REQUIRED' })
   @IsString()
-  @Matches(/^\+[1-9]\d{1,14}$/, { message: 'شماره تماس باید در قالب E.164 باشد' })
+  @Matches(/^\+[1-9]\d{1,14}$/, { message: 'AUTH.PHONE_E164_FORMAT' })
   phone_number: string;
 
   @ApiProperty({
@@ -58,20 +61,21 @@ export class CreateStaffUserDto {
     format: 'password',
     minLength: 8,
   })
-  @IsNotEmpty({ message: 'پسورد الزامی است' })
+  @IsNotEmpty({ message: 'AUTH.PASSWORD_REQUIRED' })
   @IsString()
-  @MinLength(8, { message: 'رمز عبور باید حداقل 8 کاراکتر باشد' })
-  @Matches(/[A-Z]/, { message: 'رمز عبور باید حاوی یک حرف بزرگ باشد' })
-  @Matches(/[a-z]/, { message: 'رمز عبور باید حاوی یک حرف کوچک باشد' })
-  @Matches(/[0-9]/, { message: 'رمز عبور باید حاوی یک عدد باشد' })
-  @Matches(/[\W_]/, { message: 'رمز عبور باید حاوی کاراکتر خاص باشد' })
+  @MinLength(8, { message: 'AUTH.PASSWORD_MIN_LENGTH' })
+  @Matches(/[A-Z]/, { message: 'AUTH.PASSWORD_UPPERCASE_REQUIRED' })
+  @Matches(/[a-z]/, { message: 'AUTH.PASSWORD_LOWERCASE_REQUIRED' })
+  @Matches(/[0-9]/, { message: 'AUTH.PASSWORD_DIGIT_REQUIRED' })
+  @Matches(/[\W_]/, { message: 'AUTH.PASSWORD_SPECIAL_REQUIRED' })
   password: string;
 
   @ApiProperty({
-    description: 'Staff role to provision (patient/caregiver are self-registration roles)',
+    description:
+      'Staff role to provision (patient/caregiver are self-registration roles)',
     enum: STAFF_ASSIGNABLE_ROLES,
   })
-  @IsIn(STAFF_ASSIGNABLE_ROLES, { message: 'نقش مجاز نیست' })
+  @IsIn(STAFF_ASSIGNABLE_ROLES, { message: 'AUTH.ROLE_NOT_ALLOWED' })
   role: UserRole;
 
   @ApiPropertyOptional({ description: 'Preferred UI language', example: 'fa' })
@@ -82,19 +86,29 @@ export class CreateStaffUserDto {
 }
 
 export class UpdateUserRoleDto {
-  @ApiProperty({ description: 'The new staff role', enum: STAFF_ASSIGNABLE_ROLES })
-  @IsIn(STAFF_ASSIGNABLE_ROLES, { message: 'نقش مجاز نیست' })
+  @ApiProperty({
+    description: 'The new staff role',
+    enum: STAFF_ASSIGNABLE_ROLES,
+  })
+  @IsIn(STAFF_ASSIGNABLE_ROLES, { message: 'AUTH.ROLE_NOT_ALLOWED' })
   role: UserRole;
 }
 
 export class SetUserStatusDto {
-  @ApiProperty({ description: "The account status: 'active' or 'suspended'", enum: SETTABLE_USER_STATUSES })
-  @IsIn(SETTABLE_USER_STATUSES, { message: 'وضعیت مجاز نیست' })
+  @ApiProperty({
+    description: "The account status: 'active' or 'suspended'",
+    enum: SETTABLE_USER_STATUSES,
+  })
+  @IsIn(SETTABLE_USER_STATUSES, { message: 'AUTH.STATUS_NOT_ALLOWED' })
   status: string;
 }
 
 export class ListStaffUsersQueryDto {
-  @ApiPropertyOptional({ description: 'Page size (1–100, default 50)', minimum: 1, maximum: 100 })
+  @ApiPropertyOptional({
+    description: 'Page size (1–100, default 50)',
+    minimum: 1,
+    maximum: 100,
+  })
   @IsOptional()
   @Type(() => Number)
   @Min(1)

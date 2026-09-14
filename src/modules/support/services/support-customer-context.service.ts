@@ -183,13 +183,23 @@ export class SupportCustomerContextService {
             m.patient_medication_id,
             m.custom_name ??
               (m.medication_id
-                ? `داروی #${m.medication_id.slice(0, 8)}`
-                : 'دارو'),
+                ? renderMessage(
+                    null,
+                    'notification.medication.redacted_with_id',
+                    {
+                      id: m.medication_id.slice(0, 8),
+                    },
+                  )
+                : renderMessage(null, 'notification.medication.redacted')),
           );
         }
         activeMedicationNames = activeMeds
           .slice(0, MEDICATION_NAMES_LIMIT)
-          .map((m) => nameById.get(m.patient_medication_id) ?? 'دارو');
+          .map(
+            (m) =>
+              nameById.get(m.patient_medication_id) ??
+              renderMessage(null, 'notification.medication.redacted'),
+          );
 
         // Adherence BAND from the canonical adherence projection (aggregates,
         // NEVER raw occurrence logs): completed occurrences in the window.
@@ -305,3 +315,4 @@ export class SupportCustomerContextService {
     return result;
   }
 }
+import { renderMessage } from 'src/common/i18n/message-catalog';
