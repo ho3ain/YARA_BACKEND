@@ -21,6 +21,7 @@ import { MedicationAdherenceQueryService } from '../services/medicationAdherence
 @Controller('medication-adherence')
 @UseGuards(JwtAccessGuard, RolesGuard)
 @Roles('patient', 'caregiver', 'pharmacist')
+@ApiBearerAuth('bearer')
 export class MedicationAdherenceController {
   constructor(
     private readonly analyticsService: MedicationAdherenceAnalyticsService,

@@ -23,6 +23,7 @@ import { CreateMedicationInventoryDto } from '../dto/create-medication-inventory
 @ApiTags('medication')
 @Controller('medication/my/inventory')
 @UseGuards(JwtAccessGuard, RolesGuard)
+@ApiBearerAuth('bearer')
 export class MedicationInventoryController {
   constructor(
     private readonly service: MedicationInventoryService,

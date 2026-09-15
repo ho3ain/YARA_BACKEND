@@ -18,6 +18,7 @@ import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 @ApiTags('medication')
 @Controller('medication')
 @UseGuards(JwtAccessGuard, RolesGuard)
+@ApiBearerAuth('bearer')
 export class PharmacyMedicationController {
   /**
    * Stub: pharmacy dashboard stats — temporarily disabled after refactor.

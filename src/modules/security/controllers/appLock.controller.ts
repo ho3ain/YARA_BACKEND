@@ -31,6 +31,7 @@ import { AppLockService, type AppLockState } from '../services/appLock.service';
  * needs the one-time verifier, which is single-use and expires in five minutes.
  */
 @ApiTags('account')
+@ApiBearerAuth('bearer')
 @Controller('account/app-lock')
 @UseGuards(JwtAccessGuard)
 export class AppLockController {

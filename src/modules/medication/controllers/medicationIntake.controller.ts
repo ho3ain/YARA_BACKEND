@@ -24,6 +24,7 @@ import { ListIntakeLogsQueryDto } from '../dto/list-intake-logs-query.dto';
 @ApiTags('medication')
 @Controller('medication/my')
 @UseGuards(JwtAccessGuard, RolesGuard)
+@ApiBearerAuth('bearer')
 export class MedicationIntakeController {
   constructor(
     private readonly service: MedicationIntakeService,

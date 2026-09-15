@@ -29,6 +29,7 @@ import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user
 @ApiTags('notifications')
 @Controller('notifications')
 @UseGuards(JwtAccessGuard, RolesGuard)
+@ApiBearerAuth('bearer')
 export class NotificationController {
   constructor(
     private readonly queryService: NotificationQueryService,

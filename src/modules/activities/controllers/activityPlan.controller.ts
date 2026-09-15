@@ -26,6 +26,7 @@ import { ActivityPlanService } from '../services/activityPlan.service';
 @Controller('activities/plans')
 @UseGuards(JwtAccessGuard, RolesGuard)
 @Roles('patient', 'caregiver')
+@ApiBearerAuth('bearer')
 export class ActivityPlanController {
   constructor(
     private readonly plans: ActivityPlanService,

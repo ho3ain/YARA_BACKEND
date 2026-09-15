@@ -13,6 +13,7 @@ import {
   UseGuards,
   ValidationPipe,
 } from '@nestjs/common';
+import { ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
@@ -23,6 +24,7 @@ import { UpdateConnectionPermissionsDto } from '../dto/update-connection-permiss
 /**
  * ConnectionController — Generic post-accept Connection management.
  */
+@ApiBearerAuth('bearer')
 @Controller('connections')
 @UseGuards(JwtAccessGuard)
 export class ConnectionController {

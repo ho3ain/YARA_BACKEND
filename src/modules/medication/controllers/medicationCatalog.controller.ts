@@ -25,6 +25,7 @@ import { UpdateMedicationDto } from '../dto/update-medication.dto';
 @ApiTags('medication')
 @Controller('medication/catalog')
 @UseGuards(JwtAccessGuard, RolesGuard)
+@ApiBearerAuth('bearer')
 export class MedicationCatalogController {
   constructor(private readonly catalogService: MedicationCatalogService) {}
 

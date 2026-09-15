@@ -13,6 +13,7 @@ import {
   UseGuards,
   ValidationPipe,
 } from '@nestjs/common';
+import { ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
@@ -31,6 +32,7 @@ import { Throttle } from '@nestjs/throttler';
  *
  * V1 only allows CAREGIVER connections (enforced in DTO enum + service).
  */
+@ApiBearerAuth('bearer')
 @Controller('connection-requests')
 @UseGuards(JwtAccessGuard)
 export class ConnectionRequestController {

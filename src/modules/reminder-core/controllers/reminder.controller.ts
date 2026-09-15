@@ -33,6 +33,7 @@ import { ReminderPerformanceQueryDto } from '../dto/reminder-performance-query.d
 @Controller('reminders')
 @UseGuards(JwtAccessGuard, RolesGuard)
 @Roles('patient', 'caregiver')
+@ApiBearerAuth('bearer')
 export class ReminderController {
   constructor(
     private readonly reminders: ReminderCoreService,

@@ -24,6 +24,7 @@ import { MeasurementRecordService } from '../services/MeasurementRecord.service'
 @Controller('measurement/records')
 @UseGuards(JwtAccessGuard, RolesGuard)
 @Roles('patient', 'caregiver')
+@ApiBearerAuth('bearer')
 export class MeasurementRecordController {
   constructor(
     private readonly service: MeasurementRecordService,

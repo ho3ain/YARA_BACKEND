@@ -28,6 +28,7 @@ import { PatientMedicationListQueryDto } from '../dto/patient-medication-list-qu
 @ApiTags('medication')
 @Controller('medication/my')
 @UseGuards(JwtAccessGuard, RolesGuard)
+@ApiBearerAuth('bearer')
 export class PatientMedicationController {
   constructor(
     private readonly service: PatientMedicationService,

@@ -28,6 +28,7 @@ import { ReminderSchedulerService } from '../services/reminderScheduler.service'
 @Controller('admin/reminders')
 @UseGuards(JwtAccessGuard, RolesGuard)
 @Roles(UserRole.ADMIN)
+@ApiBearerAuth('bearer')
 export class AdminControlController {
   private readonly logger = new Logger(AdminControlController.name);
 

@@ -1,6 +1,6 @@
 import { Body, Controller, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
-import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
@@ -42,6 +42,10 @@ export class DeviceRegistrationController {
     });
   }
 
+  // Only `link` is guarded — `register` is deliberately public (an installation
+  // has no account yet), so the bearer requirement is declared per method rather
+  // than per class; a class-level decorator would misdocument `register`.
+  @ApiBearerAuth('bearer')
   @UseGuards(JwtAccessGuard)
   @Post('link')
   @HttpCode(200)

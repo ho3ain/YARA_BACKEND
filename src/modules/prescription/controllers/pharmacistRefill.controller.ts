@@ -20,6 +20,7 @@ import { AuthUser } from '../../auth/decorators/user.decorator';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 
 @ApiTags('prescription')
+@ApiBearerAuth('bearer')
 @Controller('pharmacist/refills')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('pharmacist')
