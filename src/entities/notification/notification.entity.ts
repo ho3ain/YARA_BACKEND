@@ -67,6 +67,20 @@ export enum NotificationType {
 @Index(['patient_medication_id'])
 @Index(['priority'])
 @Index(['channel', 'status'])
+/**
+ * RELEASE-VERIFICATION DB-01.
+ *
+ * Declares the partial unique index `1792000000004-SupportNotificationConstraints`
+ * creates in raw SQL. It is what makes notification creation at-most-once for
+ * a given idempotency key: a NULL key opts out (hence the partial predicate),
+ * a non-NULL key can only ever produce one row. Without the declaration the
+ * CLI entity model proposes dropping it and duplicate notification dispatch
+ * becomes possible on retry.
+ */
+@Index('UQ_notification_idempotency_key', ['idempotency_key'], {
+  unique: true,
+  where: `"idempotency_key" IS NOT NULL`,
+})
 @Check(
   'CHK_notification_patient_or_system',
   '"patient_id" IS NOT NULL OR "type" IN (\'SYSTEM\', \'MARKETING\')',

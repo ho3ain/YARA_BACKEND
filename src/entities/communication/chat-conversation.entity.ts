@@ -84,6 +84,25 @@ export type ConversationType = (typeof CONVERSATION_TYPES)[number];
 @Index('IX_support_conversations_status_updated', ['status', 'updated_at'])
 @Index('IX_support_conversations_assignee_status', ['assignee_id', 'status'])
 @Index('IX_support_conversations_org_status', ['organization_id', 'status'])
+/**
+ * RELEASE-VERIFICATION DB-01.
+ *
+ * Declares the partial unique index that `1792000000000-SupportFoundation`
+ * creates in raw SQL, so the CLI entity model (`src/data-source.ts`) matches
+ * the schema the migrations actually build.
+ *
+ * Business rule: a customer may have AT MOST ONE live support ticket per
+ * category. `SupportTicketMutationsService` catches the resulting 23505
+ * (`isPgUniqueViolation(error, 'UQ_support_one_open_case')`) and turns it into
+ * the documented 409 — so if the index disappears the API stops returning 409
+ * and silently starts creating duplicate open tickets instead of failing
+ * loudly. The name and the predicate must match the migration exactly:
+ * PostgreSQL stored it quoted, therefore case-sensitively.
+ */
+@Index('UQ_support_one_open_case', ['opened_by', 'category_id'], {
+  unique: true,
+  where: `"status" IN ('NEW', 'OPEN', 'IN_PROGRESS', 'WAITING_USER') AND "deleted_at" IS NULL`,
+})
 @Check(
   'CHK_support_conversation_type',
   `"type" IN ('support_ticket', 'doctor_patient')`,

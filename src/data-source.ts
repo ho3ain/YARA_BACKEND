@@ -165,6 +165,40 @@ import {
 import { Patient } from './entities/user-profiles/patient.entity';
 import { Pharmacist } from './entities/user-profiles/pharmacist.entity';
 
+// RELEASE-VERIFICATION DB-01.
+//
+// The Operations Platform domains were missing from this registry. Because the
+// CLI DataSource builds its entity model from the explicit ENTITIES list (it
+// cannot use autoLoadEntities without booting Nest), `npm run migration:generate`
+// diffed an INCOMPLETE model against the real schema and emitted a 602-line
+// migration that DROPPED 32 constraints and 22 indexes which application code
+// actively depends on — among them:
+//
+//   UQ_support_one_open_case          (support: one open ticket per customer)
+//   UQ_support_message_dedupe         (support: OPS-047 message idempotency)
+//   UQ_support_message_seq            (support: per-ticket message ordering)
+//   UQ_notification_idempotency_key   (notification: delivery idempotency)
+//   uq_reminder_active_entity         (reminder: no duplicate active reminders)
+//   uq_reminder_occurrence_due        (reminder: no duplicate occurrences)
+//   uq_pharmacies_organization        (pharmacy: one pharmacy per organisation)
+//   CHK_users_role_allowed            (auth: role vocabulary)
+//   ck_refill_requests_status         (pharmacy: refill state machine)
+//
+// Applying that generated file would have silently destroyed idempotency,
+// cross-organisation uniqueness and the refill state machine, while the
+// services kept catching those unique-violation codes — i.e. the damage would
+// present as quietly degraded behaviour, not as an error.
+//
+// Registering the owning entities removes the false diff.
+import { Permission } from './entities/auth/permission.entity';
+import { RolePermission } from './entities/auth/role-permission.entity';
+import { UserDevice } from './entities/auth/user-device.entity';
+import { Organization } from './entities/organization/organization.entity';
+import { OrganizationMember } from './entities/organization/organization-member.entity';
+import { OrganizationStaffInvite } from './entities/organization/organization-staff-invite.entity';
+import { OrganizationUnit } from './entities/organization/organization-unit.entity';
+import { Doctor } from './entities/user-profiles/doctor.entity';
+
 dotenv.config();
 
 /**
@@ -293,6 +327,19 @@ export const ENTITIES = [
   Patient,
   Pharmacist,
   MedicalCondition,
+
+  // RELEASE-VERIFICATION DB-01 — Operations Platform domains. Registered so
+  // the CLI entity model matches the schema the migrations actually build,
+  // which is what stops `migration:generate` from proposing to drop the
+  // operations/support/reminder/pharmacy integrity constraints listed above.
+  Organization,
+  OrganizationUnit,
+  OrganizationMember,
+  OrganizationStaffInvite,
+  Permission,
+  RolePermission,
+  UserDevice,
+  Doctor,
 ];
 
 export const dataSourceOptions: DataSourceOptions = {

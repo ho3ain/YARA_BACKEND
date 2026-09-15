@@ -30,6 +30,21 @@ import { RefillRequest } from '../medication/refill-request.entity';
 @Index(['name'])
 @Index(['license_number'])
 @Index(['owner_pharmacist_id'])
+/**
+ * RELEASE-VERIFICATION DB-01.
+ *
+ * One pharmacy per organisation. `1790000000002-OrganizationFoundation` writes
+ * `CREATE UNIQUE INDEX IF NOT EXISTS UQ_pharmacies_organization` UNQUOTED, so
+ * PostgreSQL folded the identifier to lower case and that is the name actually
+ * present in the catalog. The declaration must therefore use the LOWER-CASE
+ * name: declaring it as `UQ_pharmacies_organization` would make TypeORM create
+ * a second, quoted, case-sensitive index alongside the folded one — a redundant
+ * duplicate rather than a match. Without either declaration the CLI model
+ * proposes dropping the constraint that keeps an organisation from owning two
+ * pharmacy records, which is the anchor of every pharmacy-scoped authorisation
+ * decision.
+ */
+@Index('uq_pharmacies_organization', ['organization_id'], { unique: true })
 export class Pharmacy {
   @PrimaryGeneratedColumn('uuid', {
     name: 'pharmacy_id',

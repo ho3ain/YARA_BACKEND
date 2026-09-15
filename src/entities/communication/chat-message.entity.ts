@@ -38,6 +38,31 @@ export type MessageAuthorRole = (typeof MESSAGE_AUTHOR_ROLES)[number];
 
 @Entity({ schema: 'communication', name: 'chat_messages' })
 @Index('IX_support_messages_conversation_sent', ['conversation_id', 'sent_at'])
+/**
+ * RELEASE-VERIFICATION DB-01.
+ *
+ * The two partial unique indexes `1792000000000-SupportFoundation` creates in
+ * raw SQL, declared here so the CLI entity model matches the built schema.
+ *
+ *   UQ_support_message_dedupe — the OPS-047 idempotency guarantee.
+ *     `SupportTicketMessagesService` resolves a retried Idempotency-Key by
+ *     catching this exact constraint (23505) and returning the winner row.
+ *     Without it a retried POST writes a second, duplicated message.
+ *   UQ_support_message_seq — per-ticket monotonic ordering. Without it two
+ *     concurrent replies can claim the same conversation_seq, corrupting the
+ *     transcript order the panel and the patient app both render.
+ *
+ * Both were stored quoted by the migration, so the names are case-sensitive
+ * and must be reproduced exactly.
+ */
+@Index('UQ_support_message_dedupe', ['conversation_id', 'dedupe_key'], {
+  unique: true,
+  where: `"dedupe_key" IS NOT NULL`,
+})
+@Index('UQ_support_message_seq', ['conversation_id', 'conversation_seq'], {
+  unique: true,
+  where: `"conversation_seq" IS NOT NULL`,
+})
 @Index(['sender_id'])
 @Check(
   'CHK_support_message_visibility',
