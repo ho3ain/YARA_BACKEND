@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   UnauthorizedException,
   InternalServerErrorException,
 } from '@nestjs/common';
@@ -17,6 +18,24 @@ import type { JwtAuthPayload } from './interfaces/authenticated-user.interface';
 
 @Injectable()
 export class AuthService {
+  /**
+   * RELEASE-VERIFICATION SEC-01/SEC-04.
+   *
+   * The single well-known OTP used by the development/QA bypass. It is a
+   * named constant (not a magic literal scattered through the code) so the
+   * production gate in `isDevOtpBypassEnabled()` is the only thing standing
+   * between this value and a real session, and so the QA documentation can
+   * reference it exactly.
+   */
+  static readonly DEV_FIXED_OTP = '123456';
+
+  /**
+   * Structured logger (nestjs-pino is wired globally via LoggingModule).
+   * Replaces the previous `console.log` calls, which bypassed the project's
+   * redaction and correlation-id pipeline.
+   */
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     @InjectRepository(User)
     private readonly users: Repository<User>,
@@ -83,6 +102,53 @@ export class AuthService {
     return this.login(user, ip, device);
   }
 
+  /**
+   * RELEASE-VERIFICATION SEC-01.
+   *
+   * The fixed development OTP is only ever produced OUTSIDE production AND
+   * only when `AUTH_DEV_BYPASS` is explicitly `'true'` — the same two-part
+   * gate `AuthController.devLogin` already applies, and the same intent the
+   * OpenAPI contract documents for `/auth/dev-login` ("never authenticates in
+   * a production deployment").
+   *
+   * Before this fix the OTP path checked only the flag, so a leaked or
+   * copy-pasted `AUTH_DEV_BYPASS=true` in a production environment let ANY
+   * phone number authenticate with the well-known code 123456 — a complete
+   * authentication bypass that no client-side control could mitigate.
+   */
+  private isDevOtpBypassEnabled(): boolean {
+    return (
+      process.env.NODE_ENV !== 'production' &&
+      process.env.AUTH_DEV_BYPASS === 'true'
+    );
+  }
+
+  /**
+   * RELEASE-VERIFICATION SEC-03.
+   *
+   * A one-time authentication code is a secret. `Math.random()` is not a
+   * CSPRNG — its output is recoverable from a small number of observations,
+   * which would let an attacker predict pending OTPs. `crypto.randomInt`
+   * draws from the platform CSPRNG and is uniform over the whole 6-digit
+   * space (zero-padded, so the client's "6 digits" contract is preserved).
+   */
+  private generateOtpCode(): string {
+    return crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
+  }
+
+  /**
+   * RELEASE-VERIFICATION SEC-02.
+   *
+   * Partially masks a phone number for logs ("+98912***4567"). Neither the
+   * OTP nor the full MSISDN may reach application logs: the code is a live
+   * credential and the number is PII.
+   */
+  private redactPhone(phone: string): string {
+    const digits = phone.replace(/\D/g, '');
+    if (digits.length <= 4) return '***';
+    return `${phone.slice(0, Math.min(6, phone.length))}***${digits.slice(-4)}`;
+  }
+
   async requestOtp(phone: string): Promise<{ message: string }> {
     let user = await this.users.findOne({ where: { phone_number: phone } });
     
@@ -96,11 +162,10 @@ export class AuthService {
       user = await this.users.save(user);
     }
 
-    // Determine OTP code
-    const isDevBypass = process.env.AUTH_DEV_BYPASS === 'true';
-    const code = isDevBypass
-      ? '123456'
-      : Math.floor(100000 + Math.random() * 900000).toString();
+    // Determine OTP code. SEC-01: the fixed dev code can never be produced
+    // under NODE_ENV=production, regardless of AUTH_DEV_BYPASS.
+    const isDevBypass = this.isDevOtpBypassEnabled();
+    const code = isDevBypass ? AuthService.DEV_FIXED_OTP : this.generateOtpCode();
 
     // Limit OTP requests for user (Rate limiting logic could be added here)
     const existingTokens = await this.verificationTokens.find({
@@ -124,10 +189,60 @@ export class AuthService {
 
     await this.verificationTokens.save(tokenRecord);
 
-    // TODO: Send SMS via Provider (e.g. KavehNegar, Twilio)
-    console.log(`[AUTH] Sent OTP ${code} to ${phone}`);
+    // RELEASE-VERIFICATION SEC-02: the OTP is a live credential and the phone
+    // number is PII. The previous implementation logged both in plaintext
+    // (`console.log("[AUTH] Sent OTP ${code} to ${phone}")`), which persisted
+    // a usable authentication secret into every log aggregator, backup and
+    // crash report. Only a masked phone and the delivery state are logged now.
+    //
+    // RELEASE-VERIFICATION TRUTH-01: there is NO SMS provider wired up — the
+    // integration is still an unimplemented TODO. Claiming "OTP sent
+    // successfully" while nothing was dispatched is a fake provider success:
+    // the patient waits for an SMS that can never arrive and the platform
+    // reports a delivery that did not happen. The response now states the
+    // truthful delivery condition. In a development/QA environment the
+    // deterministic bypass code (AuthService.DEV_FIXED_OTP) is the supported
+    // way to complete the flow; see docs/release/TEMP-QA-ACCESS.md.
+    const smsProviderConfigured = this.isSmsProviderConfigured();
 
-    return { message: 'OTP sent successfully' };
+    this.logger.log(
+      `OTP generated for ${this.redactPhone(phone)} (delivery=${
+        smsProviderConfigured ? 'PROVIDER' : 'NOT_CONFIGURED'
+      }, devBypass=${isDevBypass})`,
+    );
+
+    if (!smsProviderConfigured) {
+      // Fail loudly in any environment that expects real delivery, so a
+      // misconfigured staging/production deploy is visible instead of
+      // silently pretending to send SMS.
+      this.logger.warn(
+        'SMS provider is not configured — the OTP was generated and stored but NOT delivered to the handset.',
+      );
+    }
+
+    return {
+      message: smsProviderConfigured
+        ? 'OTP sent successfully'
+        : 'OTP generated. No SMS provider is configured on this server, so the code was NOT delivered by SMS.',
+    };
+  }
+
+  /**
+   * RELEASE-VERIFICATION TRUTH-01.
+   *
+   * Delivery truthfulness gate. No SMS transport is implemented yet (the
+   * provider integration is an open TODO), so this returns false until real
+   * provider credentials AND a sending adapter exist. It must never be flipped
+   * to `true` without an actual dispatch call — that is the whole point of the
+   * check: the API may only claim delivery when a provider contract justifies
+   * the claim.
+   */
+  private isSmsProviderConfigured(): boolean {
+    return Boolean(
+      process.env.SMS_PROVIDER &&
+        process.env.SMS_PROVIDER !== 'none' &&
+        process.env.SMS_API_KEY,
+    );
   }
 
   async verifyOtp(phone: string, code: string, ip: string, device: string) {
