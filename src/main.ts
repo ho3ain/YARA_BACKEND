@@ -4,6 +4,11 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import {
+  createCorsOriginCallback,
+  describeCorsDecision,
+  resolveCorsOriginsWithLogging,
+} from './config/cors-origin.policy';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -22,35 +27,30 @@ async function bootstrap() {
   //   - For dev, the value "http://localhost:3001,http://localhost:19006"
   //     covers Next.js dev server and Expo Go.
   //   - The exact match is enforced (no regex, no prefix match).
-  const allowedOrigins = (process.env.CORS_ORIGINS ?? '')
-    .split(',')
-    .map((o) => o.trim())
-    .filter(Boolean);
-
-  if (process.env.NODE_ENV === 'production' && allowedOrigins.includes('*')) {
-    throw new Error(
-      'CORS_ORIGINS=* is not allowed in production. Set an explicit allowlist.',
-    );
-  }
+  // CORSCFG-001 (RV-B017, P2): the allowlist is resolved — and the origin
+  // callback built — by the fail-closed policy in
+  // src/config/cors-origin.policy.ts. This used to be inline here as:
+  //
+  //     if (allowedOrigins.length === 0 || allowedOrigins.includes('*')) {
+  //       callback(null, true); // "Empty allowlist or explicit * (dev only)"
+  //     }
+  //
+  // which put an UNSET CORS_ORIGINS on the same branch as an explicit wildcard
+  // and allowed EVERY browser origin with `credentials: true` — the exact
+  // opposite of the comment above and of the startup banner below, which
+  // printed "(empty - reject all)". The policy now denies when nothing is
+  // configured, honours `*` only outside production, and refuses `*` at boot in
+  // production with the same message as before.
+  const corsDecision = resolveCorsOriginsWithLogging(
+    {
+      nodeEnv: process.env.NODE_ENV,
+      corsOrigins: process.env.CORS_ORIGINS,
+    },
+    logger,
+  );
 
   app.enableCors({
-    origin: (origin, callback) => {
-      // Allow non-browser (curl, server-to-server) without origin
-      if (!origin) {
-        callback(null, true);
-        return;
-      }
-      if (allowedOrigins.length === 0 || allowedOrigins.includes('*')) {
-        // Empty allowlist or explicit * (dev only): allow all
-        callback(null, true);
-        return;
-      }
-      if (allowedOrigins.includes(origin)) {
-        callback(null, true);
-        return;
-      }
-      callback(new Error(`Origin ${origin} not allowed by CORS policy`));
-    },
+    origin: createCorsOriginCallback(corsDecision),
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: [
@@ -151,8 +151,6 @@ async function bootstrap() {
   logger.log(
     `DB_SYNCHRONIZE=${process.env.DB_SYNCHRONIZE ?? 'true'} (true only allowed in Development)`,
   );
-  logger.log(
-    `CORS_ORIGINS=${allowedOrigins.length === 0 ? '(empty - reject all)' : allowedOrigins.join(',')}`,
-  );
+  logger.log(`CORS_ORIGINS=${describeCorsDecision(corsDecision)}`);
 }
 bootstrap();
