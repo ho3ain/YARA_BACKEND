@@ -149,3 +149,33 @@ export function writeJson(file, data) {
   fs.writeFileSync(file, JSON.stringify(data, null, 2));
   return file;
 }
+
+/**
+ * POST /auth/login, waiting out a 429 instead of failing on it.
+ *
+ * The login handler is throttled (100/min per tracker). The security matrix
+ * deliberately exhausts that budget in RATE-001, so a harness started within the
+ * same minute observes 429 for EVERY account and would report a bogus
+ * "all QA accounts fail to authenticate" regression. Observed for real: 10/10
+ * accounts returned 429 purely because the previous run had just finished.
+ *
+ * Honoring the server's own `retry-after` makes the harness self-healing. It
+ * never weakens an assertion — a 429 that survives every wait is still reported
+ * as a failure, and the number of waits is recorded as evidence.
+ */
+export async function loginWithBackoff(email, password, { maxWaits = 4, onWait } = {}) {
+  let waits = 0;
+  let waitedSeconds = 0;
+  for (;;) {
+    const res = await http('POST', '/auth/login', { body: { email, password } });
+    if (res.status !== 429 || waits >= maxWaits) {
+      return { ...res, throttle_waits: waits, throttle_waited_seconds: waitedSeconds };
+    }
+    const advertised = Number(res.headers?.get?.('retry-after'));
+    const seconds = Math.min(Math.max(Number.isFinite(advertised) ? advertised + 1 : 61, 1), 90);
+    waits += 1;
+    waitedSeconds += seconds;
+    if (onWait) onWait({ email, waits, seconds });
+    await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+  }
+}

@@ -38,6 +38,7 @@ import {
   connectDb,
   hashPassword,
   http,
+  loginWithBackoff,
   writeJson,
   REPO_ROOT,
 } from './lib.mjs';
@@ -375,8 +376,9 @@ async function main() {
       (await pool.query(`SELECT count(*)::int n FROM auth.users WHERE email LIKE '%yara-qa%'`)).rows[0].n);
     const sessions = {};
     for (const account of accounts) {
-      const res = await http('POST', '/auth/login', {
-        body: { email: account.email, password: PASSWORD },
+      const res = await loginWithBackoff(account.email, PASSWORD, {
+        onWait: ({ waits, seconds }) =>
+          console.log(`  [auth] login throttled for ${account.key}; honoring retry-after (wait ${waits}, ${seconds}s)`),
       });
       if (res.status !== 200 || !res.json?.access_token) {
         throw new Error(

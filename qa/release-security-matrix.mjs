@@ -17,6 +17,8 @@
  *   PRIVACY   INTERNAL support notes must never reach a customer
  *   RATE      repeated sensitive calls must eventually be throttled
  *   IDEM      a repeated idempotency key must not duplicate a write
+ *   LOCK      the server-side PIN lockout must follow the account, escalate
+ *             its cooldown, and clear only on a verified unlock
  *
  * Usage:
  *   node qa/release-security-matrix.mjs            # run
@@ -29,6 +31,7 @@ import {
   createReporter,
   forgedToken,
   http,
+  loginWithBackoff,
   tamperedToken,
   REPO_ROOT,
 } from './lib.mjs';
@@ -52,6 +55,48 @@ async function main() {
 
   console.log(`\nYARA SECURITY MATRIX — run ${manifest.run_id}`);
   console.log(`target ${manifest.base_url}  accounts=${manifest.ids.accounts.length}\n`);
+
+  // ------------------------------------------------------------- SESSIONS
+  // Access tokens live 15 minutes. A run that reuses the tokens the seeder
+  // wrote silently degrades into a wall of 401s as soon as the harness is run
+  // again later — observed for real: 23 checks failed with 401, including
+  // `admin token -> GET /auth/me`, after a rebuild and restart. That is a
+  // harness defect, not a product defect, and it would have been reported as a
+  // security regression.
+  //
+  // Re-authenticating here is therefore mandatory, and it doubles as the
+  // Stage 4 requirement that every QA account is PROVEN to work at verification
+  // time rather than assumed from a manifest written earlier.
+  console.log('--- SESSIONS: re-authenticating every seeded QA account ---');
+  const reauth = [];
+  let throttleWaits = 0;
+  for (const acct of manifest.ids.accounts) {
+    const r = await loginWithBackoff(acct.email, creds.password, {
+      onWait: ({ waits, seconds }) =>
+        console.log(`  [sessions] login throttled for ${acct.key}; honoring retry-after (wait ${waits}, ${seconds}s)`),
+    });
+    if (r.throttle_waits > 0) throttleWaits += r.throttle_waits;
+    const ok = r.status === 200 || r.status === 201;
+    if (ok && r.json?.access_token) {
+      creds.sessions[acct.key] = {
+        access_token: r.json.access_token,
+        refresh_token: r.json.refresh_token ?? creds.sessions[acct.key]?.refresh_token ?? null,
+      };
+    }
+    reauth.push({ key: acct.key, role: acct.role, status: r.status });
+  }
+  rep.expectTrue(
+    'AUTH-900',
+    'every seeded QA account authenticates through POST /auth/login at run time',
+    reauth.length === manifest.ids.accounts.length &&
+      reauth.every((r) => r.status === 200 || r.status === 201),
+    {
+      accounts: reauth.length,
+      statuses: [...new Set(reauth.map((r) => r.status))],
+      failed: reauth.filter((r) => r.status !== 200 && r.status !== 201).map((r) => r.key),
+      throttle_waits: throttleWaits,
+    },
+  );
 
   // ------------------------------------------------------------------ AUTH
   console.log('--- AUTH: unauthenticated and invalid tokens ---');
@@ -456,6 +501,97 @@ async function main() {
     'ticket creation is throttled at its documented 20/min per-route limit',
     ticketCodes.includes(429) && ticketCodes.length <= 22,
     { attempts: ticketCodes.length, statuses: [...new Set(ticketCodes)] },
+  );
+
+  // ------------------------------------------------------------------ LOCK
+  console.log('\n--- LOCK: the server-side PIN lockout follows the account ---');
+  // auth.user_security_settings carries consecutive_failures / locked_until so a
+  // re-install cannot reset a lockout. AppLockService allows FREE_ATTEMPTS = 5
+  // free guesses, then applies an exponential cooldown (30s doubling, capped at
+  // 15min). POST /account/app-lock/failure is itself throttled at 10/min, so six
+  // probes fit inside that route budget.
+  //
+  // This block runs BEFORE RATE-001, which deliberately exhausts the global
+  // 100/min limiter; anything after it would observe 429 instead of behaviour.
+  const lockTok = tok('qa.patient.a1');
+
+  rep.expectStatus(
+    'LOCK-006',
+    'app-lock state is not readable without a valid token',
+    await http('GET', '/account/app-lock'),
+    [401],
+  );
+
+  const failures = [];
+  for (let i = 0; i < 4; i += 1) {
+    failures.push(await http('POST', '/account/app-lock/failure', { token: lockTok }));
+  }
+  const fourth = failures[failures.length - 1];
+  rep.expectTrue(
+    'LOCK-001',
+    'below the threshold there is no cooldown and the countdown is honest',
+    fourth.status === 200 &&
+      fourth.json?.locked_until === null &&
+      fourth.json?.consecutive_failures === 4 &&
+      fourth.json?.attempts_left === 1,
+    { status: fourth.status, body: fourth.json },
+  );
+
+  const fifth = await http('POST', '/account/app-lock/failure', { token: lockTok });
+  const fifthUntil = fifth.json?.locked_until ? new Date(fifth.json.locked_until).getTime() : null;
+  rep.expectTrue(
+    'LOCK-002',
+    'the fifth wrong PIN locks the account with a future cooldown and no attempts left',
+    fifth.status === 200 &&
+      fifthUntil !== null &&
+      fifthUntil > Date.now() &&
+      fifth.json?.attempts_left === null,
+    { status: fifth.status, locked_until: fifth.json?.locked_until, attempts_left: fifth.json?.attempts_left },
+  );
+
+  const sixth = await http('POST', '/account/app-lock/failure', { token: lockTok });
+  const sixthUntil = sixth.json?.locked_until ? new Date(sixth.json.locked_until).getTime() : null;
+  rep.expectTrue(
+    'LOCK-003',
+    'the cooldown GROWS on the next failure (exponential backoff, not a fixed window)',
+    sixth.status === 200 &&
+      sixthUntil !== null &&
+      fifthUntil !== null &&
+      sixthUntil - Date.now() > fifthUntil - Date.now() &&
+      sixth.json?.consecutive_failures === 6,
+    { prev: fifth.json?.locked_until, next: sixth.json?.locked_until, failures: sixth.json?.consecutive_failures },
+  );
+
+  // The lockout must follow the ACCOUNT, not the device or the session. A fresh
+  // access token minted from the refresh token is what a re-installed app would
+  // hold, and it must still see the cooldown.
+  const refreshed = await http('POST', '/auth/refresh', {
+    body: { refresh_token: creds.sessions['qa.patient.a1'].refresh_token },
+  });
+  const newTok = refreshed.json?.access_token;
+  const crossSession = newTok
+    ? await http('GET', '/account/app-lock', { token: newTok })
+    : { status: 0, json: null };
+  rep.expectTrue(
+    'LOCK-005',
+    'a NEW session for the same account still sees the lockout (a re-install cannot reset it)',
+    refreshed.status === 200 &&
+      !!newTok &&
+      crossSession.status === 200 &&
+      !!crossSession.json?.locked_until &&
+      crossSession.json?.consecutive_failures === 6,
+    { refresh: refreshed.status, state: crossSession.status, locked_until: crossSession.json?.locked_until },
+  );
+
+  // A reported successful unlock is the ONLY path that clears the counter.
+  const cleared = await http('POST', '/account/app-lock/verified', { token: lockTok });
+  rep.expectTrue(
+    'LOCK-004',
+    'a verified unlock resets the counter and clears the cooldown',
+    cleared.status === 200 &&
+      cleared.json?.consecutive_failures === 0 &&
+      cleared.json?.locked_until === null,
+    { status: cleared.status, body: cleared.json },
   );
 
   // ------------------------------------------------------------------ RATE
