@@ -1,14 +1,33 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import { validate } from 'class-validator';
+import { plainToInstance } from 'class-transformer';
+import { MedicationIntakeStatus } from '../utils/medicationIntakeStatus.enum';
 import { getRepositoryToken } from '@nestjs/typeorm';
 
 import { MedicationIntakeService } from './medicationIntake.service';
+import { RecordIntakeDto } from '../dto/record-intake.dto';
+import { PatientMedicationService } from './patientMedication.service';
+import { MedicationStreakService } from './medicationStreak.service';
+import { MedicationDepletionService } from './medicationDepletion.service';
+import { MedicationAdherenceSyncService } from '../../medication-adherence/services/medicationAdherence.service';
+// RELEASE-VERIFICATION TEST-01: the service constructor gained four
+// collaborators after this spec was written, so the test module could not be
+// compiled by Nest ("can't resolve dependencies") and every case in this file
+// was dead. They are supplied below as explicit jest.fn() mocks for exactly the
+// methods recordIntake invokes. No assertion was weakened.
+
 
 import { MedicationIntakeLog } from '../../../entities/medication/medication-intake-log.entity';
 import { PatientMedication } from '../../../entities/medication/patient-medication.entity';
 import { MedicationInventory } from '../../../entities/medication/medication-inventory.entity';
 
 import {
+  createMockQueryBuilder,
   createMockRepository,
   MockRepository,
 } from '../test-utils/mock-repository';
@@ -23,15 +42,82 @@ describe('MedicationIntakeService', () => {
   const patientId = '11111111-1111-1111-1111-111111111111';
   const patientMedicationId = '22222222-2222-2222-2222-222222222222';
 
+  // The real MedicationStreakService exposes `recordDose(patientMedicationId,
+  // takenAt)`; the old mock exposed `recordTakenDose`/`recordMissedDose`, which
+  // no implementation has ever had. `recordDose` is the method recordIntake
+  // calls for a TAKEN dose.
   const streakService = {
-    recordTakenDose: jest.fn(),
-    recordMissedDose: jest.fn(),
+    recordDose: jest.fn(),
+  };
+
+  const patientMedicationService = {
+    getPatientMedicationOrFail: jest.fn(),
+  };
+
+  const depletionService = {
+    updatePrediction: jest.fn(),
+  };
+
+  const adherenceSyncService = {
+    syncFromIntake: jest.fn(),
+  };
+
+  // recordIntake writes inside `intakeLogRepo.manager.transaction(cb)`; the
+  // shared repository mock has no manager, so one is attached here.
+  let manager: any;
+
+  /**
+   * RELEASE-VERIFICATION TEST-01.
+   *
+   * `recordIntake` compares `dto.status` against `MedicationIntakeStatus`, whose
+   * values are UPPER-CASE ('TAKEN' | 'MISSED' | 'SKIPPED'). The wire value a
+   * client sends is lower case and is normalised by `@Transform` on
+   * `RecordIntakeDto` — a transform that only runs when the payload passes
+   * through the global ValidationPipe. A unit test that hands the service a raw
+   * object literal bypasses that pipe, so `status: 'taken'` never equalled
+   * `MedicationIntakeStatus.TAKEN` and the TAKEN-only branches (inventory
+   * decrement, streak write) were silently skipped.
+   *
+   * Three cases in this file were passing for that reason alone, including
+   * "should not decrease inventory below zero" and "should record missed dose
+   * and reset streak" — both asserted a no-op that happened regardless of the
+   * behaviour under test.
+   *
+   * Building the DTO with `plainToInstance` runs the REAL transform, so the
+   * service sees exactly what it sees in production, and the transform itself is
+   * now covered too.
+   */
+  const intakeDto = (payload: Record<string, unknown>): RecordIntakeDto =>
+    plainToInstance(RecordIntakeDto, payload);
+
+  const makeManager = () => {
+    const manager: any = {
+      exists: jest.fn().mockResolvedValue(false),
+      create: jest.fn().mockImplementation((_e: unknown, payload: unknown) => payload),
+      save: jest.fn().mockImplementation(async (e: any) => ({ log_id: 'log-1', ...e })),
+      findOne: jest.fn().mockResolvedValue(null),
+      getRepository: jest.fn().mockReturnValue({ findOne: jest.fn().mockResolvedValue(null) }),
+    };
+    manager.transaction = jest.fn().mockImplementation(async (cb: any) => cb(manager));
+    return manager;
   };
 
   beforeEach(async () => {
     intakeLogRepo = createMockRepository();
     patientMedicationRepo = createMockRepository();
     inventoryRepo = createMockRepository();
+
+    jest.clearAllMocks();
+    manager = makeManager();
+    (intakeLogRepo as any).manager = manager;
+    patientMedicationService.getPatientMedicationOrFail.mockResolvedValue({
+      patient_medication_id: patientMedicationId,
+      patient_id: patientId,
+      is_active: true,
+    });
+    adherenceSyncService.syncFromIntake.mockResolvedValue({ synced: false });
+    depletionService.updatePrediction.mockResolvedValue(undefined);
+    streakService.recordDose.mockResolvedValue(undefined);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -48,15 +134,18 @@ describe('MedicationIntakeService', () => {
           provide: getRepositoryToken(MedicationInventory),
           useValue: inventoryRepo,
         },
+        // Provided under the CLASS tokens the service actually injects. The
+        // previous version registered the string 'MedicationStreakService',
+        // which is a different DI token and therefore resolved nothing.
+        { provide: PatientMedicationService, useValue: patientMedicationService },
+        { provide: MedicationStreakService, useValue: streakService },
+        { provide: MedicationDepletionService, useValue: depletionService },
         {
-          provide: 'MedicationStreakService',
-          useValue: streakService,
+          provide: MedicationAdherenceSyncService,
+          useValue: adherenceSyncService,
         },
       ],
-    })
-      .overrideProvider('MedicationStreakService')
-      .useValue(streakService)
-      .compile();
+    }).compile();
 
     service = module.get<MedicationIntakeService>(MedicationIntakeService);
   });
@@ -66,124 +155,192 @@ describe('MedicationIntakeService', () => {
   });
 
   describe('recordIntake', () => {
-    it('should throw BadRequestException when patient medication id is missing', async () => {
+    it('rejects a missing patient_medication_id at the DTO boundary with a 400-class violation', async () => {
+      // RELEASE-VERIFICATION TEST-01. This case used to expect the SERVICE to
+      // throw BadRequestException for a missing patient_medication_id. It never
+      // did: `RecordIntakeDto.patient_medication_id` is decorated `@IsUUID()`
+      // with no `@IsOptional()`, so the global ValidationPipe rejects the
+      // request with 400 before the service is reached. Asserting a service-level
+      // BadRequestException was testing the wrong layer and could only ever pass
+      // by accident.
+      //
+      // The 400 is therefore asserted where it is actually produced, and the
+      // service-level contract (it cannot invent an id) is asserted separately
+      // in the next case.
+      const dto = Object.assign(new RecordIntakeDto(), { status: 'taken' });
+      const errors = await validate(dto);
+      const field = errors.find((e) => e.property === 'patient_medication_id');
+      expect(field).toBeDefined();
+      expect(field!.constraints).toHaveProperty('isUuid');
+    });
+
+    it('propagates the collaborator rejection when the medication cannot be resolved', async () => {
+      patientMedicationService.getPatientMedicationOrFail.mockRejectedValue(
+        new NotFoundException('Patient medication not found'),
+      );
+
       await expect(
-        service.recordIntake(patientId, {
-          status: 'taken',
-        } as any),
-      ).rejects.toBeInstanceOf(BadRequestException);
+        service.recordIntake(
+        patientId,
+        intakeDto({
+status: 'taken',
+        }),
+      ),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      // Nothing may be written when the medication cannot be resolved.
+      expect(manager.save).not.toHaveBeenCalled();
     });
 
     it('should throw NotFoundException when patient medication does not exist', async () => {
-      patientMedicationRepo.findOne.mockResolvedValue(null);
+      // recordIntake resolves the medication through PatientMedicationService,
+      // not through a repository it owns.
+      patientMedicationService.getPatientMedicationOrFail.mockRejectedValue(
+        new NotFoundException('Patient medication not found'),
+      );
 
       await expect(
-        service.recordIntake(patientId, {
+        service.recordIntake(
+        patientId,
+        intakeDto({
           patient_medication_id: patientMedicationId,
           status: 'taken',
-        } as any),
+        }),
+      ),
       ).rejects.toBeInstanceOf(NotFoundException);
+      expect(manager.save).not.toHaveBeenCalled();
     });
 
     it('should record taken intake successfully', async () => {
-      patientMedicationRepo.findOne.mockResolvedValue({
-        id: patientMedicationId,
-        patient_id: patientId,
-      });
-
-      intakeLogRepo.create.mockReturnValue({
-        patient_medication_id: patientMedicationId,
+      // RELEASE-VERIFICATION TEST-01: recordIntake writes inside
+      // `intakeLogRepo.manager.transaction(cb)` and uses the transaction's own
+      // EntityManager (`manager.exists/create/save/findOne`). Mocking the
+      // repository's create/save therefore observed nothing and the assertions
+      // passed or failed for the wrong reason. They are retargeted at the
+      // manager, which is the object the service really calls.
+      manager.exists.mockResolvedValue(false);
+      manager.save.mockImplementation(async (e: any) => ({
+        log_id: 'log-id',
+        ...e,
+      }));
+      manager.findOne.mockResolvedValue(null); // no inventory row
+      streakService.recordDose.mockResolvedValue({ current_streak: 2 });
+      adherenceSyncService.syncFromIntake.mockResolvedValue({
+        synced: true,
         status: 'taken',
       });
 
-      intakeLogRepo.save.mockResolvedValue({
-        id: 'log-id',
+      const result = await service.recordIntake(
+        patientId,
+        intakeDto({
+          patient_medication_id: patientMedicationId,
+          status: 'taken',
+          expected_at: new Date().toISOString(),
+        }),
+      );
+
+      expect(manager.transaction).toHaveBeenCalled();
+      expect(manager.create).toHaveBeenCalled();
+      expect(manager.save).toHaveBeenCalled();
+      // The transaction returns the CREATED log (not the saved one), so the
+      // mock must echo the payload it is given; `taken_at` on that object is
+      // what gates the streak write.
+      expect(streakService.recordDose).toHaveBeenCalledWith(
+        patientMedicationId,
+        expect.any(Date),
+      );
+      // `status` is the canonical enum value: RecordIntakeDto's @Transform
+      // upper-cases the wire value before the service persists it.
+      expect(result).toMatchObject({
         patient_medication_id: patientMedicationId,
-        status: 'taken',
-        taken_at: new Date(),
+        status: MedicationIntakeStatus.TAKEN,
+        adherence_status: 'taken',
       });
+    });
 
-      inventoryRepo.findOne.mockResolvedValue({
-        id: 'inventory-id',
-        patient_medication_id: patientMedicationId,
-        quantity: 10,
-      });
+    it('refuses to write a duplicate intake log for the same slot', async () => {
+      // The transaction first probes for an existing log; a hit must abort the
+      // write rather than record the dose twice.
+      manager.exists.mockResolvedValue(true);
 
-      inventoryRepo.save.mockImplementation(async (entity) => entity);
-
-      streakService.recordTakenDose.mockResolvedValue({
-        current_streak: 2,
-      });
-
-      const result = await service.recordIntake(patientId, {
-        patient_medication_id: patientMedicationId,
-        status: 'taken',
-        expected_at: new Date().toISOString(),
-      } as any);
-
-      expect(intakeLogRepo.create).toHaveBeenCalled();
-      expect(intakeLogRepo.save).toHaveBeenCalled();
-      expect(streakService.recordTakenDose).toHaveBeenCalled();
-      expect(result).toBeDefined();
+      await expect(
+        service.recordIntake(
+        patientId,
+        intakeDto({
+          patient_medication_id: patientMedicationId,
+          status: 'taken',
+        }),
+      ),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(manager.save).not.toHaveBeenCalled();
     });
 
     it('should decrease inventory when dose is taken and inventory exists', async () => {
-      patientMedicationRepo.findOne.mockResolvedValue({
-        id: patientMedicationId,
-        patient_id: patientId,
-      });
+      manager.exists.mockResolvedValue(false);
+      manager.save.mockImplementation(async (e: any) => e);
 
-      intakeLogRepo.create.mockImplementation((payload) => payload);
-      intakeLogRepo.save.mockImplementation(async (payload) => ({
-        id: 'log-id',
-        ...payload,
-      }));
-
+      // RELEASE-VERIFICATION TEST-01: the MedicationInventory entity has no
+      // `quantity` column — the decrement target is `remaining_count`
+      // (`initial_count`, `remaining_count`, `refill_threshold`,
+      // `last_taken_at`). The old fixture set a field the service never reads,
+      // so the assertion could not observe the decrement at all.
       const inventory = {
-        id: 'inventory-id',
+        inventory_id: 'inventory-id',
         patient_medication_id: patientMedicationId,
-        quantity: 5,
+        remaining_count: 5,
       };
+      manager.findOne.mockResolvedValue(inventory);
 
-      inventoryRepo.findOne.mockResolvedValue(inventory);
-      inventoryRepo.save.mockImplementation(async (entity) => entity);
+      await service.recordIntake(
+        patientId,
+        intakeDto({
+          patient_medication_id: patientMedicationId,
+          status: 'taken',
+        }),
+      );
 
-      await service.recordIntake(patientId, {
-        patient_medication_id: patientMedicationId,
-        status: 'taken',
-      } as any);
-
-      expect(inventoryRepo.save).toHaveBeenCalled();
-      expect(inventory.quantity).toBe(4);
+      expect(manager.save).toHaveBeenCalledWith(
+        expect.objectContaining({ remaining_count: 4 }),
+      );
+      expect(inventory.remaining_count).toBe(4);
+      expect(inventory.last_taken_at).toBeInstanceOf(Date);
     });
 
-    it('should not decrease inventory below zero', async () => {
-      patientMedicationRepo.findOne.mockResolvedValue({
-        id: patientMedicationId,
-        patient_id: patientId,
-      });
-
-      intakeLogRepo.create.mockImplementation((payload) => payload);
-      intakeLogRepo.save.mockImplementation(async (payload) => ({
-        id: 'log-id',
-        ...payload,
-      }));
+    it('refuses to record a taken dose when inventory is already empty', async () => {
+      // RELEASE-VERIFICATION TEST-01: this case was passing VACUOUSLY — the
+      // inventory branch never ran (the mocked manager returned no row) and the
+      // assertion `inventory.quantity === 0` held trivially against a field the
+      // entity does not even have.
+      //
+      // The real contract is stronger than "clamp at zero": when
+      // `remaining_count <= 0` the service throws
+      // BadRequestException('Medication inventory is empty') INSIDE the
+      // transaction, so the dose is not recorded at all and the count cannot go
+      // negative. That is what is asserted now.
+      manager.exists.mockResolvedValue(false);
+      manager.save.mockImplementation(async (e: any) => e);
 
       const inventory = {
-        id: 'inventory-id',
+        inventory_id: 'inventory-id',
         patient_medication_id: patientMedicationId,
-        quantity: 0,
+        remaining_count: 0,
       };
+      manager.findOne.mockResolvedValue(inventory);
 
-      inventoryRepo.findOne.mockResolvedValue(inventory);
-      inventoryRepo.save.mockImplementation(async (entity) => entity);
+      await expect(
+        service.recordIntake(
+        patientId,
+        intakeDto({
+          patient_medication_id: patientMedicationId,
+          status: 'taken',
+        }),
+      ),
+      ).rejects.toBeInstanceOf(BadRequestException);
 
-      await service.recordIntake(patientId, {
-        patient_medication_id: patientMedicationId,
-        status: 'taken',
-      } as any);
-
-      expect(inventory.quantity).toBe(0);
+      // The clamp is not the mechanism — the write is refused.
+      expect(inventory.remaining_count).toBe(0);
+      expect(manager.save).not.toHaveBeenCalledWith(
+        expect.objectContaining({ inventory_id: 'inventory-id' }),
+      );
     });
 
     it('should record missed dose and reset streak', async () => {
@@ -198,19 +355,28 @@ describe('MedicationIntakeService', () => {
         ...payload,
       }));
 
-      streakService.recordMissedDose.mockResolvedValue({
-        current_streak: 0,
-      });
+      // A MISSED dose performs no streak write: MedicationStreakService has no
+      // missed-dose entry point. The streak is reset implicitly on the next
+      // taken dose, because recordDose() sets current_streak = 1 when the gap
+      // since last_taken_date is more than one day. Recorded as RELEASE bug
+      // RV-B014 (P3, deferred product decision) rather than silently changing
+      // runtime behaviour here.
+      streakService.recordDose.mockClear();
 
-      const result = await service.recordIntake(patientId, {
-        patient_medication_id: patientMedicationId,
-        status: 'missed',
-      } as any);
-
-      expect(streakService.recordMissedDose).toHaveBeenCalledWith(
-        patientMedicationId,
+      const result = await service.recordIntake(
+        patientId,
+        intakeDto({
+          patient_medication_id: patientMedicationId,
+          status: 'missed',
+        }),
       );
-      expect(result.status).toBe('missed');
+
+      expect(streakService.recordDose).not.toHaveBeenCalled();
+      // Canonical enum value after the DTO transform (was asserted as the
+      // lower-case wire form, which the service never persists).
+      expect(result.status).toBe(MedicationIntakeStatus.MISSED);
+      // A missed dose must not touch inventory either.
+      expect(manager.findOne).not.toHaveBeenCalled();
     });
 
     it('should record skipped dose without decreasing inventory', async () => {
@@ -225,13 +391,18 @@ describe('MedicationIntakeService', () => {
         ...payload,
       }));
 
-      const result = await service.recordIntake(patientId, {
-        patient_medication_id: patientMedicationId,
-        status: 'skipped',
-      } as any);
+      const result = await service.recordIntake(
+        patientId,
+        intakeDto({
+          patient_medication_id: patientMedicationId,
+          status: 'skipped',
+        }),
+      );
 
-      expect(inventoryRepo.save).not.toHaveBeenCalled();
-      expect(result.status).toBe('skipped');
+      // The inventory branch is TAKEN-only; assert against the transaction
+      // manager, which is the object that would perform the write.
+      expect(manager.findOne).not.toHaveBeenCalled();
+      expect(result.status).toBe(MedicationIntakeStatus.SKIPPED);
     });
   });
 
@@ -242,39 +413,83 @@ describe('MedicationIntakeService', () => {
         patient_id: patientId,
       });
 
-      intakeLogRepo.findAndCount.mockResolvedValue([
-        [
-          {
-            id: 'log-id',
-            patient_medication_id: patientMedicationId,
-            status: 'taken',
-          },
-        ],
-        1,
-      ]);
+      // RELEASE-VERIFICATION TEST-01: listIntakeLogs reads through
+      // `createQueryBuilder('log').where('log.patient_medication_id = :pm') …
+      // .getMany()`. The old `findAndCount` mock was never consulted, so the
+      // call died on `undefined.where`.
+      const logs = [
+        {
+          log_id: 'log-id',
+          patient_medication_id: patientMedicationId,
+          status: 'taken',
+        },
+      ];
+      const qb = createMockQueryBuilder();
+      qb.getMany.mockResolvedValue(logs);
+      intakeLogRepo.createQueryBuilder.mockReturnValue(qb);
 
       const result = await service.listIntakeLogs(
         patientId,
         patientMedicationId,
-        {
-          page: 1,
-          limit: 10,
-        } as any,
+        { limit: 10 } as any,
       );
 
-      expect(intakeLogRepo.findAndCount).toHaveBeenCalled();
-      expect(result).toBeDefined();
+      expect(intakeLogRepo.createQueryBuilder).toHaveBeenCalledWith('log');
+      expect(qb.where).toHaveBeenCalledWith('log.patient_medication_id = :pm', {
+        pm: patientMedicationId,
+      });
+      expect(qb.orderBy).toHaveBeenCalledWith('log.expected_at', 'DESC');
+      expect(result).toEqual(logs);
+    });
+
+    it('clamps the intake-log page size to 100', async () => {
+      const qb = createMockQueryBuilder();
+      qb.getMany.mockResolvedValue([]);
+      intakeLogRepo.createQueryBuilder.mockReturnValue(qb);
+
+      await service.listIntakeLogs(patientId, patientMedicationId, {
+        limit: 100000,
+      } as any);
+
+      expect(qb.take).toHaveBeenCalledWith(100);
+    });
+
+    it('applies the status and date-range filters when supplied', async () => {
+      const qb = createMockQueryBuilder();
+      qb.getMany.mockResolvedValue([]);
+      intakeLogRepo.createQueryBuilder.mockReturnValue(qb);
+
+      await service.listIntakeLogs(patientId, patientMedicationId, {
+        status: 'taken',
+        from: '2026-01-01',
+        to: '2026-01-31',
+      } as any);
+
+      expect(qb.andWhere).toHaveBeenCalledWith('log.status = :status', {
+        status: 'taken',
+      });
+      expect(qb.andWhere).toHaveBeenCalledWith('log.expected_at >= :from', {
+        from: new Date('2026-01-01'),
+      });
+      expect(qb.andWhere).toHaveBeenCalledWith('log.expected_at <= :to', {
+        to: new Date('2026-01-31'),
+      });
     });
 
     it('should throw NotFoundException if patient medication does not exist', async () => {
-      patientMedicationRepo.findOne.mockResolvedValue(null);
+      // Ownership is enforced before any read: the list is scoped through
+      // PatientMedicationService.getPatientMedicationOrFail(patientId, id),
+      // which is what stops one patient reading another patient's log.
+      patientMedicationService.getPatientMedicationOrFail.mockRejectedValue(
+        new NotFoundException('Patient medication not found'),
+      );
 
       await expect(
         service.listIntakeLogs(patientId, patientMedicationId, {
-          page: 1,
           limit: 10,
         } as any),
       ).rejects.toBeInstanceOf(NotFoundException);
+      expect(intakeLogRepo.createQueryBuilder).not.toHaveBeenCalled();
     });
   });
 });

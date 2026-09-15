@@ -112,6 +112,66 @@ function sourceOf(file: string): string {
   return readFileSync(join(__dirname, file), 'utf8');
 }
 
+/**
+ * RELEASE-VERIFICATION TEST-02 (detector precision — property NOT weakened).
+ *
+ * Property 10 forbids a content controller from reaching a repository, the
+ * DataSource or the audit log directly, because that would let a route write
+ * without the service that records the write. The original check regex-matched
+ * the RAW file text, which includes comments and Swagger description strings.
+ *
+ * `content-admin.controller.ts` documents its audit-trail endpoint with the
+ * phrase "the existing AuditService rows" inside an `@ApiResponse` description,
+ * so the raw-text match reported a violation that does not exist: the
+ * controller injects only services and one scheduler (asserted separately
+ * below). Rather than delete or relax the property, the scan now runs against
+ * comment-free, string-free code, so it reports what the file DOES and not what
+ * it says. `stripNonCode` is itself pinned by the self-tests that follow, which
+ * prove the detector still flags a genuine injection.
+ */
+function stripNonCode(text: string): string {
+  let out = '';
+  let i = 0;
+  const n = text.length;
+  while (i < n) {
+    const c = text[i];
+    const next = text[i + 1];
+    // block comment
+    if (c === '/' && next === '*') {
+      const end = text.indexOf('*/', i + 2);
+      i = end === -1 ? n : end + 2;
+      continue;
+    }
+    // line comment
+    if (c === '/' && next === '/') {
+      const end = text.indexOf('\n', i + 2);
+      i = end === -1 ? n : end + 1;
+      continue;
+    }
+    // string / template literal (with escape handling)
+    if (c === '"' || c === "'" || c === '`') {
+      i += 1;
+      while (i < n) {
+        if (text[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (text[i] === c) {
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      continue;
+    }
+    out += c;
+    i += 1;
+  }
+  return out;
+}
+
+const REACHES_PERSISTENCE = /AuditService|getRepository|\.query\(|DataSource/;
+
 function moduleSources(): Array<{ path: string; text: string }> {
   const known = [
     './services/content-article.service.ts',
@@ -355,9 +415,10 @@ describe('content platform security properties', () => {
     for (const entry of moduleSources().filter((item) => item.path.includes('controllers/'))) {
       // A controller that could reach a repository or the audit log directly is a
       // route that can write without the service that records the write.
-      expect({ file: entry.path, reaches: /AuditService|getRepository|\.query\(|DataSource/.test(entry.text) }).toEqual(
-        { file: entry.path, reaches: false },
-      );
+      expect({
+        file: entry.path,
+        reaches: REACHES_PERSISTENCE.test(stripNonCode(entry.text)),
+      }).toEqual({ file: entry.path, reaches: false });
       // Every dependency is a service or a scheduler: nothing else belongs here.
       const ctor = entry.text.slice(entry.text.indexOf('constructor('), entry.text.indexOf(') {}'));
       const types = [...ctor.matchAll(/private readonly \w+: ([A-Za-z]+)/g)].map((match) => match[1]);
@@ -369,6 +430,38 @@ describe('content platform security properties', () => {
           thin: true,
         });
       }
+    }
+  });
+
+  it('10b. the persistence detector still catches a genuine violation', () => {
+    // Guards against the precision fix in property 10 silently turning the
+    // check into a no-op. Each of these is a real way a controller could bypass
+    // the service layer, and each must still be flagged.
+    const violations = [
+      'export class C { constructor(private readonly audit: AuditService) {} }',
+      'export class C { constructor(private readonly ds: DataSource) {} }',
+      "const rows = await this.repo.find(); await ds.query('SELECT 1');",
+      'const r = await this.manager.getRepository(Article);',
+      '// leading comment\nexport class C {\n  private ds: DataSource;\n}',
+    ];
+    for (const source of violations) {
+      expect({
+        source,
+        flagged: REACHES_PERSISTENCE.test(stripNonCode(source)),
+      }).toEqual({ source, flagged: true });
+    }
+
+    // And prose about the audit log must NOT be treated as code.
+    const benign = [
+      "@ApiResponse({ description: 'The article audit trail - the existing AuditService rows' })",
+      '/* uses DataSource internally in the service */ export class C {}',
+      "// do not call .query( here\nexport class C { constructor(private readonly s: FooService) {} }",
+    ];
+    for (const source of benign) {
+      expect({
+        source,
+        flagged: REACHES_PERSISTENCE.test(stripNonCode(source)),
+      }).toEqual({ source, flagged: false });
     }
   });
 

@@ -158,13 +158,24 @@ describe('ReminderOccurrenceService', () => {
     );
   });
 
+  /**
+   * claimDue() stamps the claimed rows with a fresh `claim_token` inside the
+   * transaction, then re-reads them as hydrated TypeORM entities via
+   * `manager.getRepository(...)`. The transaction mock used to supply only
+   * `query`, so the second step threw "manager.getRepository is not a function"
+   * and the atomicity of the claim was never actually asserted. Both halves are
+   * mocked now, and the token correlation between them is pinned — that
+   * correlation is what stops two workers claiming the same occurrence.
+   */
   it('claims due occurrences atomically with row locking', async () => {
     const { service, dataSource } = setup();
     const claimedOccurrence = { occurrence_id: 'o-claim' };
-    const query = jest.fn().mockResolvedValue([claimedOccurrence]);
+    const query = jest.fn().mockResolvedValue([{ occurrence_id: 'o-claim' }]);
+    const find = jest.fn().mockResolvedValue([claimedOccurrence]);
+    const getRepository = jest.fn().mockReturnValue({ find });
     dataSource.transaction.mockImplementation(
       // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return
-      (callback) => callback({ query }),
+      (callback) => callback({ query, getRepository }),
     );
 
     await expect(service.claimDue(1)).resolves.toEqual([claimedOccurrence]);
@@ -172,5 +183,25 @@ describe('ReminderOccurrenceService', () => {
       expect.stringContaining('FOR UPDATE SKIP LOCKED'),
       expect.arrayContaining([ReminderOccurrenceStatus.DUE, 1]),
     );
+
+    // The claim token written by the UPDATE is the same one used to read back.
+    const claimToken = query.mock.calls[0][1][2];
+    expect(typeof claimToken).toBe('string');
+    expect(claimToken.length).toBeGreaterThan(0);
+    expect(getRepository).toHaveBeenCalledWith(ReminderOccurrence);
+    expect(find).toHaveBeenCalledWith({ where: { claim_token: claimToken } });
+  });
+
+  it('returns an empty claim without re-reading when nothing is due', async () => {
+    const { service, dataSource } = setup();
+    const query = jest.fn().mockResolvedValue([]);
+    const getRepository = jest.fn();
+    dataSource.transaction.mockImplementation(
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return
+      (callback) => callback({ query, getRepository }),
+    );
+
+    await expect(service.claimDue(5)).resolves.toEqual([]);
+    expect(getRepository).not.toHaveBeenCalled();
   });
 });

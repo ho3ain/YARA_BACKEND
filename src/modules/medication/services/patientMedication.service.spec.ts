@@ -7,6 +7,16 @@ import {
 import { getRepositoryToken } from '@nestjs/typeorm';
 
 import { PatientMedicationService } from './patientMedication.service';
+import { DrugInteractionService } from './drugInteraction.service';
+import { MedicationAdherenceAnalyticsService } from '../../medication-adherence/services/medicationAdherenceAnalytics.service';
+// RELEASE-VERIFICATION TEST-01: the service constructor gained collaborators
+// after this spec was written, so the test module no longer matched the
+// production DI graph and every case in this file failed at compile time with
+// "Nest can't resolve dependencies". The missing providers are added below as
+// explicit jest.fn() mocks for exactly the methods the service under test
+// invokes — no permissive proxy, so a genuinely unmet expectation still fails.
+// No assertion was weakened to achieve this.
+
 
 import { PatientMedication } from '../../../entities/medication/patient-medication.entity';
 import { Medication } from '../../../entities/medication/medication.entity';
@@ -24,6 +34,8 @@ describe('PatientMedicationService', () => {
   let patientMedicationRepo: MockRepository<PatientMedication>;
   let medicationRepo: MockRepository<Medication>;
   let intakeLogRepo: MockRepository<MedicationIntakeLog>;
+  let drugInteractionService: { checkInteractionsForNewMedication: jest.Mock };
+  let adherenceAnalytics: { getPeriodSummary: jest.Mock };
 
   const patientId = '11111111-1111-1111-1111-111111111111';
   const otherPatientId = '22222222-2222-2222-2222-222222222222';
@@ -34,6 +46,8 @@ describe('PatientMedicationService', () => {
     patientMedicationRepo = createMockRepository();
     medicationRepo = createMockRepository();
     intakeLogRepo = createMockRepository();
+    drugInteractionService = { checkInteractionsForNewMedication: jest.fn().mockResolvedValue([]) };
+    adherenceAnalytics = { getPeriodSummary: jest.fn().mockResolvedValue(null) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -50,6 +64,11 @@ describe('PatientMedicationService', () => {
           provide: getRepositoryToken(MedicationIntakeLog),
           useValue: intakeLogRepo,
         },
+        { provide: DrugInteractionService, useValue: drugInteractionService },
+        {
+          provide: MedicationAdherenceAnalyticsService,
+          useValue: adherenceAnalytics,
+        },
       ],
     }).compile();
 
@@ -62,35 +81,62 @@ describe('PatientMedicationService', () => {
 
   describe('listPatientMedications', () => {
     it('should list patient medications', async () => {
+      // RELEASE-VERIFICATION TEST-01: listPatientMedications builds
+      // `createQueryBuilder('pm').leftJoinAndSelect('pm.medication','med')
+      //  .where('pm.patient_id = :patientId') … .getMany()` and returns the
+      // entity array directly (not a {items,total} page). The old mock supplied
+      // `findAndCount`, which the service never calls, so the test died on
+      // `undefined.leftJoinAndSelect`. Fixtures use the real primary key
+      // `patient_medication_id`; there is no `id` column on the table.
       const items = [
         {
-          id: patientMedicationId,
+          patient_medication_id: patientMedicationId,
           patient_id: patientId,
           medication_id: medicationId,
-          status: 'active',
+          is_active: true,
         },
       ];
-
-      patientMedicationRepo.findAndCount.mockResolvedValue([items, 1]);
+      const qb = createMockQueryBuilder();
+      qb.getMany.mockResolvedValue(items);
+      patientMedicationRepo.createQueryBuilder.mockReturnValue(qb);
 
       const result = await service.listPatientMedications(patientId, {
-        page: 1,
         limit: 10,
-      } as any);
+        offset: 0,
+      });
 
-      expect(patientMedicationRepo.findAndCount).toHaveBeenCalled();
-      expect(result).toBeDefined();
+      expect(patientMedicationRepo.createQueryBuilder).toHaveBeenCalledWith('pm');
+      expect(qb.leftJoinAndSelect).toHaveBeenCalledWith('pm.medication', 'med');
+      expect(qb.where).toHaveBeenCalledWith('pm.patient_id = :patientId', {
+        patientId,
+      });
+      expect(result).toEqual(items);
     });
 
     it('should support empty result', async () => {
-      patientMedicationRepo.findAndCount.mockResolvedValue([[], 0]);
+      const qb = createMockQueryBuilder();
+      qb.getMany.mockResolvedValue([]);
+      patientMedicationRepo.createQueryBuilder.mockReturnValue(qb);
 
       const result = await service.listPatientMedications(patientId, {
-        page: 1,
         limit: 10,
-      } as any);
+        offset: 0,
+      });
 
-      expect(result).toBeDefined();
+      expect(result).toEqual([]);
+    });
+
+    it('clamps limit and offset to the documented bounds', async () => {
+      // limit is clamped to [1,100] and offset to >= 0 — an unbounded limit
+      // would let a caller request the whole table.
+      const qb = createMockQueryBuilder();
+      qb.getMany.mockResolvedValue([]);
+      patientMedicationRepo.createQueryBuilder.mockReturnValue(qb);
+
+      await service.listPatientMedications(patientId, { limit: 100000, offset: -5 });
+
+      expect(qb.take).toHaveBeenCalledWith(100);
+      expect(qb.skip).toHaveBeenCalledWith(0);
     });
   });
 
@@ -132,32 +178,63 @@ describe('PatientMedicationService', () => {
 
   describe('ensureActiveMedicationIsNotDuplicate', () => {
     it('should not throw when no active duplicate exists', async () => {
-      patientMedicationRepo.findOne.mockResolvedValue(null);
+      // Duplicate detection is a QueryBuilder existence probe scoped to
+      // (patient_id, medication_id, is_active = true).
+      const qb = createMockQueryBuilder();
+      qb.getExists.mockResolvedValue(false);
+      patientMedicationRepo.createQueryBuilder.mockReturnValue(qb);
 
       await expect(
         service.ensureActiveMedicationIsNotDuplicate(patientId, medicationId),
       ).resolves.toBeUndefined();
+
+      expect(qb.where).toHaveBeenCalledWith('pm.patient_id = :patientId', {
+        patientId,
+      });
+      expect(qb.andWhere).toHaveBeenCalledWith('pm.is_active = true');
     });
 
     it('should throw ConflictException when active duplicate exists', async () => {
-      patientMedicationRepo.findOne.mockResolvedValue({
-        id: patientMedicationId,
-        patient_id: patientId,
-        medication_id: medicationId,
-        status: 'active',
-      });
+      const qb = createMockQueryBuilder();
+      qb.getExists.mockResolvedValue(true);
+      patientMedicationRepo.createQueryBuilder.mockReturnValue(qb);
 
       await expect(
         service.ensureActiveMedicationIsNotDuplicate(patientId, medicationId),
       ).rejects.toBeInstanceOf(ConflictException);
     });
+
+    it('excludes the row itself when an excludePatientMedicationId is supplied', async () => {
+      // Without the exclusion, re-saving an unchanged active medication would
+      // be reported as a duplicate of itself.
+      const qb = createMockQueryBuilder();
+      qb.getExists.mockResolvedValue(false);
+      patientMedicationRepo.createQueryBuilder.mockReturnValue(qb);
+
+      await service.ensureActiveMedicationIsNotDuplicate(
+        patientId,
+        medicationId,
+        patientMedicationId,
+      );
+
+      expect(qb.andWhere).toHaveBeenCalledWith(
+        'pm.patient_medication_id != :excludeId',
+        { excludeId: patientMedicationId },
+      );
+    });
   });
 
   describe('addPatientMedication', () => {
-    it('should throw BadRequestException when medication_id is missing', async () => {
+    it('should throw ConflictException when neither medication_id nor custom_name is provided', async () => {
+      // RELEASE-VERIFICATION TEST-01: the service rejects an empty payload with
+      // ConflictException('Either medication_id or custom_name must be
+      // provided'), not BadRequestException. The catalog-vs-custom branch is a
+      // resource-shape conflict in this codebase's error vocabulary; asserting
+      // BadRequestException here was encoding a contract the service never had.
       await expect(
         service.addPatientMedication(patientId, {} as any),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(patientMedicationRepo.save).not.toHaveBeenCalled();
     });
 
     it('should throw NotFoundException when medication catalog item does not exist', async () => {
@@ -172,55 +249,93 @@ describe('PatientMedicationService', () => {
 
     it('should create patient medication successfully', async () => {
       medicationRepo.findOne.mockResolvedValue({
-        id: medicationId,
+        medication_id: medicationId,
         name: 'Metformin',
       });
 
-      patientMedicationRepo.findOne.mockResolvedValue(null);
+      // The duplicate probe runs through a QueryBuilder existence check.
+      const qb = createMockQueryBuilder();
+      qb.getExists.mockResolvedValue(false);
+      patientMedicationRepo.createQueryBuilder.mockReturnValue(qb);
+
+      // No interaction warnings for this combination.
+      drugInteractionService.checkInteractionsForNewMedication.mockResolvedValue([]);
 
       const created = {
         patient_id: patientId,
         medication_id: medicationId,
-        status: 'active',
+        is_active: true,
       };
-
-      const saved = {
-        id: patientMedicationId,
-        ...created,
-      };
+      const saved = { patient_medication_id: patientMedicationId, ...created };
 
       patientMedicationRepo.create.mockReturnValue(created);
       patientMedicationRepo.save.mockResolvedValue(saved);
 
       const result = await service.addPatientMedication(patientId, {
         medication_id: medicationId,
-        dosage: '500mg',
-        instructions: 'After meal',
       } as any);
 
-      expect(patientMedicationRepo.create).toHaveBeenCalled();
+      // Catalog lookup is by the real primary key.
+      expect(medicationRepo.findOne).toHaveBeenCalledWith({
+        where: { medication_id: medicationId },
+      });
+      expect(drugInteractionService.checkInteractionsForNewMedication).toHaveBeenCalledWith(
+        patientId,
+        medicationId,
+      );
+      // The persisted entity carries the documented defaults, notably
+      // condition_state 'CATALOG' for a catalog-sourced medication.
+      expect(patientMedicationRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          patient_id: patientId,
+          medication_id: medicationId,
+          is_active: true,
+          condition_state: 'CATALOG',
+        }),
+      );
       expect(patientMedicationRepo.save).toHaveBeenCalledWith(created);
-      expect(result).toEqual(saved);
+      // The response envelope is { medication, interactionWarnings } — the
+      // caller (mobile + panel) reads `medication`, not the bare entity.
+      expect(result).toEqual({ medication: saved, interactionWarnings: [] });
     });
 
-    it('should prevent duplicate active medication', async () => {
+    it('should refuse a HIGH severity interaction before persisting', async () => {
       medicationRepo.findOne.mockResolvedValue({
-        id: medicationId,
+        medication_id: medicationId,
         name: 'Metformin',
       });
-
-      patientMedicationRepo.findOne.mockResolvedValue({
-        id: patientMedicationId,
-        patient_id: patientId,
-        medication_id: medicationId,
-        status: 'active',
-      });
+      const qb = createMockQueryBuilder();
+      qb.getExists.mockResolvedValue(false);
+      patientMedicationRepo.createQueryBuilder.mockReturnValue(qb);
+      drugInteractionService.checkInteractionsForNewMedication.mockResolvedValue([
+        { severity: 'HIGH' },
+      ]);
 
       await expect(
         service.addPatientMedication(patientId, {
           medication_id: medicationId,
         } as any),
       ).rejects.toBeInstanceOf(ConflictException);
+      // A severe interaction must stop the write entirely.
+      expect(patientMedicationRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('should prevent duplicate active medication', async () => {
+      medicationRepo.findOne.mockResolvedValue({
+        medication_id: medicationId,
+        name: 'Metformin',
+      });
+
+      const qb = createMockQueryBuilder();
+      qb.getExists.mockResolvedValue(true);
+      patientMedicationRepo.createQueryBuilder.mockReturnValue(qb);
+
+      await expect(
+        service.addPatientMedication(patientId, {
+          medication_id: medicationId,
+        } as any),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(patientMedicationRepo.save).not.toHaveBeenCalled();
     });
   });
 
@@ -295,63 +410,128 @@ describe('PatientMedicationService', () => {
   });
 
   describe('getMedicationAdherence', () => {
-    it('should calculate adherence based on expected_at', async () => {
+    it('should map the adherence analytics summary onto the API envelope', async () => {
+      // RELEASE-VERIFICATION TEST-01: adherence is no longer computed inline
+      // from intake logs. `getMedicationAdherence` delegates to
+      // MedicationAdherenceAnalyticsService.getPeriodSummary and maps the
+      // result, so mocking `intakeLogRepo.createQueryBuilder` no longer
+      // exercises anything. The old assertion
+      // `expect(JSON.stringify(result)).toContain('50')` (left in the file with
+      // a Persian "make this more precise" note) was also not a contract check.
+      // Both are replaced with the exact documented mapping.
       patientMedicationRepo.findOne.mockResolvedValue({
-        id: patientMedicationId,
+        patient_medication_id: patientMedicationId,
         patient_id: patientId,
         medication_id: medicationId,
       });
 
-      const qb = createMockQueryBuilder();
-
-      qb.getMany.mockResolvedValue([
-        {
-          id: 'log-1',
-          patient_medication_id: patientMedicationId,
-          expected_at: new Date('2026-01-01T08:00:00.000Z'),
-          taken_at: new Date('2026-01-01T08:05:00.000Z'),
-          status: 'taken',
-        },
-        {
-          id: 'log-2',
-          patient_medication_id: patientMedicationId,
-          expected_at: new Date('2026-01-02T08:00:00.000Z'),
-          taken_at: null,
-          status: 'missed',
-        },
-      ]);
-
-      intakeLogRepo.createQueryBuilder.mockReturnValue(qb);
+      adherenceAnalytics.getPeriodSummary.mockResolvedValue({
+        patient_medication_id: patientMedicationId,
+        total: 2,
+        taken: 1,
+        late: 0,
+        missed: 1,
+        skipped: 0,
+        pending: 0,
+        score: 50,
+        current_streak: 0,
+        level: 'MEDIUM',
+      });
 
       const result = await service.getMedicationAdherence(
         patientId,
         patientMedicationId,
       );
 
-      expect(intakeLogRepo.createQueryBuilder).toHaveBeenCalled();
-      expect(result).toBeDefined();
-
-      // بسته به response shape سرویس خودت، این بخش را دقیق‌تر کن
-      expect(JSON.stringify(result)).toContain('50');
+      expect(adherenceAnalytics.getPeriodSummary).toHaveBeenCalledWith(
+        patientMedicationId,
+        expect.any(Date),
+        expect.any(Date),
+      );
+      expect(result).toEqual({
+        period_days: 30,
+        total_logs: 2,
+        taken: 1,
+        late: 0,
+        missed: 1,
+        skipped: 0,
+        pending: 0,
+        adherence_rate: 50,
+        adherence_status: 'MEDIUM',
+        risk_level: 'HIGH', // score 50 < 60
+      });
     });
 
     it('should return zero adherence when there are no expected doses', async () => {
       patientMedicationRepo.findOne.mockResolvedValue({
-        id: patientMedicationId,
+        patient_medication_id: patientMedicationId,
         patient_id: patientId,
       });
 
-      const qb = createMockQueryBuilder();
-      qb.getMany.mockResolvedValue([]);
-
-      intakeLogRepo.createQueryBuilder.mockReturnValue(qb);
+      adherenceAnalytics.getPeriodSummary.mockResolvedValue({
+        total: 0,
+        taken: 0,
+        late: 0,
+        missed: 0,
+        skipped: 0,
+        pending: 0,
+        score: 0,
+        level: 'LOW',
+      });
 
       const result = await service.getMedicationAdherence(
         patientId,
         patientMedicationId,
       );
 
-      expect(result).toBeDefined();
+      expect(result).toMatchObject({
+        total_logs: 0,
+        adherence_rate: 0,
+        risk_level: 'HIGH',
+      });
+    });
+
+    it.each([
+      [95, 'LOW'],
+      [80, 'LOW'],
+      [79, 'MEDIUM'],
+      [60, 'MEDIUM'],
+      [59, 'HIGH'],
+      [0, 'HIGH'],
+    ])('derives risk_level %s from adherence score %i', async (score, expected) => {
+      patientMedicationRepo.findOne.mockResolvedValue({
+        patient_medication_id: patientMedicationId,
+        patient_id: patientId,
+      });
+      adherenceAnalytics.getPeriodSummary.mockResolvedValue({
+        total: 1,
+        taken: 1,
+        late: 0,
+        missed: 0,
+        skipped: 0,
+        pending: 0,
+        score,
+        level: 'X',
+      });
+
+      const result = await service.getMedicationAdherence(
+        patientId,
+        patientMedicationId,
+      );
+
+      expect(result.risk_level).toBe(expected);
+    });
+
+    it('rejects a non-numeric days parameter with BadRequestException', async () => {
+      patientMedicationRepo.findOne.mockResolvedValue({
+        patient_medication_id: patientMedicationId,
+        patient_id: patientId,
+      });
+
+      await expect(
+        service.getMedicationAdherence(patientId, patientMedicationId, 'abc' as any),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(adherenceAnalytics.getPeriodSummary).not.toHaveBeenCalled();
     });
 
     it('should throw NotFoundException if patient medication does not belong to patient', async () => {

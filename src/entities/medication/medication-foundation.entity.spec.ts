@@ -33,7 +33,17 @@ describe('Medication foundation entity contracts', () => {
         item.name === 'UQ_patient_medications_active',
     );
     expect(index?.unique).toBe(true);
-    expect(index?.where).toBe('"is_active" = true');
+    // The predicate was widened by migration 1787596800000-Phase3MedicationUpdates
+    // to exclude rows with no catalog medication. A PatientMedication may point
+    // at a free-text custom medication (medication_id NULL), and those rows are
+    // deliberately outside the "one active per pair" guarantee. The entity and
+    // the applied migration agree; this assertion previously pinned the
+    // pre-Phase-3 predicate.
+    expect(index?.where).toBe('"is_active" = true AND "medication_id" IS NOT NULL');
+    // getMetadataArgsStorage() exposes the decorator arguments, where an
+    // index's `columns` are the given property names (strings), not resolved
+    // ColumnMetadata objects.
+    expect(index?.columns).toEqual(['patient_id', 'medication_id']);
   });
 
   it('enforces canonical ordered DrugInteraction pairs', () => {

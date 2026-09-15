@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { PatientSymptom } from '../../../entities/tracking/patient-symptom.entity';
 import { PatientHealthLog } from '../../../entities/tracking/patient-health-log.entity';
@@ -13,12 +14,15 @@ describe('SymptomLegacyMappingService', () => {
     existingLog?: SymptomLog | null;
     plan?: SymptomPlan | null;
     patient?: Patient | null;
+    // reconcileHealthLogMood() loads the PatientHealthLog first and rejects an
+    // unknown id, so the fixture has to be able to supply one.
+    healthLog?: Partial<PatientHealthLog> | null;
   }) => {
     const legacyRepo = {
       findOne: jest.fn(async () => overrides.legacy ?? null),
     };
     const healthRepo = {
-      findOne: jest.fn(async () => null),
+      findOne: jest.fn(async () => overrides.healthLog ?? null),
     };
     const planRepo = {
       findOne: jest.fn(async () => overrides.plan ?? null),
@@ -147,9 +151,43 @@ describe('SymptomLegacyMappingService', () => {
   });
 
   it('quarantines PatientHealthLog.mood that is a free-text label', async () => {
-    const { service } = buildService({});
+    const { service } = buildService({
+      healthLog: { health_log_id: 'hl-1', mood: 'good' } as Partial<PatientHealthLog>,
+    });
     const result = await service.reconcileHealthLogMood('hl-1');
     expect(result.status).toBe('quarantined');
+    // The legacy label is never guessed into a numeric score.
     expect(result.mood_score).toBeNull();
+    expect(result.reason).toMatch(/cannot be deterministically mapped/);
+  });
+
+  it('quarantines an unmappable mood label rather than inventing a score', async () => {
+    for (const mood of ['bad', 'okay', 'خیلی خوب', 'MIXED', 'n/a']) {
+      const { service } = buildService({
+        healthLog: { health_log_id: 'hl-1', mood } as Partial<PatientHealthLog>,
+      });
+      const result = await service.reconcileHealthLogMood('hl-1');
+      expect({ mood, status: result.status, score: result.mood_score }).toEqual({
+        mood,
+        status: 'quarantined',
+        score: null,
+      });
+    }
+  });
+
+  it('maps a genuinely absent mood to ok/null without quarantining', async () => {
+    const { service } = buildService({
+      healthLog: { health_log_id: 'hl-1', mood: null } as Partial<PatientHealthLog>,
+    });
+    const result = await service.reconcileHealthLogMood('hl-1');
+    expect(result.status).toBe('ok');
+    expect(result.mood_score).toBeNull();
+  });
+
+  it('rejects an unknown PatientHealthLog id instead of reporting a mapping result', async () => {
+    const { service } = buildService({});
+    await expect(service.reconcileHealthLogMood('missing')).rejects.toThrow(
+      /PatientHealthLog missing not found/,
+    );
   });
 });

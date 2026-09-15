@@ -27,14 +27,27 @@ describe('SymptomPlanService — Epic 8 canonical contract', () => {
         ...value,
         plan_id: 'plan-1',
       })),
+      // createPlan() reads the plan back through findOne(planId), which
+      // queries by plan_id only. Deriving patient_id from the `where` clause
+      // (as this mock used to) produced undefined, because that column is
+      // never part of the lookup. Return the persisted row instead.
       findOne: jest.fn(async ({ where }: any) => ({
         plan_id: where.plan_id,
-        patient_id: where.patient_id,
+        patient_id: 'p1',
+        created_by_user_id: 'u1',
         active: true,
         frequency_type: SymptomFrequencyType.DAILY,
+        items: [],
       })),
     };
-    const itemRepo = { save: jest.fn(async (v) => v) };
+    // ensureReminder() reads the plan's items to embed the symptom list into
+    // the reminder metadata, so the repo needs `find` as well as `save`.
+    const itemRepo = {
+      save: jest.fn(async (v) => v),
+      find: jest.fn(async () => [
+        { symptom_id: 's1', symptom: { name: 'Headache' } },
+      ]),
+    };
     const linkRepo = {
       findOne: jest.fn().mockResolvedValue(null),
       create: jest.fn((value: SymptomReminderLink) => value),
@@ -54,10 +67,14 @@ describe('SymptomPlanService — Epic 8 canonical contract', () => {
         release: jest.fn(),
         manager: {
           create: (Entity: any, value: any) => ({ ...value }),
-          save: jest.fn(async (_e: any, v: any) => ({
-            plan_id: 'plan-1',
-            ...v,
-          })),
+          // createPlan() calls save(plan) with ONE argument for the plan and
+          // save(SymptomPlanItem, items) with TWO for the items. The previous
+          // single-shape mock silently dropped every plan field on the
+          // one-argument call, so ensureReminder() received a plan with no
+          // frequency_type. Both arities are honoured now.
+          save: jest.fn(async (a: any, b?: any) =>
+            b === undefined ? { plan_id: 'plan-1', ...a } : b,
+          ),
         },
       }),
     };

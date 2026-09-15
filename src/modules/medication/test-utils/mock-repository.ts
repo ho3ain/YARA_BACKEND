@@ -52,6 +52,12 @@ export const createMockQueryBuilder = () => {
     getOne: jest.fn(),
     getMany: jest.fn(),
     getManyAndCount: jest.fn(),
+    // RELEASE-VERIFICATION TEST-01: the catalog/adherence services deduplicate
+    // through `qb.getExists()`. Without it the shared builder returned a mock
+    // that could not stand in for the real QueryBuilder, so every spec using it
+    // failed with "Cannot read properties of undefined".
+    getExists: jest.fn(),
+    getCount: jest.fn(),
     getRawOne: jest.fn(),
     getRawMany: jest.fn(),
     update: jest.fn().mockReturnThis(),

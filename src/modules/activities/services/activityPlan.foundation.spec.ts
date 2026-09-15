@@ -31,8 +31,16 @@ describe('ActivityPlanService canonical reminder integration', () => {
     const service = new ActivityPlanService(
       planRepo as unknown as Repository<ActivityPlan>,
       linkRepo as unknown as Repository<ActivityReminderLink>,
+      // ensureReminder() reads the template to embed offline metadata
+      // (title / metric_type / unit) into the reminder's schedule_config.
       {
         exist: jest.fn().mockResolvedValue(true),
+        findOne: jest.fn().mockResolvedValue({
+          id: 't1',
+          name: 'Daily walk',
+          metric_type: 'completion',
+          default_unit: 'min',
+        }),
       } as unknown as Repository<ActivityTemplate>,
       reminder as unknown as ReminderCoreService,
       new ActivitySubjectService(),
@@ -52,7 +60,18 @@ describe('ActivityPlanService canonical reminder integration', () => {
       expect.objectContaining({
         patient_id: 'p1',
         entity_type: 'activity_plan',
-        schedule_config: { type: 'daily', times: ['08:00', '20:00'] },
+        schedule_config: {
+          type: 'daily',
+          times: ['08:00', '20:00'],
+          // ensureReminder() embeds the template's display metadata so the
+          // client can render the reminder offline without a follow-up fetch.
+          metadata: {
+            title: 'Daily walk',
+            metric_type: 'completion',
+            unit: 'min',
+            template_id: 't1',
+          },
+        },
       }),
     );
     expect(linkRepo.save).toHaveBeenCalledTimes(1);
