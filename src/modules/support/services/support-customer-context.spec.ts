@@ -223,6 +223,58 @@ describe('SupportCustomerContextService (OPS-045)', () => {
     expect(ctx.care_summary?.adherence_band).toBeNull();
   });
 
+  /**
+   * REGRESSION — release verification FIX-11 (was an HTTP 500 in production
+   * code paths). A customer WITH a patient profile but WITHOUT any active
+   * medication made the adherence aggregate expand `IN (:...ids)` from an
+   * empty array to a literal `IN ()`, which PostgreSQL rejects:
+   *   QueryFailedError: syntax error at or near ")"
+   * so GET /support/tickets/:ticket_id/customer-context returned 500
+   * INTERNAL_ERROR for every such customer. The aggregate must not be issued
+   * at all, and the band must stay the honest unknown (null).
+   */
+  it('patient with NO active medications → no adherence query, honest null band (was HTTP 500)', async () => {
+    const { service, actor, adherence } = setup({
+      careAllowed: true,
+      activeMeds: [],
+    });
+    const spy = jest.spyOn(adherence, 'createQueryBuilder');
+
+    const ctx = await service.getCustomerContext(actor, 't-1', 'ticket_id');
+
+    expect(spy).not.toHaveBeenCalled();
+    expect(ctx.care_summary?.adherence_band).toBeNull();
+    expect(ctx.care_summary?.active_medication_names).toEqual([]);
+    expect(ctx.product_state).toEqual({
+      active_medication_count: 0,
+      active_plan_flag: false,
+    });
+  });
+
+  it('the adherence aggregate NEVER receives an empty id list (no `IN ()` SQL)', async () => {
+    const captured: Array<Record<string, unknown>> = [];
+    const { service, actor, adherence } = setup({ careAllowed: true });
+    const original = adherence.createQueryBuilder.bind(adherence);
+    adherence.createQueryBuilder = () => {
+      const qb = original();
+      const innerWhere = qb.where;
+      qb.where = (sql: string, params?: Record<string, unknown>) => {
+        if (params) captured.push(params);
+        return innerWhere.call(qb, sql, params);
+      };
+      return qb;
+    };
+
+    await service.getCustomerContext(actor, 't-1', 'ticket_id');
+
+    expect(captured.length).toBeGreaterThan(0);
+    for (const params of captured) {
+      for (const value of Object.values(params)) {
+        if (Array.isArray(value)) expect(value.length).toBeGreaterThan(0);
+      }
+    }
+  });
+
   it('customer without a patient profile → truthful empty context', async () => {
     const { service, actor } = setup({ careAllowed: true, patient: null });
     const ctx = await service.getCustomerContext(actor, 't-1', 'ticket_id');

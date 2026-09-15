@@ -204,15 +204,25 @@ export class SupportCustomerContextService {
         // Adherence BAND from the canonical adherence projection (aggregates,
         // NEVER raw occurrence logs): completed occurrences in the window.
         const since = new Date(Date.now() - ADHERENCE_WINDOW_DAYS * 86_400_000);
-        const bands = await this.adherence
-          .createQueryBuilder('a')
-          .select('a.status', 'status')
-          .addSelect('count(*)', 'n')
-          .where('a.patient_medication_id IN (:...ids)', { ids: medIds })
-          .andWhere('a.expected_at >= :since', { since })
-          .andWhere("a.status::text <> 'pending'")
-          .groupBy('a.status')
-          .getRawMany<{ status: string; n: string }>();
+        // FIX: guard the empty id list. TypeORM expands `IN (:...ids)` from an
+        // empty array to a literal `IN ()`, which PostgreSQL rejects with
+        // "syntax error at or near ")"" — every customer-context request for a
+        // customer without active medications failed with HTTP 500. No active
+        // medications means no occurrences in the window, so the band stays the
+        // honest unknown (null) that the `completed === 0` branch below already
+        // produces; behaviour for non-empty lists is unchanged.
+        const bands =
+          medIds.length > 0
+            ? await this.adherence
+                .createQueryBuilder('a')
+                .select('a.status', 'status')
+                .addSelect('count(*)', 'n')
+                .where('a.patient_medication_id IN (:...ids)', { ids: medIds })
+                .andWhere('a.expected_at >= :since', { since })
+                .andWhere("a.status::text <> 'pending'")
+                .groupBy('a.status')
+                .getRawMany<{ status: string; n: string }>()
+            : [];
         let completed = 0;
         let positive = 0;
         for (const row of bands) {
