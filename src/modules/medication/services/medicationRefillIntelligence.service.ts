@@ -26,6 +26,18 @@ export class MedicationRefillIntelligenceService {
       return;
     }
 
+    // RV-B015 (P2): a refill that has already been requested must not generate
+    // another "you are running low" reminder. The per-intake path
+    // (MedicationDepletionService.updatePrediction) already skipped the whole
+    // evaluation when `refill_in_progress` was set, but this method is also
+    // reached directly by MedicationRefillScheduler -> evaluateAll() every six
+    // hours, which did not apply that guard. A patient who had an open refill
+    // request therefore kept receiving refill reminders. Guarding here covers
+    // every caller and mirrors the existing per-intake behaviour exactly.
+    if (inventory.refill_in_progress) {
+      return;
+    }
+
     const shouldTrigger = this.policy.shouldTriggerRefill(
       inventory.depletion_estimated_at,
     );
