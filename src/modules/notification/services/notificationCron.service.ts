@@ -9,6 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import { Notification } from '../../../entities/notification/notification.entity';
 import { NotificationAttempt } from '../../../entities/notification/notification-attempt.entity';
 import { NOTIFICATION_QUEUE, NotificationJobs } from '../queues/notification.queue';
+import { NotificationChannel } from '../enums/notification-channel.enum';
 
 /**
  * Notification Cron Service (NOT-005, NEW-01).
@@ -16,7 +17,9 @@ import { NOTIFICATION_QUEUE, NotificationJobs } from '../queues/notification.que
  * Recovery sweep for stuck notifications:
  *   - Notifications in PENDING for too long are re-enqueued. The
  *     Notification.idempotency_key (set by the Creator) prevents
- *     duplicate processing on the worker side.
+ *     duplicate processing on the worker side. The `in_app` channel is
+ *     excluded: it has no provider and stays PENDING until it is read,
+ *     so it is never "stuck".
  *   - Stale CLAIMED attempts (claim_expires_at < NOW) are released.
  *
  * The cron MUST NOT race with the Worker. The atomic claim
@@ -52,9 +55,25 @@ export class NotificationCronService {
     );
 
     // 1. Find stuck PENDING notifications.
+    //
+    // FIX: exclude the in_app channel. An in-app notification is PENDING BY
+    // DESIGN — NotificationCreatorService persists it with status=PENDING and
+    // deliberately does NOT enqueue it, because there is no provider to call;
+    // it stays pending until the user reads it. Sweeping it as "stuck"
+    // re-enqueued it every cycle, the worker then rejected it with
+    // "IN_APP notifications do not require provider dispatch", the status never
+    // changed, and the next sweep picked it up again — an endless loop that
+    // produced permanent ERROR-level log noise and, because the recovery jobs
+    // are added with attempts=5 and removeOnFail=false, an ever-growing pile of
+    // failed jobs in Redis. Worse, it blinded the sweep itself: a control whose
+    // purpose is to surface genuinely stuck SMS/EMAIL/PUSH deliveries cannot do
+    // that while it is busy re-enqueueing rows that were never meant to move.
     const stuck = await this.notificationRepository
       .createQueryBuilder('n')
       .where('n.status = :status', { status: 'pending' })
+      .andWhere('n.channel <> :inApp', {
+        inApp: NotificationChannel.IN_APP,
+      })
       .andWhere('n.created_at < :stuckBefore', { stuckBefore })
       .take(this.WORKER_BATCH)
       .getMany();
