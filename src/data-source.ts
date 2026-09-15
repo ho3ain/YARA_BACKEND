@@ -40,6 +40,8 @@
  */
 import 'reflect-metadata';
 import * as dotenv from 'dotenv';
+import { readdirSync } from 'fs';
+import { join } from 'path';
 import { DataSource, DataSourceOptions } from 'typeorm';
 
 import { ProgressPdfExportJob } from './modules/progress/entities/progress-pdf-export-job.entity';
@@ -342,6 +344,45 @@ export const ENTITIES = [
   Doctor,
 ];
 
+/**
+ * MIGCFG-001 (RV-B020, P1) — the migration list must contain MIGRATIONS.
+ *
+ * THE BUG
+ * -------
+ * This file used to declare:
+ *
+ *     migrations: [__dirname + '/migrations/*.{ts,js}']
+ *
+ * `src/migrations/` also contains `support-role-permissions.db.spec.ts` — a
+ * Jest spec that legitimately lives next to the migration it verifies. The glob
+ * matched it, so the TypeORM CLI `require`d it while discovering migrations and
+ * the top-level `describe(...)` call executed outside a Jest runtime:
+ *
+ *     Error during migration run:
+ *     ReferenceError: describe is not defined
+ *         at Object.<anonymous> (src/migrations/support-role-permissions.db.spec.ts:52:41)
+ *         at tryToRequire (node_modules/src/util/ImportUtils.ts:22:17)
+ *
+ * Result: `npm run migration:run` aborted BEFORE applying anything, on every
+ * checkout. A fresh deployment could not be initialised at all — 39 real
+ * migrations, 0 applied, 0 tables created — and `migration:revert` /
+ * `migration:show` / `migration:generate` shared the same failure.
+ *
+ * THE FIX
+ * -------
+ * Enumerate the directory and exclude Jest test files, keeping the spec where
+ * it belongs (next to its migration) and keeping every real migration in the
+ * list. Sorted so discovery order is deterministic regardless of the
+ * filesystem's readdir order.
+ */
+const MIGRATIONS_DIR = join(__dirname, 'migrations');
+const TEST_FILE_PATTERN = /\.(spec|test)\.(ts|js)$/;
+
+export const MIGRATION_FILES = readdirSync(MIGRATIONS_DIR)
+  .filter((file) => /\.(ts|js)$/.test(file) && !TEST_FILE_PATTERN.test(file))
+  .sort()
+  .map((file) => join(MIGRATIONS_DIR, file));
+
 export const dataSourceOptions: DataSourceOptions = {
   type: 'postgres',
   host: process.env.DB_HOST ?? 'localhost',
@@ -359,9 +400,10 @@ export const dataSourceOptions: DataSourceOptions = {
   entities: ENTITIES,
 
   // Migrations are stored in `src/migrations/` (development) or
-  // `dist/migrations/` (production). The TypeORM CLI looks for
-  // `*.ts` files in dev and `*.js` in prod.
-  migrations: [__dirname + '/migrations/*.{ts,js}'],
+  // `dist/migrations/` (production). MIGCFG-001 (RV-B020, P1): the list is
+  // resolved explicitly instead of with a `*.{ts,js}` glob — see
+  // MIGRATION_FILES below for why.
+  migrations: MIGRATION_FILES,
 
   // Migrations table name (canonical, predictable).
   migrationsTableName: 'typeorm_migrations',
