@@ -35,6 +35,9 @@ import { VerificationChallengeService } from './verificationChallenge.service';
  * a successful verification clears the counter.
  */
 const FREE_ATTEMPTS = 5;
+/** Must match the DB column default for auth.user_security_settings.pin_scheme. */
+const DEFAULT_PIN_SCHEME = 'local-hash-v1';
+
 const BASE_LOCK_MS = 30_000;
 const MAX_LOCK_MS = 15 * 60_000;
 
@@ -195,6 +198,47 @@ export class AppLockService {
     const user = await this.users.findOne({ where: { user_id: userId } });
     if (!user) throw new NotFoundException('ACCOUNT_NOT_FOUND');
 
-    return this.settings.create({ user_id: userId });
+    // FIX: `create()` builds an IN-MEMORY entity only. TypeORM's `default:`
+    // values are DATABASE column defaults, so they are absent from the object —
+    // `consecutive_failures` came back `undefined`, and reportFailure()'s
+    // `row.consecutive_failures += 1` therefore produced NaN, which PostgreSQL
+    // rejects:
+    //     QueryFailedError: invalid input syntax for type integer: "NaN"
+    // Every POST /account/app-lock/failure for an account with no stored row
+    // failed with HTTP 500, and because the INSERT never landed the row was
+    // never created — so it failed again on every subsequent attempt and the
+    // cooldown could NEVER engage. That silently defeated the server-side
+    // brute-force throttle this table exists to provide (the documented promise
+    // that "failure counts and locked_until follow the account, so re-installing
+    // the app does not reset the lockout").
+    //
+    // Materialize the full default state and persist it, so every caller works
+    // with a real row. Values mirror the DB column defaults exactly
+    // (pin_enabled=false, pin_scheme='local-hash-v1', biometric_enabled=false,
+    // consecutive_failures=0); security_id is left to its uuid_generate_v4()
+    // default, as the enable()/disable() paths already rely on.
+    const created = this.settings.create({
+      user_id: userId,
+      pin_enabled: false,
+      pin_scheme: DEFAULT_PIN_SCHEME,
+      biometric_enabled: false,
+      pin_set_at: null,
+      consecutive_failures: 0,
+      locked_until: null,
+      recovery_token_hash: null,
+      recovery_expires_at: null,
+      recovery_channel: null,
+    });
+
+    try {
+      return await this.settings.save(created);
+    } catch (err) {
+      // Lost a race with a concurrent first-time call. The unique index on
+      // user_id means the other writer's row is the authoritative one, so read
+      // it back instead of surfacing a 500 to the user.
+      const raced = await this.settings.findOne({ where: { user_id: userId } });
+      if (raced) return raced;
+      throw err;
+    }
   }
 }
