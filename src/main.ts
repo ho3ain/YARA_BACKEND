@@ -153,4 +153,38 @@ async function bootstrap() {
   );
   logger.log(`CORS_ORIGINS=${describeCorsDecision(corsDecision)}`);
 }
-bootstrap();
+
+// BOOTCFG-002 (RV-B019, P2): a failed boot must be LOUD and FATAL.
+//
+// `bootstrap()` used to be invoked bare. `winston` — a direct dependency —
+// registers a `process.on('unhandledRejection')` listener, and registering ANY
+// such listener disables Node's default "terminate the process on an unhandled
+// rejection" behaviour. Every throw inside bootstrap was therefore swallowed.
+//
+// Observed symptom: with NODE_ENV=production and CORS_ORIGINS=*, the boot guard
+// throws AFTER all 43 modules have initialized with live DB/Redis handles. The
+// process then stays ALIVE indefinitely — never listening, never exiting,
+// printing nothing at all. A process supervisor (systemd, Docker, k8s) sees a
+// "running" service that serves no traffic, and the operator gets no message
+// explaining why. Reproduced twice; the same run with CORS_ORIGINS unset or set
+// to an explicit allowlist reaches "Application is listening" in ~2s.
+//
+// Now any boot failure is written to stderr and the process exits non-zero, so
+// the orchestrator can restart it or fail the deployment visibly.
+bootstrap().catch((err: unknown) => {
+  const message = err instanceof Error ? err.message : String(err);
+  const stack = err instanceof Error ? err.stack : undefined;
+
+  // stderr first: async log transports can drop the final record when the
+  // process exits immediately afterwards.
+  process.stderr.write(`[Bootstrap] Application failed to start: ${message}\n`);
+  if (stack) {
+    process.stderr.write(`${stack}\n`);
+  }
+  new Logger('Bootstrap').error(
+    `Application failed to start: ${message}`,
+    stack,
+  );
+
+  process.exit(1);
+});
