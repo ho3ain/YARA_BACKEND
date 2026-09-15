@@ -8,6 +8,7 @@ import {
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { resolveDbSynchronizeWithLogging } from './config/db-synchronize.policy';
 
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { BullModule } from '@nestjs/bullmq';
@@ -61,8 +62,10 @@ import { LoggingModule } from './utils/logging.module';
  *     recovery sweep in NotificationCronService.
  *   - IdempotencyMiddleware is wired only on POST/PUT/PATCH/DELETE
  *     routes that opt-in via the `idempotency-key` header.
- *   - synchronize=true is for development only. Staging/Production
- *     must use synchronize=false + migrations.
+ *   - synchronize is resolved fail-closed (DBCFG-002 / RV-B016): production
+ *     NEVER synchronizes even if DB_SYNCHRONIZE=true is set, and outside
+ *     production it is opt-in for development/test only. Migrations are the
+ *     only path for schema changes anywhere else.
  */
 @Module({
   imports: [
@@ -131,12 +134,22 @@ import { LoggingModule } from './utils/logging.module';
           (config.get<string>('DB_LOGGING') ?? '') === 'all'
             ? ['query']
             : false,
-        // DBCFG-001: synchronize is controlled by env. Development
-        // defaults to true; Staging/Production MUST set
-        // DB_SYNCHRONIZE=false. Migrations are the only path
-        // for non-Development schema changes.
-        synchronize:
-          (config.get<string>('DB_SYNCHRONIZE') ?? 'true') === 'true',
+        // DBCFG-001 / DBCFG-002 (RV-B016, P1): synchronize is resolved by the
+        // fail-closed policy in src/config/db-synchronize.policy.ts.
+        //
+        // This used to be `(config.get('DB_SYNCHRONIZE') ?? 'true') === 'true'`,
+        // which defaults to TRUE when the variable is missing. A production
+        // deployment that simply lacked the variable would boot with schema
+        // synchronization on, letting TypeORM ALTER the live schema at startup
+        // and drop columns/constraints it deemed surplus.
+        //
+        // Now: production NEVER synchronizes (an explicit request is refused
+        // and logged); everywhere else it is opt-in and only for
+        // development/test; `DB_SYNCHRONIZE=false` always wins.
+        synchronize: resolveDbSynchronizeWithLogging({
+          nodeEnv: config.get<string>('NODE_ENV'),
+          dbSynchronize: config.get<string>('DB_SYNCHRONIZE'),
+        }),
         // DBCONN-01: Connection pool + timeouts.
         extra: {
           max: Number(config.get<string>('DB_POOL_MAX')) || 10,
