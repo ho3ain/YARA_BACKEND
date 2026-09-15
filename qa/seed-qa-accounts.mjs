@@ -167,7 +167,7 @@ async function main() {
     }
 
     const byKey = Object.fromEntries(accounts.map((a) => [a.key, a]));
-    ids.accounts = accounts.map(({ user_id, patient_id, member_id, key, role, email, org }) => ({ key, role, email, user_id, patient_id, member_id, organization_id: org }));
+    ids.accounts = accounts.map(({ user_id, patient_id, member_id, key, role, email, org }, i) => ({ key, role, email, user_id, patient_id, member_id, organization_id: org, phone_number: phoneFor(i) }));
 
     step('users done');
     // A support category is required to open a ticket (CreateTicketDto
@@ -485,6 +485,13 @@ async function cleanup(pool) {
     // owner_pharmacist_id references user_profiles.pharmacists, NOT auth.users,
     // so the join has to go through the profile row.
     [`DELETE FROM pharmacy.pharmacies WHERE owner_pharmacist_id IN (SELECT pharmacist_id FROM user_profiles.pharmacists WHERE user_id = ANY($1))`, [ids]],
+    // Rows the security matrix creates for these accounts during a run. They all
+    // reference auth.users, so they must be removed before the user rows or the
+    // FK blocks the cleanup and leaves residue behind.
+    [`DELETE FROM auth.user_verification_tokens WHERE user_id = ANY($1)`, [ids]],
+    [`DELETE FROM auth.user_security_settings WHERE user_id = ANY($1)`, [ids]],
+    [`DELETE FROM auth.user_sessions WHERE user_id = ANY($1)`, [ids]],
+    [`DELETE FROM auth.user_devices WHERE user_id = ANY($1)`, [ids]],
     [`DELETE FROM user_profiles.patients WHERE user_id = ANY($1)`, [ids]],
     // pharmacies.owner_pharmacist_id -> user_profiles.pharmacists -> auth.users,
     // so the pharmacist profile must go before the user row or the FK blocks it.

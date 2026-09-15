@@ -86,7 +86,9 @@ async function main() {
     reauth.push({ key: acct.key, role: acct.role, status: r.status });
   }
   rep.expectTrue(
-    'AUTH-900',
+    // AUTH-000 rather than AUTH-900: 900 was already taken by the corrupted
+    // signature check below, and a duplicate id makes the ledger ambiguous.
+    'AUTH-000',
     'every seeded QA account authenticates through POST /auth/login at run time',
     reauth.length === manifest.ids.accounts.length &&
       reauth.every((r) => r.status === 200 || r.status === 201),
@@ -144,6 +146,58 @@ async function main() {
     await http('GET', '/auth/me', { headers: { authorization: `Basic ${Buffer.from('x:y').toString('base64')}` } }),
     401,
   );
+
+  // ------------------------------------------- development bypass endpoints
+  // A release gate must prove that the convenience doors are closed. Both are
+  // fail-closed by a two-part test (NOT production AND an explicit flag), and
+  // AUTH_DEV_BYPASS is unset in this deployment.
+  const devLogin = await http('POST', '/auth/dev-login', { body: {} });
+  rep.expectTrue(
+    'AUTH-920',
+    'POST /auth/dev-login is refused when AUTH_DEV_BYPASS is not enabled',
+    devLogin.status === 404 &&
+      String(devLogin.json?.message ?? '').includes('DEV_LOGIN_DISABLED') &&
+      !devLogin.json?.access_token,
+    { status: devLogin.status, code: devLogin.json?.code, message: devLogin.json?.message },
+  );
+
+  // The well-known fixed development OTP must never authenticate on its own.
+  const otpAccount = account('qa.patient.b1');
+  const noChallenge = await http('POST', '/auth/phone/verify-otp', {
+    body: { phone: otpAccount?.phone_number ?? '+989000000000', code: '123456' },
+  });
+  rep.expectTrue(
+    'AUTH-921',
+    'the fixed dev OTP 123456 is refused when no challenge was ever issued',
+    DENIED.includes(noChallenge.status) && !noChallenge.json?.access_token,
+    { status: noChallenge.status, code: noChallenge.json?.code },
+  );
+
+  // The real bypass shape: issue a genuine challenge, then answer it with the
+  // well-known dev code. Before SEC-01 a leaked AUTH_DEV_BYPASS=true made this
+  // succeed for ANY phone number. Uses an existing QA account's phone so no
+  // stray user row is created.
+  if (otpAccount?.phone_number) {
+    const requested = await http('POST', '/auth/phone/request-otp', { body: { phone: otpAccount.phone_number } });
+    const bypass = await http('POST', '/auth/phone/verify-otp', {
+      body: { phone: otpAccount.phone_number, code: '123456' },
+    });
+    rep.expectTrue(
+      'AUTH-922',
+      'a genuine OTP challenge cannot be answered with the fixed dev code 123456',
+      [200, 201].includes(requested.status) &&
+        DENIED.includes(bypass.status) &&
+        !bypass.json?.access_token,
+      { request: requested.status, verify: bypass.status, code: bypass.json?.code },
+    );
+  } else {
+    rep.expectTrue(
+      'AUTH-922',
+      'a genuine OTP challenge cannot be answered with the fixed dev code 123456',
+      false,
+      { error: 'manifest has no phone_number; re-run qa/seed-qa-accounts.mjs' },
+    );
+  }
 
   // Baseline: the same routes DO work for the right role. A matrix of only
   // denials would pass even if every route were broken, so each denial is
