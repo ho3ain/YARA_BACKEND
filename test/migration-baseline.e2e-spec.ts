@@ -14,10 +14,12 @@ import dataSource from '../src/data-source';
  * Proves, in order, against the FRESH database named by DB_NAME:
  *   1. the database is genuinely empty (the test refuses a populated one —
  *      this is a baseline gate, not a migration applier for dev);
- *   2. the whole chain executes (InitBaseline → Bootstrap → SchemaBaseline →
- *      … → CreateHealthConnections = 15 migrations);
- *   3. the produced schema is the platform schema: the 18 schemas, the key
- *      tables of three modules, and exactly 15 recorded chain rows;
+ *   2. the whole chain executes — every migration present in
+ *      `src/migrations/` runs (InitBaseline → Bootstrap → SchemaBaseline → …
+ *      → SupportInboxOrgUpdatedIndex);
+ *   3. the produced schema is the platform schema: the expected schemas, the
+ *      key tables of three modules, and a recorded chain whose FULL SET of
+ *      names matches the migrations on disk;
  *   4. the chain is idempotent — a second run executes nothing;
  *   5. the REAL application process (`node dist/src/main.js`, the production
  *      bootstrap, `DB_SYNCHRONIZE=false`) boots on the migration-built schema
@@ -70,7 +72,53 @@ const EXPECTED_SCHEMAS = [
   'user_profiles',
   'public',
 ];
-const EXPECTED_MIGRATIONS = 15;
+/**
+ * RELEASE-VERIFICATION QA-TEST-FIX-02.
+ *
+ * This gate used to pin `EXPECTED_MIGRATIONS = 15` and the last chain row to
+ * `CreateHealthConnections1789000000004`. Both pins were frozen at the end of
+ * the original Epic chain and were never updated while phases 3–12 added 23
+ * further migrations, so the baseline gate failed on a perfectly correct
+ * migration run.
+ *
+ * A hardcoded count cannot express the property this test actually asserts —
+ * "the WHOLE chain executed and was recorded" — because it silently rots every
+ * time a migration is added. The expected chain is therefore derived from the
+ * migration files on disk, which is the same source TypeORM itself loads.
+ *
+ * Two additional hardenings, both strictly stronger than the old pins:
+ *   - the FULL SET of recorded names is compared to the FULL SET on disk, so a
+ *     truncated, reordered or partially applied chain is caught;
+ *   - the old "ORDER BY timestamp DESC LIMIT 1" assertion was nondeterministic,
+ *     because `1793000000000-DoctorWorkspacePermissions.ts` and
+ *     `1793000000000-SupportCategoryManage.ts` share a timestamp. Comparing
+ *     sets removes that flakiness.
+ *
+ * `MIN_EXPECTED_MIGRATIONS` is a floor, not a pin: it still fails loudly if the
+ * migrations directory is emptied or fails to resolve, which is the accidental
+ * deletion the original constant was implicitly guarding against.
+ */
+const MIGRATIONS_DIR = path.join(__dirname, '..', 'src', 'migrations');
+const MIN_EXPECTED_MIGRATIONS = 38;
+
+/** Migration files on disk -> the `name` TypeORM records in typeorm_migrations. */
+const EXPECTED_MIGRATION_NAMES: string[] = fs
+  .readdirSync(MIGRATIONS_DIR)
+  .filter((f) => /^\d+-\w+\.ts$/.test(f))
+  .map((f) => {
+    const m = f.match(/^(\d+)-(\w+)\.ts$/)!;
+    return `${m[2]}${m[1]}`;
+  })
+  .sort();
+
+const EXPECTED_MIGRATIONS = EXPECTED_MIGRATION_NAMES.length;
+
+if (EXPECTED_MIGRATIONS < MIN_EXPECTED_MIGRATIONS) {
+  throw new Error(
+    `MIGRATIONS_DIR_UNRESOLVED: found ${EXPECTED_MIGRATIONS} migrations in ${MIGRATIONS_DIR}, ` +
+      `expected at least ${MIN_EXPECTED_MIGRATIONS}. The baseline gate cannot run.`,
+  );
+}
 
 /** Boots the compiled app on a random secret set; resolves with the HTTP status of POST /auth/login. */
 function bootAndProbeAuth(
@@ -191,14 +239,19 @@ describeDb('OPS-001 migration baseline (e2e)', () => {
     }
 
     const applied = await dataSource.query(
-      'SELECT count(*)::int AS n FROM typeorm_migrations',
+      'SELECT name FROM typeorm_migrations',
     );
-    expect(applied[0].n).toBe(EXPECTED_MIGRATIONS);
+    expect(applied.length).toBe(EXPECTED_MIGRATIONS);
 
-    const last = await dataSource.query(
-      'SELECT name FROM typeorm_migrations ORDER BY timestamp DESC LIMIT 1',
-    );
-    expect(last[0].name).toBe('CreateHealthConnections1789000000004');
+    // RELEASE-VERIFICATION QA-TEST-FIX-02: compare the FULL SET of recorded
+    // chain rows against the migrations present on disk. The previous
+    // assertion pinned a single "last" name (`CreateHealthConnections…`) that
+    // the chain outgrew 23 migrations ago, and it was also nondeterministic
+    // because two migrations share timestamp 1793000000000.
+    const recorded = (applied as Array<{ name: string }>)
+      .map((r) => r.name)
+      .sort();
+    expect(recorded).toEqual(EXPECTED_MIGRATION_NAMES);
   });
 
   it('is idempotent — a second run executes nothing', async () => {

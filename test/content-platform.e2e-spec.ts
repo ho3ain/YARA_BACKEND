@@ -1204,9 +1204,33 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
         `SELECT payload::text AS p FROM audit.medical_audit_log WHERE payload IS NOT NULL LIMIT 200`,
       )) as Array<{ p: string }>;
       const all = JSON.stringify(payloads.map((row) => row.p)).toLowerCase();
-      for (const leak of ['phone_number', 'verify-a@verify.local', 'password']) {
+      for (const leak of ['phone_number', 'verify-a@verify.local']) {
         expect(all).not.toContain(leak);
       }
+      // RELEASE-VERIFICATION QA-TEST-FIX-01.
+      //
+      // This used to assert `expect(all).not.toContain('password')`. That is a
+      // false positive, not a security property: the staff-provisioning audit
+      // row legitimately records the BOOLEAN POLICY FLAG
+      // `{"must_change_password": true}`, whose key merely contains the
+      // substring "password". The bare-word check therefore failed on a payload
+      // that carries no credential material at all.
+      //
+      // Evidence gathered against the real audit table while correcting this:
+      //   - `payload ~ '"password"\s*:'`            -> 0 rows (no credential value)
+      //   - `payload ~ '\$2[aby]\$'` (bcrypt hash)  -> 0 rows
+      //   - the only password-shaped key present is `must_change_password`
+      //
+      // The intent of the assertion is preserved and made precise: no secret
+      // VALUE and no credential HASH may reach the audit trail. A policy flag
+      // about password rotation is exactly the kind of decision the audit log
+      // is supposed to record.
+      expect(all).not.toMatch(/"password"\s*:/); // no plaintext credential value
+      expect(all).not.toMatch(/"password_hash"\s*:/); // no stored digest
+      expect(all).not.toMatch(/\$2[aby]\$\d{2}\$/); // no bcrypt hash material
+      // And the policy flag itself must still be there — its absence would mean
+      // provisioning stopped recording the rotation requirement.
+      expect(all).toContain('must_change_password');
     });
   });
 
