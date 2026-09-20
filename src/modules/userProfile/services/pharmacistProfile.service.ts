@@ -7,7 +7,9 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Pharmacist } from '../../../entities/user-profiles/pharmacist.entity';
+import { User } from '../../../entities/auth/user.entity';
 import { UpdatePharmacistProfileDto } from '../dto/update-pharmacist-profile.dto';
+import { isUniqueViolation } from '../../../common/utils/unique-violation';
 
 /**
  * OPS-072 — pharmacist profile lifecycle.
@@ -35,6 +37,8 @@ export class PharmacistProfileService {
   constructor(
     @InjectRepository(Pharmacist)
     private readonly pharmacistRepo: Repository<Pharmacist>,
+    @InjectRepository(User)
+    private readonly usersRepo: Repository<User>,
   ) {}
 
   async getPharmacistMe(user_id: string) {
@@ -43,7 +47,19 @@ export class PharmacistProfileService {
     });
     if (!pharmacist)
       throw new NotFoundException('Pharmacist profile not found');
-    return pharmacist;
+    // PHR Phase-3 (additive): the actor's OWN contact identity (auth.users),
+    // read-only for the user-profile page. Phone change has no backend
+    // capability (the column is the login identity) — exposing it read-only
+    // keeps the UI honest instead of rendering a dead input.
+    const user = await this.usersRepo.findOne({
+      where: { user_id },
+      select: ['user_id', 'email', 'phone_number'],
+    });
+    return {
+      ...pharmacist,
+      email: user?.email ?? null,
+      phone_number: user?.phone_number ?? null,
+    };
   }
 
   async updatePharmacistMe(user_id: string, dto: UpdatePharmacistProfileDto) {
@@ -60,20 +76,27 @@ export class PharmacistProfileService {
         );
       }
       await this.assertLicenseAvailable(dto.license_number);
-      await this.pharmacistRepo.insert(
-        this.pharmacistRepo.create({
-          user_id,
-          first_name: dto.first_name,
-          last_name: dto.last_name,
-          ...(dto.license_number !== undefined
-            ? { license_number: dto.license_number }
-            : {}),
-          ...(dto.profile_picture_url !== undefined
-            ? { profile_picture_url: dto.profile_picture_url }
-            : {}),
-        }),
-      );
-      return this.pharmacistRepo.findOne({ where: { user_id } });
+      try {
+        await this.pharmacistRepo.insert(
+          this.pharmacistRepo.create({
+            user_id,
+            first_name: dto.first_name,
+            last_name: dto.last_name,
+            ...(dto.license_number !== undefined
+              ? { license_number: dto.license_number }
+              : {}),
+            ...(dto.profile_picture_url !== undefined
+              ? { profile_picture_url: dto.profile_picture_url }
+              : {}),
+          }),
+        );
+      } catch (error) {
+        if (isUniqueViolation(error)) {
+          throw new ConflictException('license_number already exists');
+        }
+        throw error;
+      }
+      return this.getPharmacistMe(user_id);
     }
 
     if (
@@ -83,13 +106,20 @@ export class PharmacistProfileService {
       await this.assertLicenseAvailable(dto.license_number);
     }
 
-    await this.pharmacistRepo.update(
-      { pharmacist_id: existing.pharmacist_id },
-      dto,
-    );
-    return this.pharmacistRepo.findOne({
-      where: { pharmacist_id: existing.pharmacist_id },
-    });
+    try {
+      await this.pharmacistRepo.update(
+        { pharmacist_id: existing.pharmacist_id },
+        dto,
+      );
+    } catch (error) {
+      // Race-safe: concurrent duplicate licenses land on the DB unique
+      // constraint — same 409 as the pre-check, never a 500.
+      if (isUniqueViolation(error)) {
+        throw new ConflictException('license_number already exists');
+      }
+      throw error;
+    }
+    return this.getPharmacistMe(user_id);
   }
 
   /** license_number is UNIQUE at the DB — surface a 409, not a 500. */

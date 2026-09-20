@@ -5,8 +5,11 @@ import {
 } from '@nestjs/common';
 
 import { PharmacistProfileService } from './pharmacistProfile.service';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import type { Repository } from 'typeorm';
 import type { Pharmacist } from '../../../entities/user-profiles/pharmacist.entity';
+import type { User } from '../../../entities/auth/user.entity';
 
 /**
  * OPS-072 gate — pharmacist profile lifecycle (create-if-absent).
@@ -17,7 +20,12 @@ import type { Pharmacist } from '../../../entities/user-profiles/pharmacist.enti
  * persistence proof lives in the e2e suite (real PostgreSQL).
  */
 
-function buildService(rows: Record<string, Record<string, unknown>> = {}) {
+function buildService(
+  rows: Record<string, Record<string, unknown>> = {},
+  opts: {
+    users?: Record<string, { email: string | null; phone_number: string }>;
+  } = {},
+) {
   const store = new Map<string, Record<string, unknown>>(Object.entries(rows));
   let idSeq = 0;
 
@@ -66,8 +74,23 @@ function buildService(rows: Record<string, Record<string, unknown>> = {}) {
     ),
   } as unknown as Repository<Pharmacist>;
 
+  const usersRepo = {
+    findOne: jest.fn(
+      ({ where }: { where: { user_id: string } }) =>
+        Promise.resolve(
+          opts.users?.[where.user_id]
+            ? {
+                user_id: where.user_id,
+                email: opts.users[where.user_id].email,
+                phone_number: opts.users[where.user_id].phone_number,
+              }
+            : null,
+        ),
+    ),
+  } as unknown as Repository<User>;
+
   return {
-    service: new PharmacistProfileService(pharmacistRepo),
+    service: new PharmacistProfileService(pharmacistRepo, usersRepo),
     store,
   };
 }
@@ -157,5 +180,62 @@ describe('PharmacistProfileService — OPS-072 create-if-absent lifecycle', () =
     await expect(service.getPharmacistMe('u-missing')).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  it('7. PHR: GET projects the OWN contact identity (email + phone_number) read-only — never another user\'s', async () => {
+    const { service } = buildService(
+      {
+        p1: {
+          pharmacist_id: 'p-1',
+          user_id: 'u-1',
+          first_name: 'ج',
+          last_name: 'د',
+          license_number: 'PH-MINE',
+        },
+      },
+      {
+        users: {
+          'u-1': { email: 'me@example.com', phone_number: '+989121111111' },
+        },
+      },
+    );
+    const out = await service.getPharmacistMe('u-1');
+    expect(out).toMatchObject({
+      first_name: 'ج',
+      last_name: 'د',
+      email: 'me@example.com',
+      phone_number: '+989121111111',
+    });
+  });
+
+  it('8. PHR: a RACE duplicate license (DB unique violation 23505, pre-check passed) is the SAME 409 — never a 500', async () => {
+    const { service } = buildService({
+      p1: {
+        pharmacist_id: 'p-1',
+        user_id: 'u-1',
+        first_name: 'ج',
+        last_name: 'د',
+        license_number: 'PH-MINE',
+      },
+    });
+    const repo = (service as never as { pharmacistRepo: { update: jest.Mock } })
+      .pharmacistRepo;
+    repo.update.mockRejectedValueOnce(
+      Object.assign(
+        new Error('duplicate key value violates unique constraint'),
+        { code: '23505' },
+      ),
+    );
+    await expect(
+      service.updatePharmacistMe('u-1', { license_number: 'PH-RACE' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('9. SECURITY: the self-service update DTO no longer carries pharmacy_id — the deprecated tier-3 column cannot be self-written (privilege escalation closed)', () => {
+    const dtoSource = readFileSync(
+      join(__dirname, '../dto/update-pharmacist-profile.dto.ts'),
+      'utf8',
+    );
+    expect(dtoSource).not.toMatch(/^\s*pharmacy_id\?/m);
   });
 });

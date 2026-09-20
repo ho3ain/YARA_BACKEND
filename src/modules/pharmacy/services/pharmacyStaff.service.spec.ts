@@ -32,6 +32,12 @@ function buildService(opts: {
   pendingInvite?: Partial<OrganizationStaffInvite> | null;
   addMemberResult?: Record<string, unknown>;
   addMemberError?: Error;
+  rosterUsers?: Array<{ user_id: string; email: string | null }>;
+  rosterProfiles?: Array<{
+    user_id: string;
+    first_name: string;
+    last_name: string;
+  }>;
 }) {
   const inviteRows: Array<Partial<OrganizationStaffInvite>> = [];
   let idSeq = 0;
@@ -68,6 +74,10 @@ function buildService(opts: {
           return Promise.resolve(null);
         },
       ),
+    find: jest.fn().mockResolvedValue(opts.rosterUsers ?? []),
+  };
+  const pharmacistProfiles = {
+    find: jest.fn().mockResolvedValue(opts.rosterProfiles ?? []),
   };
   const organizations = {
     findActiveMemberships: jest
@@ -161,6 +171,7 @@ function buildService(opts: {
     invitesRepo as never,
     pharmacies as never,
     users as never,
+    pharmacistProfiles as never,
     orgRepo as never,
     mail as never,
     { get: () => undefined } as never,
@@ -172,6 +183,7 @@ function buildService(opts: {
     organizations,
     organizationsRepo: orgRepo,
     users,
+    pharmacistProfiles,
     invitesRepo,
     gatedQb,
     auditLog,
@@ -418,7 +430,9 @@ describe('PharmacyStaffService — invites + membership (OPS-062)', () => {
     const { service, organizations, invitesRepo } = buildService({});
     const result = await service.getRoster(actor);
     expect(organizations.listMembers).toHaveBeenCalledWith(ORG_ID);
-    expect(result.members).toEqual({ members: [{ member_id: 'm-1' }] });
+    expect(result.members).toEqual([
+      { member_id: 'm-1', email: null, display_name: null },
+    ]);
     expect(invitesRepo.find).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { organization_id: ORG_ID, status: 'pending' },
@@ -473,6 +487,72 @@ describe('PharmacyStaffService — invites + membership (OPS-062)', () => {
     );
     expect(source).not.toMatch(/dto\.organization_id/);
     expect(source).toContain('resolveOwnOrganization');
+  });
+
+  it('18. roster enrichment: members carry email + display_name from TWO batched queries (no N+1), profile-less members stay null (never invented)', async () => {
+    const { service, users, pharmacistProfiles, organizations } = buildService({
+      rosterUsers: [
+        { user_id: 'u-1', email: 'owner@pharmacy.example' },
+        { user_id: 'u-2', email: 'staff@pharmacy.example' },
+      ],
+      rosterProfiles: [
+        { user_id: 'u-1', first_name: 'سارا', last_name: 'احمدی' },
+      ],
+    });
+    (users.findOne as jest.Mock).mockImplementation(
+      ({ where }: { where: { user_id?: string } }) =>
+        Promise.resolve(
+          where.user_id ? { user_id: where.user_id, email: 'me@example.com' } : null,
+        ),
+    );
+    organizations.listMembers.mockResolvedValue({
+      members: [
+        { member_id: 'm-1', user_id: 'u-1', role_in_org: 'owner', status: 'active' },
+        { member_id: 'm-2', user_id: 'u-2', role_in_org: 'staff', status: 'active' },
+      ],
+    });
+
+    const result = await service.getRoster(actor);
+
+    expect(result.members).toEqual([
+      {
+        member_id: 'm-1',
+        user_id: 'u-1',
+        role_in_org: 'owner',
+        status: 'active',
+        email: 'owner@pharmacy.example',
+        display_name: 'سارا احمدی',
+      },
+      {
+        member_id: 'm-2',
+        user_id: 'u-2',
+        role_in_org: 'staff',
+        status: 'active',
+        email: 'staff@pharmacy.example',
+        display_name: null,
+      },
+    ]);
+    // exactly ONE batched lookup per source table — the roster never N+1s
+    expect(users.find).toHaveBeenCalledTimes(1);
+    expect(pharmacistProfiles.find).toHaveBeenCalledTimes(1);
+  });
+
+  it('19. race-safe duplicate invite: a concurrent insert that hits the pending-unique index (23505) is the SAME 409 as the pre-check', async () => {
+    const { service, invitesRepo } = buildService({});
+    (invitesRepo.save as jest.Mock).mockRejectedValueOnce(
+      Object.assign(new Error('duplicate key value violates unique constraint'), {
+        code: '23505',
+      }),
+    );
+
+    await expect(
+      service.inviteStaff(actor, {
+        email: 'race@example.com',
+        role_in_org: 'staff',
+      }),
+    ).rejects.toMatchObject({
+      response: { error_code: 'STAFF_INVITE_ALREADY_PENDING' },
+    });
   });
 });
 

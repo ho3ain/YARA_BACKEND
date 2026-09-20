@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 
 import { Organization } from 'src/entities/organization/organization.entity';
 import {
@@ -18,6 +18,7 @@ import {
 } from 'src/entities/organization/organization-staff-invite.entity';
 import { Pharmacy } from 'src/entities/pharmacy/pharmacy.entity';
 import { User } from 'src/entities/auth/user.entity';
+import { Pharmacist } from 'src/entities/user-profiles/pharmacist.entity';
 import { AuditService } from '../../audit/services/audit.service';
 import { NotificationCreatorService } from '../../notification/services/notificationCreator.service';
 import { NotificationChannel } from '../../notification/enums/notification-channel.enum';
@@ -28,6 +29,7 @@ import {
 import { ConnectionCodeService } from '../../connection/services/connectionCode.service';
 import { OrganizationService } from '../../organization/services/organization.service';
 import { PharmacistContextService } from '../../prescription/services/pharmacistContext.service';
+import { isUniqueViolation } from '../../../common/utils/unique-violation';
 import { MAIL_TRANSPORT } from '../../progress/mail/mail-transport.interface';
 import type { MailTransport } from '../../progress/mail/mail-transport.interface';
 
@@ -78,6 +80,8 @@ export class PharmacyStaffService {
     private readonly pharmacies: Repository<Pharmacy>,
     @InjectRepository(User)
     private readonly users: Repository<User>,
+    @InjectRepository(Pharmacist)
+    private readonly pharmacistProfiles: Repository<Pharmacist>,
     @InjectRepository(Organization)
     private readonly orgRepo: Repository<Organization>,
     @Inject(MAIL_TRANSPORT)
@@ -167,17 +171,31 @@ export class PharmacyStaffService {
     const token = this.connectionCode.generateQrRef();
     const expiresAt = new Date(Date.now() + this.ttlHours * 3_600_000);
 
-    const invite = await this.invites.save(
-      this.invites.create({
-        organization_id: organizationId,
-        email,
-        token_hash: this.connectionCode.hash(token),
-        role_in_org: role,
-        status: 'pending',
-        invited_by: actor.user_id,
-        expires_at: expiresAt,
-      }),
-    );
+    let invite: OrganizationStaffInvite;
+    try {
+      invite = await this.invites.save(
+        this.invites.create({
+          organization_id: organizationId,
+          email,
+          token_hash: this.connectionCode.hash(token),
+          role_in_org: role,
+          status: 'pending',
+          invited_by: actor.user_id,
+          expires_at: expiresAt,
+        }),
+      );
+    } catch (error) {
+      // Race-safe duplicate guard: the partial unique index
+      // UX_staff_invites_org_email_pending decides the concurrent race, and
+      // the loser gets the SAME 409 as the pre-check above.
+      if (isUniqueViolation(error)) {
+        throw new ConflictException({
+          error_code: 'STAFF_INVITE_ALREADY_PENDING',
+          message: 'A pending invite for this email already exists',
+        });
+      }
+      throw error;
+    }
 
     // Best-effort email via the EXISTING transport — outcome recorded
     // truthfully (never a fabricated delivery claim).
@@ -400,6 +418,17 @@ export class PharmacyStaffService {
     // OPS-012 listMembers — the canonical roster (full, joined_at ASC).
     const roster = await this.organizations.listMembers(organizationId);
 
+    // PHR Phase-3: display enrichment for the panel's member table —
+    // email (auth.users) + display name (user_profiles.pharmacists, when a
+    // profile exists). TWO batched queries for the whole roster (no N+1),
+    // same-organization members only, resolved from the derived org scope.
+    const memberRows = (roster as { members?: Array<Record<string, unknown>> })
+      .members ?? [];
+    const userIds = memberRows
+      .map((m) => m.user_id as string)
+      .filter(Boolean);
+    const members = await this.enrichMembers(memberRows, userIds);
+
     const pendingInvites = await this.invites.find({
       where: { organization_id: organizationId, status: 'pending' },
       select: [
@@ -415,7 +444,7 @@ export class PharmacyStaffService {
 
     return {
       organization_id: organizationId,
-      members: roster,
+      members,
       pending_invites: pendingInvites.map((i) => ({
         invite_id: i.invite_id,
         email: i.email,
@@ -425,6 +454,49 @@ export class PharmacyStaffService {
         expired: i.expires_at.getTime() < Date.now(),
       })),
     };
+  }
+
+  /**
+   * Batched display enrichment (email + pharmacist-profile name) for roster
+   * rows. Members WITHOUT a pharmacist profile keep `display_name: null` —
+   * the UI falls back to the email, never to an invented name.
+   */
+  private async enrichMembers(
+    memberRows: Array<Record<string, unknown>>,
+    userIds: string[],
+  ): Promise<Array<Record<string, unknown>>> {
+    if (!userIds.length) {
+      // Stable projection shape even for member rows without a user ref.
+      return memberRows.map((m) => ({
+        ...m,
+        email: null,
+        display_name: null,
+      }));
+    }
+    const [userRows, profileRows] = await Promise.all([
+      this.users.find({
+        where: { user_id: In(userIds) },
+        select: ['user_id', 'email'],
+      }),
+      this.pharmacistProfiles.find({
+        where: { user_id: In(userIds) },
+        select: ['user_id', 'first_name', 'last_name'],
+      }),
+    ]);
+    const emailByUser = new Map(
+      userRows.map((u) => [u.user_id, u.email ?? null]),
+    );
+    const nameByUser = new Map(
+      profileRows.map((p) => [
+        p.user_id,
+        [p.first_name, p.last_name].filter(Boolean).join(' ').trim() || null,
+      ]),
+    );
+    return memberRows.map((m) => ({
+      ...m,
+      email: emailByUser.get(m.user_id as string) ?? null,
+      display_name: nameByUser.get(m.user_id as string) ?? null,
+    }));
   }
 
   async setMemberStatus(

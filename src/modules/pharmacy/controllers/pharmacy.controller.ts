@@ -56,6 +56,21 @@ export class PharmacyController {
   }
 
   /**
+   * The actor's CURRENT pharmacy — SERVER-DERIVED scope (PHR Phase-3).
+   * Resolved through membership/ownership by PharmacistContextService;
+   * a client pharmacy id is never an input. 404 PHARMACY_NOT_FOUND when
+   * the account has no resolvable pharmacy (the panel's honest empty
+   * state). `GET /pharmacy` (the open search list) must never be used
+   * as an identity source.
+   */
+  @ApiBearerAuth('bearer')
+  @Get('me')
+  @Roles(UserRole.ADMIN, UserRole.PHARMACIST)
+  async myPharmacy(@AuthUser() user: AuthenticatedUser) {
+    return this.pharmacyService.getMyPharmacy(user.user_id);
+  }
+
+  /**
    * List pharmacies. The list is open to any authenticated user
    * (e.g. for patient-side search). Sensitive details are not
    * exposed through this endpoint.

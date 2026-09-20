@@ -5,6 +5,7 @@ import { Organization } from '../../../entities/organization/organization.entity
 import { OrganizationMember } from '../../../entities/organization/organization-member.entity';
 import { OrganizationStaffInvite } from '../../../entities/organization/organization-staff-invite.entity';
 import { User } from '../../../entities/auth/user.entity';
+import { Pharmacist } from '../../../entities/user-profiles/pharmacist.entity';
 import { UserRole } from '../../auth/enums/user-role.enum';
 import { OrganizationService } from '../../organization/services/organization.service';
 import { OrganizationContextService } from '../../organization/services/organization-context.service';
@@ -53,6 +54,7 @@ suite('PharmacyStaffService — REAL-DB acceptance A+B+C (OPS-062)', () => {
         OrganizationMember,
         OrganizationStaffInvite,
         User,
+        Pharmacist,
       ],
       synchronize: false,
       logging: false,
@@ -99,6 +101,7 @@ suite('PharmacyStaffService — REAL-DB acceptance A+B+C (OPS-062)', () => {
       dataSource.getRepository(OrganizationStaffInvite),
       pharmacies as never,
       dataSource.getRepository(User),
+      dataSource.getRepository(Pharmacist),
       dataSource.getRepository(Organization),
       {
         send: jest.fn().mockResolvedValue({

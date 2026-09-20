@@ -5,9 +5,53 @@
 > Every PR that modifies `openapi/openapi-v1.yaml` MUST add an entry here.
 > CI will fail if a contract change lacks a changelog entry.
 
-**Current version:** V1.4.0
+**Current version:** V1.5.0
 **Current baseline:** `openapi/openapi-v1.baseline.yaml` (still V1.0.0; V1.1.0 did not require baseline update per `openapi:diff` additive rule)
 **Format:** [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)
+
+---
+
+## [V1.5.0] - 2026-09-20 — PHARMACY PHASE 3: STAFF + PHARMACY PROFILE + USER PROFILE
+
+### Added
+
+- **`GET /pharmacy/me`** — the actor's CURRENT pharmacy with SERVER-DERIVED
+  scope (PharmacistContextService: active membership → ownership →
+  deprecated legacy column). A client pharmacy id is never an input; the
+  open search list `GET /pharmacy` is never an identity source. 404
+  `PHARMACY_NOT_FOUND` when the account has no resolvable pharmacy (the
+  panel's honest empty/creation state).
+- `PATCH /pharmacy/{pharmacy_id}` now documents its real error contract:
+  **403** cross-pharmacy (PHA-003 owner-only) and **409** duplicate
+  `license_number` (DB UNIQUE — race-safe; a concurrent duplicate maps to
+  the same 409, never a 500). Re-saving the SAME license is not a conflict.
+- Migration `1796000000000-StaffInvitePendingUnique` (additive): partial
+  UNIQUE index on `organization.staff_invites (organization_id, email)
+  WHERE status = 'pending'` — the database decides the concurrent
+  duplicate-invite race; the service maps 23505 → 409
+  `STAFF_INVITE_ALREADY_PENDING` (same body as the pre-check).
+
+### Changed
+
+- **`GET /pharmacy/staff` (roster)** — `members` is now a FLAT array (was a
+  nested `{members: [...]}` envelope) and each member projection carries
+  `email` (auth.users) + `display_name` (user_profiles.pharmacists; null
+  when no profile exists — never invented). Two batched queries for the
+  whole roster (no N+1). The panel was updated in lockstep.
+- **`GET /pharmacist/profile/me`** — additive projection of the actor's OWN
+  contact identity (`email`, `phone_number` from auth.users), read-only for
+  the user-profile page. Phone is the login identity and has NO update
+  endpoint; national id, avatar upload and self-service password change do
+  not exist in the backend and were NOT invented.
+
+### Removed (SECURITY)
+
+- **`UpdatePharmacistProfileDto.pharmacy_id`** — the self-service PATCH
+  could write the deprecated `user_profiles.pharmacists.pharmacy_id`
+  column, which PharmacistContextService still reads as a tier-3 fallback:
+  any pharmacist could point their own profile at an arbitrary pharmacy and
+  self-grant access (privilege escalation). No supported caller used the
+  field; it is gone from the DTO and the spec.
 
 ---
 

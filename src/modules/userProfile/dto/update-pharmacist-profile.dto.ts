@@ -45,14 +45,11 @@ export class UpdatePharmacistProfileDto {
   @MaxLength(500)
   profile_picture_url?: string;
 
-  @ApiProperty({
-    description: 'Linked pharmacy ID (UUID). Set to null to unlink.',
-    example: '550e8400-e29b-41d4-a716-446655440000',
-    required: false,
-    format: 'uuid',
-    nullable: true,
-  })
-  @IsOptional()
-  @IsString()
-  pharmacy_id?: string | null;
+  // SECURITY (PHR Phase-3): `pharmacy_id` was REMOVED from this DTO.
+  // user_profiles.pharmacists.pharmacy_id is the deprecated PHA-002 legacy
+  // column, and PharmacistContextService still reads it as a last-resort
+  // tier-3 fallback. Accepting it on a self-service PATCH let any pharmacist
+  // point their own profile at an arbitrary pharmacy and self-grant access —
+  // a privilege-escalation write path. The legacy column is backfill-only;
+  // no supported caller wrote it through this endpoint (panel included).
 }

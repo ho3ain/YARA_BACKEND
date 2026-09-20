@@ -11,6 +11,8 @@ import { Pharmacy } from '../../../entities/pharmacy/pharmacy.entity';
 import { Pharmacist } from '../../../entities/user-profiles/pharmacist.entity';
 import { CreatePharmacyDto } from '../dto/create-pharmacy.dto';
 import { UpdatePharmacyDto } from '../dto/update-pharmacy.dto';
+import { PharmacistContextService } from '../../prescription/services/pharmacistContext.service';
+import { isUniqueViolation } from '../../../common/utils/unique-violation';
 
 /**
  * Pharmacy Management Service (PHA-001..004).
@@ -27,7 +29,18 @@ import { UpdatePharmacyDto } from '../dto/update-pharmacy.dto';
  *
  * PHA-003: Cross-pharmacy access is rejected at the service layer
  * by `assertOwnedByPharmacist`.
+ *
+ * PHR (Phase-3): `getMyPharmacy` is the SERVER-DERIVED "current pharmacy"
+ * read for the pharmacy-profile panel — the pharmacy is resolved through
+ * PharmacistContextService (membership → ownership → legacy), never from a
+ * client-supplied id, and the public `GET /pharmacy` search list is never
+ * used as an identity source.
+ *
+ * license_number is UNIQUE at the DB level; every write path maps a unique
+ * violation (23505) to the same 409 the pre-check produces, so a concurrent
+ * duplicate can never surface as a 500.
  */
+
 @Injectable()
 export class PharmacyManagementService {
   constructor(
@@ -36,7 +49,44 @@ export class PharmacyManagementService {
 
     @InjectRepository(Pharmacist)
     private readonly pharmacistRepo: Repository<Pharmacist>,
+
+    private readonly pharmacistContext: PharmacistContextService,
   ) {}
+
+  /**
+   * The actor's CURRENT pharmacy, resolved server-side (membership first).
+   * A pharmacist without any resolvable pharmacy gets an explicit 404 —
+   * the panel renders its honest "no pharmacy yet" state from exactly that.
+   */
+  async getMyPharmacy(actorUserId: string) {
+    let pharmacyId: string;
+    try {
+      ({ pharmacyId } =
+        await this.pharmacistContext.getPharmacistWithPharmacy(actorUserId));
+    } catch (error) {
+      if (error instanceof ForbiddenException) {
+        throw new NotFoundException({
+          error_code: 'PHARMACY_NOT_FOUND',
+          message: 'No pharmacy is linked to this account',
+        });
+      }
+      throw error;
+    }
+    const pharmacy = await this.getPharmacyOrFail(pharmacyId);
+    return {
+      pharmacy_id: pharmacy.pharmacy_id,
+      name: pharmacy.name,
+      license_number: pharmacy.license_number,
+      address: pharmacy.address,
+      phone_number: pharmacy.phone_number,
+      email: pharmacy.email,
+      latitude: pharmacy.latitude,
+      longitude: pharmacy.longitude,
+      is_active: pharmacy.is_active,
+      organization_id: pharmacy.organization_id,
+      verification_status: pharmacy.verification_status,
+    };
+  }
 
   async getPharmacyOrFail(pharmacy_id: string) {
     const pharmacy = await this.pharmacyRepo.findOne({
@@ -88,7 +138,16 @@ export class PharmacyManagementService {
       owner_pharmacist_id: pharmacist.pharmacist_id,
       owner_id: actorUserId, // legacy backfill only
     });
-    return this.pharmacyRepo.save(entity);
+    try {
+      return await this.pharmacyRepo.save(entity);
+    } catch (error) {
+      // Race-safe: two concurrent creates with the same license — the DB
+      // unique constraint decides, and the loser gets the SAME 409.
+      if (isUniqueViolation(error)) {
+        throw new ConflictException('license_number already exists');
+      }
+      throw error;
+    }
   }
 
   /**
@@ -113,7 +172,15 @@ export class PharmacyManagementService {
     }
 
     Object.assign(pharmacy, dto);
-    return this.pharmacyRepo.save(pharmacy);
+    try {
+      return await this.pharmacyRepo.save(pharmacy);
+    } catch (error) {
+      // Race-safe duplicate-license guard (same 409 as the pre-check above).
+      if (isUniqueViolation(error)) {
+        throw new ConflictException('license_number already exists');
+      }
+      throw error;
+    }
   }
 
   /**
