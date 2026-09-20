@@ -85,8 +85,13 @@ export class AuthController {
   async login(@Body() dto: LoginDto, @Req() req: Request) {
     const user = await this.service.validateUser(dto.email, dto.password);
 
+    // Defensive only — validateUser throws instead of returning null; kept
+    // consistent with the service's stable code + generic message.
     if (!user) {
-      throw new UnauthorizedException('Invalid credentials');
+      throw new UnauthorizedException({
+        message: 'Invalid credentials',
+        error_code: 'AUTH.INVALID_CREDENTIALS',
+      });
     }
 
     return this.service.login(

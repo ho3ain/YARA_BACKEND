@@ -299,7 +299,12 @@ export class AuthService {
     });
 
     if (existing) {
-      throw new UnauthorizedException('Email or phone number already in use');
+      // One combined message on purpose: revealing WHICH of the two is taken
+      // would be an account-existence oracle. Stable code for clients.
+      throw new UnauthorizedException({
+        message: 'Email or phone number already in use',
+        error_code: 'AUTH.DUPLICATE_ACCOUNT',
+      });
     }
 
     const salt = crypto.randomBytes(16).toString('hex');
@@ -335,7 +340,10 @@ export class AuthService {
     });
 
     if (existing) {
-      throw new UnauthorizedException('Email or phone number already in use');
+      throw new UnauthorizedException({
+        message: 'Email or phone number already in use',
+        error_code: 'AUTH.DUPLICATE_ACCOUNT',
+      });
     }
 
     const salt = crypto.randomBytes(16).toString('hex');
@@ -375,7 +383,14 @@ export class AuthService {
     });
 
     if (!user) {
-      throw new UnauthorizedException('Invalid email or password');
+      // Stable machine code for clients + the SAME generic message for unknown
+      // account and wrong password: no account-existence oracle (anti
+      // enumeration). AllExceptionsFilter surfaces `error_code` as the
+      // envelope `code`.
+      throw new UnauthorizedException({
+        message: 'Invalid email or password',
+        error_code: 'AUTH.INVALID_CREDENTIALS',
+      });
     }
 
     if (!user.password_hash || !user.salt) {
@@ -385,7 +400,10 @@ export class AuthService {
     const isValid = await this.verifyPassword(user, password);
 
     if (!isValid) {
-      throw new UnauthorizedException('Invalid email or password');
+      throw new UnauthorizedException({
+        message: 'Invalid email or password',
+        error_code: 'AUTH.INVALID_CREDENTIALS',
+      });
     }
 
     // OPS-010: a suspended staff account verifies its password (so only the
@@ -393,7 +411,10 @@ export class AuthService {
     // deliberately after verification to avoid exposing suspension status to
     // credential-guessing callers.
     if (user.status !== 'active') {
-      throw new UnauthorizedException('Account is suspended');
+      throw new UnauthorizedException({
+        message: 'Account is suspended',
+        error_code: 'AUTH.ACCOUNT_SUSPENDED',
+      });
     }
 
     return user;

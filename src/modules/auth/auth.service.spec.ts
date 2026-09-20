@@ -76,3 +76,101 @@ describe('AuthService.validateUser — suspended accounts (OPS-010)', () => {
     );
   });
 });
+
+/**
+ * Login/register panel work — the domain refusals carry STABLE machine codes
+ * next to their unchanged human messages. AllExceptionsFilter promotes
+ * `error_code` to the envelope `code`, so clients switch on codes and never
+ * parse message text. Messages and HTTP statuses are asserted here too, so a
+ * future edit cannot silently change the wire contract.
+ */
+describe('AuthService — stable auth error codes (panel login/register)', () => {
+  const password = 'Sup3r-Secret!';
+  const salt = '0123456789abcdef0123456789abcdef';
+  let passwordHash: string;
+  let users: { findOne: jest.Mock };
+
+  const makeUser = (overrides: Record<string, unknown> = {}): User =>
+    ({
+      user_id: 'u-1',
+      email: 'agent@yara.example',
+      phone_number: '+989120000001',
+      password_hash: passwordHash,
+      salt,
+      role: 'pharmacist',
+      status: 'active',
+      ...overrides,
+    }) as unknown as User;
+
+  const makeService = () =>
+    new AuthService(
+      users as unknown as never,
+      {} as unknown as never,
+      {} as unknown as never,
+      {} as JwtService,
+    );
+
+  beforeAll(async () => {
+    passwordHash = await bcrypt.hash(password + salt, 12);
+  });
+
+  beforeEach(() => {
+    users = { findOne: jest.fn() };
+  });
+
+  it('unknown account and wrong password both carry AUTH.INVALID_CREDENTIALS and the same message', async () => {
+    users.findOne.mockResolvedValue(null);
+    const unknown = await makeService()
+      .validateUser('nobody@yara.example', password)
+      .catch((e) => e);
+    expect(unknown).toBeInstanceOf(UnauthorizedException);
+    expect(unknown.getResponse()).toEqual({
+      message: 'Invalid email or password',
+      error_code: 'AUTH.INVALID_CREDENTIALS',
+    });
+
+    users.findOne.mockResolvedValue(makeUser());
+    const wrong = await makeService()
+      .validateUser('agent@yara.example', 'Wrong-Passw0rd!')
+      .catch((e) => e);
+    expect(wrong).toBeInstanceOf(UnauthorizedException);
+    expect(wrong.getResponse()).toEqual({
+      message: 'Invalid email or password',
+      error_code: 'AUTH.INVALID_CREDENTIALS',
+    });
+  });
+
+  it('suspension carries AUTH.ACCOUNT_SUSPENDED (still 401, still after password check)', async () => {
+    users.findOne.mockResolvedValue(makeUser({ status: 'suspended' }));
+
+    const refused = await makeService()
+      .validateUser('agent@yara.example', password)
+      .catch((e) => e);
+
+    expect(refused).toBeInstanceOf(UnauthorizedException);
+    expect(refused.getStatus()).toBe(401);
+    expect(refused.getResponse()).toEqual({
+      message: 'Account is suspended',
+      error_code: 'AUTH.ACCOUNT_SUSPENDED',
+    });
+  });
+
+  it('duplicate registration carries AUTH.DUPLICATE_ACCOUNT without revealing which field matched', async () => {
+    users.findOne.mockResolvedValue(makeUser());
+
+    const refused = await makeService()
+      .registerPharmacist({
+        email: 'agent@yara.example',
+        phone_number: '+989120000001',
+        password,
+      })
+      .catch((e) => e);
+
+    expect(refused).toBeInstanceOf(UnauthorizedException);
+    expect(refused.getStatus()).toBe(401);
+    expect(refused.getResponse()).toEqual({
+      message: 'Email or phone number already in use',
+      error_code: 'AUTH.DUPLICATE_ACCOUNT',
+    });
+  });
+});
