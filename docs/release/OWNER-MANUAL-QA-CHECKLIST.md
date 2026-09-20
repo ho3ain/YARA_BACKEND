@@ -199,3 +199,97 @@ article · any cross-patient record readable by another patient.
 When you are done, hand back this file with the Result/Evidence columns filled in. Failures
 go into `RELEASE-BUG-LEDGER.md` with the same discipline used for the automated findings:
 repro → root cause → fix → regression test → verify.
+
+
+
+----
+
+# چک‌لیست تست دستی مالک — YARA
+
+این چک‌لیست برای تست دستی کل پلتفرم YARA تهیه شده است.
+
+دلیل وجود آن این است که تست‌های خودکار — شامل ۱۱۸۶ تست Backend، تعداد ۲۹۶ تست Panel، تعداد ۸۸۴ تست App و ۲۴۶ بررسی زنده HTTP — نمی‌توانند روی رابط کاربری کلیک کنند، نمی‌توانند تشخیص دهند که متن فارسی درست و طبیعی نمایش داده می‌شود یا نه، و نمی‌توانند قضاوت کنند که آیا یک Flow واقعاً کامل و نهایی به نظر می‌رسد یا خیر.
+
+موارد زیر یا توسط اتوماسیون بررسی نشده‌اند، یا نیازمند قضاوت انسانی هستند.
+
+---
+
+# 0. قبل از شروع
+
+## 0.1 محیط تست
+
+| مورد | مقدار |
+|---|---|
+| Backend | اجرای Source Build روی پورت `3000`، بدون `/api` prefix؛ Swagger UI در `/api/docs` |
+| Databaseها | PostgreSQL 17: `salamat_application` و `salamat_acceptance` |
+| QA Run ID | `rvmu36g4cu` |
+| انقضای داده‌های QA | `2026-09-22T21:21:48Z`؛ پس از آن باید دوباره Seed شود |
+| Accounts | تعداد ۱۰ حساب در دو Organization یعنی ORG_A و ORG_B |
+| Password | یک Password مشترک برای هر Run در `qa/out/qa-credentials.json`؛ این فایل Gitignored است و Password نباید Commit یا Paste شود |
+
+---
+
+## 0.2 نحوه ثبت نتیجه
+
+برای هر تست باید نتیجه واقعی ثبت شود.
+
+### Result
+
+- `PASS`
+- `FAIL`
+- `BLOCKED`
+- `N/A` همراه با دلیل
+
+### Evidence
+
+دقیقاً چیزی که مشاهده کرده‌اید؛ مثلاً:
+
+- متن پیام
+- رکوردی که ظاهر شده
+- HTTP Status در DevTools
+- Request ID
+- Response
+- رفتار UI
+
+عبارت «کار کرد» Evidence محسوب نمی‌شود.
+
+اگر تست Fail شد، باید موارد زیر ثبت شوند:
+
+- Action دقیق بازتولید مشکل
+- نتیجه مورد انتظار
+- نتیجه واقعی
+- Request ID در صورت وجود
+
+**هیچ تستی بدون Evidence نباید PASS شود.**
+
+همچنین اگر یک تست منفی اجرا نشود، آن تست ناقص است و PASS محسوب نمی‌شود.
+
+---
+
+# 0.3 تصمیم مربوط به Login در Patient App
+
+Patient App با:
+
+**شماره تلفن + کد یک‌بارمصرف**
+
+وارد می‌شود.
+
+Backend کد را تولید می‌کند و نسخه Hash شده آن را با bcrypt ذخیره می‌کند.
+
+در حال حاضر SMS Provider تنظیم نشده و سیستم به‌صورت صادقانه اعلام می‌کند که کد ارسال نشده است.
+
+سه گزینه وجود دارد:
+
+## گزینه A — مسیر واقعی
+
+یک SMS Provider واقعی مثل Kavenegar را با Credentials واقعی در محیط Backend تنظیم کنید و Backend را Restart کنید.
+
+با این روش می‌توان کل Login را End-to-End و از طریق OTP واقعی تست کرد.
+
+## گزینه B — فقط Dev Build
+
+در محیط Non-Production:
+
+```text
+AUTH_DEV_BYPASS=true
+AUTH_DEV_USER_PHONE=+989151388422
