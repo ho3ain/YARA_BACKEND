@@ -26,6 +26,7 @@ import { ConnectionModule } from '../connection/connection.module';
 import { NotificationModule } from '../notification/notification.module';
 import { PharmacyStaffController } from './controllers/pharmacy-staff.controller';
 import { PharmacyDashboardController } from './controllers/pharmacy-dashboard.controller';
+import { PharmacyConnectionsController } from './controllers/pharmacy-connections.controller';
 import { PharmacyDashboardService } from './services/pharmacyDashboard.service';
 import { PharmacyStaffService } from './services/pharmacyStaff.service';
 import { OrganizationStaffInvite } from '../../entities/organization/organization-staff-invite.entity';
@@ -71,6 +72,7 @@ import { UserProfileModule } from '../userProfile/userProfile.module';
     PharmacyCustomerController,
     PharmacyStaffController,
     PharmacyDashboardController,
+    PharmacyConnectionsController,
   ],
   providers: [
     PharmacyManagementService,

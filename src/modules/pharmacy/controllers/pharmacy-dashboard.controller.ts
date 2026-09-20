@@ -1,12 +1,5 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
-import {
-  ApiBearerAuth,
-  ApiOkResponse,
-  ApiQuery,
-  ApiTags,
-} from '@nestjs/swagger';
-import { IsInt, IsOptional, Max, Min } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Controller, Get, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
@@ -18,24 +11,20 @@ import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user
 import { PharmacyDashboardService } from '../services/pharmacyDashboard.service';
 
 /**
- * Bounded, explicit range for «new customers». Only ranges the backend can
- * truthfully compute are accepted (1..365 days); the default (30) is the
- * single documented default — no invented calendar semantics.
- */
-export class DashboardRangeQueryDto {
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(365)
-  days?: number;
-}
-
-/**
- * OPS-070 — pharmacy workspace dashboard (real aggregates only).
+ * OPS-070 v2 (Pharmacy Phase-1) — pharmacy workspace dashboard (real
+ * aggregates only).
+ *
  * Role-gated like the rest of the pharmacy workspace; pharmacy scoping comes
  * from the actor's ACTIVE membership inside the service (fail closed).
- * Aggregates only — no PII is returned, so no PII permission is required.
+ *
+ * PRODUCT BOUNDARY: no customers aggregate and no inventory aggregate — the
+ * pharmacy dashboard is an operational surface (refills, prescriptions,
+ * medication usage), not a CRM or stock-intelligence view. The `days` query
+ * parameter existed only for the removed customers aggregate and is gone
+ * with it (the panel never sent it; contract change documented in the
+ * CHANGELOG + OpenAPI).
+ *
+ * No PII is returned, so no PII permission is required.
  */
 @ApiTags('pharmacy')
 @ApiBearerAuth()
@@ -46,21 +35,11 @@ export class PharmacyDashboardController {
   constructor(private readonly dashboard: PharmacyDashboardService) {}
 
   @Get()
-  @ApiQuery({
-    name: 'days',
-    required: false,
-    type: Number,
-    description:
-      'Range in days for the «new customers» aggregate (default 30, max 365)',
-  })
   @ApiOkResponse({
     description:
-      'Real, pharmacy-scoped aggregates: refill counts per contract status, customer total + new-in-range (canonical OPS-061 definition), low-stock inventory count. No consultations key (OPS-004 has not enabled consultations).',
+      'Real, pharmacy-scoped aggregates: pharmacy identity (name), refill counts per OPS-060 status, action-center counts derived from the same aggregate, prescription counts (today/this-week/total + per-status distribution over the DB-pinned vocabulary), the 5 most recent actionable refill requests as a safe projection (opaque patient reference, no PII), and the top-5 medication usage aggregation with an explicit data-availability state. No customers/inventory/consultations keys (product boundary).',
   })
-  get(
-    @AuthUser() actor: AuthenticatedUser,
-    @Query() query: DashboardRangeQueryDto,
-  ) {
-    return this.dashboard.getDashboard(actor.user_id, query.days ?? 30);
+  get(@AuthUser() actor: AuthenticatedUser) {
+    return this.dashboard.getDashboard(actor.user_id);
   }
 }

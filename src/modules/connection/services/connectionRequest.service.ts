@@ -15,6 +15,7 @@ import { ConnectionRequestStatus } from '../enums/connection-request-status.enum
 import {
   ConnectionTargetType,
   ConnectionType,
+  PHARMACY_CONNECTION_PERMISSIONS,
 } from '../enums/connection-type.enum';
 import { ConnectionAuditService } from './connectionAudit.service';
 import { ConnectionCodeService } from './connectionCode.service';
@@ -114,6 +115,23 @@ export class ConnectionRequestService {
         throw new ForbiddenException(
           'Doctor connections are strictly limited to read-only progress permissions.',
         );
+      }
+    }
+
+    // Strict Backend Enforcement (Pharmacy Phase-1): PHARMACY connections are
+    // limited to the tiny operational vocabulary in PHARMACY_CONNECTION_PERMISSIONS.
+    // Anything else (profile/identity/health permissions) is refused — the
+    // pharmacy workspace is not a CRM and never receives patient PII.
+    if (connectionType === ConnectionType.PHARMACY) {
+      const hasUnauthorizedPermissions = requestedPermissions.some(
+        (p) => !PHARMACY_CONNECTION_PERMISSIONS.includes(p),
+      );
+      if (hasUnauthorizedPermissions) {
+        throw new ForbiddenException({
+          message:
+            'Pharmacy connections are strictly limited to operational prescription/refill permissions.',
+          error_code: 'CONNECTION_PERMISSION_NOT_ALLOWED',
+        });
       }
     }
 

@@ -5,9 +5,63 @@
 > Every PR that modifies `openapi/openapi-v1.yaml` MUST add an entry here.
 > CI will fail if a contract change lacks a changelog entry.
 
-**Current version:** V1.2.0
+**Current version:** V1.3.0
 **Current baseline:** `openapi/openapi-v1.baseline.yaml` (still V1.0.0; V1.1.0 did not require baseline update per `openapi:diff` additive rule)
 **Format:** [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)
+
+---
+
+## [V1.3.0] - 2026-09-20 — PHARMACY PHASE 1: PATIENT↔PHARMACY CONNECTION + OPERATIONAL DASHBOARD
+
+### Added
+
+- **`GET /pharmacy/connections`** — pharmacy-scoped list of PHARMACY-type
+  connections (the pharmacy side of the ONE shared connection contract; the
+  Patient App keeps using `POST /connection-requests` + `lookup` + `accept`).
+  Scope is the actor's ACTIVE membership pharmacy resolved server-side
+  (canonical OPS-012 path, fail closed) — never an input, so cross-pharmacy /
+  cross-org reads are impossible by construction. Safe projection only:
+  opaque short patient reference (last 8 hex chars of the patient UUID),
+  status, type, permissions COUNT, timestamps. **No PII, ever.**
+- **`Connection.pharmacy_id`** (nullable, additive) — tenant-isolation anchor
+  set at accept time for PHARMACY-type connections only; NULL for every other
+  type (migration `1795200000000-ConnectionPharmacyScope`, backward-safe,
+  no data rewrite; index `IX_connection_pharmacy (pharmacy_id, status)`).
+- **`connection_type: pharmacy` enabled on `POST /connection-requests`** —
+  reuses the existing hashed 6-digit code + QR-ref credential machinery
+  (TTL, single-use, rate-limited lookup 5/min, brute-force audit trail).
+  Permission vocabulary server-enforced to `[view_prescriptions,
+  manage_refills]`; anything else → 403 `CONNECTION_PERMISSION_NOT_ALLOWED`
+  (the pharmacy workspace is not a CRM and never receives identity
+  permissions). `POST /connection-requests/{id}/accept` for pharmacy-type
+  requests is membership-gated: non-pharmacist role → 403
+  `CONNECTION_PHARMACY_ROLE_REQUIRED`; no active membership → 403 (fail
+  closed).
+- **Dashboard projection (v2):** `pharmacy_name` (real membership pharmacy
+  name), `action_center` (pending/approved refill counts derived from the
+  same aggregate), `prescriptions` (today / this-week / total + per-status
+  distribution over the DB-pinned CHECK vocabulary), `refill_center` (5 most
+  recent actionable requests, safe projection), `medication_usage` (top-5 by
+  distinct prescriptions, explicit `ok|empty|insufficient_data` state).
+
+### Changed
+
+- **`GET /pharmacy/dashboard`** — product boundary (Pharmacy Phase-1): the
+  `customers` and `inventory` aggregates are REMOVED from the dashboard
+  projection (the pharmacy dashboard is an operational surface, not a CRM or
+  stock-intelligence view; both capabilities remain on their own operational
+  endpoints/pages). The `days` query parameter existed only for the removed
+  customers aggregate and is removed with it. Sole known consumer (the panel
+  dashboard) migrated in the same release. `refills` semantics unchanged
+  (OPS-060 vocabulary, query-derived zeros).
+- **`POST /connection-requests/{id}/accept`** — now persists the request's
+  `requested_permissions` onto the created Connection for ALL types (the old
+  implementation stored `[]` despite its own "Populated from request"
+  comment; the create DTO has always required ≥1 permission). Caregiver/
+  doctor lifecycle semantics otherwise unchanged.
+- QA runbook `PHR-001` updated: the honest `501` expectation is replaced by
+  the real-dashboard expectation (the implementation now exists — the 501
+  honesty rule still governs anything NOT implemented).
 
 ---
 

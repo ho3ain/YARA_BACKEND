@@ -17,6 +17,12 @@ export interface CreateConnectionInput {
   acceptorPersonId: string;
   acceptorPersonType: 'patient' | 'caregiver' | 'pharmacist' | 'doctor';
   permissions: string[];
+  /**
+   * PHARMACY-type connections only: the accepting pharmacist's membership
+   * pharmacy id (resolved server-side, fail closed). Persisted on the
+   * Connection row as the tenant-isolation anchor for pharmacy-scoped reads.
+   */
+  pharmacyId?: string | null;
 }
 
 @Injectable()
@@ -64,6 +70,12 @@ export class ConnectionService {
         acceptor_person_id: input.acceptorPersonId,
         target_person_id: accepted.requester_person_id,
         connection_type: accepted.connection_type,
+        // PHARMACY connections are pinned to the acceptor's membership
+        // pharmacy (tenant isolation); all other types keep NULL.
+        pharmacy_id:
+          accepted.connection_type === ConnectionType.PHARMACY
+            ? (input.pharmacyId ?? null)
+            : null,
         permissions: input.permissions,
         status: ConnectionStatus.ACTIVE,
         revoked_at: null,
@@ -210,5 +222,61 @@ export class ConnectionService {
         metadata: { reason: 'owner_revoked' },
       },
     );
+  }
+
+  /**
+   * Pharmacy-scoped connection list (Pharmacy Phase-1).
+   *
+   * Tenant isolation: ONLY rows whose `pharmacy_id` equals the caller's
+   * membership-resolved pharmacy are returned — a pharmacy can never see
+   * another pharmacy's (or another org's) connections, and the caller's
+   * pharmacyId is resolved server-side (never taken from the request).
+   *
+   * PII: the returned projection is connection metadata only — an opaque
+   * short patient reference (derived from the patient's UUID, not identity
+   * data), status, type, permission COUNT and timestamps. No name, phone,
+   * email, national id or address is ever selected.
+   */
+  async listByPharmacy(
+    pharmacyId: string,
+    options: { status?: ConnectionStatus; limit?: number } = {},
+  ): Promise<
+    Array<{
+      id: string;
+      patient_ref: string;
+      connection_type: string;
+      status: string;
+      permissions_count: number;
+      created_at: string;
+      revoked_at: string | null;
+    }>
+  > {
+    const limit = Math.min(options.limit ?? 50, 100);
+
+    const qb = this.connectionRepo
+      .createQueryBuilder('c')
+      .where('c.pharmacy_id = :pharmacyId', { pharmacyId })
+      .andWhere('c.connection_type = :type', { type: ConnectionType.PHARMACY })
+      .orderBy('c.created_at', 'DESC')
+      .take(limit);
+
+    if (options.status) {
+      qb.andWhere('c.status = :status', { status: options.status });
+    }
+
+    const rows = await qb.getMany();
+
+    return rows.map((c) => ({
+      id: c.id,
+      // Safe, opaque, deterministic patient reference: the last 8 hex chars
+      // of the patient's person UUID. Identifies the connection row for the
+      // pharmacist without exposing (or even carrying) identity data.
+      patient_ref: c.target_person_id.replace(/-/g, '').slice(-8),
+      connection_type: c.connection_type,
+      status: c.status,
+      permissions_count: Array.isArray(c.permissions) ? c.permissions.length : 0,
+      created_at: c.created_at.toISOString(),
+      revoked_at: c.revoked_at ? c.revoked_at.toISOString() : null,
+    }));
   }
 }

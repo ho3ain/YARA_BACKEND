@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
@@ -26,11 +27,14 @@ import {
 import { ConnectionService } from '../services/connection.service';
 import { ConnectionType, ConnectionTargetType } from '../enums/connection-type.enum';
 import { Throttle } from '@nestjs/throttler';
+import { PharmacistContextService } from '../../prescription/services/pharmacistContext.service';
 
 /**
  * ConnectionRequestController — Generic Connection Request endpoints.
  *
- * V1 only allows CAREGIVER connections (enforced in DTO enum + service).
+ * Enabled types: CAREGIVER + DOCTOR (V1) and PHARMACY (Pharmacy Phase-1),
+ * enforced in the DTO enum + service. PHARMACY accepts are membership-gated
+ * (PharmacistContextService — the canonical OPS-012 scope path).
  */
 @ApiBearerAuth('bearer')
 @Controller('connection-requests')
@@ -39,6 +43,7 @@ export class ConnectionRequestController {
   constructor(
     private readonly requestService: ConnectionRequestService,
     private readonly connectionService: ConnectionService,
+    private readonly pharmacistContext: PharmacistContextService,
   ) {}
 
   /**
@@ -143,6 +148,14 @@ export class ConnectionRequestController {
   /**
    * Accept a ConnectionRequest.
    * Creates the Connection.
+   *
+   * PHARMACY-type requests (Pharmacy Phase-1): the acceptor MUST be a
+   * pharmacist with an ACTIVE pharmacy membership — resolved server-side via
+   * the canonical PharmacistContextService path (fail closed with 403, the
+   * same gate every other pharmacy surface uses). The membership pharmacy is
+   * pinned onto the Connection row as the tenant-isolation anchor.
+   *
+   * All other types keep the V1 behavior unchanged.
    */
   @Post(':id/accept')
   @HttpCode(HttpStatus.CREATED)
@@ -150,6 +163,31 @@ export class ConnectionRequestController {
     @Param('id', ParseUUIDPipe) id: string,
     @AuthUser() user: AuthenticatedUser,
   ) {
+    const request = await this.requestService.getById(id);
+
+    if (request.connection_type === ConnectionType.PHARMACY) {
+      if (user.role !== 'pharmacist') {
+        throw new ForbiddenException({
+          message: 'Only a pharmacist can accept a pharmacy connection request',
+          error_code: 'CONNECTION_PHARMACY_ROLE_REQUIRED',
+        });
+      }
+      // Throws 403 (fail closed) when the pharmacist has no active membership.
+      const { pharmacyId } =
+        await this.pharmacistContext.getPharmacistWithPharmacy(user.user_id);
+
+      return this.connectionService.acceptRequest({
+        requestId: id,
+        acceptorAccountId: user.user_id,
+        acceptorPersonId: user.user_id, // V1 simplification (same as caregiver path)
+        acceptorPersonType: 'pharmacist',
+        // The permissions the patient actually requested (server-validated
+        // against the PHARMACY vocabulary at create time).
+        permissions: request.requested_permissions,
+        pharmacyId,
+      });
+    }
+
     // For V1: acceptor is a Caregiver.
     // person_id resolution: minimal — we need a caregiver person id.
     // In V1 we accept without a separate Caregiver profile (use user_id as fallback).
@@ -159,7 +197,10 @@ export class ConnectionRequestController {
       acceptorAccountId: user.user_id,
       acceptorPersonId: user.user_id, // V1: simplified
       acceptorPersonType: 'caregiver',
-      permissions: [], // Populated from request
+      // Persist the permissions the requester asked for (the old `[]` ignored
+      // the request's own `requested_permissions` despite the comment saying
+      // "Populated from request" — the create DTO already requires ≥1).
+      permissions: request.requested_permissions,
     });
   }
 

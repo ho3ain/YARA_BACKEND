@@ -11,12 +11,15 @@ import { ConnectionController } from './controllers/connection.controller';
 import { ConnectionRequestController } from './controllers/connectionRequest.controller';
 import { AuthModule } from '../auth/auth.module';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { PrescriptionModule } from '../prescription/prescription.module';
 
 /**
  * ConnectionModule — Generic Connection System (V1.1.0 additive).
  *
- * V1 use case: Caregiver.
- * V1.1+ will add: Doctor, Pharmacy, Family, Clinic, Treatment Team.
+ * V1 use case: Caregiver. Enabled today: Caregiver, Doctor, Pharmacy
+ * (Pharmacy Phase-1 — accept is membership-gated via PharmacistContextService,
+ * re-exported by PrescriptionModule; no module cycle).
+ * Future: Family, Clinic, Treatment Team.
  *
  * Architecture:
  *   - 3 entities: ConnectionRequest, Connection, ConnectionAudit
@@ -35,7 +38,14 @@ import { PermissionGuard } from '../auth/guards/permission.guard';
  *   - All events audited
  */
 @Module({
-  imports: [TypeOrmModule.forFeature([Connection, ConnectionRequest, ConnectionAudit]), AuthModule],
+  imports: [
+    TypeOrmModule.forFeature([Connection, ConnectionRequest, ConnectionAudit]),
+    AuthModule,
+    // PharmacistContextService — the canonical OPS-012 membership scope used
+    // to gate + anchor PHARMACY connection accepts. PrescriptionModule does
+    // NOT import ConnectionModule, so this is acyclic.
+    PrescriptionModule,
+  ],
   controllers: [ConnectionController, ConnectionRequestController],
   providers: [
     ConnectionCodeService,
