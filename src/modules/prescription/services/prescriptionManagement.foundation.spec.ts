@@ -44,6 +44,17 @@ describe('PrescriptionManagementService (PRE-002, PRE-003, PRE-004, PRE-005)', (
       getPharmacistByUserId: jest.fn(),
       getPharmacistWithPharmacy: jest.fn(),
     } as any;
+    // Phase-2 dependencies: the in-transaction audit writer and the
+    // connection gate (defaults = connected patient, empty ref map — the
+    // gate's rejection paths get their own tests below).
+    const audit = { log: jest.fn(async () => undefined) } as any;
+    const connectionQuery = {
+      assertConnectedPatient: jest.fn(async () => ({
+        patient_user_id: 'u-p1',
+        patient_ref: 'ref00001',
+      })),
+      getPatientRefs: jest.fn(async () => new Map<string, string>()),
+    } as any;
     const stateMachine = new PrescriptionStateMachineService();
     const service = new PrescriptionManagementService(
       dataSource,
@@ -53,8 +64,17 @@ describe('PrescriptionManagementService (PRE-002, PRE-003, PRE-004, PRE-005)', (
       itemRepo,
       medicationRepo,
       pharmacistRepo,
+      audit,
+      connectionQuery,
     );
-    return { service, prescriptionRepo, medicationRepo, pharmacistContext };
+    return {
+      service,
+      prescriptionRepo,
+      medicationRepo,
+      pharmacistContext,
+      audit,
+      connectionQuery,
+    };
   };
 
   describe('createPrescription (PRE-002, PRE-003, PRE-005)', () => {
@@ -138,7 +158,7 @@ describe('PrescriptionManagementService (PRE-002, PRE-003, PRE-004, PRE-005)', (
     });
 
     it('is idempotent via idempotency_key (PRE-005)', async () => {
-      const { service, prescriptionRepo, medicationRepo, pharmacistContext } =
+      const { service, prescriptionRepo, medicationRepo, pharmacistContext, connectionQuery } =
         build();
       pharmacistContext.getPharmacistWithPharmacy.mockResolvedValue({
         pharmacist: { pharmacist_id: 'ph-1' },
@@ -156,7 +176,154 @@ describe('PrescriptionManagementService (PRE-002, PRE-003, PRE-004, PRE-005)', (
           { medication_id: 'm1', quantity: 5, dosage: '1 tab' },
         ],
       } as any);
-      expect(result).toEqual(existing);
+      // The replay returns the EXISTING prescription (projected to the
+      // pharmacy-facing safe row) — never a second creation.
+      expect(result?.prescription_id).toBe('r-existing');
+      expect(connectionQuery.assertConnectedPatient).toHaveBeenCalledWith(
+        'pc-1',
+        'p1',
+      );
+    });
+
+    it('Phase-2 gate: a patient without an ACTIVE pharmacy connection is rejected (404) before anything is written', async () => {
+      const { service, prescriptionRepo, pharmacistContext, connectionQuery, audit } =
+        build();
+      pharmacistContext.getPharmacistWithPharmacy.mockResolvedValue({
+        pharmacist: { pharmacist_id: 'ph-1' },
+        pharmacyId: 'pc-1',
+      });
+      connectionQuery.assertConnectedPatient.mockRejectedValue(
+        new NotFoundException({
+          message: 'Patient not found',
+          error_code: 'PATIENT_NOT_CONNECTABLE',
+        }),
+      );
+
+      await expect(
+        service.createPrescription('u1', {
+          patient_id: 'p-other-org',
+          prescription_date: '2026-08-24',
+          items: [{ medication_id: 'm1', quantity: 5, dosage: '1 tab' }],
+        } as any),
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      // Fail closed: no save, no transaction, no audit row.
+      expect(prescriptionRepo.save).not.toHaveBeenCalled();
+      expect(prescriptionRepo.create).not.toHaveBeenCalled();
+      expect(audit.log).not.toHaveBeenCalled();
+    });
+
+    it('Phase-2 gate: the connection check also guards the idempotent replay (a revoked connection cannot reuse a key)', async () => {
+      const { service, prescriptionRepo, pharmacistContext, connectionQuery } =
+        build();
+      pharmacistContext.getPharmacistWithPharmacy.mockResolvedValue({
+        pharmacist: { pharmacist_id: 'ph-1' },
+        pharmacyId: 'pc-1',
+      });
+      connectionQuery.assertConnectedPatient.mockRejectedValue(
+        new NotFoundException('Patient not found'),
+      );
+
+      await expect(
+        service.createPrescription('u1', {
+          patient_id: 'p1',
+          prescription_date: '2026-08-24',
+          idempotency_key: 'idem-1',
+          items: [{ medication_id: 'm1', quantity: 5, dosage: '1 tab' }],
+        } as any),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(prescriptionRepo.findOne).not.toHaveBeenCalled();
+    });
+
+    it('Phase-2 audit: a successful create writes pharmacy.prescription.create IN the transaction, with counts/refs only (no PII)', async () => {
+      const { service, prescriptionRepo, medicationRepo, pharmacistContext, audit } =
+        build();
+      pharmacistContext.getPharmacistWithPharmacy.mockResolvedValue({
+        pharmacist: { pharmacist_id: 'ph-1' },
+        pharmacyId: 'pc-1',
+      });
+      medicationRepo.find.mockResolvedValue([
+        { medication_id: 'm1' },
+        { medication_id: 'm2' },
+      ]);
+      prescriptionRepo.save.mockImplementation(async (v: any) => ({
+        ...v,
+        prescription_id: 'r-1',
+      }));
+      prescriptionRepo.findOne.mockResolvedValue(null);
+
+      await service.createPrescription('u1', {
+        patient_id: 'p1',
+        prescription_date: '2026-08-24',
+        items: [
+          { medication_id: 'm1', quantity: 5, dosage: '1 tab' },
+          { medication_id: 'm2', quantity: 2, dosage: '2 tab' },
+        ],
+      } as any);
+
+      expect(audit.log).toHaveBeenCalledTimes(1);
+      const call = audit.log.mock.calls[0][0];
+      expect(call.action).toBe('pharmacy.prescription.create');
+      expect(call.entityType).toBe('prescription');
+      expect(call.entityId).toBe('r-1');
+      expect(call.userId).toBe('u1');
+      expect(call.entityManager).toBeDefined(); // same transaction (OPS-042)
+      expect(call.payload).toEqual({
+        pharmacy_id: 'pc-1',
+        patient_ref: 'ref00001',
+        item_count: 2,
+        status: 'PENDING',
+      });
+    });
+  });
+
+  describe('searchPharmacistPrescriptions (Phase-2 contract)', () => {
+    it('returns a BARE ARRAY of safe rows with patient_ref — no envelope, no total, no idempotency_key', async () => {
+      const { service, prescriptionRepo, pharmacistContext, connectionQuery } =
+        build();
+      pharmacistContext.getPharmacistByUserId.mockResolvedValue({
+        pharmacist_id: 'ph-1',
+      });
+      const entity: any = Object.assign(new Prescription(), {
+        prescription_id: 'r-1',
+        patient_id: 'p-1',
+        pharmacist_id: 'ph-1',
+        pharmacy_id: 'pc-1',
+        prescription_date: new Date('2026-08-24'),
+        status: 'PENDING',
+        notes: null,
+        doctor_name: 'Dr',
+        doctor_license: null,
+        idempotency_key: 'secret-key',
+        created_at: new Date('2026-08-24'),
+        updated_at: new Date('2026-08-24'),
+        items: [],
+      });
+      const qb: any = {
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        skip: jest.fn().mockReturnThis(),
+        take: jest.fn().mockReturnThis(),
+        getMany: jest.fn(async () => [entity]),
+      };
+      prescriptionRepo.createQueryBuilder = jest.fn(() => qb);
+      connectionQuery.getPatientRefs.mockResolvedValue(
+        new Map([['p-1', 'abcd1234']]),
+      );
+
+      const result = await service.searchPharmacistPrescriptions(
+        'u1',
+        {} as any,
+      );
+
+      expect(Array.isArray(result)).toBe(true);
+      expect(result).toHaveLength(1);
+      expect(result[0].patient_ref).toBe('abcd1234');
+      expect(result[0].prescription_id).toBe('r-1');
+      expect(result[0]).not.toHaveProperty('idempotency_key');
+      expect(result[0]).not.toHaveProperty('pagination');
     });
   });
 

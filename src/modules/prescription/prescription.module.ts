@@ -27,6 +27,7 @@ import { Pharmacist } from '../../entities/user-profiles/pharmacist.entity';
 import { Pharmacy } from '../../entities/pharmacy/pharmacy.entity';
 
 import { UserProfileModule } from '../userProfile/userProfile.module';
+import { PharmacyConnectionQueryModule } from '../connection/pharmacy-connection-query.module';
 
 @Module({
   imports: [
@@ -45,6 +46,8 @@ import { UserProfileModule } from '../userProfile/userProfile.module';
       Pharmacy,
     ]),
     UserProfileModule,
+    // Phase-2: connection-gated patient access (dependency-free read module).
+    PharmacyConnectionQueryModule,
   ],
   controllers: [
     PatientPrescriptionController,

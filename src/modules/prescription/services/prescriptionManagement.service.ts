@@ -16,6 +16,46 @@ import { PharmacistContextService } from './pharmacistContext.service';
 import { PrescriptionStateMachineService } from './prescriptionStateMachine.service';
 import { CreatePrescriptionDto } from '../dto/create-prescription.dto';
 import { SearchPrescriptionsDto } from '../dto/search-prescription.dto';
+import { AuditService } from '../../audit/services/audit.service';
+import { PharmacyConnectionQueryService } from '../../connection/services/pharmacyConnectionQuery.service';
+
+/**
+ * Phase-2 pharmacy-facing prescription row (list + detail + create response).
+ *
+ * A SAFE projection of the Prescription entity: real persisted fields only,
+ * plus the opaque `patient_ref` (Phase-1 connection architecture — the same
+ * derivation as the connections list and the dashboard) and resolved
+ * medication display names. The internal `idempotency_key` is deliberately
+ * NOT exposed, and no patient PII is ever joined in.
+ */
+export interface PharmacyPrescriptionItemRow {
+  prescription_item_id: string;
+  medication_id: string;
+  medication_name: string | null;
+  custom_name: string | null;
+  quantity: number;
+  dosage: string | null;
+  duration: string | null;
+  instructions: string | null;
+  is_filled: boolean;
+  filled_quantity: number;
+}
+
+export interface PharmacyPrescriptionRow {
+  prescription_id: string;
+  patient_id: string;
+  patient_ref: string | null;
+  pharmacist_id: string | null;
+  pharmacy_id: string | null;
+  prescription_date: Date;
+  doctor_name: string | null;
+  doctor_license: string | null;
+  notes: string | null;
+  status: Prescription['status'];
+  created_at: Date;
+  updated_at: Date;
+  items: PharmacyPrescriptionItemRow[];
+}
 
 /**
  * Prescription Management Service (PRE-001..005).
@@ -53,7 +93,73 @@ export class PrescriptionManagementService {
 
     @InjectRepository(Pharmacist)
     private readonly pharmacistRepo: Repository<Pharmacist>,
+
+    private readonly audit: AuditService,
+    private readonly connectionQuery: PharmacyConnectionQueryService,
   ) {}
+
+  /**
+   * Projects prescriptions into the pharmacy-facing safe rows (see
+   * PharmacyPrescriptionRow). Batch queries only — patient refs in ONE
+   * query, unresolved medication names in at most ONE more (no N+1).
+   */
+  private async toPharmacyPrescriptionRows(
+    prescriptions: Prescription[],
+  ): Promise<PharmacyPrescriptionRow[]> {
+    if (!prescriptions.length) return [];
+
+    const refs = await this.connectionQuery.getPatientRefs(
+      prescriptions.map((p) => p.patient_id),
+    );
+
+    const unresolved = new Set<string>();
+    for (const p of prescriptions) {
+      for (const item of p.items ?? []) {
+        if (!item.medication && item.medication_id) {
+          unresolved.add(item.medication_id);
+        }
+      }
+    }
+    let names = new Map<string, string>();
+    if (unresolved.size) {
+      const meds = await this.medicationRepo.find({
+        where: { medication_id: In([...unresolved]) },
+        select: ['medication_id', 'name'],
+      });
+      names = new Map(meds.map((m) => [m.medication_id, m.name]));
+    }
+
+    return prescriptions.map((p) => ({
+      prescription_id: p.prescription_id,
+      patient_id: p.patient_id,
+      patient_ref: refs.get(p.patient_id) ?? null,
+      pharmacist_id: p.pharmacist_id,
+      pharmacy_id: p.pharmacy_id ?? null,
+      prescription_date: p.prescription_date,
+      doctor_name: p.doctor_name ?? null,
+      doctor_license: p.doctor_license ?? null,
+      notes: p.notes ?? null,
+      status: p.status,
+      created_at: p.created_at,
+      updated_at: p.updated_at,
+      items: (p.items ?? []).map((item) => ({
+        prescription_item_id: item.prescription_item_id,
+        medication_id: item.medication_id,
+        medication_name:
+          item.medication?.name ??
+          names.get(item.medication_id) ??
+          item.custom_name ??
+          null,
+        custom_name: item.custom_name ?? null,
+        quantity: item.quantity,
+        dosage: item.dosage ?? null,
+        duration: item.duration ?? null,
+        instructions: item.instructions ?? null,
+        is_filled: item.is_filled,
+        filled_quantity: item.filled_quantity,
+      })),
+    }));
+  }
 
   /**
    * Creates a Prescription with the canonical contract.
@@ -79,6 +185,18 @@ export class PrescriptionManagementService {
     const { pharmacist, pharmacyId } =
       await this.pharmacistContext.getPharmacistWithPharmacy(actorUserId);
 
+    // Phase-2 gate (Pharmacy Panel §15/§16/§56): a patient may only be
+    // prescribed for through the Phase-1 Connection Architecture — an ACTIVE
+    // `pharmacy` connection between THIS pharmacy and the patient. Unknown
+    // patients, unlinked accounts, missing/revoked connections and other-org
+    // patients ALL collapse to the same 404 (existence hiding — no PII probe,
+    // no cross-org creation). Runs BEFORE the idempotency replay so a stale
+    // key can never resurrect a creation right that no longer exists.
+    const connection = await this.connectionQuery.assertConnectedPatient(
+      pharmacyId,
+      dto.patient_id,
+    );
+
     // PRE-005: Idempotency. If a row already exists with the
     // idempotency_key, return it (no duplicate creation).
     if (dto.idempotency_key) {
@@ -87,7 +205,8 @@ export class PrescriptionManagementService {
         relations: ['items'],
       });
       if (existing) {
-        return existing;
+        const [row] = await this.toPharmacyPrescriptionRows([existing]);
+        return row;
       }
     }
 
@@ -137,7 +256,10 @@ export class PrescriptionManagementService {
             where: { idempotency_key: dto.idempotency_key },
             relations: ['items'],
           });
-          if (existing) return existing;
+          if (existing) {
+            const [row] = await this.toPharmacyPrescriptionRows([existing]);
+            return row;
+          }
         }
         throw err;
       }
@@ -154,10 +276,33 @@ export class PrescriptionManagementService {
       );
       await itemRepo.save(items);
 
-      return prescriptionRepo.findOne({
+      // Phase-2 auditability: creation is an auditable pharmacy action, in
+      // the SAME transaction (OPS-042) — WHO/WHAT/target + counts only, no
+      // dosage/PII details in the audit payload (patient appears as the
+      // opaque connection ref).
+      await this.audit.log({
+        entityType: 'prescription',
+        entityId: savedPrescription.prescription_id,
+        action: 'pharmacy.prescription.create',
+        userId: actorUserId,
+        result: 'success',
+        payload: {
+          pharmacy_id: pharmacyId,
+          patient_ref: connection.patient_ref,
+          item_count: items.length,
+          status: 'PENDING',
+        },
+        entityManager: manager,
+      });
+
+      const created = await prescriptionRepo.findOne({
         where: { prescription_id: savedPrescription.prescription_id },
         relations: ['items'],
       });
+      const [row] = await this.toPharmacyPrescriptionRows(
+        created ? [created] : [savedPrescription],
+      );
+      return row;
     });
   }
 
@@ -230,6 +375,9 @@ export class PrescriptionManagementService {
     const qb = this.prescriptionRepo
       .createQueryBuilder('p')
       .leftJoinAndSelect('p.items', 'items')
+      // Medication names ride along in the SAME query (no per-row lookups)
+      // so the list can render a real medication summary.
+      .leftJoinAndSelect('items.medication', 'itemMedication')
       .where('p.pharmacist_id = :pharmacistId', {
         pharmacistId: ctxPharmacist.pharmacist_id,
       });
@@ -263,11 +411,13 @@ export class PrescriptionManagementService {
       .skip((page - 1) * limit)
       .take(limit);
 
-    const [data, total] = await qb.getManyAndCount();
-    return {
-      data,
-      pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
-    };
+    // Contract (OpenAPI + runbook PHR-002): the response is a BARE ARRAY of
+    // safe rows — 1-based page/limit, NO total (the panel infers "has next
+    // page" from the batch size; a total was never part of this contract and
+    // the previous {data, pagination} envelope contradicted the published
+    // OpenAPI schema `type: array`).
+    const prescriptions = await qb.getMany();
+    return this.toPharmacyPrescriptionRows(prescriptions);
   }
 
   async getPharmacistPrescriptionOrFail(
@@ -281,11 +431,12 @@ export class PrescriptionManagementService {
         prescription_id: prescriptionId,
         pharmacist_id: ctxPharmacist.pharmacist_id,
       },
-      relations: ['items'],
+      relations: ['items', 'items.medication'],
     });
     if (!prescription) {
       throw new NotFoundException('Prescription not found');
     }
-    return prescription;
+    const [row] = await this.toPharmacyPrescriptionRows([prescription]);
+    return row;
   }
 }

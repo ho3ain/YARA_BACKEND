@@ -5,9 +5,61 @@
 > Every PR that modifies `openapi/openapi-v1.yaml` MUST add an entry here.
 > CI will fail if a contract change lacks a changelog entry.
 
-**Current version:** V1.3.0
+**Current version:** V1.4.0
 **Current baseline:** `openapi/openapi-v1.baseline.yaml` (still V1.0.0; V1.1.0 did not require baseline update per `openapi:diff` additive rule)
 **Format:** [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)
+
+---
+
+## [V1.4.0] - 2026-09-20 — PHARMACY PHASE 2: PRESCRIPTION LIST/DETAIL/CREATE + REFILL QUEUE PROJECTION
+
+### Added
+
+- **`GET /pharmacist/prescriptions/{id}`** — creator-scoped prescription
+  detail for the pharmacy panel. A prescription that is not the acting
+  pharmacist's (or does not exist) answers 404 — no IDOR, no existence
+  leakage. Deliberately NO approve/reject actions on prescriptions anywhere:
+  lifecycle decisions live on the refill queue (OPS-060) only.
+- **`GET /pharmacy/medication-interactions`** (`patient_id`, `medication_id`)
+  — connection-gated interaction pre-check for the Create Prescription flow.
+  A thin authorization wrapper around the ONE existing engine
+  (DrugInteractionService / `drug_interactions`): membership pharmacy
+  (server-derived, fail closed) + an ACTIVE `pharmacy` connection to the
+  patient — otherwise the same uniform 404 `PATIENT_NOT_CONNECTABLE` as
+  prescription creation, and the engine is never consulted. Real severities
+  (LOW|MODERATE|HIGH); an empty list means "nothing matched", never "safe".
+- **`PharmacyPrescriptionRow` / `PharmacyPrescriptionItemRow` schemas** — the
+  safe pharmacy-facing projection (real persisted fields only + opaque
+  `patient_ref` + resolved `medication_name`; no `idempotency_key` echo, no
+  patient PII). Item rows expose ONLY persisted schedule fields
+  (dosage/quantity/duration/instructions) — the legacy DTO-only fields
+  (frequency_per_day, duration_days, suggested_times) have no columns and are
+  documented as absent rather than faked.
+
+### Changed
+
+- **`POST /pharmacist/prescriptions`** — patient access is now gated by the
+  Phase-1 Connection Architecture: the patient must exist AND hold an ACTIVE
+  `pharmacy` connection to the actor's membership pharmacy. Unknown /
+  unlinked / never-connected / revoked / other-org patients ALL answer the
+  same `404 PATIENT_NOT_CONNECTABLE` (existence hiding; doubles as no PII
+  probe). The gate runs BEFORE the idempotency replay. A successful create
+  now writes the audit row `pharmacy.prescription.create` in the same
+  transaction (WHO/WHAT/target + counts/refs only — no dosage or identity
+  data in the audit payload). Response is the safe row projection.
+- **`GET /pharmacist/prescriptions/search`** — response is now the BARE
+  ARRAY this spec already published (`type: array`); the implementation's
+  previous `{data, pagination}` envelope contradicted the published contract
+  and broke its only consumer. Rows use `PharmacyPrescriptionRow` (adds
+  `patient_ref`, resolved medication names; drops `idempotency_key`). Still
+  1-based page/limit, NO total — "has next page" is inferred from the batch
+  size (runbook PHR-002). `status` filter documented with the DB-pinned
+  vocabulary (PENDING|ACCEPTED|REJECTED|CONVERTED|CANCELLED|EXPIRED|FILLED).
+- **`GET /pharmacist/refills`** — queue rows are now a SAFE projection (PII
+  minimization): raw patient UUID stays server-side; rows carry `patient_ref`
+  (opaque) and `medication_name` (patient's custom label → catalog name →
+  null). Envelope `{pharmacy_id, data}` and the OPS-060 status vocabulary are
+  unchanged; `note` (persisted reject reason) remains on the row.
 
 ---
 

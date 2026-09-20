@@ -10,6 +10,7 @@ import { ConnectionStatus } from '../enums/connection-status.enum';
 import { ConnectionType } from '../enums/connection-type.enum';
 import { ConnectionRequestService } from './connectionRequest.service';
 import { ConnectionAuditService } from './connectionAudit.service';
+import { derivePatientRef } from '../utils/patient-ref.util';
 
 export interface CreateConnectionInput {
   requestId: string;
@@ -268,10 +269,11 @@ export class ConnectionService {
 
     return rows.map((c) => ({
       id: c.id,
-      // Safe, opaque, deterministic patient reference: the last 8 hex chars
-      // of the patient's person UUID. Identifies the connection row for the
-      // pharmacist without exposing (or even carrying) identity data.
-      patient_ref: c.target_person_id.replace(/-/g, '').slice(-8),
+      // Safe, opaque, deterministic patient reference — the shared Phase-1
+      // derivation (last 8 hex chars of the patient's person UUID), identical
+      // on every pharmacy surface (connections list, dashboard, prescription
+      // list, refill queue). No identity data is exposed or even carried.
+      patient_ref: derivePatientRef(c.target_person_id),
       connection_type: c.connection_type,
       status: c.status,
       permissions_count: Array.isArray(c.permissions) ? c.permissions.length : 0,

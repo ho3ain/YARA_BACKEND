@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  Param,
+  ParseUUIDPipe,
   Post,
   Query,
   UseGuards,
@@ -45,6 +47,23 @@ export class PharmacistPrescriptionController {
     return this.prescriptionService.searchPharmacistPrescriptions(
       actor.user_id,
       dto,
+    );
+  }
+
+  /**
+   * Phase-2 scoped detail (GET /pharmacist/prescriptions/:id).
+   * Reuses the canonical creator-scoped loader — a prescription that is not
+   * this pharmacist's is a 404 (no IDOR, no existence leakage). Registered
+   * AFTER 'search' so the literal route wins.
+   */
+  @Get(':id')
+  getPharmacistPrescription(
+    @AuthUser() actor: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.prescriptionService.getPharmacistPrescriptionOrFail(
+      id,
+      actor.user_id,
     );
   }
 }

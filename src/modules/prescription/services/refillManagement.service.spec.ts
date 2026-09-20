@@ -92,6 +92,14 @@ function buildService() {
     ),
   };
 
+  // Phase-2 queue projection dependencies: catalog names + patient refs.
+  const medicationRepo = {
+    find: jest.fn(async (): Promise<Array<Record<string, unknown>>> => []),
+  };
+  const connectionQuery = {
+    getPatientRefs: jest.fn(async () => new Map<string, string>()),
+  };
+
   const service = new RefillManagementService(
     pharmacistContext as never,
     new RefillStateMachineService(),
@@ -99,6 +107,8 @@ function buildService() {
     { create: notificationCreate } as never,
     refillRequestRepo as never,
     dataSource as never,
+    medicationRepo as never,
+    connectionQuery as never,
   );
 
   return {
@@ -110,6 +120,9 @@ function buildService() {
     updateQb,
     scopedRows,
     dataSource,
+    refillRequestRepo,
+    medicationRepo,
+    connectionQuery,
   };
 }
 
@@ -378,5 +391,92 @@ describe('RefillManagementService — lifecycle (OPS-060)', () => {
     // and the only UPDATE is the gated one (id AND status)
     expect(source).toContain('update(RefillRequest)');
     expect(source).toContain('status = :current');
+  });
+});
+
+describe('RefillManagementService — queue projection (Phase-2, PII minimization)', () => {
+  const buildQueue = (rows: unknown[]) => {
+    const ctx = buildService();
+    ctx.pharmacistContext.getPharmacistWithPharmacy.mockResolvedValue({
+      pharmacyId: 'pharmacy-A',
+    });
+    const qb: any = {
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      leftJoinAndSelect: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      getMany: jest.fn(async () => rows),
+    };
+    (ctx.refillRequestRepo as any).createQueryBuilder = jest.fn(() => qb);
+    return { ...ctx, qb };
+  };
+
+  it('projects rows to the safe shape: patient_ref + medication_name, NO raw patient UUID', async () => {
+    const row = refill({ id: 'refill-1' });
+    (row as any).patientMedication = {
+      custom_name: null,
+      medication_id: 'med-1',
+    };
+    const { service, connectionQuery, medicationRepo } = buildQueue([row]);
+    connectionQuery.getPatientRefs.mockResolvedValue(
+      new Map([['patient-1', 'aa12bb34']]),
+    );
+    medicationRepo.find.mockResolvedValue([
+      { medication_id: 'med-1', name: 'Metformin 500mg' },
+    ]);
+
+    const result = await service.getPharmacistRefillRequests('user-1');
+
+    expect(result.pharmacy_id).toBe('pharmacy-A');
+    expect(result.data).toHaveLength(1);
+    expect(result.data[0]).toEqual(
+      expect.objectContaining({
+        id: 'refill-1',
+        patient_ref: 'aa12bb34',
+        patient_medication_id: 'pm-1',
+        medication_name: 'Metformin 500mg',
+        status: 'PENDING',
+      }),
+    );
+    // The raw patient UUID never leaves the server on this surface.
+    expect(result.data[0]).not.toHaveProperty('patient_id');
+    expect(result.data[0]).not.toHaveProperty('pharmacy_id');
+  });
+
+  it("prefers the patient's custom medication label over the catalog name, and stays honest (null) when neither exists", async () => {
+    const withCustom = refill({ id: 'r-custom' });
+    (withCustom as any).patientMedication = {
+      custom_name: 'قرص قند شبانه',
+      medication_id: 'med-1',
+    };
+    const withoutName = refill({ id: 'r-unknown', patient_medication_id: 'pm-x' });
+    (withoutName as any).patientMedication = {
+      custom_name: null,
+      medication_id: 'med-unknown',
+    };
+
+    const { service, medicationRepo } = buildQueue([withCustom, withoutName]);
+    medicationRepo.find.mockResolvedValue([
+      { medication_id: 'med-1', name: 'Metformin 500mg' },
+    ]);
+
+    const result = await service.getPharmacistRefillRequests('user-1');
+    expect(result.data[0].medication_name).toBe('قرص قند شبانه');
+    expect(result.data[1].medication_name).toBeNull();
+  });
+
+  it('persists the reject reason on the row (note) so the UI can show WHY without a second call', async () => {
+    const rejected = refill({
+      id: 'refill-rejected',
+      status: 'REJECTED',
+      note: 'دارو در حال حاضر موجود نیست',
+    });
+    (rejected as any).patientMedication = null;
+    const { service } = buildQueue([rejected]);
+
+    const result = await service.getPharmacistRefillRequests('user-1');
+    expect(result.data[0].note).toBe('دارو در حال حاضر موجود نیست');
+    expect(result.data[0].medication_name).toBeNull();
+    expect(result.data[0].patient_ref).toBeNull();
   });
 });

@@ -38,6 +38,9 @@ import { Patient } from '../../entities/user-profiles/patient.entity';
 import { AdminPharmaciesController } from './controllers/admin-pharmacies.controller';
 import { AdminPharmaciesService } from './services/admin-pharmacies.service';
 import { PrescriptionModule } from '../prescription/prescription.module';
+import { MedicationModule } from '../medication/medication.module';
+import { PharmacyConnectionQueryModule } from '../connection/pharmacy-connection-query.module';
+import { PharmacyMedicationInteractionsController } from './controllers/pharmacy-medication-interactions.controller';
 import { UserProfileModule } from '../userProfile/userProfile.module';
 
 @Module({
@@ -63,6 +66,10 @@ import { UserProfileModule } from '../userProfile/userProfile.module';
     OrganizationModule,
     ConnectionModule,
     NotificationModule,
+    // Phase-2: reuse the ONE interaction engine (DrugInteractionService) for
+    // the connection-gated pharmacy pre-check — no parallel implementation.
+    MedicationModule,
+    PharmacyConnectionQueryModule,
   ],
   controllers: [
     PharmacyController,
@@ -73,6 +80,7 @@ import { UserProfileModule } from '../userProfile/userProfile.module';
     PharmacyStaffController,
     PharmacyDashboardController,
     PharmacyConnectionsController,
+    PharmacyMedicationInteractionsController,
   ],
   providers: [
     PharmacyManagementService,

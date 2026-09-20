@@ -7,9 +7,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, In, Repository } from 'typeorm';
 
 import { RefillRequest } from 'src/entities/medication/refill-request.entity';
+import { Medication } from '../../../entities/medication/medication.entity';
 import {
   NotificationPriority,
   NotificationType,
@@ -17,6 +18,7 @@ import {
 import { NotificationChannel } from '../../notification/enums/notification-channel.enum';
 import { NotificationCreatorService } from '../../notification/services/notificationCreator.service';
 import { AuditService } from '../../audit/services/audit.service';
+import { PharmacyConnectionQueryService } from '../../connection/services/pharmacyConnectionQuery.service';
 import { PharmacistContextService } from './pharmacistContext.service';
 import { RefillStateMachineService } from './refillStateMachine.service';
 
@@ -64,6 +66,26 @@ const AUDIT_ACTION_BY_TARGET: Record<ManagedStatus, string> = {
   FULFILLED: 'pharmacy.refill.fulfill',
 };
 
+/**
+ * Phase-2 refill queue row: the SAFE projection of a RefillRequest for the
+ * pharmacy panel (task §41/§42 — PII minimization in network payloads).
+ * The raw patient UUID stays server-side; the patient appears as the opaque
+ * connection ref (the same derivation as everywhere else), and the medication
+ * resolves to a display name (patient's custom label first, catalog name
+ * second, honest null when neither exists). `note` carries the persisted
+ * reject reason so the UI can show WHY without a second call.
+ */
+export interface PharmacyRefillRow {
+  id: string;
+  patient_ref: string | null;
+  patient_medication_id: string;
+  medication_name: string | null;
+  status: RefillRequest['status'];
+  note: string | null;
+  created_at: Date;
+  updated_at: Date;
+}
+
 @Injectable()
 export class RefillManagementService {
   private readonly logger = new Logger(RefillManagementService.name);
@@ -77,9 +99,16 @@ export class RefillManagementService {
     @InjectRepository(RefillRequest)
     private readonly refillRequestRepo: Repository<RefillRequest>,
     private readonly dataSource: DataSource,
+
+    @InjectRepository(Medication)
+    private readonly medicationRepo: Repository<Medication>,
+    private readonly connectionQuery: PharmacyConnectionQueryService,
   ) {}
 
-  async getPharmacistRefillRequests(pharmacistUserId: string, status?: string) {
+  async getPharmacistRefillRequests(
+    pharmacistUserId: string,
+    status?: string,
+  ): Promise<{ pharmacy_id: string; data: PharmacyRefillRow[] }> {
     const { pharmacyId } =
       await this.pharmacistContext.getPharmacistWithPharmacy(pharmacistUserId);
 
@@ -97,7 +126,46 @@ export class RefillManagementService {
 
     qb.orderBy('rr.created_at', 'DESC');
 
-    const data = await qb.getMany();
+    const rows = await qb.getMany();
+
+    // Phase-2 enrichment (batch — exactly TWO extra queries regardless of
+    // queue size, no N+1): opaque patient refs via the patients bridge and
+    // medication display names for the joined patient-medication rows.
+    const patientRefs = await this.connectionQuery.getPatientRefs(
+      rows.map((r) => r.patient_id),
+    );
+
+    const medicationIds = [
+      ...new Set(
+        rows
+          .map((r) => r.patientMedication?.medication_id)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const medications = medicationIds.length
+      ? await this.medicationRepo.find({
+          where: { medication_id: In(medicationIds) },
+          select: ['medication_id', 'name'],
+        })
+      : [];
+    const medicationNames = new Map(
+      medications.map((m) => [m.medication_id, m.name]),
+    );
+
+    const data: PharmacyRefillRow[] = rows.map((r) => ({
+      id: r.id,
+      patient_ref: patientRefs.get(r.patient_id) ?? null,
+      patient_medication_id: r.patient_medication_id,
+      medication_name:
+        r.patientMedication?.custom_name ??
+        (r.patientMedication?.medication_id
+          ? medicationNames.get(r.patientMedication.medication_id) ?? null
+          : null),
+      status: r.status,
+      note: r.note ?? null,
+      created_at: r.created_at,
+      updated_at: r.updated_at,
+    }));
 
     return { pharmacy_id: pharmacyId, data };
   }
