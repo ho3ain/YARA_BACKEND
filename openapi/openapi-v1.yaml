@@ -3637,6 +3637,16 @@ paths:
                         patient_ref:
                           type: string
                           description: Opaque short patient reference (last 8 hex chars of the patient UUID).
+                        patient_id:
+                          type: string
+                          format: uuid
+                          nullable: true
+                          description: |-
+                            Phase-2: the canonical patient subject id (patients.patient_id — the
+                            id space prescriptions/refills key on), bridged server-side from the
+                            connection target. Still pseudonymous (NOT identity data); lets the
+                            Create Prescription form select a CONNECTED patient without any PII
+                            search. Null only if the patient row cannot be bridged.
                         connection_type:
                           type: string
                           enum: [pharmacy]

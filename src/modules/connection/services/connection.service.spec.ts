@@ -77,14 +77,28 @@ function buildService(opts: {
     getRepository: jest.fn(() => ({ createQueryBuilder: () => listQb })),
   };
 
+  // Phase-2: the patient_id bridge used by the pharmacy projection.
+  const connectionQuery = {
+    getPatientIdsByUserIds: jest.fn(async () => new Map<string, string>()),
+  };
+
   const service = new ConnectionService(
     connectionRepo as never,
     requestService as never,
     auditService as never,
     dataSource as never,
+    connectionQuery as never,
   );
 
-  return { service, savedRows, manager, listQb, auditService, requestService };
+  return {
+    service,
+    savedRows,
+    manager,
+    listQb,
+    auditService,
+    requestService,
+    connectionQuery,
+  };
 }
 
 describe('ConnectionService — pharmacy scoping + safe projection', () => {
@@ -163,7 +177,7 @@ describe('ConnectionService — pharmacy scoping + safe projection', () => {
 
   it('5. listByPharmacy caps the limit and projects a SAFE shape — opaque patient ref, counts, timestamps, no identity data', async () => {
     const created = new Date('2026-09-02T08:00:00Z');
-    const { service, listQb } = buildService({
+    const { service, listQb, connectionQuery } = buildService({
       rows: [
         {
           id: 'conn-1',
@@ -176,12 +190,23 @@ describe('ConnectionService — pharmacy scoping + safe projection', () => {
         },
       ],
     });
+    connectionQuery.getPatientIdsByUserIds.mockResolvedValue(
+      new Map([
+        [
+          '12345678-90ab-cdef-1234-567890ab1234',
+          'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+        ],
+      ]),
+    );
     const out = await service.listByPharmacy(PHARMACY_A, { limit: 999 });
     expect(listQb.take).toHaveBeenCalledWith(100);
     expect(out).toEqual([
       {
         id: 'conn-1',
         patient_ref: '90ab1234', // last 8 hex chars of the UUID — opaque, not identity
+        // Phase-2: the canonical patient subject id (patients.patient_id),
+        // bridged server-side — still pseudonymous, NOT identity data.
+        patient_id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
         connection_type: 'pharmacy',
         status: 'active',
         permissions_count: 2,

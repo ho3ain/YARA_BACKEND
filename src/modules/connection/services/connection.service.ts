@@ -10,6 +10,7 @@ import { ConnectionStatus } from '../enums/connection-status.enum';
 import { ConnectionType } from '../enums/connection-type.enum';
 import { ConnectionRequestService } from './connectionRequest.service';
 import { ConnectionAuditService } from './connectionAudit.service';
+import { PharmacyConnectionQueryService } from './pharmacyConnectionQuery.service';
 import { derivePatientRef } from '../utils/patient-ref.util';
 
 export interface CreateConnectionInput {
@@ -34,6 +35,7 @@ export class ConnectionService {
     private readonly requestService: ConnectionRequestService,
     private readonly auditService: ConnectionAuditService,
     private readonly dataSource: DataSource,
+    private readonly connectionQuery: PharmacyConnectionQueryService,
   ) {}
 
   /**
@@ -235,8 +237,11 @@ export class ConnectionService {
    *
    * PII: the returned projection is connection metadata only — an opaque
    * short patient reference (derived from the patient's UUID, not identity
-   * data), status, type, permission COUNT and timestamps. No name, phone,
-   * email, national id or address is ever selected.
+   * data), the canonical patient subject id (`patient_id`, the id space
+   * prescriptions/refills use — Phase-2, so the Create Prescription form can
+   * select a CONNECTED patient without any PII search), status, type,
+   * permission COUNT and timestamps. No name, phone, email, national id or
+   * address is ever selected.
    */
   async listByPharmacy(
     pharmacyId: string,
@@ -245,6 +250,7 @@ export class ConnectionService {
     Array<{
       id: string;
       patient_ref: string;
+      patient_id: string | null;
       connection_type: string;
       status: string;
       permissions_count: number;
@@ -267,6 +273,15 @@ export class ConnectionService {
 
     const rows = await qb.getMany();
 
+    // Phase-2: bridge connection targets (patients.user_id space) to the
+    // canonical patient subject id (patients.patient_id space) in ONE batch
+    // query — prescriptions/refills key on patient_id, and the panel's
+    // Create Prescription form selects patients from this projection.
+    const patientIdsByUser =
+      await this.connectionQuery.getPatientIdsByUserIds(
+        rows.map((c) => c.target_person_id),
+      );
+
     return rows.map((c) => ({
       id: c.id,
       // Safe, opaque, deterministic patient reference — the shared Phase-1
@@ -274,6 +289,7 @@ export class ConnectionService {
       // on every pharmacy surface (connections list, dashboard, prescription
       // list, refill queue). No identity data is exposed or even carried.
       patient_ref: derivePatientRef(c.target_person_id),
+      patient_id: patientIdsByUser.get(c.target_person_id) ?? null,
       connection_type: c.connection_type,
       status: c.status,
       permissions_count: Array.isArray(c.permissions) ? c.permissions.length : 0,

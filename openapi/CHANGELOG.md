@@ -60,6 +60,13 @@
   (opaque) and `medication_name` (patient's custom label → catalog name →
   null). Envelope `{pharmacy_id, data}` and the OPS-060 status vocabulary are
   unchanged; `note` (persisted reject reason) remains on the row.
+- **`GET /pharmacy/connections`** — rows additionally carry `patient_id`
+  (nullable, additive): the canonical patient subject id (patients.patient_id
+  — the id space prescriptions/refills key on), bridged server-side from the
+  connection target in one batch query. Still pseudonymous, NOT identity
+  data; it is what lets the Create Prescription form select a CONNECTED
+  patient (task §15: patients are reachable only through the connection
+  architecture — no PII search).
 
 ---
 

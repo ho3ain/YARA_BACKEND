@@ -118,4 +118,22 @@ describe('PharmacyConnectionQueryService (Phase-2 connection gate)', () => {
       expect(patientRepo.find).not.toHaveBeenCalled();
     });
   });
+
+  describe('getPatientIdsByUserIds (reverse bridge, batch)', () => {
+    it('maps user_id → patient_id in ONE query; unbridgeable users are absent', async () => {
+      const { service, patientRepo } = build();
+      patientRepo.find.mockResolvedValue([
+        { patient_id: 'p-1', user_id: 'u-1' },
+        { patient_id: 'p-3', user_id: 'u-3' },
+      ]);
+
+      const map = await service.getPatientIdsByUserIds(['u-1', 'u-2', 'u-3', 'u-1']);
+
+      expect(patientRepo.find).toHaveBeenCalledTimes(1);
+      expect(map.get('u-1')).toBe('p-1');
+      expect(map.get('u-3')).toBe('p-3');
+      expect(map.has('u-2')).toBe(false);
+      expect(map.size).toBe(2);
+    });
+  });
 });

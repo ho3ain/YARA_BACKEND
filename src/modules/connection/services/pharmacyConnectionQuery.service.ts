@@ -130,4 +130,29 @@ export class PharmacyConnectionQueryService {
     }
     return refs;
   }
+
+  /**
+   * Batch REVERSE bridge: connection target_person_id (a patients.user_id)
+   * → patients.patient_id — the id space prescriptions/refills use. ONE
+   * query; unbridgeable users are absent from the map. Used by the
+   * connections projection so the Create Prescription form can select a
+   * connected patient by the canonical subject id without any PII.
+   */
+  async getPatientIdsByUserIds(
+    userIds: string[],
+  ): Promise<Map<string, string>> {
+    const ids = [...new Set(userIds.filter(Boolean))];
+    if (!ids.length) return new Map();
+
+    const patients = await this.patientRepo.find({
+      where: { user_id: In(ids) },
+      select: ['patient_id', 'user_id'],
+    });
+
+    const map = new Map<string, string>();
+    for (const patient of patients) {
+      if (patient.user_id) map.set(patient.user_id, patient.patient_id);
+    }
+    return map;
+  }
 }

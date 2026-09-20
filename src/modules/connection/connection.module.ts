@@ -12,6 +12,7 @@ import { ConnectionRequestController } from './controllers/connectionRequest.con
 import { AuthModule } from '../auth/auth.module';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { PrescriptionModule } from '../prescription/prescription.module';
+import { PharmacyConnectionQueryModule } from './pharmacy-connection-query.module';
 
 /**
  * ConnectionModule — Generic Connection System (V1.1.0 additive).
@@ -45,6 +46,9 @@ import { PrescriptionModule } from '../prescription/prescription.module';
     // to gate + anchor PHARMACY connection accepts. PrescriptionModule does
     // NOT import ConnectionModule, so this is acyclic.
     PrescriptionModule,
+    // Phase-2: the dependency-free read layer used for the patient_id bridge
+    // in the pharmacy connections projection (no cycle — it imports nothing).
+    PharmacyConnectionQueryModule,
   ],
   controllers: [ConnectionController, ConnectionRequestController],
   providers: [
