@@ -1,5 +1,13 @@
 export enum UserRole {
   ADMIN = 'admin',
+  /**
+   * SUPER-ADMIN FOUNDATION — a REAL role inside the same authorization
+   * pipeline (role → role_permissions → PermissionGuard/RolesGuard), never a
+   * guard bypass. Granted the full administrative permission set by migration
+   * 1797000000000; provisioned only through the audited seed bootstrap (it is
+   * deliberately NOT in STAFF_ASSIGNABLE_ROLES, so no UI can mint one).
+   */
+  SUPER_ADMIN = 'super_admin',
   CAREGIVER = 'caregiver',
   DOCTOR = 'doctor',
   PATIENT = 'patient',

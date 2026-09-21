@@ -58,7 +58,17 @@ export interface LookupResult {
 
 export interface AuthenticatedActor {
   user_id: string;
-  role: 'patient' | 'caregiver' | 'pharmacist' | 'doctor' | 'admin' | 'support';
+  // SUPER-ADMIN FOUNDATION: the vocabulary widened by the new real role; the
+  // lookup flow itself branches on user_id/membership only, never on this
+  // string, so widening the type changes no runtime behavior.
+  role:
+    | 'patient'
+    | 'caregiver'
+    | 'pharmacist'
+    | 'doctor'
+    | 'admin'
+    | 'super_admin'
+    | 'support';
 }
 
 export interface ResolvedActor {

@@ -238,12 +238,15 @@ describe('content platform security properties', () => {
     }
   });
 
-  it('2. the admin surface is admin-only, including campaign and segment administration', () => {
+  it('2. the admin surface is admin/super-admin-only, including campaign and segment administration', () => {
+    // SUPER-ADMIN FOUNDATION: the pinned role set widened EXACTLY by the new
+    // super_admin role — still an explicit @Roles configuration on the same
+    // RolesGuard path (no guard removed, no wildcard, no bypass).
     for (const controller of ADMIN_CONTROLLERS) {
       const classRoles = Reflect.getMetadata(ROLES_KEY, controller) as UserRole[] | undefined;
       expect({ controller: controller.name, roles: classRoles }).toEqual({
         controller: controller.name,
-        roles: [UserRole.ADMIN],
+        roles: [UserRole.ADMIN, UserRole.SUPER_ADMIN],
       });
       for (const name of handlersOf(controller)) {
         const own = methodMetadata<UserRole[]>(controller, name, ROLES_KEY);

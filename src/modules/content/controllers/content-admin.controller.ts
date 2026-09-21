@@ -59,7 +59,7 @@ import { ContentTaxonomyService } from '../services/content-taxonomy.service';
 /**
  * The admin surface for content.
  *
- * Every route here is `@Roles(UserRole.ADMIN)` and is authorized before it reads
+ * Every route here is `@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)` and is authorized before it reads
  * anything — the content platform is the one part of the system where an editor
  * legitimately asks "which readers match this rule", so the answer is capped at a
  * count plus a per-role breakdown and is throttled, and no route on this
@@ -74,7 +74,7 @@ import { ContentTaxonomyService } from '../services/content-taxonomy.service';
 @Controller('content/admin')
 @UseGuards(JwtAccessGuard, RolesGuard)
 @ApiBearerAuth('bearer')
-@Roles(UserRole.ADMIN)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
 export class ContentAdminController {
   constructor(
     private readonly articles: ContentArticleService,

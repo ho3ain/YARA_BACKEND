@@ -268,6 +268,23 @@ export class AdminUsersService {
       throw new ForbiddenException('Changing your own role is not allowed');
     }
 
+    // SUPER-ADMIN FOUNDATION §10 — explicit policy, not an invention:
+    // a super_admin account can only be re-roled by another super_admin, and
+    // never when it is the LAST active one (the seeded pair keeps the
+    // platform controllable even if one account is lost). The DTO whitelist
+    // already makes promoting TO super_admin impossible through this API —
+    // super admins are provisioned only by the audited seed bootstrap.
+    if (target.role === UserRole.SUPER_ADMIN) {
+      if (actor.role !== UserRole.SUPER_ADMIN) {
+        throw new ForbiddenException(
+          'Only a super admin can change a super admin account',
+        );
+      }
+      if (dto.role !== UserRole.SUPER_ADMIN) {
+        await this.assertNotLastActiveSuperAdmin();
+      }
+    }
+
     if (target.role === UserRole.ADMIN && dto.role !== UserRole.ADMIN) {
       await this.assertNotLastActiveAdmin(target.user_id);
     }
@@ -299,6 +316,21 @@ export class AdminUsersService {
       throw new ForbiddenException(
         'Changing your own account status is not allowed',
       );
+    }
+
+    // SUPER-ADMIN FOUNDATION §10/§11 — suspending a super_admin requires a
+    // super_admin actor and can never take out the LAST active one; the
+    // suspension itself stays fully server-side (login refused + permissions
+    // resolve to none on the next request, per the existing auth model).
+    if (target.role === UserRole.SUPER_ADMIN) {
+      if (actor.role !== UserRole.SUPER_ADMIN) {
+        throw new ForbiddenException(
+          'Only a super admin can change a super admin account status',
+        );
+      }
+      if (target.status === 'active' && dto.status === 'suspended') {
+        await this.assertNotLastActiveSuperAdmin();
+      }
     }
 
     if (
@@ -355,6 +387,21 @@ export class AdminUsersService {
     });
     if (activeAdmins <= 1) {
       throw new ConflictException('Cannot remove the last active admin');
+    }
+  }
+
+  /**
+   * SUPER-ADMIN FOUNDATION — the pair-seeded super admins keep the platform
+   * controllable: demoting or suspending the LAST active super_admin is a 409,
+   * exactly like the last-admin rule above (and every attempt is audited with
+   * the real actor by the surrounding mutations).
+   */
+  private async assertNotLastActiveSuperAdmin(): Promise<void> {
+    const activeSuperAdmins = await this.users.count({
+      where: { role: UserRole.SUPER_ADMIN, status: 'active' },
+    });
+    if (activeSuperAdmins <= 1) {
+      throw new ConflictException('Cannot remove the last active super admin');
     }
   }
 

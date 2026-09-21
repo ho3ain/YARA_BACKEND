@@ -9,7 +9,12 @@ import * as bcrypt from 'bcrypt';
 
 import { AdminUsersService } from './admin-users.service';
 import { UserRole } from '../../auth/enums/user-role.enum';
-import { CreateStaffUserDto, SetUserStatusDto, UpdateUserRoleDto } from '../dtos/staff-user.dtos';
+import {
+  CreateStaffUserDto,
+  SetUserStatusDto,
+  STAFF_ASSIGNABLE_ROLES,
+  UpdateUserRoleDto,
+} from '../dtos/staff-user.dtos';
 
 /**
  * OPS-010 — staff provisioning rules.
@@ -249,6 +254,125 @@ describe('AdminUsersService — setUserStatus (OPS-010)', () => {
     await expect(
       service.setUserStatus('u-2', statusDto('suspended'), ACTOR),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+});
+
+describe('AdminUsersService — SUPER-ADMIN FOUNDATION protections', () => {
+  const SUPER_ACTOR = {
+    sub: 'super-1',
+    user_id: 'super-1',
+    role: UserRole.SUPER_ADMIN,
+  };
+  const superTarget = (overrides: Record<string, unknown> = {}) => ({
+    user_id: 'super-2',
+    email: 'super2@yara.example',
+    phone_number: '+9990000000002',
+    role: UserRole.SUPER_ADMIN,
+    status: 'active',
+    invited_by: null,
+    must_change_password: false,
+    preferred_language: null,
+    last_login: null,
+    created_at: new Date('2026-09-01T00:00:00Z'),
+    ...overrides,
+  });
+
+  it('a plain admin cannot re-role a super_admin account (403, no save, no audit)', async () => {
+    const { service, users, audit } = makeService({ target: superTarget() });
+    await expect(
+      service.updateUserRole(
+        'super-2',
+        { role: UserRole.ADMIN } as UpdateUserRoleDto,
+        ACTOR,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(users.save).not.toHaveBeenCalled();
+    expect(audit.log).not.toHaveBeenCalled();
+  });
+
+  it('a plain admin cannot suspend a super_admin account (403)', async () => {
+    const { service, users } = makeService({ target: superTarget() });
+    await expect(
+      service.setUserStatus(
+        'super-2',
+        { status: 'suspended' } as SetUserStatusDto,
+        ACTOR,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(users.save).not.toHaveBeenCalled();
+  });
+
+  it('a super_admin MAY demote another super_admin while a second active one exists — audited before→after', async () => {
+    const { service, users, audit } = makeService({
+      target: superTarget(),
+      adminCount: 2,
+    });
+    const out = await service.updateUserRole(
+      'super-2',
+      { role: UserRole.ADMIN } as UpdateUserRoleDto,
+      SUPER_ACTOR,
+    );
+    expect(users.save).toHaveBeenCalled();
+    expect((out as Record<string, unknown>).role).toBe(UserRole.ADMIN);
+    expect(audit.log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'auth.user.role_change',
+        userId: 'super-1',
+        payload: expect.objectContaining({
+          from: UserRole.SUPER_ADMIN,
+          to: UserRole.ADMIN,
+        }),
+      }),
+    );
+  });
+
+  it('demoting the LAST active super_admin is blocked with 409 (the seeded pair keeps the platform controllable)', async () => {
+    const { service, users } = makeService({
+      target: superTarget(),
+      adminCount: 1,
+    });
+    await expect(
+      service.updateUserRole(
+        'super-2',
+        { role: UserRole.ADMIN } as UpdateUserRoleDto,
+        SUPER_ACTOR,
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(users.save).not.toHaveBeenCalled();
+  });
+
+  it('suspending the LAST active super_admin is blocked with 409; suspending one of two succeeds and is audited', async () => {
+    const last = makeService({ target: superTarget(), adminCount: 1 });
+    await expect(
+      last.service.setUserStatus(
+        'super-2',
+        { status: 'suspended' } as SetUserStatusDto,
+        SUPER_ACTOR,
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    const pair = makeService({ target: superTarget(), adminCount: 2 });
+    const out = await pair.service.setUserStatus(
+      'super-2',
+      { status: 'suspended' } as SetUserStatusDto,
+      SUPER_ACTOR,
+    );
+    expect((out as Record<string, unknown>).status).toBe('suspended');
+    expect(pair.audit.log).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'auth.user.suspend' }),
+    );
+  });
+
+  it('super_admin is NOT staff-assignable: the DTO whitelist excludes it and the service fails closed even against a bypassed DTO', async () => {
+    expect(STAFF_ASSIGNABLE_ROLES).not.toContain(UserRole.SUPER_ADMIN);
+    const { service, users } = makeService({ existing: null });
+    await expect(
+      service.createStaffUser(
+        createDto({ role: UserRole.SUPER_ADMIN as UserRole }),
+        ACTOR,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(users.save).not.toHaveBeenCalled();
   });
 });
 

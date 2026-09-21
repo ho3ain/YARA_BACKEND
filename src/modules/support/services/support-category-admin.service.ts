@@ -69,8 +69,13 @@ export class SupportCategoryAdminService {
       select: ['user_id', 'role', 'status'],
     });
     // User.role is a DB enum — compare through its string value.
+    // SUPER-ADMIN FOUNDATION: `super_admin` is a platform admin on the same
+    // official footing as `admin` (the grant lives in role_permissions and
+    // this policy check is the membership-side gate, unchanged otherwise).
     const isPlatformAdmin =
-      String(account?.role) === 'admin' && account?.status === 'active';
+      (String(account?.role) === 'admin' ||
+        String(account?.role) === 'super_admin') &&
+      account?.status === 'active';
     if (isPlatformAdmin) return;
 
     const memberships = await this.members.find({

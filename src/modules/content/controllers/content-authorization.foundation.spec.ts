@@ -28,12 +28,15 @@ describe('content controller authorization', () => {
     }
   });
 
-  it('restricts every admin handler to the admin role', () => {
+  it('restricts every admin handler to the admin/super-admin roles', () => {
+    // SUPER-ADMIN FOUNDATION: the allowed set widened EXACTLY by the new
+    // super_admin role — still an explicit @Roles configuration enforced by
+    // the same RolesGuard (no guard removed, no wildcard, no bypass).
     const classRoles = Reflect.getMetadata(
       ROLES_KEY,
       ContentAdminController,
     ) as UserRole[];
-    expect(classRoles).toEqual([UserRole.ADMIN]);
+    expect(classRoles).toEqual([UserRole.ADMIN, UserRole.SUPER_ADMIN]);
 
     for (const name of handlersOf(ContentAdminController)) {
       // Method-level metadata lives on the handler function, which is what the
@@ -48,7 +51,7 @@ describe('content controller authorization', () => {
       const effective = own ?? classRoles;
       expect({ handler: name, roles: effective }).toEqual({
         handler: name,
-        roles: [UserRole.ADMIN],
+        roles: [UserRole.ADMIN, UserRole.SUPER_ADMIN],
       });
     }
   });

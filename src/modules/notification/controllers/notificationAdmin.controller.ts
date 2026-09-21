@@ -39,7 +39,7 @@ export class NotificationAdminController {
       'Per-channel delivery truth: configured provider + outcome aggregates (admin only)',
   })
   @ApiResponse({ status: 200, description: 'Channel status map' })
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   async channelStatus() {
     return this.channelStatusService.summary();
   }
@@ -51,7 +51,7 @@ export class NotificationAdminController {
     status: 201,
     type: [Notification],
   })
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   async create(
     @AuthUser() actor: AuthenticatedUser,
     @Body() createNotificationDto: CreateNotificationDto,

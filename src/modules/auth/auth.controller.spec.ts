@@ -35,6 +35,43 @@ describe('AuthController GET /auth/me — permissions contract (OPS-023)', () =>
     });
   });
 
+  it('SUPER-ADMIN FOUNDATION: /auth/me carries the SERVER-derived workspace list (role → workspaces, never a client claim)', async () => {
+    const service = {
+      getUserById: jest.fn().mockResolvedValue({
+        user_id: 'u-3',
+        email: 'sa@x.invalid',
+        onboarding_completed: true,
+        preferred_language: 'fa',
+      }),
+    };
+    const permissions = { loadForUser: jest.fn().mockResolvedValue(['users.manage']) };
+    const controller = new AuthController(
+      service as unknown as AuthService,
+      permissions as unknown as PermissionsService,
+    );
+
+    const superAdmin = await controller.me({
+      sub: 'u-3',
+      user_id: 'u-3',
+      role: 'super_admin',
+    } as never);
+    expect(superAdmin.workspaces).toEqual(['admin', 'support', 'pharmacy', 'doctor']);
+
+    const pharmacist = await controller.me({
+      sub: 'u-3',
+      user_id: 'u-3',
+      role: 'pharmacist',
+    } as never);
+    expect(pharmacist.workspaces).toEqual(['pharmacy']);
+
+    const patient = await controller.me({
+      sub: 'u-3',
+      user_id: 'u-3',
+      role: 'patient',
+    } as never);
+    expect(patient.workspaces).toEqual([]);
+  });
+
   it('propagates the empty fail-closed set (no grants / suspended / unknown user)', async () => {
     const service = {
       getUserById: jest.fn().mockResolvedValue({

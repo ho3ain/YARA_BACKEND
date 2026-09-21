@@ -47,7 +47,7 @@ import { ContentSegmentService } from '../services/content-segment.service';
 @ApiBearerAuth('bearer')
 @Controller('content/admin/campaigns')
 @UseGuards(JwtAccessGuard, RolesGuard)
-@Roles(UserRole.ADMIN)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
 export class ContentCampaignAdminController {
   constructor(
     private readonly campaigns: ContentCampaignService,

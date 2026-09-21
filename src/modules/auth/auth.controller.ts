@@ -15,6 +15,7 @@ import type { Request } from 'express';
 
 import { AuthService } from './auth.service';
 import { PermissionsService } from './services/permissions.service';
+import { workspacesForRole } from './workspaces';
 import { RegisterDto } from './dtos/register.dto';
 import { LoginDto } from './dtos/login.dto';
 import { RefreshTokenDto } from './dtos/refresh-token.dto';
@@ -128,6 +129,11 @@ export class AuthController {
       email: user.email,
       role: actor.role,
       permissions,
+      // SUPER-ADMIN FOUNDATION §3 — the workspace list is SERVER-derived from
+      // the verified role (never from a client claim). It states reachability
+      // only; every request inside a workspace is still authorized per-request
+      // by the real guards and membership-scoped services.
+      workspaces: workspacesForRole(actor.role),
       onboarding_completed: user.onboarding_completed,
       preferred_language: user.preferred_language,
     };

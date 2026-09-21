@@ -130,6 +130,11 @@ describe('SupportCategoryAdminService — policy (OPS-054)', () => {
     await expect(service.listAll(actor())).resolves.toBeTruthy();
   });
 
+  it('SUPER-ADMIN FOUNDATION: super_admin is a platform admin on the same official footing (no membership needed, no bypass invented)', async () => {
+    const { service } = buildService({ accountRole: 'super_admin' });
+    await expect(service.listAll(actor())).resolves.toBeTruthy();
+  });
+
   it('an ACTIVE support-team SUPERVISOR passes', async () => {
     const { service } = buildService({
       accountRole: 'support',
