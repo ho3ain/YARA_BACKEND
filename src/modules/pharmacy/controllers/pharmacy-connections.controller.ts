@@ -1,6 +1,7 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
-import { IsEnum, IsOptional } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsEnum, IsInt, IsOptional, Max, Min } from 'class-validator';
 
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
@@ -33,6 +34,22 @@ export class PharmacyConnectionsQueryDto {
   @IsOptional()
   @IsEnum(ConnectionStatus)
   status?: ConnectionStatus;
+
+  // PHR Phase-4 — real server-side pagination (1-based). The old contract
+  // silently windowed at 50 rows with no total; the envelope now carries
+  // total/page/limit so the panel never pretends to hold the full dataset.
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
 }
 
 @ApiTags('pharmacy')
@@ -58,14 +75,20 @@ export class PharmacyConnectionsController {
     const { pharmacyId } =
       await this.pharmacistContext.getPharmacistWithPharmacy(actor.user_id);
 
-    const data = await this.connectionService.listByPharmacy(pharmacyId, {
-      status: query.status,
-    });
+    const { items, total, page, limit } =
+      await this.connectionService.listByPharmacy(pharmacyId, {
+        status: query.status,
+        page: query.page,
+        limit: query.limit,
+      });
 
     return {
       pharmacy_id: pharmacyId,
       generated_at: new Date().toISOString(),
-      data,
+      data: items,
+      total,
+      page,
+      limit,
     };
   }
 }

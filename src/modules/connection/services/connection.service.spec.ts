@@ -37,6 +37,7 @@ function buildService(opts: {
   accepted?: Record<string, unknown>;
   existingConnection?: unknown;
   rows?: unknown[];
+  total?: number;
 } = {}) {
   const savedRows: Record<string, unknown>[] = [];
 
@@ -63,7 +64,11 @@ function buildService(opts: {
     andWhere: jest.fn().mockReturnThis(),
     orderBy: jest.fn().mockReturnThis(),
     take: jest.fn().mockReturnThis(),
+    skip: jest.fn().mockReturnThis(),
     getMany: jest.fn().mockResolvedValue(opts.rows ?? []),
+    getManyAndCount: jest
+      .fn()
+      .mockResolvedValue([opts.rows ?? [], opts.total ?? (opts.rows ?? []).length]),
   };
 
   const connectionRepo = {
@@ -173,6 +178,7 @@ describe('ConnectionService — pharmacy scoping + safe projection', () => {
       type: ConnectionType.PHARMACY,
     });
     expect(listQb.take).toHaveBeenCalledWith(50);
+    expect(listQb.skip).toHaveBeenCalledWith(0);
   });
 
   it('5. listByPharmacy caps the limit and projects a SAFE shape — opaque patient ref, counts, timestamps, no identity data', async () => {
@@ -200,7 +206,7 @@ describe('ConnectionService — pharmacy scoping + safe projection', () => {
     );
     const out = await service.listByPharmacy(PHARMACY_A, { limit: 999 });
     expect(listQb.take).toHaveBeenCalledWith(100);
-    expect(out).toEqual([
+    expect(out.items).toEqual([
       {
         id: 'conn-1',
         patient_ref: '90ab1234', // last 8 hex chars of the UUID — opaque, not identity
@@ -214,6 +220,9 @@ describe('ConnectionService — pharmacy scoping + safe projection', () => {
         revoked_at: null,
       },
     ]);
+    expect(out.total).toBe(1);
+    expect(out.page).toBe(1);
+    expect(out.limit).toBe(100);
     const json = JSON.stringify(out).toLowerCase();
     for (const forbidden of [
       'first_name',
@@ -236,5 +245,16 @@ describe('ConnectionService — pharmacy scoping + safe projection', () => {
     expect(listQb.andWhere).toHaveBeenCalledWith('c.status = :status', {
       status: ConnectionStatus.REVOKED,
     });
+  });
+
+  it('7. PHR Phase-4: page/limit are real server-side pagination (skip/take) and the envelope echoes total/page/limit', async () => {
+    const { service, listQb } = buildService({ rows: [], total: 23 });
+    const out = await service.listByPharmacy(PHARMACY_A, {
+      page: 3,
+      limit: 10,
+    });
+    expect(listQb.take).toHaveBeenCalledWith(10);
+    expect(listQb.skip).toHaveBeenCalledWith(20);
+    expect(out).toEqual({ items: [], total: 23, page: 3, limit: 10 });
   });
 });

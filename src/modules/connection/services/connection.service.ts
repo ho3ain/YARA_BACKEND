@@ -245,9 +245,13 @@ export class ConnectionService {
    */
   async listByPharmacy(
     pharmacyId: string,
-    options: { status?: ConnectionStatus; limit?: number } = {},
-  ): Promise<
-    Array<{
+    options: {
+      status?: ConnectionStatus;
+      page?: number;
+      limit?: number;
+    } = {},
+  ): Promise<{
+    items: Array<{
       id: string;
       patient_ref: string;
       patient_id: string | null;
@@ -256,22 +260,30 @@ export class ConnectionService {
       permissions_count: number;
       created_at: string;
       revoked_at: string | null;
-    }>
-  > {
-    const limit = Math.min(options.limit ?? 50, 100);
+    }>;
+    total: number;
+    page: number;
+    limit: number;
+  }> {
+    // PHR Phase-4: REAL server-side pagination (was a silent 50-row window
+    // with a 100 cap and no total — the panel could never tell whether it
+    // saw everything). Limit stays hard-capped at 100.
+    const limit = Math.min(Math.max(options.limit ?? 50, 1), 100);
+    const page = Math.max(options.page ?? 1, 1);
 
     const qb = this.connectionRepo
       .createQueryBuilder('c')
       .where('c.pharmacy_id = :pharmacyId', { pharmacyId })
       .andWhere('c.connection_type = :type', { type: ConnectionType.PHARMACY })
       .orderBy('c.created_at', 'DESC')
-      .take(limit);
+      .take(limit)
+      .skip((page - 1) * limit);
 
     if (options.status) {
       qb.andWhere('c.status = :status', { status: options.status });
     }
 
-    const rows = await qb.getMany();
+    const [rows, total] = await qb.getManyAndCount();
 
     // Phase-2: bridge connection targets (patients.user_id space) to the
     // canonical patient subject id (patients.patient_id space) in ONE batch
@@ -282,19 +294,27 @@ export class ConnectionService {
         rows.map((c) => c.target_person_id),
       );
 
-    return rows.map((c) => ({
-      id: c.id,
-      // Safe, opaque, deterministic patient reference — the shared Phase-1
-      // derivation (last 8 hex chars of the patient's person UUID), identical
-      // on every pharmacy surface (connections list, dashboard, prescription
-      // list, refill queue). No identity data is exposed or even carried.
-      patient_ref: derivePatientRef(c.target_person_id),
-      patient_id: patientIdsByUser.get(c.target_person_id) ?? null,
-      connection_type: c.connection_type,
-      status: c.status,
-      permissions_count: Array.isArray(c.permissions) ? c.permissions.length : 0,
-      created_at: c.created_at.toISOString(),
-      revoked_at: c.revoked_at ? c.revoked_at.toISOString() : null,
-    }));
+    return {
+      items: rows.map((c) => ({
+        id: c.id,
+        // Safe, opaque, deterministic patient reference — the shared Phase-1
+        // derivation (last 8 hex chars of the patient's person UUID),
+        // identical on every pharmacy surface (connections list, dashboard,
+        // prescription list, refill queue). No identity data is exposed or
+        // even carried.
+        patient_ref: derivePatientRef(c.target_person_id),
+        patient_id: patientIdsByUser.get(c.target_person_id) ?? null,
+        connection_type: c.connection_type,
+        status: c.status,
+        permissions_count: Array.isArray(c.permissions)
+          ? c.permissions.length
+          : 0,
+        created_at: c.created_at.toISOString(),
+        revoked_at: c.revoked_at ? c.revoked_at.toISOString() : null,
+      })),
+      total,
+      page,
+      limit,
+    };
   }
 }

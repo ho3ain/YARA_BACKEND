@@ -13,17 +13,22 @@ import { ConnectionStatus } from '../../connection/enums/connection-status.enum'
 
 function buildController() {
   const connectionService = {
-    listByPharmacy: jest.fn().mockResolvedValue([
-      {
-        id: 'conn-1',
-        patient_ref: '90ab1234',
-        connection_type: 'pharmacy',
-        status: 'active',
-        permissions_count: 2,
-        created_at: '2026-09-02T08:00:00.000Z',
-        revoked_at: null,
-      },
-    ]),
+    listByPharmacy: jest.fn().mockResolvedValue({
+      items: [
+        {
+          id: 'conn-1',
+          patient_ref: '90ab1234',
+          connection_type: 'pharmacy',
+          status: 'active',
+          permissions_count: 2,
+          created_at: '2026-09-02T08:00:00.000Z',
+          revoked_at: null,
+        },
+      ],
+      total: 1,
+      page: 1,
+      limit: 50,
+    }),
   };
 
   const pharmacistContext = {
@@ -53,6 +58,8 @@ describe('PharmacyConnectionsController — GET /pharmacy/connections', () => {
     );
     expect(connectionService.listByPharmacy).toHaveBeenCalledWith('pharmacy-a', {
       status: undefined,
+      page: undefined,
+      limit: undefined,
     });
     expect(out).toEqual({
       pharmacy_id: 'pharmacy-a',
@@ -64,6 +71,9 @@ describe('PharmacyConnectionsController — GET /pharmacy/connections', () => {
           status: 'active',
         }),
       ],
+      total: 1,
+      page: 1,
+      limit: 50,
     });
   });
 
@@ -72,6 +82,32 @@ describe('PharmacyConnectionsController — GET /pharmacy/connections', () => {
     await controller.list(PHARMACIST, { status: ConnectionStatus.REVOKED });
     expect(connectionService.listByPharmacy).toHaveBeenCalledWith('pharmacy-a', {
       status: ConnectionStatus.REVOKED,
+      page: undefined,
+      limit: undefined,
+    });
+  });
+
+  it('4. PHR Phase-4: real pagination params are threaded through and the envelope carries total/page/limit (truthful dataset size)', async () => {
+    const { controller, connectionService } = buildController();
+    connectionService.listByPharmacy.mockResolvedValueOnce({
+      items: [],
+      total: 23,
+      page: 3,
+      limit: 10,
+    });
+    const out = await controller.list(PHARMACIST, { page: 3, limit: 10 });
+    expect(connectionService.listByPharmacy).toHaveBeenCalledWith('pharmacy-a', {
+      status: undefined,
+      page: 3,
+      limit: 10,
+    });
+    expect(out).toEqual({
+      pharmacy_id: 'pharmacy-a',
+      generated_at: expect.any(String),
+      data: [],
+      total: 23,
+      page: 3,
+      limit: 10,
     });
   });
 
