@@ -17,6 +17,21 @@ export class VerificationQueueQueryDto {
   @IsOptional()
   @IsIn(VERIFICATION_STATUSES as unknown as string[])
   status?: string;
+
+  /**
+   * ADM-017 — the runbook's Type filter (پزشک / داروخانه). Server-side by
+   * design like every other list filter in the panel: the queue is the REAL
+   * rows behind the dashboard alert, and narrowing by kind is a query
+   * concern, never a client-side re-filter of a server list.
+   */
+  @ApiPropertyOptional({
+    description:
+      'Filter by professional kind (doctor | pharmacy). Omitted → both kinds.',
+    enum: VERIFIABLE_ENTITY_TYPES,
+  })
+  @IsOptional()
+  @IsIn(VERIFIABLE_ENTITY_TYPES as unknown as string[])
+  entity_type?: string;
 }
 
 export class VerificationDecisionDto {

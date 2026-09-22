@@ -23,6 +23,25 @@ import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { UserRole } from '../../auth/enums/user-role.enum';
+
+/**
+ * SUPER-ADMIN FOUNDATION — the platform-admin roles for this controller.
+ *
+ * `super_admin` is a REAL role on the same official pipeline (role →
+ * RolesGuard) and mirrors `admin`'s platform-level reach, exactly like the
+ * already-extended notificationAdmin controller. Before this constant the
+ * role lists and the in-handler ownership checks only recognised `admin`,
+ * so the operations panel's shared shell (which polls
+ * `GET /notifications/unread-count` on EVERY page) answered 403 for a
+ * super_admin on all seven admin routes. No guard is removed or bypassed —
+ * patient/support scoping is untouched and patient-owned notifications stay
+ * patient-owned: only the platform-admin branch widens from `admin` to
+ * {admin, super_admin}.
+ */
+const PLATFORM_ADMIN_ROLES: ReadonlySet<UserRole> = new Set([
+  UserRole.ADMIN,
+  UserRole.SUPER_ADMIN,
+]);
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 
@@ -38,19 +57,19 @@ export class NotificationController {
 
   @ApiBearerAuth('bearer')
   @Get('unread-count')
-  @Roles(UserRole.PATIENT, UserRole.SUPPORT, UserRole.ADMIN)
+  @Roles(UserRole.PATIENT, UserRole.SUPPORT, UserRole.ADMIN, UserRole.SUPER_ADMIN)
   async getUnreadCount(@AuthUser() actor: AuthenticatedUser) {
     return this.queryService.getUnreadCount(actor.user_id);
   }
 
   @ApiBearerAuth('bearer')
   @Get()
-  @Roles(UserRole.PATIENT, UserRole.SUPPORT, UserRole.ADMIN)
+  @Roles(UserRole.PATIENT, UserRole.SUPPORT, UserRole.ADMIN, UserRole.SUPER_ADMIN)
   async findAll(
     @Query() filterDto: FilterNotificationDto,
     @AuthUser() actor: AuthenticatedUser,
   ) {
-    if (actor.role !== UserRole.ADMIN) {
+    if (!PLATFORM_ADMIN_ROLES.has(actor.role)) {
       filterDto.user_id = actor.user_id;
     }
 
@@ -58,7 +77,7 @@ export class NotificationController {
   }
 
   @Get(':id')
-  @Roles(UserRole.PATIENT, UserRole.ADMIN)
+  @Roles(UserRole.PATIENT, UserRole.ADMIN, UserRole.SUPER_ADMIN)
   async findOne(
     @Param('id') id: string,
     @AuthUser() actor: AuthenticatedUser,
@@ -67,7 +86,7 @@ export class NotificationController {
 
     if (
       notification.user_id !== actor.user_id &&
-      actor.role !== UserRole.ADMIN
+      !PLATFORM_ADMIN_ROLES.has(actor.role)
     ) {
       throw new ForbiddenException(
         'You are not authorized to access this notification.',
@@ -78,7 +97,7 @@ export class NotificationController {
   }
 
   @Put(':id/status')
-  @Roles(UserRole.PATIENT, UserRole.ADMIN)
+  @Roles(UserRole.PATIENT, UserRole.ADMIN, UserRole.SUPER_ADMIN)
   async updateStatus(
     @Param('id') id: string,
     @Body() updateDto: UpdateNotificationStatusDto,
@@ -88,7 +107,7 @@ export class NotificationController {
 
     if (
       notification.user_id !== actor.user_id &&
-      actor.role !== UserRole.ADMIN
+      !PLATFORM_ADMIN_ROLES.has(actor.role)
     ) {
       throw new ForbiddenException(
         'You are not authorized to update this notification.',
@@ -99,7 +118,7 @@ export class NotificationController {
   }
 
   @Put(':id/read')
-  @Roles(UserRole.PATIENT, UserRole.ADMIN)
+  @Roles(UserRole.PATIENT, UserRole.ADMIN, UserRole.SUPER_ADMIN)
   async markAsRead(
     @Param('id') id: string,
     @AuthUser() actor: AuthenticatedUser,
@@ -108,7 +127,7 @@ export class NotificationController {
 
     if (
       notification.user_id !== actor.user_id &&
-      actor.role !== UserRole.ADMIN
+      !PLATFORM_ADMIN_ROLES.has(actor.role)
     ) {
       throw new ForbiddenException(
         'You are not authorized to mark this notification as read.',

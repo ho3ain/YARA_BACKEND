@@ -24,6 +24,25 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * that is authorization CONFIGURATION on the same official path, not a guard
  * removal.
  *
+ * CONSTRAINT-NAME FIX (Admin-Workspace-403): the six-role CHECK on
+ * `auth.role_permissions` was created INSIDE a `CREATE TABLE` statement with
+ * an UNQUOTED name (`CONSTRAINT CHK_role_permissions_role ...`), so
+ * PostgreSQL folded and stored it as `chk_role_permissions_role`
+ * (lowercase). The originally shipped version of this migration dropped
+ * only the QUOTED mixed-case spelling `"CHK_role_permissions_role"` — a
+ * no-op on a migrations-built database — then ADDed a second, mixed-case
+ * constraint and finally FAILED the grant INSERT against the still-present
+ * six-role lowercase one (`chk_role_permissions_role`). The migration
+ * therefore could never apply on the canonical `npm run migration:run`
+ * path, leaving `super_admin` with ZERO grants and every permission-gated
+ * admin surface answering 403 PERMISSION_DENIED. It has no recorded
+ * successful application on any migrations-built database (the run is one
+ * transaction and always rolled back), so correcting the file in place is
+ * safe; on a synchronize-built database where the earlier version did
+ * record itself, re-running is impossible and the statements below are
+ * idempotent anyway. The fix drops BOTH spellings before adding the
+ * seven-role constraint once.
+ *
  * down(): removes the grants and restores the original six-value CHECKs.
  * NOTE: down() will fail while any user still carries role='super_admin'
  * (the restored CHECK forbids it) — demote those accounts first. Failing
@@ -40,6 +59,13 @@ export class SuperAdminFoundation1797000000000 implements MigrationInterface {
       ALTER TABLE "auth"."users"
         DROP CONSTRAINT IF EXISTS "CHK_users_role_allowed"
     `);
+    // A synchronize-built database (or an earlier run of the pre-fix
+    // migration) may instead carry the lowercase spelling — drop it too so
+    // the seven-role constraint is added exactly once.
+    await queryRunner.query(`
+      ALTER TABLE "auth"."users"
+        DROP CONSTRAINT IF EXISTS chk_users_role_allowed
+    `);
     await queryRunner.query(`
       ALTER TABLE "auth"."users"
         ADD CONSTRAINT "CHK_users_role_allowed"
@@ -49,6 +75,15 @@ export class SuperAdminFoundation1797000000000 implements MigrationInterface {
     await queryRunner.query(`
       ALTER TABLE "auth"."role_permissions"
         DROP CONSTRAINT IF EXISTS "CHK_role_permissions_role"
+    `);
+    // THE ACTUAL STORED NAME on a migrations-built database: the six-role
+    // CHECK was created unquoted inside CREATE TABLE (migration
+    // 1790000000001) and PostgreSQL stored it lowercase. Without dropping
+    // this spelling the grant INSERT below violates it and the whole
+    // migration — and with it every super_admin grant — rolls back.
+    await queryRunner.query(`
+      ALTER TABLE "auth"."role_permissions"
+        DROP CONSTRAINT IF EXISTS chk_role_permissions_role
     `);
     await queryRunner.query(`
       ALTER TABLE "auth"."role_permissions"
@@ -74,6 +109,12 @@ export class SuperAdminFoundation1797000000000 implements MigrationInterface {
       ALTER TABLE "auth"."role_permissions"
         DROP CONSTRAINT IF EXISTS "CHK_role_permissions_role"
     `);
+    // Also drop the lowercase spelling the pre-fix database may still carry,
+    // so the restored six-role CHECK exists exactly once.
+    await queryRunner.query(`
+      ALTER TABLE "auth"."role_permissions"
+        DROP CONSTRAINT IF EXISTS chk_role_permissions_role
+    `);
     await queryRunner.query(`
       ALTER TABLE "auth"."role_permissions"
         ADD CONSTRAINT "CHK_role_permissions_role"
@@ -83,6 +124,10 @@ export class SuperAdminFoundation1797000000000 implements MigrationInterface {
     await queryRunner.query(`
       ALTER TABLE "auth"."users"
         DROP CONSTRAINT IF EXISTS "CHK_users_role_allowed"
+    `);
+    await queryRunner.query(`
+      ALTER TABLE "auth"."users"
+        DROP CONSTRAINT IF EXISTS chk_users_role_allowed
     `);
     await queryRunner.query(`
       ALTER TABLE "auth"."users"

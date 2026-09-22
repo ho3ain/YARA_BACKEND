@@ -42,10 +42,16 @@ export class AdminVerificationController {
   constructor(private readonly verification: AdminVerificationService) {}
 
   @Get()
-  @ApiOperation({ summary: 'The verification queue (default: PENDING) — the real rows behind the dashboard alert' })
+  @ApiOperation({
+    summary:
+      'The verification queue (default: PENDING) — the real rows behind the dashboard alert; optional entity_type filter (doctor | pharmacy, ADM-017)',
+  })
   queue(@Query() query: VerificationQueueQueryDto) {
     const status = (query.status ?? 'PENDING') as (typeof VERIFICATION_STATUSES)[number];
-    return this.verification.listQueue(status);
+    const entityType = query.entity_type as
+      | (typeof VERIFIABLE_ENTITY_TYPES)[number]
+      | undefined;
+    return this.verification.listQueue(status, entityType);
   }
 
   @Post(':entity_type/:entity_id/approve')

@@ -41,11 +41,17 @@ describe('SuperAdminFoundation1797000000000 — migration statements (unit)', ()
     const joined = statements.join('\n');
     // users.role CHECK
     expect(joined).toContain('DROP CONSTRAINT IF EXISTS "CHK_users_role_allowed"');
+    // CONSTRAINT-NAME FIX regression: the six-role CHECKs are stored
+    // LOWERCASE on a migrations-built database (unquoted CREATE TABLE names
+    // are folded by PostgreSQL); dropping only the mixed-case spelling left
+    // the six-role constraint in place and failed the grant INSERT.
+    expect(joined).toContain('DROP CONSTRAINT IF EXISTS chk_users_role_allowed');
     expect(joined).toMatch(
       /ADD CONSTRAINT "CHK_users_role_allowed"\s+CHECK \("role" IN \('admin', 'caregiver', 'doctor', 'patient', 'pharmacist', 'super_admin', 'support'\)\)/,
     );
     // role_permissions.role CHECK
     expect(joined).toContain('DROP CONSTRAINT IF EXISTS "CHK_role_permissions_role"');
+    expect(joined).toContain('DROP CONSTRAINT IF EXISTS chk_role_permissions_role');
     expect(joined).toMatch(
       /ADD CONSTRAINT "CHK_role_permissions_role"\s+CHECK \(role IN \('admin', 'caregiver', 'doctor', 'patient', 'pharmacist', 'super_admin', 'support'\)\)/,
     );

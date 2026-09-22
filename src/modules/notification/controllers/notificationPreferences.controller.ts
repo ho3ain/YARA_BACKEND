@@ -24,7 +24,7 @@ export class NotificationPreferencesController {
 
   @ApiBearerAuth('bearer')
   @Get('me')
-  @Roles(UserRole.PATIENT, UserRole.ADMIN)
+  @Roles(UserRole.PATIENT, UserRole.ADMIN, UserRole.SUPER_ADMIN)
   async getMyPreferences(
     @AuthUser() actor: AuthenticatedUser,
   ): Promise<NotificationPreferences> {
@@ -33,7 +33,7 @@ export class NotificationPreferencesController {
 
   @ApiBearerAuth('bearer')
   @Put('me')
-  @Roles(UserRole.PATIENT, UserRole.ADMIN)
+  @Roles(UserRole.PATIENT, UserRole.ADMIN, UserRole.SUPER_ADMIN)
   async updateMyPreferences(
     @AuthUser() actor: AuthenticatedUser,
     @Body() dto: UpdateNotificationPreferencesDto,

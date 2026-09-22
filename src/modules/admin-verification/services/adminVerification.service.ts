@@ -63,10 +63,17 @@ export class AdminVerificationService {
 
   async listQueue(
     status: VerificationStatus,
+    entityType?: VerifiableEntityType,
   ): Promise<{ total: number; items: VerificationQueueRow[] }> {
+    // ADM-017 Type filter: only the requested kind is queried — the other
+    // kind's repository is not touched at all (server-side narrowing).
     const [doctorRows, pharmacyRows] = await Promise.all([
-      this.doctors.find({ where: { verification_status: status } }),
-      this.pharmacies.find({ where: { verification_status: status } }),
+      entityType === 'pharmacy'
+        ? Promise.resolve([])
+        : this.doctors.find({ where: { verification_status: status } }),
+      entityType === 'doctor'
+        ? Promise.resolve([])
+        : this.pharmacies.find({ where: { verification_status: status } }),
     ]);
 
     const ownerUserIds = await this.resolvePharmacyOwnerUserIds(

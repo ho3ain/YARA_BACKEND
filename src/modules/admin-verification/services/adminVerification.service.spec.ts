@@ -78,6 +78,30 @@ function makeService(params: {
 }
 
 describe('AdminVerificationService (OPS-014)', () => {
+  describe('listQueue — ADM-017 Type filter (server-side narrowing)', () => {
+    it('without entity_type queries BOTH kinds', async () => {
+      const { service, doctors, pharmacies } = makeService();
+      const out = await service.listQueue('PENDING');
+      expect(doctors.find).toHaveBeenCalledWith({ where: { verification_status: 'PENDING' } });
+      expect(pharmacies.find).toHaveBeenCalledWith({ where: { verification_status: 'PENDING' } });
+      expect(out.total).toBe(0);
+    });
+
+    it('entity_type=doctor queries ONLY doctors', async () => {
+      const { service, doctors, pharmacies } = makeService();
+      await service.listQueue('PENDING', 'doctor');
+      expect(doctors.find).toHaveBeenCalled();
+      expect(pharmacies.find).not.toHaveBeenCalled();
+    });
+
+    it('entity_type=pharmacy queries ONLY pharmacies', async () => {
+      const { service, doctors, pharmacies } = makeService();
+      await service.listQueue('APPROVED', 'pharmacy');
+      expect(pharmacies.find).toHaveBeenCalledWith({ where: { verification_status: 'APPROVED' } });
+      expect(doctors.find).not.toHaveBeenCalled();
+    });
+  });
+
   it('approves a PENDING doctor case: stamps, audits org.verify.approve, notifies the doctor', async () => {
     const { service, doctors, audit, notifications } = makeService();
 
