@@ -149,13 +149,16 @@ async function main() {
     email: 'ops033-staff@e2e.invalid',
     phone_number: '+989160000602',
     password: STAFF_PASSWORD,
+    password_confirmation: STAFF_PASSWORD,
+    first_name: 'Ops',
+    last_name: 'Staff',
     role: 'support',
   });
   ok('op1: staff provisioned → 201', created.status === 201, `got ${created.status}`);
   const staffId = created.body.user_id;
   const rerolled = await api(token, 'PATCH', `/admin/users/${staffId}/role`, { role: 'pharmacist' });
   ok('op2: re-roled → 200', rerolled.status === 200, `got ${rerolled.status}`);
-  const suspended = await api(token, 'PATCH', `/admin/users/${staffId}/status`, { status: 'suspended' });
+  const suspended = await api(token, 'PATCH', `/admin/users/${staffId}/status`, { status: 'suspended', reason: 'e2e policy suspension' });
   ok('op3: suspended → 200', suspended.status === 200, `got ${suspended.status}`);
   const revealed = await api(token, 'GET', '/admin/users?limit=1');
   ok('op4: users list (pii) → 200', revealed.status === 200, `got ${revealed.status}`);

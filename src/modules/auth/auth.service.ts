@@ -1,11 +1,12 @@
 import {
+  BadRequestException,
   Injectable,
   Logger,
   UnauthorizedException,
   InternalServerErrorException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import * as crypto from 'crypto';
 import * as bcrypt from 'bcrypt';
 import { JwtService } from '@nestjs/jwt';
@@ -15,6 +16,7 @@ import { UserVerificationToken } from '../../entities/auth/user-verification-tok
 import { User } from '../../entities/auth/user.entity';
 import { UserRole, normalizeUserRole } from './enums/user-role.enum';
 import type { JwtAuthPayload } from './interfaces/authenticated-user.interface';
+import { passwordPolicyViolation } from './password-policy';
 
 @Injectable()
 export class AuthService {
@@ -400,11 +402,14 @@ export class AuthService {
     const isValid = await this.verifyPassword(user, password);
 
     if (!isValid) {
+      await this.recordFailedLogin(user);
       throw new UnauthorizedException({
         message: 'Invalid email or password',
         error_code: 'AUTH.INVALID_CREDENTIALS',
       });
     }
+
+    await this.resetFailedLogin(user);
 
     // OPS-010: a suspended staff account verifies its password (so only the
     // credential holder learns the state) and is then refused. The check is
@@ -429,7 +434,9 @@ export class AuthService {
     refresh_token: string;
     onboarding_completed: boolean;
     preferred_language: string | null;
+    must_change_password: boolean;
   }> {
+    await this.touchLastLogin(user);
     const accessSecret = this.getJwtSecret('JWT_ACCESS_SECRET');
     const refreshSecret = this.getJwtSecret('JWT_REFRESH_SECRET');
 
@@ -463,6 +470,7 @@ export class AuthService {
       refresh_token,
       onboarding_completed: user.onboarding_completed,
       preferred_language: user.preferred_language,
+      must_change_password: user.must_change_password === true,
     };
   }
 
@@ -475,6 +483,7 @@ export class AuthService {
     refresh_token: string;
     onboarding_completed: boolean;
     preferred_language: string | null;
+    must_change_password: boolean;
   }> {
     const session = await this.sessions.findOne({
       where: { refresh_token },
@@ -507,6 +516,22 @@ export class AuthService {
       throw new UnauthorizedException('Invalid refresh token (user not found)');
     }
 
+    if (user.status !== 'active') {
+      await this.sessions.delete({ user_id: user.user_id });
+      throw new UnauthorizedException({
+        message: 'Account is suspended',
+        error_code: 'AUTH.ACCOUNT_SUSPENDED',
+      });
+    }
+
+    if (this.passwordChangedAfter(user, decoded.iat)) {
+      await this.sessions.delete({ user_id: user.user_id });
+      throw new UnauthorizedException({
+        message: 'Session is no longer valid',
+        error_code: 'AUTH.SESSION_REVOKED',
+      });
+    }
+
     await this.sessions.delete({ refresh_token });
 
     const new_refresh_token = this.jwt.sign(
@@ -534,6 +559,7 @@ export class AuthService {
       refresh_token: new_refresh_token,
       onboarding_completed: user.onboarding_completed,
       preferred_language: user.preferred_language,
+      must_change_password: user.must_change_password === true,
     };
   }
 
@@ -584,6 +610,76 @@ export class AuthService {
     await this.users.save(user);
 
     return { message: 'Onboarding status updated successfully.' };
+  }
+
+  /**
+   * Replaces the digest. Callers own the transaction and the audit row.
+   * Does not return the password or the hash.
+   */
+  async setPassword(
+    user: User,
+    password: string,
+    manager?: EntityManager,
+  ): Promise<void> {
+    const violation = passwordPolicyViolation(password);
+    if (violation) {
+      throw new BadRequestException({ message: violation, error_code: violation });
+    }
+    const salt = crypto.randomBytes(16).toString('hex');
+    user.salt = salt;
+    user.password_hash = await bcrypt.hash(password + salt, 12);
+    user.password_changed_at = new Date();
+    user.must_change_password = false;
+    if ('failed_login_count' in user) user.failed_login_count = 0;
+    const repo = manager ? manager.getRepository(User) : this.users;
+    await repo.save(user);
+  }
+
+  private async recordFailedLogin(user: User): Promise<void> {
+    const repo = this.users as Repository<User> & {
+      increment?: (
+        criteria: object,
+        field: string,
+        value: number,
+      ) => Promise<unknown>;
+    };
+    if (typeof repo.increment !== 'function') return;
+    try {
+      await repo.increment({ user_id: user.user_id }, 'failed_login_count', 1);
+    } catch {
+      // A counter failure must not mask the 401 or rewrite the password hash.
+    }
+  }
+
+  private async resetFailedLogin(user: User): Promise<void> {
+    if ((user.failed_login_count ?? 0) <= 0) return;
+    if (typeof this.users.update !== 'function') return;
+    try {
+      await this.users.update(
+        { user_id: user.user_id },
+        { failed_login_count: 0 },
+      );
+      user.failed_login_count = 0;
+    } catch {
+      // Observational. A successful password check still proceeds.
+    }
+  }
+
+  private async touchLastLogin(user: User): Promise<void> {
+    if (typeof this.users.save !== 'function') return;
+    try {
+      user.last_login = new Date();
+      await this.users.save(user);
+    } catch {
+      // last_login is observational and must not fail a valid login.
+    }
+  }
+
+  private passwordChangedAfter(user: User, iat: number | undefined): boolean {
+    if (!user.password_changed_at) return false;
+    const changed = new Date(user.password_changed_at).getTime();
+    const issued = typeof iat === 'number' ? iat * 1000 : 0;
+    return issued + 1000 < changed;
   }
 
   async updateUserLanguage(

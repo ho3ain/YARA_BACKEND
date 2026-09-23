@@ -2,14 +2,17 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { Request } from 'express';
 
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import { Permissions } from '../../auth/decorators/permissions.decorator';
@@ -25,6 +28,14 @@ import {
   UpdateUserRoleDto,
 } from '../dtos/staff-user.dtos';
 import { AdminUsersService } from '../services/admin-users.service';
+
+function requestContext(req: Request) {
+  const correlation = req.headers?.['x-request-id'];
+  return {
+    ip: req.ip,
+    correlationId: typeof correlation === 'string' ? correlation : undefined,
+  };
+}
 
 /**
  * OPS-010 — the admin surface for staff account provisioning.
@@ -69,8 +80,12 @@ export class AdminUsersController {
   @Post()
   @Permissions('users.manage')
   @ApiOperation({ summary: 'Provision a staff account (support/pharmacist/doctor/admin) with an invite' })
-  create(@Body() dto: CreateStaffUserDto, @AuthUser() actor: AuthenticatedUser) {
-    return this.adminUsers.createStaffUser(dto, actor);
+  create(
+    @Body() dto: CreateStaffUserDto,
+    @AuthUser() actor: AuthenticatedUser,
+    @Req() req: Request,
+  ) {
+    return this.adminUsers.createStaffUser(dto, actor, requestContext(req));
   }
 
   @Patch(':user_id/role')
@@ -80,8 +95,9 @@ export class AdminUsersController {
     @Param('user_id', ParseUUIDPipe) userId: string,
     @Body() dto: UpdateUserRoleDto,
     @AuthUser() actor: AuthenticatedUser,
+    @Req() req: Request,
   ) {
-    return this.adminUsers.updateUserRole(userId, dto, actor);
+    return this.adminUsers.updateUserRole(userId, dto, actor, requestContext(req));
   }
 
   @Patch(':user_id/status')
@@ -91,7 +107,38 @@ export class AdminUsersController {
     @Param('user_id', ParseUUIDPipe) userId: string,
     @Body() dto: SetUserStatusDto,
     @AuthUser() actor: AuthenticatedUser,
+    @Req() req: Request,
   ) {
-    return this.adminUsers.setUserStatus(userId, dto, actor);
+    return this.adminUsers.setUserStatus(userId, dto, actor, requestContext(req));
+  }
+
+  @Post(':user_id/password-reset')
+  @HttpCode(200)
+  @Permissions('users.manage')
+  @ApiOperation({
+    summary:
+      'Issue a single-use password reset. The raw token is never returned. Email acceptance is not inbox delivery.',
+  })
+  requestPasswordReset(
+    @Param('user_id', ParseUUIDPipe) userId: string,
+    @AuthUser() actor: AuthenticatedUser,
+    @Req() req: Request,
+  ) {
+    return this.adminUsers.requestPasswordReset(userId, actor, requestContext(req));
+  }
+
+  @Post(':user_id/temporary-password')
+  @HttpCode(200)
+  @Permissions('users.manage')
+  @ApiOperation({
+    summary:
+      'Replace the password with a one-time temporary password, force a change, and revoke sessions. The password is returned once and is not audited.',
+  })
+  issueTemporaryPassword(
+    @Param('user_id', ParseUUIDPipe) userId: string,
+    @AuthUser() actor: AuthenticatedUser,
+    @Req() req: Request,
+  ) {
+    return this.adminUsers.issueTemporaryPassword(userId, actor, requestContext(req));
   }
 }

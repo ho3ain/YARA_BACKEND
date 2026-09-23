@@ -136,6 +136,7 @@ export class AuthController {
       workspaces: workspacesForRole(actor.role),
       onboarding_completed: user.onboarding_completed,
       preferred_language: user.preferred_language,
+      must_change_password: user.must_change_password === true,
     };
   }
 

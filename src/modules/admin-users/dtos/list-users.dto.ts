@@ -38,13 +38,27 @@ export class ListUsersQueryDto {
   limit?: number = 20;
 
   @ApiPropertyOptional({
-    description: 'Bounded search over email/phone (max 64 chars; %/_ escaped)',
+    description:
+      'Bounded search over email, phone, account name, and profile name (max 64 chars; %/_ escaped)',
     maxLength: 64,
   })
   @IsOptional()
   @IsString()
   @MaxLength(64)
   q?: string;
+
+  @ApiPropertyOptional({
+    enum: ['created_at', 'email', 'last_login', 'role', 'status'],
+    default: 'created_at',
+  })
+  @IsOptional()
+  @IsIn(['created_at', 'email', 'last_login', 'role', 'status'])
+  sort?: 'created_at' | 'email' | 'last_login' | 'role' | 'status';
+
+  @ApiPropertyOptional({ enum: ['asc', 'desc'], default: 'desc' })
+  @IsOptional()
+  @IsIn(['asc', 'desc'])
+  order?: 'asc' | 'desc';
 
   @ApiPropertyOptional({ enum: Object.values(UserRole) })
   @IsOptional()

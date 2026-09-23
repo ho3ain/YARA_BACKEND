@@ -58,6 +58,9 @@ describe('AdminUserDetailService (OPS-032)', () => {
       expect(body).not.toContain(forbidden);
     }
     expect(res.profile?.profile_type).toBe('patient');
+    expect(res.capabilities).toEqual({ mfa: 'NOT_AVAILABLE', national_id: 'NOT_AVAILABLE' });
+    expect(res.sessions).toEqual({ state: 'NOT_AVAILABLE' });
+    expect(body).not.toMatch(/password_hash|refresh_token|Sara/);
   });
 
   it('detail: PII masked without users.pii.read; unmasked + per-target reveal audit with it', async () => {

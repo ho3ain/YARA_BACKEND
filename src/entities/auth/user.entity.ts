@@ -53,6 +53,30 @@ export class User {
   @Column({ type: 'timestamptz', nullable: true, name: 'last_login' })
   last_login: Date | null;
 
+  /**
+   * Staff identity (migration 1797100000000). Nullable: accounts created before
+   * the column have no stored name, and that absence is not a placeholder.
+   */
+  @Column({ type: 'varchar', length: 100, nullable: true, name: 'first_name' })
+  first_name: string | null;
+
+  @Column({ type: 'varchar', length: 100, nullable: true, name: 'last_name' })
+  last_name: string | null;
+
+  /**
+   * Incremented only when a presented password fails verification. 0 after the
+   * migration is the column default, not a reconstructed history.
+   */
+  @Column({ type: 'int', default: 0, name: 'failed_login_count' })
+  failed_login_count: number;
+
+  /**
+   * Set when the digest is replaced. Access tokens whose `iat` is older are
+   * rejected. Null means no replacement has been recorded.
+   */
+  @Column({ type: 'timestamptz', nullable: true, name: 'password_changed_at' })
+  password_changed_at: Date | null;
+
   @Column({ type: 'boolean', default: false, name: 'onboarding_completed' })
   onboarding_completed: boolean;
 

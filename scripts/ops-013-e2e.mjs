@@ -115,6 +115,9 @@ async function main() {
       email: `ops013-doc-${side}@e2e.invalid`,
       phone_number: side === 'a' ? '+989120000031' : '+989120000032',
       password: DOCTOR_PASSWORD,
+    password_confirmation: DOCTOR_PASSWORD,
+    first_name: 'Ops',
+    last_name: 'Staff',
       role: 'doctor',
     });
     ok(`doctor ${side.toUpperCase()} provisioned via API → 201`, created.status === 201, `got ${created.status}`);

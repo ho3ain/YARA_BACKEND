@@ -119,6 +119,9 @@ async function main() {
       email: `ops012-ph-${side}@e2e.invalid`,
       phone_number: side === 'a' ? '+989120000021' : '+989120000022',
       password: PHARMACIST_PASSWORD,
+    password_confirmation: PHARMACIST_PASSWORD,
+    first_name: 'Ops',
+    last_name: 'Staff',
       role: 'pharmacist',
     });
     ok(`pharmacist ${side.toUpperCase()} provisioned via API → 201`, created.status === 201, `got ${created.status}`);
@@ -242,6 +245,7 @@ async function main() {
   // Suspend A's membership — the same token loses access immediately.
   const suspend = await api(adminToken, 'PATCH', `/admin/organizations/${pharmacists.a.pharmacy_id}/members/${memberships.a}/status`, {
     status: 'suspended',
+    reason: 'e2e policy suspension',
   });
   ok('suspend membership A → 200', suspend.status === 200, `got ${suspend.status}`);
   const deniedList = await api(aToken, 'GET', '/pharmacist/refills');
@@ -268,6 +272,7 @@ async function main() {
   const ownerMemberId = ownerRows.rows[0].member_id;
   const suspendOwner = await api(adminToken, 'PATCH', `/admin/organizations/${pharmacists.a.pharmacy_id}/members/${ownerMemberId}/status`, {
     status: 'suspended',
+    reason: 'e2e policy suspension',
   });
   ok('suspending the owner membership → 409', suspendOwner.status === 409, `got ${suspendOwner.status}`);
   const removeOwner = await api(adminToken, 'DELETE', `/admin/organizations/${pharmacists.a.pharmacy_id}/members/${ownerMemberId}`);
