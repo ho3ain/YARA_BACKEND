@@ -10,9 +10,11 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
+import { Match } from '../../../common/validation/match.decorator';
 import { UserRole } from '../../auth/enums/user-role.enum';
 
 /**
@@ -39,6 +41,18 @@ export const STAFF_ASSIGNABLE_ROLES: UserRole[] = [
 export const SETTABLE_USER_STATUSES = ['active', 'suspended'] as const;
 
 export class CreateStaffUserDto {
+  @ApiProperty({ description: 'Given name stored on the account', example: 'Sara' })
+  @IsString()
+  @IsNotEmpty({ message: 'AUTH.NAME_REQUIRED' })
+  @MaxLength(100, { message: 'AUTH.NAME_REQUIRED' })
+  first_name: string;
+
+  @ApiProperty({ description: 'Family name stored on the account', example: 'Ahmadi' })
+  @IsString()
+  @IsNotEmpty({ message: 'AUTH.NAME_REQUIRED' })
+  @MaxLength(100, { message: 'AUTH.NAME_REQUIRED' })
+  last_name: string;
+
   @ApiProperty({
     description: 'Staff account email (unique)',
     example: 'agent@yara.example',
@@ -71,6 +85,15 @@ export class CreateStaffUserDto {
   password: string;
 
   @ApiProperty({
+    description: 'Must equal password. Never stored.',
+    format: 'password',
+  })
+  @IsString()
+  @IsNotEmpty({ message: 'AUTH.PASSWORD_CONFIRM_REQUIRED' })
+  @Match('password', { message: 'AUTH.PASSWORD_CONFIRM_MISMATCH' })
+  password_confirmation: string;
+
+  @ApiProperty({
     description:
       'Staff role to provision (patient/caregiver are self-registration roles)',
     enum: STAFF_ASSIGNABLE_ROLES,
@@ -101,6 +124,22 @@ export class SetUserStatusDto {
   })
   @IsIn(SETTABLE_USER_STATUSES, { message: 'AUTH.STATUS_NOT_ALLOWED' })
   status: string;
+
+  /**
+   * Required when suspending. Stored only in the audit payload — there is no
+   * status-reason column, so the UI must not invent one on the account row.
+   */
+  @ApiPropertyOptional({
+    description: "Required when status is 'suspended' (min 3, max 500).",
+    minLength: 3,
+    maxLength: 500,
+  })
+  @ValidateIf((dto: SetUserStatusDto) => dto.status === 'suspended')
+  @IsString()
+  @IsNotEmpty({ message: 'AUTH.STATUS_REASON_REQUIRED' })
+  @MinLength(3, { message: 'AUTH.STATUS_REASON_REQUIRED' })
+  @MaxLength(500, { message: 'AUTH.STATUS_REASON_REQUIRED' })
+  reason?: string;
 }
 
 export class ListStaffUsersQueryDto {

@@ -113,6 +113,9 @@ async function main() {
     email: 'ops011-agent@e2e.invalid',
     phone_number: '+989120000011',
     password: AGENT_PASSWORD,
+    password_confirmation: AGENT_PASSWORD,
+    first_name: 'Ops',
+    last_name: 'Staff',
     role: 'support',
   });
   ok('admin provisions a support account → 201', created.status === 201, `got ${created.status}`);

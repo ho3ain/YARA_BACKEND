@@ -88,6 +88,9 @@ const createDto = (overrides: Partial<CreateStaffUserDto> = {}): CreateStaffUser
     email: 'agent@yara.example',
     phone_number: '+989120000001',
     password: 'Sup3r-Secret!',
+    password_confirmation: 'Sup3r-Secret!',
+    first_name: 'Nova',
+    last_name: 'Karimi',
     role: UserRole.SUPPORT,
     ...overrides,
   }) as CreateStaffUserDto;
@@ -214,7 +217,11 @@ describe('AdminUsersService — setUserStatus (OPS-010)', () => {
       target: { user_id: 'u-2', role: UserRole.SUPPORT, status: 'active' },
     });
 
-    const result = await service.setUserStatus('u-2', statusDto('suspended'), ACTOR);
+    const result = await service.setUserStatus(
+      'u-2',
+      { status: 'suspended', reason: 'policy violation' },
+      ACTOR,
+    );
 
     expect(result.status).toBe('suspended');
     expect(audit.log).toHaveBeenCalledTimes(1);
@@ -277,7 +284,7 @@ describe('AdminUsersService — SUPER-ADMIN FOUNDATION protections', () => {
     ...overrides,
   });
 
-  it('a plain admin cannot re-role a super_admin account (403, no save, no audit)', async () => {
+  it('a plain admin cannot re-role a super_admin account (403, no save, denial audited)', async () => {
     const { service, users, audit } = makeService({ target: superTarget() });
     await expect(
       service.updateUserRole(
@@ -287,7 +294,12 @@ describe('AdminUsersService — SUPER-ADMIN FOUNDATION protections', () => {
       ),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(users.save).not.toHaveBeenCalled();
-    expect(audit.log).not.toHaveBeenCalled();
+    expect(audit.log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'auth.user.role_change.denied',
+        result: 'denied',
+      }),
+    );
   });
 
   it('a plain admin cannot suspend a super_admin account (403)', async () => {
@@ -354,7 +366,7 @@ describe('AdminUsersService — SUPER-ADMIN FOUNDATION protections', () => {
     const pair = makeService({ target: superTarget(), adminCount: 2 });
     const out = await pair.service.setUserStatus(
       'super-2',
-      { status: 'suspended' } as SetUserStatusDto,
+      { status: 'suspended', reason: 'compromised account' } as SetUserStatusDto,
       SUPER_ACTOR,
     );
     expect((out as Record<string, unknown>).status).toBe('suspended');

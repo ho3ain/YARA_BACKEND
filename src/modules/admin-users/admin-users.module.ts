@@ -2,9 +2,15 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { User } from '../../entities/auth/user.entity';
+import { UserSession } from '../../entities/auth/user-session.entity';
+import { UserVerificationToken } from '../../entities/auth/user-verification-token.entity';
+import { UserSecuritySettings } from '../../entities/auth/user-security-settings.entity';
+import { Organization } from '../../entities/organization/organization.entity';
+import { OrganizationMember } from '../../entities/organization/organization-member.entity';
 import { Patient } from '../../entities/user-profiles/patient.entity';
 import { Pharmacist } from '../../entities/user-profiles/pharmacist.entity';
 import { Doctor } from '../../entities/user-profiles/doctor.entity';
+import { Caregiver } from '../../entities/user-profiles/caregiver.entity';
 import { PatientMedication } from '../../entities/medication/patient-medication.entity';
 import { Prescription } from '../../entities/prescription/prescription.entity';
 import { MeasurementRecord } from '../../entities/measurement/measurement-record.entity';
@@ -15,8 +21,10 @@ import { AuthorizationModule } from '../authorization/authorization.module';
 import { NotificationModule } from '../notification/notification.module';
 import { AdminUsersController } from './controllers/admin-users.controller';
 import { AdminUserDetailController } from './controllers/admin-user-detail.controller';
+import { AccountPasswordController } from './controllers/account-password.controller';
 import { AdminUsersService } from './services/admin-users.service';
 import { AdminUserDetailService } from './services/admin-user-detail.service';
+import { AccountPasswordService } from './services/account-password.service';
 
 /**
  * OPS-010 — staff account provisioning (`admin/users`).
@@ -30,9 +38,15 @@ import { AdminUserDetailService } from './services/admin-user-detail.service';
   imports: [
     TypeOrmModule.forFeature([
       User,
+      UserSession,
+      UserVerificationToken,
+      UserSecuritySettings,
+      Organization,
+      OrganizationMember,
       Patient,
       Pharmacist,
       Doctor,
+      Caregiver,
       PatientMedication,
       Prescription,
       MeasurementRecord,
@@ -43,8 +57,12 @@ import { AdminUserDetailService } from './services/admin-user-detail.service';
     AuthorizationModule,
     NotificationModule,
   ],
-  controllers: [AdminUsersController, AdminUserDetailController],
-  providers: [AdminUsersService, AdminUserDetailService],
+  controllers: [
+    AdminUsersController,
+    AdminUserDetailController,
+    AccountPasswordController,
+  ],
+  providers: [AdminUsersService, AdminUserDetailService, AccountPasswordService],
   exports: [AdminUsersService],
 })
 export class AdminUsersModule {}

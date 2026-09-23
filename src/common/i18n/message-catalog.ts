@@ -51,6 +51,11 @@ export type MessageKey =
   | 'invite.staff.email.body'
   | 'invite.staff.welcome.subject'
   | 'invite.staff.welcome.body'
+  | 'auth.password_reset.email.subject'
+  | 'auth.password_reset.email.body'
+  | 'auth.password_reset.email.link'
+  | 'auth.password_reset.notice.subject'
+  | 'auth.password_reset.notice.body'
   | 'invite.member.email.subject'
   | 'invite.member.email.body'
   | 'invite.member.notification.subject'
@@ -120,6 +125,13 @@ const MESSAGES: Record<string, Record<MessageKey, string>> = {
     'invite.staff.welcome.subject': 'به YARA خوش آمدید',
     'invite.staff.welcome.body':
       'حساب کاری شما ساخته شد. رمز عبور اولیه باید در اولین ورود تغییر کند.',
+    'auth.password_reset.email.subject': 'YARA — بازنشانی رمز عبور',
+    'auth.password_reset.email.body':
+      'یک مدیر درخواست بازنشانی رمز عبور این حساب را ثبت کرد. کد یک‌بارمصرف (۶۰ دقیقه): {{code}} اگر این درخواست را نمی‌شناسید، وارد حساب نشوید و با پشتیبانی تماس بگیرید.',
+    'auth.password_reset.email.link': 'صفحهٔ بازنشانی: {{code}}',
+    'auth.password_reset.notice.subject': 'درخواست بازنشانی رمز عبور',
+    'auth.password_reset.notice.body':
+      'یک مدیر درخواست بازنشانی رمز عبور این حساب را ثبت کرد. کد بازنشانی فقط از کانال ایمیل ارسال می‌شود و در این اعلان نیست.',
     'invite.member.email.subject': 'YARA — دعوت‌نامه همکاری',
     'invite.member.email.body':
       'شما به عنوان {{role}} به «{{org}}» اضافه شدید.',
@@ -194,6 +206,13 @@ const MESSAGES: Record<string, Record<MessageKey, string>> = {
     'invite.staff.welcome.subject': 'Welcome to YARA',
     'invite.staff.welcome.body':
       'Your staff account was created. The initial password must be changed at first sign-in.',
+    'auth.password_reset.email.subject': 'YARA — password reset',
+    'auth.password_reset.email.body':
+      'An administrator requested a password reset for this account. Single-use code (60 minutes): {{code}} If you did not expect this, do not sign in and contact support.',
+    'auth.password_reset.email.link': 'Reset page: {{code}}',
+    'auth.password_reset.notice.subject': 'Password reset requested',
+    'auth.password_reset.notice.body':
+      'An administrator requested a password reset for this account. The reset code is sent only by email and is not included in this notice.',
     'invite.member.email.subject': 'YARA — collaboration invitation',
     'invite.member.email.body': 'You were added to "{{org}}" as {{role}}.',
     'invite.member.notification.subject':

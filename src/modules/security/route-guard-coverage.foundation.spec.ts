@@ -105,6 +105,12 @@ const PUBLIC_ROUTE_ALLOWLIST: Array<{
   },
   {
     method: 'POST',
+    pathPrefix: '/auth/password/reset',
+    reason:
+      'Completing a password reset is pre-auth: the single-use SHA-256 token is the credential. Throttled. The raw token is never stored or returned.',
+  },
+  {
+    method: 'POST',
     pathPrefix: '/auth/dev-login',
     reason:
       'DEVELOPMENT-ONLY login bypass — answers 404 unless DEV_LOGIN_DISABLED is off; never a production path',

@@ -147,6 +147,9 @@ async function main() {
     email: 'ops010-agent@e2e.invalid',
     phone_number: '+989120000003',
     password: AGENT_PASSWORD,
+    password_confirmation: AGENT_PASSWORD,
+    first_name: 'Ops',
+    last_name: 'Staff',
     role: 'support',
   });
   ok('admin POST /admin/users (support agent) → 201', created.status === 201, `got ${created.status}`);
@@ -189,6 +192,7 @@ async function main() {
   // 8 — suspension
   const suspend = await api(adminToken, 'PATCH', `/admin/users/${agentId}/status`, {
     status: 'suspended',
+    reason: 'e2e policy suspension',
   });
   ok('admin suspends the agent → 200', suspend.status === 200 && suspend.body.status === 'suspended', `got ${suspend.status}`);
 
@@ -203,8 +207,8 @@ async function main() {
   ok('admin re-roles self → 403', selfRole.status === 403, `got ${selfRole.status}`);
 
   const finalAudit = await auditCount();
-  ok('audit rows == successful mutations (create + role_change + suspend = 3)',
-    finalAudit.n === 3, `got ${finalAudit.n} (${JSON.stringify(finalAudit.actions)})`);
+  ok('audit rows == create + role_change + suspend + denied self-role = 4',
+    finalAudit.n === 4, `got ${finalAudit.n} (${JSON.stringify(finalAudit.actions)})`);
 }
 
 let errored = false;

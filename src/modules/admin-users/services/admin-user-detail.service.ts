@@ -4,14 +4,20 @@ import {
   HttpStatus,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 
 import { User } from '../../../entities/auth/user.entity';
+import { UserSession } from '../../../entities/auth/user-session.entity';
+import { UserSecuritySettings } from '../../../entities/auth/user-security-settings.entity';
+import { Organization } from '../../../entities/organization/organization.entity';
+import { OrganizationMember } from '../../../entities/organization/organization-member.entity';
 import { Patient } from '../../../entities/user-profiles/patient.entity';
 import { Pharmacist } from '../../../entities/user-profiles/pharmacist.entity';
 import { Doctor } from '../../../entities/user-profiles/doctor.entity';
+import { Caregiver } from '../../../entities/user-profiles/caregiver.entity';
 import { PatientMedication } from '../../../entities/medication/patient-medication.entity';
 import { Prescription } from '../../../entities/prescription/prescription.entity';
 import { MeasurementRecord } from '../../../entities/measurement/measurement-record.entity';
@@ -69,6 +75,21 @@ export class AdminUserDetailService {
     private readonly audit: AuditService,
     private readonly permissions: PermissionsService,
     private readonly policy: AuthorizationPolicyService,
+    @Optional()
+    @InjectRepository(UserSession)
+    private readonly sessions?: Repository<UserSession>,
+    @Optional()
+    @InjectRepository(UserSecuritySettings)
+    private readonly securitySettings?: Repository<UserSecuritySettings>,
+    @Optional()
+    @InjectRepository(OrganizationMember)
+    private readonly members?: Repository<OrganizationMember>,
+    @Optional()
+    @InjectRepository(Organization)
+    private readonly organizations?: Repository<Organization>,
+    @Optional()
+    @InjectRepository(Caregiver)
+    private readonly caregivers?: Repository<Caregiver>,
   ) {}
 
   /** Missing vs erased is resolved from REAL state: row + surviving audit. */
@@ -102,23 +123,52 @@ export class AdminUserDetailService {
     if (role === 'patient') {
       const p = await this.patients.findOne({
         where: { user_id: userId },
-        select: ['first_name', 'last_name', 'preferred_language', 'timezone', 'status'],
+        select: [
+          'first_name',
+          'last_name',
+          'preferred_language',
+          'timezone',
+          'status',
+          'profile_picture_url',
+        ],
       });
       return p ? { profile_type: 'patient', ...p } : { profile_type: 'patient' };
     }
     if (role === 'pharmacist') {
       const p = await this.pharmacists.findOne({
         where: { user_id: userId },
-        select: ['first_name', 'last_name', 'license_number', 'pharmacy_id'],
+        select: [
+          'first_name',
+          'last_name',
+          'license_number',
+          'pharmacy_id',
+          'profile_picture_url',
+        ],
       });
       return p ? { profile_type: 'pharmacist', ...p } : { profile_type: 'pharmacist' };
     }
     if (role === 'doctor') {
       const d = await this.doctors.findOne({
         where: { user_id: userId },
-        select: ['first_name', 'last_name', 'license_number', 'verification_status'],
+        select: [
+          'first_name',
+          'last_name',
+          'license_number',
+          'verification_status',
+          'profile_picture_url',
+        ],
       });
       return d ? { profile_type: 'doctor', ...d } : { profile_type: 'doctor' };
+    }
+    if (role === 'caregiver') {
+      if (!this.caregivers?.findOne) {
+        return { profile_type: 'caregiver', state: 'NOT_AVAILABLE' };
+      }
+      const c = await this.caregivers.findOne({
+        where: { user_id: userId },
+        select: ['first_name', 'last_name', 'profile_picture_url'],
+      });
+      return c ? { profile_type: 'caregiver', ...c } : { profile_type: 'caregiver' };
     }
     return { profile_type: 'none' }; // admin/support carry no profile row
   }
@@ -139,7 +189,16 @@ export class AdminUserDetailService {
       });
     }
 
-    const profile = await this.loadRoleProfile(user.role, user.user_id);
+    const profile = this.presentProfile(
+      await this.loadRoleProfile(user.role, user.user_id),
+      canReadPii,
+    );
+    const [sessions, appLock, organizations, access] = await Promise.all([
+      this.loadSessions(user.user_id, canReadPii),
+      this.loadAppLock(user.user_id),
+      this.loadOrganizations(user.user_id),
+      this.loadAccess(user),
+    ]);
 
     return {
       user_id: user.user_id,
@@ -147,6 +206,8 @@ export class AdminUserDetailService {
       phone_number: canReadPii
         ? user.phone_number
         : AdminUsersService.maskPhone(user.phone_number),
+      first_name: this.presentName(user.first_name, canReadPii),
+      last_name: this.presentName(user.last_name, canReadPii),
       role: user.role,
       status: user.status,
       invited_by: user.invited_by,
@@ -155,10 +216,174 @@ export class AdminUserDetailService {
       preferred_language: user.preferred_language,
       last_login: user.last_login,
       created_at: user.created_at,
+      password_changed_at: this.presentPasswordChangedAt(user.password_changed_at),
+      failed_login_count: this.presentFailedLogins(user.failed_login_count),
       profile,
-      // Truthful capability echo for the panel: what THIS actor may do next
-      // on this surface (resolved live, never from token claims).
+      avatar: this.avatarOf(profile),
+      sessions,
+      app_lock: appLock,
+      organizations,
+      access,
+      // No MFA factor table and no national-id column are wired on this surface.
+      capabilities: { mfa: 'NOT_AVAILABLE' as const, national_id: 'NOT_AVAILABLE' as const },
       viewer: { can_read_pii: canReadPii },
+    };
+  }
+
+  /** Null is a stored absence. A missing property is not rewritten as null or zero. */
+  private presentName(value: string | null | undefined, canReadPii: boolean) {
+    if (value === undefined) return { state: 'NOT_AVAILABLE' as const };
+    if (value === null) return null;
+    return canReadPii ? value : AdminUsersService.maskName(value);
+  }
+
+  private presentFailedLogins(value: number | undefined) {
+    return typeof value === 'number' ? value : { state: 'NOT_AVAILABLE' as const };
+  }
+
+  private presentPasswordChangedAt(value: Date | null | undefined) {
+    if (value === undefined) return { state: 'NOT_AVAILABLE' as const };
+    if (value === null) return null;
+    return value instanceof Date ? value.toISOString() : value;
+  }
+
+  private presentProfile(
+    profile: { profile_type?: string; [key: string]: unknown },
+    canReadPii: boolean,
+  ) {
+    if (canReadPii || !profile) return profile;
+    const masked = { ...profile };
+    for (const key of ['first_name', 'last_name', 'license_number'] as const) {
+      if (typeof masked[key] === 'string') {
+        masked[key] = AdminUsersService.maskName(masked[key]);
+      }
+    }
+    return masked;
+  }
+
+  private avatarOf(profile: {
+    profile_type?: string;
+    profile_picture_url?: string | null;
+    state?: string;
+  }) {
+    if (!profile || profile.profile_type === 'none' || profile.state === 'NOT_AVAILABLE') {
+      return { state: 'NOT_AVAILABLE' as const };
+    }
+    if (!('profile_picture_url' in profile) && profile.profile_type) {
+      return { state: 'ready' as const, url: null };
+    }
+    const url = profile.profile_picture_url;
+    return { state: 'ready' as const, url: url ? url : null };
+  }
+
+  private async loadSessions(userId: string, canReadPii: boolean) {
+    if (!this.sessions?.find) return { state: 'NOT_AVAILABLE' as const };
+    try {
+      const rows = await this.sessions.find({
+        where: { user_id: userId },
+        select: [
+          'session_id',
+          'ip_address',
+          'user_agent',
+          'device_info',
+          'expires_at',
+          'created_at',
+        ],
+        order: { created_at: 'DESC' },
+        take: 20,
+      });
+      const now = Date.now();
+      const active = rows.filter((row) => new Date(row.expires_at).getTime() > now);
+      return {
+        state: 'ready' as const,
+        active_count: active.length,
+        sampled: rows.length,
+        last_seen_at: rows[0]?.created_at ?? null,
+        items: active.slice(0, 10).map((row) => ({
+          session_id: row.session_id,
+          ip_address: canReadPii ? row.ip_address : maskIp(row.ip_address),
+          user_agent: row.user_agent,
+          device_info: row.device_info,
+          created_at: row.created_at,
+          expires_at: row.expires_at,
+        })),
+      };
+    } catch {
+      return { state: 'NOT_AVAILABLE' as const };
+    }
+  }
+
+  private async loadAppLock(userId: string) {
+    if (!this.securitySettings?.findOne) return { state: 'NOT_AVAILABLE' as const };
+    try {
+      const row = await this.securitySettings.findOne({ where: { user_id: userId } });
+      if (!row) return { state: 'ready' as const, configured: false };
+      return {
+        state: 'ready' as const,
+        configured: true,
+        pin_enabled: row.pin_enabled,
+        biometric_enabled: row.biometric_enabled,
+        pin_set_at: row.pin_set_at,
+        locked_until: row.locked_until,
+        consecutive_failures: row.consecutive_failures,
+      };
+    } catch {
+      return { state: 'NOT_AVAILABLE' as const };
+    }
+  }
+
+  private async loadOrganizations(userId: string) {
+    if (!this.members?.find) return { state: 'NOT_AVAILABLE' as const };
+    try {
+      const memberships = await this.members.find({ where: { user_id: userId } });
+      const ids = [...new Set(memberships.map((row) => row.organization_id))];
+      let names = new Map<string, { name: string; kind: string; status: string }>();
+      if (ids.length && this.organizations?.find) {
+        const orgs = await this.organizations.find({
+          where: { org_id: In(ids) },
+          select: ['org_id', 'name', 'kind', 'status'],
+        });
+        names = new Map(
+          orgs.map((org) => [
+            org.org_id,
+            { name: org.name, kind: org.kind, status: org.status },
+          ]),
+        );
+      }
+      return {
+        state: 'ready' as const,
+        items: memberships.map((row) => {
+          const org = names.get(row.organization_id);
+          return {
+            member_id: row.member_id,
+            organization_id: row.organization_id,
+            role_in_org: row.role_in_org,
+            status: row.status,
+            ended_at: row.ended_at,
+            name: org?.name ?? (this.organizations ? null : { state: 'NOT_AVAILABLE' }),
+            kind: org?.kind ?? null,
+          };
+        }),
+      };
+    } catch {
+      return { state: 'NOT_AVAILABLE' as const };
+    }
+  }
+
+  private async loadAccess(user: User) {
+    const permissions = this.permissions as PermissionsService & {
+      loadForUser?: (id: string) => Promise<string[]>;
+      codesForRoles?: (roles: string[]) => Promise<string[]>;
+    };
+    const effective = permissions.loadForUser
+      ? await permissions.loadForUser(user.user_id).catch(() => null)
+      : null;
+    const roleGrant = permissions.codesForRoles
+      ? await permissions.codesForRoles([user.role]).catch(() => null)
+      : null;
+    return {
+      effective_permissions: effective ?? { state: 'NOT_AVAILABLE' },
+      role_permissions: roleGrant ?? { state: 'NOT_AVAILABLE' },
     };
   }
 
@@ -251,4 +476,16 @@ export class AdminUserDetailService {
     };
   }
 
+}
+
+/** IP is contact metadata. Reveal the full value only with users.pii.read. */
+function maskIp(ip: string | null | undefined): string | null {
+  if (!ip) return null;
+  const v4 = ip.split('.');
+  if (v4.length === 4 && v4.every((part) => part.length > 0)) {
+    return `${v4[0]}.${v4[1]}.***.***`;
+  }
+  const v6 = ip.split(':').filter(Boolean);
+  if (v6.length >= 2) return `${v6[0]}:${v6[1]}:***`;
+  return '***';
 }

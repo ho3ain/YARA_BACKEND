@@ -259,6 +259,9 @@ async function main() {
       email: `ops016-member-${side}@e2e.invalid`,
       phone_number: side === 'a' ? '+989120000063' : '+989120000065',
       password: MEMBER_PASSWORD,
+    password_confirmation: MEMBER_PASSWORD,
+    first_name: 'Ops',
+    last_name: 'Staff',
       role: 'pharmacist',
     });
     ok(`member ${side.toUpperCase()} provisioned via API → 201`, created.status === 201, `got ${created.status}`);
@@ -301,6 +304,9 @@ async function main() {
     email: 'ops016-agent@e2e.invalid',
     phone_number: '+989120000066',
     password: AGENT_PASSWORD,
+    password_confirmation: AGENT_PASSWORD,
+    first_name: 'Ops',
+    last_name: 'Staff',
     role: 'support',
   });
   const agentLogin = await login('ops016-agent@e2e.invalid', AGENT_PASSWORD);
@@ -320,6 +326,7 @@ async function main() {
   ).rows[0];
   const suspend = await api(adminToken, 'PATCH', `/admin/organizations/${orgs.a.pharmacyId}/members/${memberList.member_id}/status`, {
     status: 'suspended',
+    reason: 'e2e policy suspension',
   });
   ok('D: suspend membership A → 200', suspend.status === 200, `got ${suspend.status}`);
   const suspendedList = await api(members.a.token, 'GET', '/pharmacist/refills');
@@ -337,6 +344,9 @@ async function main() {
     email: 'ops016-doc@e2e.invalid',
     phone_number: '+989120000067',
     password: DOCTOR_PASSWORD,
+    password_confirmation: DOCTOR_PASSWORD,
+    first_name: 'Ops',
+    last_name: 'Staff',
     role: 'doctor',
   });
   ok('doctor provisioned via API → 201', doctorCreated.status === 201, `got ${doctorCreated.status}`);

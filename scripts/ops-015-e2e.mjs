@@ -162,6 +162,9 @@ async function main() {
     email: 'ops015-doc@e2e.invalid',
     phone_number: '+989120000051',
     password: DOCTOR_PASSWORD,
+    password_confirmation: DOCTOR_PASSWORD,
+    first_name: 'Ops',
+    last_name: 'Staff',
     role: 'doctor',
   });
   ok('doctor provisioned via API → 201', doctorCreated.status === 201, `got ${doctorCreated.status}`);
