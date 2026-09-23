@@ -5,9 +5,55 @@
 > Every PR that modifies `openapi/openapi-v1.yaml` MUST add an entry here.
 > CI will fail if a contract change lacks a changelog entry.
 
-**Current version:** V1.5.0
+**Current version:** V1.6.0
 **Current baseline:** `openapi/openapi-v1.baseline.yaml` (still V1.0.0; V1.1.0 did not require baseline update per `openapi:diff` additive rule)
 **Format:** [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)
+
+---
+
+## [V1.6.0] - 2026-09-23 — ADMIN DASHBOARD UPGRADE: OVERVIEW EXTENSION + TREND + HEALTH
+
+### Added
+
+- **`GET /admin/overview/trend`** — the admin dashboard's daily trend layer.
+  Six REAL series (user_registrations, prescriptions, refills,
+  support_tickets, content_interactions, connections), each ONE aggregate
+  GROUP BY over a real table bucketed by UTC calendar day and completed to a
+  DENSE day series server-side (count 0 = a day with zero events — completion
+  of the aggregate, not fabrication). content_interactions SUMs the deduped
+  count column (the same unit the per-article summary reports);
+  support_tickets counts only type='support_ticket' conversations that are
+  not soft-deleted. Date semantics identical to /admin/overview (ISO-8601,
+  inclusive both ends, from <= to, defaults now-30d/now) plus the hard
+  366-day maximum with stable codes
+  `OVERVIEW.TREND_RANGE_ORDER_INVALID` / `OVERVIEW.TREND_RANGE_TOO_LONG`
+  (never a silent truncation). Requires the SAME `admin.overview.read`
+  permission as /admin/overview — the documented OPS-102 reuse precedent
+  (same audience, same aggregate-only sensitivity class): no new permission
+  row, no migration.
+- **`GET /admin/overview/health`** — the dashboard's platform-health layer,
+  every check measured, never guessed: api = self-report (the response being
+  served is the proof), database = a live SELECT 1 through the app DataSource
+  with the measured latency, redis = a real PING on a dedicated ioredis
+  client when REDIS_HOST is configured (Redis is OPTIONAL in this deployment
+  — unconfigured reports NOT_AVAILABLE, never a guessed HEALTHY),
+  background_jobs = real BullMQ getJobCounts for the registered queue
+  (notification-queue; failed > 0 → ATTENTION), notifications = real
+  aggregates over notification_attempts in the last 24h (FAILED /
+  DEAD_LETTERED → ATTENTION). Failures surface as UNHEALTHY with the error.
+  Aggregate-only, no PII. Same `admin.overview.read` permission.
+
+### Changed
+
+- **`GET /admin/overview`** — backward-compatible additions to the existing
+  response (all previous fields unchanged): `users.new_in_previous_range`
+  (the previous equivalent window, half-open at `from` so no timestamp is
+  counted in both windows), `users.change` (`delta`/`direction`, with
+  `percent` ONLY when the previous window is non-empty — a "+∞%" against an
+  empty previous window would be a fabricated number), the `attention` block
+  (real pending counts: doctor verifications, pharmacy verifications,
+  refills, support tickets — each backed by the same table its target page
+  reads), and `generated_at` (the dashboard last-updated stamp).
 
 ---
 
