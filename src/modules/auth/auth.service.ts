@@ -126,6 +126,29 @@ export class AuthService {
   }
 
   /**
+   * LOCAL-DEV AID — opt-in console print of the generated OTP.
+   *
+   * With no SMS provider configured (the current state of this deployment),
+   * a generated code is stored bcrypt-hashed and is deliberately NOT
+   * recoverable — correct for security, but it makes local login flows
+   * impossible to complete. Setting `AUTH_OTP_CONSOLE=true` on a developer
+   * machine prints the code to the API server console so the flow can be
+   * driven end-to-end.
+   *
+   * Double-gated, same pattern as `isDevOtpBypassEnabled()` (SEC-01):
+   *   1. an explicit opt-in flag (`AUTH_OTP_CONSOLE === 'true'`), AND
+   *   2. never in production — under NODE_ENV=production the flag is
+   *      ignored entirely, so a leaked/typo'd flag in a prod env can
+   *      never publish live credentials into the log pipeline.
+   */
+  private isOtpConsolePrintEnabled(): boolean {
+    return (
+      process.env.NODE_ENV !== 'production' &&
+      process.env.AUTH_OTP_CONSOLE === 'true'
+    );
+  }
+
+  /**
    * RELEASE-VERIFICATION SEC-03.
    *
    * A one-time authentication code is a secret. `Math.random()` is not a
@@ -144,6 +167,10 @@ export class AuthService {
    * Partially masks a phone number for logs ("+98912***4567"). Neither the
    * OTP nor the full MSISDN may reach application logs: the code is a live
    * credential and the number is PII.
+   *
+   * Sole deliberate exception: the double-gated AUTH_OTP_CONSOLE dev aid
+   * (see `isOtpConsolePrintEnabled`) may print the CODE — never the full
+   * number — on a non-production machine that explicitly opted in.
    */
   private redactPhone(phone: string): string {
     const digits = phone.replace(/\D/g, '');
@@ -206,11 +233,12 @@ export class AuthService {
     // deterministic bypass code (AuthService.DEV_FIXED_OTP) is the supported
     // way to complete the flow; see docs/release/TEMP-QA-ACCESS.md.
     const smsProviderConfigured = this.isSmsProviderConfigured();
+    const otpConsolePrint = this.isOtpConsolePrintEnabled();
 
     this.logger.log(
       `OTP generated for ${this.redactPhone(phone)} (delivery=${
         smsProviderConfigured ? 'PROVIDER' : 'NOT_CONFIGURED'
-      }, devBypass=${isDevBypass})`,
+      }, devBypass=${isDevBypass}, consolePrint=${otpConsolePrint})`,
     );
 
     if (!smsProviderConfigured) {
@@ -222,10 +250,23 @@ export class AuthService {
       );
     }
 
+    // Deliberate, double-gated exception to the "OTP never reaches logs"
+    // rule (see isOtpConsolePrintEnabled): explicit AUTH_OTP_CONSOLE=true
+    // AND never in production. The phone stays masked even here. When the
+    // flag is absent — the default everywhere — this block does not run,
+    // and the SEC-02 guarantee ("no 6-digit run in any log") holds as before.
+    if (otpConsolePrint) {
+      this.logger.log(
+        `[DEV-OTP] code for ${this.redactPhone(phone)}: ${code} — valid for 5 minutes. (AUTH_OTP_CONSOLE is ON: local dev only, unset it when done.)`,
+      );
+    }
+
     return {
       message: smsProviderConfigured
         ? 'OTP sent successfully'
-        : 'OTP generated. No SMS provider is configured on this server, so the code was NOT delivered by SMS.',
+        : otpConsolePrint
+          ? 'OTP generated. No SMS provider is configured and delivery by SMS is off; the code was printed to the API server console (AUTH_OTP_CONSOLE=true).'
+          : 'OTP generated. No SMS provider is configured on this server, so the code was NOT delivered by SMS.',
     };
   }
 

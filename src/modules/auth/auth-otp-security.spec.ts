@@ -236,6 +236,94 @@ describe('AuthService.requestOtp — OTP security contract (SEC-01/02/03, TRUTH-
     });
   });
 
+  describe('AUTH-OTP-CONSOLE — opt-in console print for provider-less local dev', () => {
+    // The plaintext code never reaches the caller, so — exactly like the
+    // SEC-03 tests above — it is observed at its source: the service's own
+    // generator, wrapped to record its real (unmocked) output.
+    const runCapturingCode = async (
+      run: () => Promise<{ message: string }>,
+    ): Promise<string> => {
+      let printed = '';
+      const original = (AuthService.prototype as any).generateOtpCode;
+      (AuthService.prototype as any).generateOtpCode = function (
+        this: AuthService,
+      ) {
+        const code = original.call(this) as string;
+        printed = code;
+        return code;
+      };
+      try {
+        await run();
+      } finally {
+        (AuthService.prototype as any).generateOtpCode = original;
+      }
+      return printed;
+    };
+
+    const emittedLogs = (): string =>
+      [...logSpy.mock.calls, ...warnSpy.mock.calls]
+        .flat()
+        .filter((x): x is string => typeof x === 'string')
+        .join('\n');
+
+    it('prints the exact generated code (masked phone only) when enabled outside production', async () => {
+      process.env.NODE_ENV = 'development';
+      process.env.AUTH_OTP_CONSOLE = 'true';
+      delete process.env.AUTH_DEV_BYPASS;
+
+      const code = await runCapturingCode(() =>
+        makeService().requestOtp(PHONE),
+      );
+
+      expect(code).toMatch(/^\d{6}$/);
+      expect(emittedLogs()).toContain(code);
+      // The print is for a human at the server console — it must still
+      // never publish the full MSISDN next to the code.
+      expect(emittedLogs()).not.toContain(PHONE);
+      expect(emittedLogs()).not.toContain('9120000001');
+    });
+
+    it('never prints the code in production, even with the flag set', async () => {
+      process.env.NODE_ENV = 'production';
+      process.env.AUTH_OTP_CONSOLE = 'true';
+      delete process.env.AUTH_DEV_BYPASS;
+
+      const code = await runCapturingCode(() =>
+        makeService().requestOtp(PHONE),
+      );
+
+      expect(code).toMatch(/^\d{6}$/);
+      expect(emittedLogs()).not.toContain(code);
+      expect(emittedLogs()).not.toMatch(new RegExp(`\\b${code}\\b`));
+    });
+
+    it('does not print when the flag is absent — the SEC-02 default holds', async () => {
+      process.env.NODE_ENV = 'development';
+      delete process.env.AUTH_OTP_CONSOLE;
+      delete process.env.AUTH_DEV_BYPASS;
+
+      const code = await runCapturingCode(() =>
+        makeService().requestOtp(PHONE),
+      );
+
+      expect(emittedLogs()).not.toContain(code);
+      expect(emittedLogs()).not.toMatch(/\b\d{6}\b/);
+    });
+
+    it('tells the caller the code is on the server console while the print is active', async () => {
+      process.env.NODE_ENV = 'development';
+      process.env.AUTH_OTP_CONSOLE = 'true';
+      delete process.env.AUTH_DEV_BYPASS;
+
+      const res = await makeService().requestOtp(PHONE);
+
+      expect(res.message).toMatch(/console/i);
+      expect(res.message).not.toMatch(/sent successfully/i);
+      // src/lib/api/endpoints/auth.ts types this call as `{ message: string }`.
+      expect(Object.keys(res)).toEqual(['message']);
+    });
+  });
+
   describe('TRUTH-01 — delivery claims must be truthful', () => {
     it('does not claim the OTP was sent when no SMS provider is configured', async () => {
       process.env.NODE_ENV = 'production';
