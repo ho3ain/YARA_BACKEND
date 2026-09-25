@@ -1,11 +1,19 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
   IsDateString,
+  IsIn,
   IsOptional,
   IsString,
   Length,
+  Matches,
   MaxLength,
+  ValidateIf,
 } from 'class-validator';
+
+import {
+  ALLOWED_AVATAR_ICONS,
+  AVATAR_COLOR_HEX_PATTERN,
+} from './avatar-preset.constants';
 
 export class UpdatePatientProfileDto {
   @ApiProperty({
@@ -92,24 +100,33 @@ export class UpdatePatientProfileDto {
   nickname?: string;
 
   @ApiProperty({
-    description: 'Avatar color (hex code)',
-    example: '#FF5733',
+    description:
+      'Avatar background color (strict #RRGGBB hex from the curated YARA set; null clears it)',
+    example: '#7358E8',
     required: false,
-    maxLength: 20,
+    maxLength: 7,
+  })
+  // P6 §9 — the avatar is user-controlled input: format is enforced with an
+  // anchored hex pattern (no URLs/SVG/CSS survive), `null` explicitly clears.
+  @ValidateIf((_o, value) => value !== null && value !== undefined)
+  @Matches(AVATAR_COLOR_HEX_PATTERN, {
+    message: 'avatar_color must be a #RRGGBB hex color',
   })
   @IsOptional()
-  @IsString()
-  @MaxLength(20)
-  avatar_color?: string;
+  avatar_color?: string | null;
 
   @ApiProperty({
-    description: 'Avatar icon name',
-    example: 'panda',
+    description: 'Avatar icon id from the curated allowlist (null clears it)',
+    example: 'Heart',
     required: false,
-    maxLength: 50,
+    enum: [...ALLOWED_AVATAR_ICONS],
+  })
+  // P6 §9 — icon ids are an ALLOWLIST, not free text: an unknown or hostile
+  // identifier is rejected before it ever reaches the entity.
+  @ValidateIf((_o, value) => value !== null && value !== undefined)
+  @IsIn(ALLOWED_AVATAR_ICONS as unknown as string[], {
+    message: 'avatar_icon must be one of the curated avatar icons',
   })
   @IsOptional()
-  @IsString()
-  @MaxLength(50)
-  avatar_icon?: string;
+  avatar_icon?: string | null;
 }
