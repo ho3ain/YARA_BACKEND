@@ -7,6 +7,7 @@ import {
   Body,
   UseGuards,
   ForbiddenException,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 
 import { NotificationQueryService } from '../services/notificationQuery.service';
@@ -79,7 +80,10 @@ export class NotificationController {
   @Get(':id')
   @Roles(UserRole.PATIENT, UserRole.ADMIN, UserRole.SUPER_ADMIN)
   async findOne(
-    @Param('id') id: string,
+    // B-FIX: a non-uuid path segment used to reach the query builder and
+    // crash as a 500 (Postgres "invalid input syntax for type uuid").
+    // Malformed client input is a 400, not a server error.
+    @Param('id', ParseUUIDPipe) id: string,
     @AuthUser() actor: AuthenticatedUser,
   ): Promise<NotificationEntity> {
     const notification = await this.queryService.findOne(id);
@@ -99,7 +103,7 @@ export class NotificationController {
   @Put(':id/status')
   @Roles(UserRole.PATIENT, UserRole.ADMIN, UserRole.SUPER_ADMIN)
   async updateStatus(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() updateDto: UpdateNotificationStatusDto,
     @AuthUser() actor: AuthenticatedUser,
   ): Promise<NotificationEntity> {
@@ -120,7 +124,7 @@ export class NotificationController {
   @Put(':id/read')
   @Roles(UserRole.PATIENT, UserRole.ADMIN, UserRole.SUPER_ADMIN)
   async markAsRead(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @AuthUser() actor: AuthenticatedUser,
   ): Promise<NotificationEntity> {
     const notification = await this.queryService.findOne(id);
