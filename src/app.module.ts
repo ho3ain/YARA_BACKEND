@@ -26,6 +26,7 @@ import { UserProfileModule } from './modules/userProfile/userProfile.module';
 import { PharmacyModule } from './modules/pharmacy/pharmacy.module';
 import { DoctorModule } from './modules/doctor/doctor.module';
 import { PrescriptionModule } from './modules/prescription/prescription.module';
+import { PrescriptionProductivityModule } from './modules/prescription-productivity/prescription-productivity.module';
 import { MeasurementModule } from './modules/measurement/mesurement.module';
 import { ActivityModule } from './modules/activities/activity.module';
 import { SymptomModule } from './modules/symptom/symptom.module';
@@ -175,6 +176,7 @@ import { LoggingModule } from './utils/logging.module';
     PharmacyModule,
     DoctorModule,
     PrescriptionModule,
+    PrescriptionProductivityModule,
     MeasurementModule,
     ActivityModule,
     SymptomModule,
