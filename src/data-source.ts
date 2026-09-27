@@ -98,8 +98,10 @@ import { Notification } from './entities/notification/notification.entity';
 import { PharmacyBranch } from './entities/pharmacy/pharmacy-branch.entity';
 import { PharmacyInventory } from './entities/pharmacy/pharmacy-inventory.entity';
 import { Pharmacy } from './entities/pharmacy/pharmacy.entity';
+import { PharmacistFavoriteMedication } from './entities/prescription/pharmacist-favorite-medication.entity';
 import { PrescriptionItem } from './entities/prescription/prescription-item.entity';
 import { Prescription } from './entities/prescription/prescription.entity';
+import { PrescriptionTemplate } from './entities/prescription/prescription-template.entity';
 import { ApiIdempotencyKey } from './entities/public/idempotency-key.entity';
 import { ReminderExecution } from './entities/reminder/reminder-execution.entity';
 import { ReminderOccurrence } from './entities/reminder/reminder-occurrence.entity';
@@ -295,8 +297,10 @@ export const ENTITIES = [
   PharmacyBranch,
   PharmacyInventory,
   Pharmacy,
+  PharmacistFavoriteMedication,
   PrescriptionItem,
   Prescription,
+  PrescriptionTemplate,
   ApiIdempotencyKey,
   ReminderExecution,
   ReminderOccurrence,
