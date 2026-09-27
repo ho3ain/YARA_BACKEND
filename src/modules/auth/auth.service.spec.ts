@@ -174,3 +174,47 @@ describe('AuthService — stable auth error codes (panel login/register)', () =>
     });
   });
 });
+
+/**
+ * B-FIX — logout is an IDEMPOTENT revocation: the goal state ("this refresh
+ * token must no longer grant access") already holds for a missing, stale or
+ * already-revoked token. The old contract (required token + 401 on unknown)
+ * made every empty-body logout a 400 and every double logout a 401.
+ */
+describe('AuthService.logout — idempotent revocation (B-FIX)', () => {
+  let sessions: { delete: jest.Mock };
+
+  const makeLogoutService = () =>
+    new AuthService(
+      {} as unknown as never,
+      sessions as unknown as never,
+      {} as unknown as never,
+      {} as JwtService,
+    );
+
+  beforeEach(() => {
+    sessions = { delete: jest.fn() };
+  });
+
+  it('revokes a live token → «Logged out successfully»', async () => {
+    sessions.delete.mockResolvedValue({ affected: 1 });
+    await expect(makeLogoutService().logout('tok-1')).resolves.toEqual({
+      message: 'Logged out successfully',
+    });
+    expect(sessions.delete).toHaveBeenCalledWith({ refresh_token: 'tok-1' });
+  });
+
+  it('an unknown / already-revoked token resolves 200 «Already logged out» — never a 401', async () => {
+    sessions.delete.mockResolvedValue({ affected: 0 });
+    await expect(makeLogoutService().logout('stale-token')).resolves.toEqual({
+      message: 'Already logged out',
+    });
+  });
+
+  it('a MISSING token (old empty-body client) resolves 200 «Already logged out» — never a 400', async () => {
+    await expect(makeLogoutService().logout(undefined)).resolves.toEqual({
+      message: 'Already logged out',
+    });
+    expect(sessions.delete).not.toHaveBeenCalled();
+  });
+});

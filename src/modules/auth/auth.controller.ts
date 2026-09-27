@@ -19,6 +19,7 @@ import { workspacesForRole } from './workspaces';
 import { RegisterDto } from './dtos/register.dto';
 import { LoginDto } from './dtos/login.dto';
 import { RefreshTokenDto } from './dtos/refresh-token.dto';
+import { LogoutDto } from './dtos/logout.dto';
 import { AcceptTermsDto } from './dtos/accept-terms.dto';
 import { UpdateUserDto } from './dtos/update-user.dto';
 
@@ -187,7 +188,7 @@ export class AuthController {
   @ApiBearerAuth('bearer')
   @Post('logout')
   @HttpCode(200)
-  logout(@Body() dto: RefreshTokenDto) {
+  logout(@Body() dto: LogoutDto) {
     return this.service.logout(dto.refresh_token);
   }
 }

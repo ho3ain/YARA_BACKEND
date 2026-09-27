@@ -1,6 +1,7 @@
-import { ApiProperty } from '@nestjs/swagger';
 import { IsNotEmpty, IsString } from 'class-validator';
+import { ApiProperty } from '@nestjs/swagger';
 
+/** Body of `POST /auth/refresh` — the token is the whole point: REQUIRED. */
 export class RefreshTokenDto {
   @ApiProperty({
     description:

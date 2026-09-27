@@ -604,13 +604,20 @@ export class AuthService {
     };
   }
 
-  async logout(refresh_token: string): Promise<{ message: string }> {
+  async logout(refresh_token?: string): Promise<{ message: string }> {
+    // B-FIX: IDEMPOTENT revocation. Logout's goal state is "this token must
+    // no longer grant access" — which already holds when the token is
+    // missing, stale, or already revoked. Deleting nothing is SUCCESS here,
+    // not an UnauthorizedException: a double-tapped logout or a retry after
+    // a dropped response must never surface a 401/400 to the user.
+    if (!refresh_token) {
+      return { message: 'Already logged out' };
+    }
+
     const result = await this.sessions.delete({ refresh_token });
 
     if (result.affected === 0) {
-      throw new UnauthorizedException(
-        'Refresh token not found or already logged out',
-      );
+      return { message: 'Already logged out' };
     }
 
     return {
