@@ -1,4 +1,4 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { Patient } from '../../../entities/user-profiles/patient.entity';
 import { PatientProfileService } from './patientProfile.service';
@@ -63,6 +63,34 @@ describe('PatientProfileService self Patient contract', () => {
       ConflictException,
     );
     expect(repository.save).not.toHaveBeenCalled();
+  });
+
+  it('refuses a nameless self profile with a clear 400 (B-FIX create guard)', async () => {
+    // The shared DTO made names optional for true-PATCH; CREATE keeps the
+    // contract: a self profile starts with a name.
+    (repository.findOne as jest.Mock).mockResolvedValue(null);
+
+    await expect(
+      service.createSelfPatient('u1', { preferred_language: 'fa' } as never),
+    ).rejects.toThrow(BadRequestException);
+    expect(repository.create).not.toHaveBeenCalled();
+  });
+
+  it('passes a partial avatar-only PATCH through unchanged (B-FIX true-PATCH)', async () => {
+    (repository.findOne as jest.Mock).mockResolvedValue({
+      patient_id: 'p1',
+      user_id: 'u1',
+    } as Patient);
+
+    await service.updatePatientMe('u1', {
+      avatar_color: '#7358E8',
+      avatar_icon: 'Heart',
+    } as never);
+
+    expect(repository.update).toHaveBeenCalledWith(
+      { patient_id: 'p1' },
+      expect.objectContaining({ avatar_color: '#7358E8', avatar_icon: 'Heart' }),
+    );
   });
 
   it('maps a concurrent database uniqueness violation to conflict', async () => {

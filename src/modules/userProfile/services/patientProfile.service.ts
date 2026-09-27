@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -48,6 +49,14 @@ export class PatientProfileService {
     const existing = await this.patientRepo.findOne({ where: { user_id } });
     if (existing) {
       throw new ConflictException('Self patient profile already exists');
+    }
+
+    // B-FIX: the shared DTO made names optional for true-PATCH semantics —
+    // CREATE keeps its contract honestly: a self profile starts with a name.
+    if (!dto.first_name?.trim() || !dto.last_name?.trim()) {
+      throw new BadRequestException(
+        'first_name and last_name are required to create the self profile',
+      );
     }
 
     const patient = this.patientRepo.create({

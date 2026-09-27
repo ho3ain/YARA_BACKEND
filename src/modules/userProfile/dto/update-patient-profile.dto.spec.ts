@@ -69,3 +69,22 @@ describe('UpdatePatientProfileDto — avatar validation (P6 §9)', () => {
     }
   });
 });
+
+describe('UpdatePatientProfileDto — partial PATCH (B-FIX contract)', () => {
+  it('accepts an avatar-only PATCH — names are OPTIONAL on update', async () => {
+    // The exact payload `useUpdatePatientAvatar` sends. Required names here
+    // made every avatar save a guaranteed 400.
+    const dto = new UpdatePatientProfileDto();
+    dto.avatar_color = '#7358E8';
+    dto.avatar_icon = 'Heart';
+    const errors = await validate(dto, { skipMissingProperties: true });
+    expect(errors).toEqual([]);
+  });
+
+  it('still rejects a present-but-empty name (length contract survives)', async () => {
+    const dto = new UpdatePatientProfileDto();
+    dto.first_name = '';
+    const errors = await validate(dto, { skipMissingProperties: true });
+    expect(errors.map((e) => e.property)).toContain('first_name');
+  });
+});

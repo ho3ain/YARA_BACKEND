@@ -17,22 +17,31 @@ import {
 
 export class UpdatePatientProfileDto {
   @ApiProperty({
-    description: 'Patient first name',
+    description: 'Patient first name (required at CREATE; optional on PATCH — a partial update may carry only the changed fields, e.g. an avatar save)',
     example: 'John',
+    required: false,
     maxLength: 100,
   })
+  // B-FIX: this DTO serves BOTH `POST /patient/profile/me` (create) and
+  // `PATCH /patient/profile/me` (update). Required names on a PATCH forced
+  // every partial update — including the avatar-only save from the profile
+  // screen — to a guaranteed 400. Names are optional HERE; the CREATE path
+  // enforces them explicitly in `PatientProfileService.createSelfPatient`.
+  @IsOptional()
   @IsString()
   @Length(1, 100)
-  first_name: string;
+  first_name?: string;
 
   @ApiProperty({
-    description: 'Patient last name',
+    description: 'Patient last name (required at CREATE; optional on PATCH)',
     example: 'Doe',
+    required: false,
     maxLength: 100,
   })
+  @IsOptional()
   @IsString()
   @Length(1, 100)
-  last_name: string;
+  last_name?: string;
 
   @ApiProperty({
     description: 'Date of birth (ISO-8601 date)',
