@@ -5,9 +5,104 @@
 > Every PR that modifies `openapi/openapi-v1.yaml` MUST add an entry here.
 > CI will fail if a contract change lacks a changelog entry.
 
-**Current version:** V1.6.0
+**Current version:** V1.7.0
 **Current baseline:** `openapi/openapi-v1.baseline.yaml` (still V1.0.0; V1.1.0 did not require baseline update per `openapi:diff` additive rule)
 **Format:** [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)
+
+---
+
+## [V1.7.0] - 2026-09-27 — QUICK PRESCRIPTION: PHARMACIST TEMPLATES + FAVORITE MEDICATIONS
+
+### Added
+
+- **`GET /pharmacist/prescription-templates`** — the acting pharmacist's own
+  reusable prescription templates. Owner-scoped by construction (every query
+  filters `pharmacist_id`); this product has no team-sharing model, so one
+  pharmacist never sees another's rows. `search` (name substring),
+  `include_archived` (default false) and `limit` (1-100, default 50) are all
+  SERVER-side, so the browser never downloads the whole library to filter
+  locally. Ordering is favorites-first, then most recently used, then most
+  recently edited — a filing order, never a clinical ranking. Response rows
+  carry the catalog display fields (`medication_name`, `strength`,
+  `dosage_form`) resolved at read time in ONE query (no N+1, no stored
+  snapshot): a renamed medication shows its current name, a removed catalog row
+  shows an honest null.
+- **`POST /pharmacist/prescription-templates`** — "Save as template". Items are
+  validated against the real medication catalog before insert (400
+  `Invalid medication_id(s)`), and a template may not list the same medication
+  twice (400 `PRESCRIPTION_TEMPLATE_DUPLICATE_MEDICATION`) — the SAME rule the
+  prescription create flow lives by, so applying a template always yields a
+  submittable draft rather than a form the pharmacist must repair. Live names
+  are unique per pharmacist (409 `PRESCRIPTION_TEMPLATE_NAME_TAKEN`, partial
+  unique index `WHERE archived_at IS NULL` so a name can be reused after
+  archiving). NO patient field is accepted — the DTO is whitelisted, so patient
+  identity cannot be persisted even by a hand-built request.
+- **`PATCH /pharmacist/prescription-templates/{templateId}`** — partial edit of
+  name and/or items. Editing a template NEVER affects prescriptions already
+  created from it: a submitted prescription stores its own copied item rows and
+  holds no template reference, so history stays immutable.
+- **`POST /pharmacist/prescription-templates/{templateId}/duplicate`** — deep
+  copy into a new template (the two rows never share mutable state). The copy
+  inherits the SOURCE row's `pharmacy_id`, so this path cannot widen scope.
+  Optional `name` lets the caller own the wording (the panel is Persian; the
+  backend stays language-neutral), falling back to a "(copy)" suffix.
+- **`POST /pharmacist/prescription-templates/{templateId}/archive`** — soft
+  delete. The row keeps its history and stays readable by its owner but
+  disappears from normal selection. Idempotent: archiving an already archived
+  template returns it unchanged instead of erroring. Never touches
+  prescriptions created from the template.
+- **`POST /pharmacist/prescription-templates/{templateId}/favorite`** — an
+  explicit boolean setter, not a blind toggle, so a repeated click cannot flip
+  the star the wrong way. Favorites are always the pharmacist's own choice —
+  never inferred from usage, patient data or any clinical signal.
+- **`POST /pharmacist/prescription-templates/{templateId}/use`** — records that
+  a template was applied to a draft (`use_count`, `last_used_at`), which is
+  what powers "recently used" ordering. Purely descriptive metadata; an
+  archived template answers 404 `PRESCRIPTION_TEMPLATE_ARCHIVED`.
+- **`GET /pharmacist/favorite-medications`** — the pharmacist's explicitly
+  starred medications, newest first, catalog display fields resolved in one
+  query. A private shortcut list: never presented as a recommendation, never
+  derived from patient data.
+- **`POST /pharmacist/favorite-medications`** — stars a catalog medication.
+  The id is validated against the catalog (400 `Invalid medication_id`) and the
+  `(pharmacist_id, medication_id)` primary key makes starring idempotent, so a
+  double-click never surfaces as an error.
+- **`DELETE /pharmacist/favorite-medications/{medicationId}`** — owner-scoped
+  removal; a medication that is not this pharmacist's favorite answers 404
+  `FAVORITE_MEDICATION_NOT_FOUND`, so no cross-owner write is possible.
+- **Schemas**: `PrescriptionTemplateRow`, `PrescriptionTemplateItemRow`,
+  `PrescriptionTemplateItemDto`, `CreatePrescriptionTemplateDto`,
+  `UpdatePrescriptionTemplateDto`, `DuplicatePrescriptionTemplateDto`,
+  `SetTemplateFavoriteDto`, `FavoriteMedicationRow`,
+  `AddFavoriteMedicationDto`, `FavoriteMedicationRemovalResult`.
+- **Storage** (additive, new tables in the EXISTING `prescription` schema —
+  migration `1798000000000-PrescriptionProductivity`):
+  `prescription.prescription_templates` (jsonb `items`, `is_favorite`,
+  `archived_at`, `last_used_at`, `use_count`) and
+  `prescription.pharmacist_favorite_medications` (composite PK).
+
+### Explicitly NOT clinical decision support
+
+These endpoints are a workflow/productivity surface. They recommend no
+medication, dosage, duration or treatment, infer nothing from patient data, and
+expose no "suggested"/"recommended" semantics. Templates are authored by the
+pharmacist from their own prior work; reuse copies data into a NEW draft and
+never edits a submitted prescription.
+
+### Unchanged (deliberately)
+
+- `POST /pharmacist/prescriptions`, `GET /pharmacist/prescriptions/search`,
+  `GET /pharmacist/prescriptions/{id}` — same contracts, same
+  connection-gated authorization, same creator-scoped rows. The quick-create
+  flow reuses them as-is (previous-prescription reuse and recent medications
+  are derived from the existing creator-scoped search, which already returns
+  full item rows).
+- Refill endpoints and state machine — untouched.
+- Connection endpoints, states, permissions, consent and privacy model —
+  untouched (a separate future sprint owns Connection).
+- No new permission codes: the surface sits behind the same
+  `@Roles('pharmacist')` guard as the existing pharmacist prescription routes,
+  with ownership enforced per query.
 
 ---
 
