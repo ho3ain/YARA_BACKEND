@@ -41,6 +41,18 @@ export class Caregiver {
   })
   profile_picture_url: string | null;
 
+  /**
+   * B8 — caregiver avatar, the SAME persisted color+icon contract as the
+   * patient profile (P6 §9): nullable (null = no avatar, render initials),
+   * allowlisted icon ids, strict #RRGGBB color. Validated at the DTO layer;
+   * these columns never accept free text.
+   */
+  @Column({ type: 'varchar', length: 7, nullable: true, name: 'avatar_color' })
+  avatar_color: string | null;
+
+  @Column({ type: 'varchar', length: 100, nullable: true, name: 'avatar_icon' })
+  avatar_icon: string | null;
+
   @CreateDateColumn({ type: 'timestamptz', name: 'created_at' })
   created_at: Date;
 

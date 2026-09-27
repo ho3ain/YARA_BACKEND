@@ -72,9 +72,23 @@ export class CaregiverService {
 
   async updateCaregiverMe(user_id: string, dto: UpdateCaregiverProfileDto) {
     const caregiver = await this.getCaregiverByUserIdOrFail(user_id);
+    // B8 — defense in depth: the DTO whitelist + ValidationPipe(strip/whitelist)
+    // is the first gate, but the write itself names ONLY the fields this
+    // endpoint owns — a hostile or future-added key can never reach the
+    // repository update, and the caregiver can never mutate another row's
+    // identity fields (the row is scoped by THEIR user_id above).
+    const patch: UpdateCaregiverProfileDto = {};
+    if (dto.first_name !== undefined) patch.first_name = dto.first_name;
+    if (dto.last_name !== undefined) patch.last_name = dto.last_name;
+    if (dto.relationship_to_patient !== undefined)
+      patch.relationship_to_patient = dto.relationship_to_patient;
+    if (dto.profile_picture_url !== undefined)
+      patch.profile_picture_url = dto.profile_picture_url;
+    if (dto.avatar_color !== undefined) patch.avatar_color = dto.avatar_color;
+    if (dto.avatar_icon !== undefined) patch.avatar_icon = dto.avatar_icon;
     await this.caregiverRepo.update(
       { caregiver_id: caregiver.caregiver_id },
-      dto,
+      patch,
     );
     return this.caregiverRepo.findOne({
       where: { caregiver_id: caregiver.caregiver_id },

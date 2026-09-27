@@ -201,3 +201,63 @@ describe('CaregiverService relationship lifecycle', () => {
     );
   });
 });
+
+describe('CaregiverService avatar update (B8)', () => {
+  const caregiver = { caregiver_id: 'c1', user_id: 'u2' } as Caregiver;
+
+  function build() {
+    const caregiverRepo = {
+      findOne: jest.fn().mockResolvedValue({ ...caregiver }),
+      update: jest.fn().mockResolvedValue(undefined),
+    };
+    const service = new CaregiverService(
+      // The relationship-lifecycle constructor deps are unused on this path;
+      // `as never` keeps the unit focused on the avatar contract.
+      {} as never,
+      caregiverRepo as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    return { service, caregiverRepo };
+  }
+
+  it('persists a valid curated avatar pair', async () => {
+    const { service, caregiverRepo } = build();
+    await service.updateCaregiverMe('u2', {
+      avatar_color: '#7358E8',
+      avatar_icon: 'Heart',
+    });
+    expect(caregiverRepo.update).toHaveBeenCalledWith(
+      { caregiver_id: 'c1' },
+      { avatar_color: '#7358E8', avatar_icon: 'Heart' },
+    );
+  });
+
+  it('persists explicit nulls (clearing the avatar)', async () => {
+    const { service, caregiverRepo } = build();
+    await service.updateCaregiverMe('u2', {
+      avatar_color: null,
+      avatar_icon: null,
+    });
+    expect(caregiverRepo.update).toHaveBeenCalledWith(
+      { caregiver_id: 'c1' },
+      { avatar_color: null, avatar_icon: null },
+    );
+  });
+
+  it('never lets unknown fields through to the repository update', async () => {
+    const { service, caregiverRepo } = build();
+    // The DTO whitelist is the gate; the service passes ONLY its own fields —
+    // a hostile extra key must not reach the entity write.
+    const hostile = {
+      avatar_color: '#6F9F45',
+      avatar_icon: 'Leaf',
+      caregiver_id: 'hacked',
+      user_id: 'someone-else',
+    } as never;
+    await service.updateCaregiverMe('u2', hostile);
+    const written = caregiverRepo.update.mock.calls[0][1] as Record<string, unknown>;
+    expect(Object.keys(written).sort()).toEqual(['avatar_color', 'avatar_icon']);
+  });
+});
