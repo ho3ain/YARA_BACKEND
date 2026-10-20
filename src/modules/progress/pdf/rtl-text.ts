@@ -13,8 +13,11 @@
 type Form = 'isolated' | 'final' | 'initial' | 'medial';
 
 /**
- * Arabic Presentation Forms-B (U+FEXX). Each Arabic letter maps to its four
- * joining forms; Persian-only letters (پ چ ژ گ) are included too.
+ * Arabic Presentation Forms-A/B. Each Arabic letter maps to its joining
+ * forms; Persian-only letters (پ چ ژ گ) use their Presentation Forms-A
+ * codepoints. Right-joining letters have no initial/medial form, so those
+ * slots repeat the isolated/final values and the joining logic below never
+ * selects them.
  *
  * Keys are codepoints. Values: [isolated, final, initial, medial].
  */
@@ -33,37 +36,82 @@ const LETTER_FORMS: Record<number, [number, number, number, number]> = {
   0x062c: [0xfe9d, 0xfe9e, 0xfe9f, 0xfea0], // ج
   0x062d: [0xfea1, 0xfea2, 0xfea3, 0xfea4], // ح
   0x062e: [0xfea5, 0xfea6, 0xfea7, 0xfea8], // خ
-  0x0633: [0xfeab, 0xfeac, 0xfead, 0xfeae], // س
-  0x0634: [0xfeaf, 0xfeb0, 0xfeb1, 0xfeb2], // ش
-  0x0635: [0xfeb3, 0xfeb4, 0xfeb5, 0xfeb6], // ص
-  0x0636: [0xfeb7, 0xfeb8, 0xfeb9, 0xfeba], // ض
-  0x0637: [0xfebb, 0xfebc, 0xfebd, 0xfebe], // ط
-  0x0638: [0xfebf, 0xfec0, 0xfec1, 0xfec2], // ظ
-  0x0639: [0xfec3, 0xfec4, 0xfec5, 0xfec6], // ع
-  0x063a: [0xfec7, 0xfec8, 0xfec9, 0xfeca], // غ
-  0x0641: [0xfece, 0xfecf, 0xfed0, 0xfed1], // ف
-  0x0642: [0xfed2, 0xfed3, 0xfed4, 0xfed5], // ق
-  0x0643: [0xfed6, 0xfed7, 0xfed8, 0xfed9], // ک
-  0x0644: [0xfeda, 0xfedb, 0xfedc, 0xfedd], // ل
-  0x0645: [0xfede, 0xfedf, 0xfee0, 0xfee1], // م
-  0x0646: [0xfee2, 0xfee3, 0xfee4, 0xfee5], // ن
-  0x0647: [0xfee6, 0xfee7, 0xfee8, 0xfee9], // ه
-  0x0648: [0xfeea, 0xfeeb, 0xfeea, 0xfeeb], // و
-  0x0649: [0xfeec, 0xfeed, 0xfeec, 0xfeed], // ى
-  0x064a: [0xfeee, 0xfeef, 0xfef0, 0xfef1], // ي
-  0x067e: [0xfe4f, 0xfe50, 0xfe51, 0xfe52], // پ
-  0x0686: [0xfe7a, 0xfe7b, 0xfe7c, 0xfe7d], // چ
-  0x0698: [0xfe8b, 0xfe8c, 0xfe8b, 0xfe8c], // ژ (shares ئ slot in some fonts)
-  0x06af: [0xfef2, 0xfef3, 0xfef2, 0xfef3], // ی
-  0x06a9: [0xfe8e, 0xfe8f, 0xfe90, 0xfe91], // ک (Keheh) — often aliased
-  0x06cc: [0xfef4, 0xfef5, 0xfef6, 0xfef7], // ې
-  0x0640: [0x0640, 0x0640, 0x0640, 0x0640], // tatweel
+  0x062f: [0xfea9, 0xfeaa, 0xfea9, 0xfeaa], // د
+  0x0630: [0xfeab, 0xfeac, 0xfeab, 0xfeac], // ذ
+  0x0631: [0xfead, 0xfeae, 0xfead, 0xfeae], // ر
+  0x0632: [0xfeaf, 0xfeb0, 0xfeaf, 0xfeb0], // ز
+  0x0633: [0xfeb1, 0xfeb2, 0xfeb3, 0xfeb4], // س
+  0x0634: [0xfeb5, 0xfeb6, 0xfeb7, 0xfeb8], // ش
+  0x0635: [0xfeb9, 0xfeba, 0xfebb, 0xfebc], // ص
+  0x0636: [0xfebd, 0xfebe, 0xfebf, 0xfec0], // ض
+  0x0637: [0xfec1, 0xfec2, 0xfec3, 0xfec4], // ط
+  0x0638: [0xfec5, 0xfec6, 0xfec7, 0xfec8], // ظ
+  0x0639: [0xfec9, 0xfeca, 0xfecb, 0xfecc], // ع
+  0x063a: [0xfecd, 0xfece, 0xfecf, 0xfed0], // غ
+  0x0641: [0xfed1, 0xfed2, 0xfed3, 0xfed4], // ف
+  0x0642: [0xfed5, 0xfed6, 0xfed7, 0xfed8], // ق
+  0x0643: [0xfed9, 0xfeda, 0xfedb, 0xfedc], // ك
+  0x0644: [0xfedd, 0xfede, 0xfedf, 0xfee0], // ل
+  0x0645: [0xfee1, 0xfee2, 0xfee3, 0xfee4], // م
+  0x0646: [0xfee5, 0xfee6, 0xfee7, 0xfee8], // ن
+  0x0647: [0xfee9, 0xfeea, 0xfeeb, 0xfeec], // ه
+  0x0648: [0xfeed, 0xfeee, 0xfeed, 0xfeee], // و
+  0x0649: [0x0649, 0x0649, 0xfbe8, 0xfbe9], // ى — base form: FEEF/FEF0 are absent from Estedad's cmap
+  0x064a: [0xfef1, 0xfef2, 0xfef3, 0xfef4], // ي
+  0x0671: [0xfb50, 0xfb51, 0xfb50, 0xfb51], // ٱ
+  0x067e: [0xfb56, 0xfb57, 0xfb58, 0xfb59], // پ
+  0x0686: [0xfb7a, 0xfb7b, 0xfb7c, 0xfb7d], // چ
+  0x0698: [0xfb8a, 0xfb8b, 0xfb8a, 0xfb8b], // ژ
+  0x06a9: [0xfb8e, 0xfb8f, 0xfb90, 0xfb91], // ک
+  0x06af: [0xfb92, 0xfb93, 0xfb94, 0xfb95], // گ
+  0x06c0: [0xfba4, 0xfba5, 0xfba4, 0xfba5], // ۀ
+  0x06cc: [0xfbfc, 0xfbfd, 0xfbfe, 0xfbff], // ی
+  0x06d2: [0xfbae, 0xfbaf, 0xfbae, 0xfbaf], // ے
 };
 
-/** Letters that never join to the following letter. */
-const RIGHT_JOINER_ONLY = new Set([
-  0x0627, 0x0622, 0x0623, 0x0624, 0x0625, 0x0649, 0x0648, 0x06af, 0x06cc,
+/** Mandatory lam-alef ligatures: alef variant → [isolated, final]. */
+const LAM_ALEF: Record<number, [number, number]> = {
+  0x0622: [0xfef5, 0xfef6],
+  0x0623: [0xfef7, 0xfef8],
+  0x0625: [0xfef9, 0xfefa],
+  0x0627: [0xfefb, 0xfefc],
+};
+
+/**
+ * Joining types (Unicode ArabicShaping): right-joining letters accept a
+ * connection from the previous letter but never connect onward; the hamza
+ * is non-joining; tatweel/ZWJ are join-causing; combining marks are
+ * transparent for joining decisions.
+ */
+const RIGHT_JOINING = new Set([
+  0x0622, 0x0623, 0x0624, 0x0625, 0x0627, 0x0629, 0x062f, 0x0630, 0x0631,
+  0x0632, 0x0648, 0x0649, 0x0671, 0x0698, 0x06c0, 0x06d2,
 ]);
+const NON_JOINING = new Set([0x0621, 0x200c]);
+const JOIN_CAUSING = new Set([0x0640, 0x200d]);
+
+type JoiningType = 'dual' | 'right' | 'non' | 'causing' | 'transparent' | 'other';
+
+function isTransparent(code: number): boolean {
+  return (
+    (code >= 0x0610 && code <= 0x061a) ||
+    (code >= 0x064b && code <= 0x065f) ||
+    code === 0x0670 ||
+    (code >= 0x06d6 && code <= 0x06dc) ||
+    (code >= 0x06df && code <= 0x06e4) ||
+    (code >= 0x06e7 && code <= 0x06e8) ||
+    (code >= 0x06ea && code <= 0x06ed)
+  );
+}
+
+function joiningType(code: number): JoiningType {
+  if (isTransparent(code)) return 'transparent';
+  if (NON_JOINING.has(code)) return 'non';
+  if (JOIN_CAUSING.has(code)) return 'causing';
+  if (RIGHT_JOINING.has(code)) return 'right';
+  if (LETTER_FORMS[code]) return 'dual';
+  return 'other';
+}
 
 const ARABIC_LETTER = /[\u0600-\u06ff\u0750-\u077f\ufb50-\ufeff]/;
 const STRONG_LTR = /[A-Za-z0-9#$%&*+/\\<>[\]{}|=]/;
@@ -80,26 +128,42 @@ export function toLatinDigits(input: string): string {
 }
 
 function formsFor(code: number): [number, number, number, number] | null {
-  const entry = LETTER_FORMS[code];
-  if (entry) return entry;
-  // Fallback: derive presentation forms for unmapped Arabic letters using the
-  // regular Arabic-block ranges (0x0641..0x064A pattern does not generalize,
-  // so unmapped letters simply stay isolated).
+  return LETTER_FORMS[code] ?? null;
+}
+
+/** Nearest non-transparent neighbour's joining type, or null at a boundary. */
+function neighborJoiningType(
+  chars: string[],
+  from: number,
+  step: 1 | -1,
+): JoiningType | null {
+  for (let i = from + step; i >= 0 && i < chars.length; i += step) {
+    const type = joiningType(chars[i].codePointAt(0) as number);
+    if (type !== 'transparent') return type;
+  }
   return null;
 }
 
+function joinsFromPrevious(index: number, chars: string[]): boolean {
+  const type = joiningType(chars[index].codePointAt(0) as number);
+  if (type !== 'dual' && type !== 'right') return false;
+  const prev = neighborJoiningType(chars, index, -1);
+  return prev === 'dual' || prev === 'causing';
+}
+
+function joinsToNext(index: number, chars: string[]): boolean {
+  const type = joiningType(chars[index].codePointAt(0) as number);
+  if (type !== 'dual' && type !== 'causing') return false;
+  const next = neighborJoiningType(chars, index, 1);
+  return next === 'dual' || next === 'right' || next === 'causing';
+}
+
 function formFor(index: number, chars: string[]): Form {
-  const code = chars[index].codePointAt(0) as number;
-  const prev = index > 0 ? chars[index - 1].codePointAt(0) as number : null;
-  const next = index < chars.length - 1 ? chars[index + 1].codePointAt(0) as number : null;
-
-  const joinsFromPrev = prev != null && !RIGHT_JOINER_ONLY.has(prev) && isRtlChar(String.fromCodePoint(prev));
-  const joinsToNext =
-    next != null && isRtlChar(String.fromCodePoint(next)) && !RIGHT_JOINER_ONLY.has(code);
-
-  if (joinsFromPrev && joinsToNext) return 'medial';
-  if (joinsFromPrev) return 'final';
-  if (joinsToNext) return 'initial';
+  const fromPrev = joinsFromPrevious(index, chars);
+  const toNext = joinsToNext(index, chars);
+  if (fromPrev && toNext) return 'medial';
+  if (fromPrev) return 'final';
+  if (toNext) return 'initial';
   return 'isolated';
 }
 
@@ -113,11 +177,21 @@ export function shapeArabicRun(run: string): string {
 
   for (let index = 0; index < chars.length; index += 1) {
     const code = chars[index].codePointAt(0) as number;
-    if (!isRtlChar(chars[index])) {
-      out.push(chars[index]);
-      continue;
+
+    // Mandatory lam-alef ligature: the pair is one glyph, final when the
+    // lam itself is joined from the previous letter, isolated otherwise.
+    if (code === 0x0644 && index + 1 < chars.length) {
+      const ligature = LAM_ALEF[chars[index + 1].codePointAt(0) as number];
+      if (ligature) {
+        out.push(
+          String.fromCodePoint(ligature[joinsFromPrevious(index, chars) ? 1 : 0]),
+        );
+        index += 1;
+        continue;
+      }
     }
-    const forms = formsFor(code);
+
+    const forms = isRtlChar(chars[index]) ? formsFor(code) : null;
     if (!forms) {
       out.push(chars[index]);
       continue;
@@ -184,6 +258,24 @@ export function splitRuns(input: string): VisualRun[] {
 }
 
 /**
+ * Reverse a shaped run into glyph (visual) order. Reversal works on
+ * clusters — a base glyph plus its transparent combining marks — so a mark
+ * is still drawn immediately after the glyph it belongs to.
+ */
+function reverseShapedRun(shaped: string): string {
+  const clusters: string[] = [];
+  for (const char of Array.from(shaped)) {
+    const code = char.codePointAt(0) as number;
+    if (isTransparent(code) && clusters.length) {
+      clusters[clusters.length - 1] += char;
+    } else {
+      clusters.push(char);
+    }
+  }
+  return clusters.reverse().join('');
+}
+
+/**
  * Full pipeline for one logical-order string → the sequence to draw.
  * RTL runs are shaped and reversed; LTR runs pass through untouched.
  */
@@ -194,8 +286,7 @@ export function prepareForPdf(input: string, options: { latinizeDigits?: boolean
 
   for (const run of runs) {
     if (run.direction === 'rtl') {
-      const shaped = Array.from(shapeArabicRun(run.text)).reverse().join('');
-      visual.push({ direction: 'rtl', text: shaped });
+      visual.push({ direction: 'rtl', text: reverseShapedRun(shapeArabicRun(run.text)) });
     } else {
       visual.push({ direction: 'ltr', text: run.text });
     }

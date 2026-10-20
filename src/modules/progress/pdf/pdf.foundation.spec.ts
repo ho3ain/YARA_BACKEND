@@ -1,7 +1,12 @@
 import * as fs from 'fs';
 import * as zlib from 'zlib';
 
-import { PdfDocument, PDF_PAGE_HEIGHT, PDF_PAGE_WIDTH } from './pdf-document';
+import {
+  PdfDocument,
+  PDF_PAGE_HEIGHT,
+  PDF_PAGE_WIDTH,
+  buildWArray,
+} from './pdf-document';
 import { ProgressPdfRendererService } from './progress-pdf-renderer.service';
 import { PdfLayout, countRenderedEvents } from './progress-pdf-layout';
 import {
@@ -12,7 +17,7 @@ import {
   toLatinDigits,
   visualText,
 } from './rtl-text';
-import { parseTtfMetrics } from './ttf-metrics';
+import { TtfMetrics, parseTtfMetrics } from './ttf-metrics';
 
 /**
  * PDF engine tests.
@@ -239,6 +244,41 @@ describe('rtl text preparation', () => {
     expect(shapeArabicRun('لا').length).toBeLessThanOrEqual(2);
   });
 
+  it('selects the exact presentation forms for representative Persian words', () => {
+    const codepoints = (value: string) =>
+      Array.from(value).map((char) => char.codePointAt(0) as number);
+
+    // Logical order. These exact values pin the Unicode form table and the
+    // joining rules: a one-slot table shift used to turn س into ص and make
+    // right-joining letters (د ر ز و) connect where they must not.
+    expect(codepoints(shapeArabicRun('سلام'))).toEqual([0xfeb3, 0xfefc, 0xfee1]);
+    expect(codepoints(shapeArabicRun('دارو'))).toEqual([0xfea9, 0xfe8d, 0xfead, 0xfeed]);
+    expect(codepoints(shapeArabicRun('روند'))).toEqual([0xfead, 0xfeed, 0xfee7, 0xfeaa]);
+    expect(codepoints(shapeArabicRun('فشار'))).toEqual([0xfed3, 0xfeb8, 0xfe8e, 0xfead]);
+    expect(codepoints(shapeArabicRun('پیشرفت'))).toEqual([
+      0xfb58, 0xfbff, 0xfeb8, 0xfeae, 0xfed3, 0xfe96,
+    ]);
+    expect(codepoints(shapeArabicRun('گزارش'))).toEqual([
+      0xfb94, 0xfeb0, 0xfe8d, 0xfead, 0xfeb5,
+    ]);
+    expect(codepoints(shapeArabicRun('مصرف'))).toEqual([0xfee3, 0xfebc, 0xfeae, 0xfed1]);
+    expect(codepoints(shapeArabicRun('به‌موقع'))).toEqual([
+      0xfe91, 0xfeea, 0x200c, 0xfee3, 0xfeee, 0xfed7, 0xfeca,
+    ]);
+  });
+
+  it('keeps combining marks attached while reversing into visual order', () => {
+    const codepoints = (value: string) =>
+      Array.from(value).map((char) => char.codePointAt(0) as number);
+
+    // خلاصهٔ: the U+0654 mark belongs to ه, so in glyph order it must still
+    // be emitted immediately after the ه glyph rather than stranded at the
+    // visual end of the word.
+    expect(codepoints(visualText('خلاصهٔ'))).toEqual([
+      0xfeea, 0x0654, 0xfebb, 0xfefc, 0xfea7,
+    ]);
+  });
+
   it('visualText reverses rtl runs only, keeping numbers readable', () => {
     expect(visualText('abc')).toBe('abc');
     expect(visualText('۱۲۳')).toBe('123');
@@ -294,6 +334,22 @@ describe('PdfDocument structure', () => {
     doc.text('a(b)c\\d', { x: 40, y: 40 }, 10, { r: 0, g: 0, b: 0 });
     const content = parsePdf(doc.build()).pages[0].content;
     expect(content).toContain('(a\\(b\\)c\\\\d) Tj');
+  });
+
+  it('writes dash patterns as a PDF array', () => {
+    const doc = new PdfDocument();
+    doc.line({ x: 40, y: 40 }, { x: 120, y: 40 }, { r: 0, g: 0, b: 0 }, 1, [3, 2]);
+    const content = parsePdf(doc.build()).pages[0].content;
+    // `[3 2] 0 d`; the bracketless form made Poppler abort the page.
+    expect(content).toContain('[3 2] 0 d');
+  });
+
+  it('builds the CIDFont /W array in cFirst [widths] form', () => {
+    const metrics = {
+      unitsPerEm: 1000,
+      advances: Int32Array.from([0, 195, 195, 600]),
+    } as TtfMetrics;
+    expect(buildWArray(metrics)).toBe('[0 [0] 1 [195 195] 3 [600]]');
   });
 });
 
@@ -371,6 +427,12 @@ describe('ProgressPdfRendererService', () => {
     expect(type0).toBeDefined();
     expect(type0!.toString('latin1')).toContain('/Identity-H');
     expect(type0!.toString('latin1')).toContain('/ToUnicode');
+    const cidFont = [...parsed.objects.values()].find((object) =>
+      /\/Subtype \/CIDFontType2/.test(object.toString('latin1')),
+    );
+    expect(cidFont).toBeDefined();
+    // showText emits raw glyph ids, so viewers must not remap them.
+    expect(cidFont!.toString('latin1')).toContain('/CIDToGIDMap /Identity');
 
     const fontFile = [...parsed.objects.values()].find((object) =>
       /\/Length1 \d+/.test(object.toString('latin1')),
@@ -422,6 +484,49 @@ describe('ProgressPdfRendererService', () => {
       expect(metrics.advances[glyph!]).toBeGreaterThan(0);
     }
     expect(metrics.postscriptName).toMatch(/DejaVu/i);
+  });
+
+  it('shapes paragraph text exactly once', () => {
+    if (!hasFont) return;
+    const metrics = parseTtfMetrics(fs.readFileSync(fontPath));
+    if (!metrics) throw new Error('DejaVuSans.ttf must parse');
+    const glyphHex = (value: string) =>
+      Array.from(value)
+        .map((char) =>
+          (metrics.cmap.get(char.codePointAt(0) as number) ?? 0)
+            .toString(16)
+            .padStart(4, '0'),
+        )
+        .join('');
+
+    const rendered = renderWith(
+      { PROGRESS_PDF_FONT_PATH: fontPath },
+      layout({ elements: [{ kind: 'paragraph', text: 'سلام' }] }),
+    );
+    const content = parsePdf(rendered.buffer)
+      .pages.map((page) => page.content)
+      .join('\n');
+    // wrapRtl used to return already-shaped lines and textRtl shaped them
+    // again, reversing paragraphs back into unreadable logical order.
+    expect(content).toContain(`<${glyphHex(visualText('سلام'))}> Tj`);
+  });
+
+  it('ships the PDF-materialised Estedad build', () => {
+    const pdfFontPath = `${__dirname}/../../../../assets/fonts/Estedad-Regular-pdf.ttf`;
+    expect(fs.existsSync(pdfFontPath)).toBe(true);
+    const metrics = parseTtfMetrics(fs.readFileSync(pdfFontPath));
+    if (!metrics) throw new Error('Estedad-Regular-pdf.ttf must parse');
+    expect(metrics.postscriptName).toBe('Estedad-Regular-PDFForms');
+
+    // Upstream Estedad leaves these cmap entries as empty placeholders with
+    // generic advances; scripts/build-pdf-font.py materialises HarfBuzz's
+    // stem+mark sequences into them, hence the shaped advances below.
+    const advanceFor = (codepoint: number) =>
+      metrics.advances[metrics.cmap.get(codepoint) as number];
+    expect(advanceFor(0xfe8d)).toBe(255); // ا isolated
+    expect(advanceFor(0xfeb3)).toBe(816); // س initial
+    expect(advanceFor(0xfbff)).toBe(390); // ی medial
+    expect(advanceFor(0xfee5)).toBe(787); // ن isolated
   });
 
   it('reports A4 geometry so the layout math matches the drawn box', () => {

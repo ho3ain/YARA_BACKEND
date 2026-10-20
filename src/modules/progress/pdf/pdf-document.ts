@@ -162,7 +162,7 @@ export class PdfDocument {
       [
         this.strokeColor(color),
         `${num(width)} w`,
-        `${dash.map(num).join(' ')} 0 d`,
+        `[${dash.map(num).join(' ')}] 0 d`,
         `${num(from.x)} ${num(from.y)} m ${num(to.x)} ${num(to.y)} l S`,
         '[] 0 d',
       ].join('\n'),
@@ -368,7 +368,10 @@ export class PdfDocument {
         `<< /Type /Font /Subtype /CIDFontType2 /BaseFont /${sanitizeName(
           metrics.postscriptName,
         )} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> ` +
-        `/FontDescriptor ${resolve('font-descriptor')} 0 R /DW 1000 /W ${buildWArray(metrics)} >>`,
+        // showText emits raw glyph ids, so CID→GID must be the identity map.
+        // Without it, some viewers re-map our GIDs through the font cmap a
+        // second time and draw entirely different letters.
+        `/FontDescriptor ${resolve('font-descriptor')} 0 R /DW 1000 /CIDToGIDMap /Identity /W ${buildWArray(metrics)} >>`,
       );
       addObject('font-tounicode', () =>
         Buffer.concat([
@@ -426,21 +429,27 @@ export class PdfDocument {
   }
 }
 
-function buildWArray(metrics: TtfMetrics): string {
+export function buildWArray(metrics: TtfMetrics): string {
   const scale = 1000 / metrics.unitsPerEm;
   const widths = metrics.advances;
   const parts: string[] = [];
   let start = 0;
   let current = Math.round((widths[0] ?? 0) * scale);
 
+  // PDF /W array form: `cFirst [w1 w2 …]` — widths for consecutive CIDs
+  // starting at cFirst. (Emitting `cFirst cLast […]` mixes the two legal
+  // forms and produced an array viewers could not apply, so embedded-font
+  // text collapsed onto its anchor.)
   for (let i = 1; i < widths.length; i += 1) {
     const value = Math.round((widths[i] ?? 0) * scale);
     if (value === current) continue;
-    parts.push(`${start} ${i} [${new Array(i - start).fill(current).join(' ')}]`);
+    parts.push(`${start} [${new Array(i - start).fill(current).join(' ')}]`);
     start = i;
     current = value;
   }
-  parts.push(`${start} ${widths.length} [${current}]`);
+  parts.push(
+    `${start} [${new Array(widths.length - start).fill(current).join(' ')}]`,
+  );
   return `[${parts.join(' ')}]`;
 }
 

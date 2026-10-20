@@ -10,18 +10,38 @@ import { prepareForPdf } from './rtl-text';
 const MARGIN = 40;
 const CONTENT_WIDTH = PDF_PAGE_WIDTH - MARGIN * 2;
 
+/**
+ * Canonical YARA palette (yara-design-system/tokens.json) as PDF float RGB.
+ * Text-bearing slots use the text-safe steps (≥4.5:1 on white paper); the
+ * previous violet/blue palette matched no other YARA surface.
+ */
 const COLORS = {
-  ink: { r: 0.09, g: 0.07, b: 0.11 },
-  muted: { r: 0.39, g: 0.35, b: 0.43 },
-  hairline: { r: 0.9, g: 0.87, b: 0.93 },
-  surface: { r: 0.96, g: 0.94, b: 0.98 },
-  primary: { r: 0.48, g: 0.16, b: 0.85 },
-  accent: { r: 0.52, g: 0.8, b: 0.09 },
-  success: { r: 0.13, g: 0.6, b: 0.29 },
-  warning: { r: 0.85, g: 0.55, b: 0.0 },
-  danger: { r: 0.86, g: 0.18, b: 0.18 },
-  info: { r: 0.23, g: 0.51, b: 0.96 },
+  ink: { r: 0.09, g: 0.29, b: 0.275 }, // #174A46 deep-teal ink
+  muted: { r: 0.322, g: 0.4, b: 0.373 }, // #52665F secondary text
+  hairline: { r: 0.863, g: 0.867, b: 0.824 }, // #DCDDD2
+  surface: { r: 0.965, g: 0.961, b: 0.941 }, // #F6F5F0 warm wash
+  primary: { r: 0.09, g: 0.29, b: 0.275 }, // #174A46 brand primary
+  accent: { r: 0.325, g: 0.435, b: 0.078 }, // #536F14 lime-800 (print-safe signature step)
+  success: { r: 0.275, g: 0.42, b: 0.176 }, // #466B2D
+  successSoft: { r: 0.945, g: 0.973, b: 0.925 }, // #F1F8EC reference band
+  warning: { r: 0.553, g: 0.408, b: 0.0 }, // #8D6800
+  danger: { r: 0.725, g: 0.204, b: 0.29 }, // #B9344A
+  info: { r: 0.224, g: 0.459, b: 0.541 }, // #39758A
 } satisfies Record<string, PdfRgb>;
+
+/**
+ * Chart series in the app's audited dataViz order (primary → accent →
+ * success → warning → danger → info), using the CVD-audited fill steps —
+ * the emailed report now matches the in-app charts series-for-series.
+ */
+const SERIES_COLORS: PdfRgb[] = [
+  COLORS.primary, // #174A46
+  COLORS.accent, // #536F14
+  { r: 0.435, g: 0.624, b: 0.271 }, // #6F9F45 success-500
+  COLORS.warning, // #8D6800
+  { r: 0.839, g: 0.271, b: 0.365 }, // #D6455D error-500
+  COLORS.info, // #39758A
+];
 
 const TONE_COLOR: Record<Tone, PdfRgb> = {
   neutral: COLORS.ink,
@@ -47,7 +67,10 @@ export interface RenderedPdf {
  *   1. `PROGRESS_PDF_FONT_PATH` when set;
  *   2. else `PROGRESS_PDF_FONT_SEARCH_PATHS` (comma separated) — first
  *      readable TTF below `PROGRESS_PDF_MAX_FONT_BYTES` (default 16 MB, an
- *      email-safe cap because the whole font is embedded in every report);
+ *      email-safe cap because the whole font is embedded in every report).
+ *      The preferred family is Estedad — the approved YARA typeface; a
+ *      Regular TTF ships in `assets/fonts/` so a standard deploy embeds it
+ *      (the search prefers `Estedad-Regular` first for determinism);
  *   3. else Helvetica, with `prepareForPdf` still applied so Latin/digits
  *      are placed correctly and Persian degrades to a placeholder rather
  *      than crashing the export.
@@ -394,7 +417,7 @@ export class ProgressPdfRendererService {
         Math.min(bandTop, bandBottom),
         CONTENT_WIDTH,
         Math.abs(bandTop - bandBottom),
-        { r: 0.93, g: 0.97, b: 0.9 },
+        COLORS.successSoft,
       );
       this.textRtl(
         doc,
@@ -406,7 +429,7 @@ export class ProgressPdfRendererService {
       );
     }
 
-    const palette = [COLORS.primary, COLORS.info, COLORS.warning];
+    const palette = SERIES_COLORS;
     series.forEach((entry, seriesIndex) => {
       const color = palette[seriesIndex % palette.length];
       const points = entry.points
@@ -476,7 +499,9 @@ export class ProgressPdfRendererService {
     width: number,
     maxLines: number,
   ): string[] {
-    // Wrap in logical order (so shaping runs per visual line), then shape.
+    // Wrap and return logical-order lines. Widths are measured after
+    // shaping, but textRtl remains the single place that shapes the text it
+    // draws; returning shaped lines here would shape them a second time.
     const parts = value.split(' ');
     const lines: string[] = [];
     let current = '';
@@ -487,15 +512,15 @@ export class ProgressPdfRendererService {
         current = candidate;
         continue;
       }
-      lines.push(this.shape(current));
+      lines.push(current);
       if (lines.length === maxLines) {
-        lines[lines.length - 1] = this.shape(`${current} …`);
+        lines[lines.length - 1] = `${current} …`;
         return lines;
       }
       current = part;
     }
-    if (current) lines.push(this.shape(current));
-    return lines.length ? lines : [this.shape(value)];
+    if (current) lines.push(current);
+    return lines.length ? lines : [value];
   }
 
   private truncateRtl(
@@ -504,15 +529,16 @@ export class ProgressPdfRendererService {
     size: number,
     width: number,
   ): string {
-    let shaped = this.shape(value);
-    if (doc.textWidth(shaped, size) <= width) return shaped;
+    // Return logical-order text for textRtl; shape only for measurement.
+    if (doc.textWidth(this.shape(value), size) <= width) return value;
     const chars = Array.from(value);
+    let candidate = '…';
     while (chars.length > 1) {
       chars.pop();
-      shaped = `${this.shape(chars.join(''))}…`;
-      if (doc.textWidth(shaped, size) <= width) return shaped;
+      candidate = `${chars.join('')}…`;
+      if (doc.textWidth(this.shape(candidate), size) <= width) return candidate;
     }
-    return shaped;
+    return candidate;
   }
 
   // ----------------------------------------------------------------- font
@@ -534,7 +560,7 @@ export class ProgressPdfRendererService {
 
     const preferred = (
       this.config.get<string>('PROGRESS_PDF_FONT_PATTERNS') ??
-      'Vazirmatn,IRANSans,IRANYekan,NotoSansArabic,DejaVuSans'
+      'Estedad-Regular-pdf,Estedad-Regular,Estedad,Vazirmatn,IRANSans,IRANYekan,NotoSansArabic,DejaVuSans'
     )
       .split(',')
       .map((entry) => entry.trim().toLowerCase())

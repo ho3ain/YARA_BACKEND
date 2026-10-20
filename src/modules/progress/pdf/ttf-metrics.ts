@@ -141,7 +141,10 @@ function readFormat4(buf: Buffer, at: number, map: Map<number, number>): void {
   const endCodeAt = at + 14;
   const startCodeAt = endCodeAt + segCountX2 + 2;
   const deltaAt = startCodeAt + segCountX2;
-  const rangeAt = deltaAt + segCountX2 * 2;
+  // idDelta and idRangeOffset are each segCount uint16 entries (segCountX2
+  // bytes). This previously read one array too far, so every segment that
+  // maps through idRangeOffset resolved to garbage glyphs.
+  const rangeAt = deltaAt + segCountX2;
 
   for (let seg = 0; seg < segCount; seg += 1) {
     const endCode = buf.readUInt16BE(endCodeAt + seg * 2);
