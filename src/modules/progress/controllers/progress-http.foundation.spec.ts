@@ -290,8 +290,8 @@ async function bootstrap(options: { mailAccepted?: boolean } = {}) {
         provide: ConfigService,
         useFactory: () =>
           new ConfigService({
-            // No font path and no inline-PDF opt-in: the exporter must behave
-            // exactly like a production deployment.
+            // No explicit font path and no inline-PDF opt-in: like production,
+            // the exporter must resolve the bundled Estedad PDF font itself.
             PROGRESS_PDF_FONT_PATH: '',
             PROGRESS_PDF_MAX_FONT_BYTES: '16000000',
           }),
@@ -510,7 +510,8 @@ describe('FLOW A — Progress → Export → PDF → mail transport', () => {
     expect(response.body.event_count).toBeGreaterThanOrEqual(1);
     expect(response.body.pdf_bytes).toBeGreaterThan(1000);
     expect(response.body.pages).toBeGreaterThanOrEqual(1);
-    expect(response.body.font_embedded).toBe(false);
+    expect(response.body.font_embedded).toBe(true);
+    expect(response.body.font_family).toContain('Estedad');
     // The honest explanation the UI must show instead of "sent".
     expect(response.body.delivery_note).toBeTruthy();
     expect(response.body.recipient_masked).not.toContain('sara@example.com');

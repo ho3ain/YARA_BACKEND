@@ -30,6 +30,51 @@ export interface PdfRgb {
   b: number;
 }
 
+/** Standard PDF structure types used by the progress report. */
+export type PdfStructureType =
+  | 'H1'
+  | 'H2'
+  | 'P'
+  | 'Caption'
+  | 'Span'
+  | 'TH'
+  | 'TD';
+
+export type PdfStructureGroupType = 'Document' | 'Table' | 'TR';
+
+export interface PdfTextOptions {
+  align?: 'left' | 'right' | 'center';
+  boxWidth?: number;
+  /**
+   * Logical Unicode text for extraction/assistive technology. This matters
+   * for Persian: the drawn glyphs are shaped presentation forms in visual
+   * order, while ActualText carries the original logical-order string.
+   */
+  actualText?: string;
+  structureType?: PdfStructureType;
+  /** Mark as pagination/decoration instead of adding it to the structure tree. */
+  artifact?: boolean;
+}
+
+interface MarkedStructureNode {
+  kind: 'marked';
+  type: PdfStructureType;
+  pageIndex: number;
+  mcid: number;
+  token?: string;
+  parentToken?: string;
+}
+
+interface GroupStructureNode {
+  kind: 'group';
+  type: PdfStructureGroupType;
+  children: PdfStructureNode[];
+  token?: string;
+  parentToken?: string;
+}
+
+type PdfStructureNode = MarkedStructureNode | GroupStructureNode;
+
 export const PDF_PAGE_WIDTH = 595.28; // A4 portrait
 export const PDF_PAGE_HEIGHT = 841.89;
 
@@ -74,9 +119,45 @@ export class PdfDocument {
   /** True once `endPage()` has flushed the page that was being written. */
   private pageFlushed = false;
   private readonly font: TtfMetrics | null;
+  private readonly title: string;
+  private readonly language: string;
+  private readonly structureRoot: GroupStructureNode = {
+    kind: 'group',
+    type: 'Document',
+    children: [],
+  };
+  private readonly structureStack: GroupStructureNode[] = [this.structureRoot];
+  private readonly nextMcidByPage = new Map<number, number>();
 
-  constructor(options: { font?: TtfMetrics | null } = {}) {
+  constructor(
+    options: {
+      font?: TtfMetrics | null;
+      title?: string;
+      language?: string;
+    } = {},
+  ) {
     this.font = options.font ?? null;
+    this.title = options.title?.trim() || 'Health Progress Report';
+    this.language = options.language?.trim() || 'fa-IR';
+  }
+
+  /** Open a logical structure group (currently used for accessible tables). */
+  beginStructure(type: Exclude<PdfStructureGroupType, 'Document'>): void {
+    const group: GroupStructureNode = { kind: 'group', type, children: [] };
+    this.currentStructure().children.push(group);
+    this.structureStack.push(group);
+  }
+
+  /** Close the most recent structure group opened with `beginStructure`. */
+  endStructure(): void {
+    if (this.structureStack.length <= 1) {
+      throw new Error('Cannot close the PDF Document structure element');
+    }
+    this.structureStack.pop();
+  }
+
+  private currentStructure(): GroupStructureNode {
+    return this.structureStack[this.structureStack.length - 1];
   }
 
   get hasEmbeddedFont(): boolean {
@@ -209,7 +290,7 @@ export class PdfDocument {
     at: PdfPoint,
     size: number,
     color: PdfRgb,
-    options: { align?: 'left' | 'right' | 'center'; boxWidth?: number } = {},
+    options: PdfTextOptions = {},
   ): void {
     const measured = this.textWidth(value, size);
     let x = at.x;
@@ -219,15 +300,38 @@ export class PdfDocument {
       x = at.x + (options.boxWidth - measured) / 2;
     }
 
+    const operation = [
+      'BT',
+      `/${this.font ? 'F1' : 'F0'} ${num(size)} Tf`,
+      this.fill(color),
+      `1 0 0 1 ${num(x)} ${num(at.y)} Tm`,
+      this.showText(value),
+      'ET',
+    ].join('\n');
+
+    if (options.artifact) {
+      this.push(operation);
+      return;
+    }
+
+    const pageIndex = this.pages.length;
+    const mcid = this.nextMcidByPage.get(pageIndex) ?? 0;
+    this.nextMcidByPage.set(pageIndex, mcid + 1);
+    const structureType = options.structureType ?? 'P';
+    this.currentStructure().children.push({
+      kind: 'marked',
+      type: structureType,
+      pageIndex,
+      mcid,
+    });
+
+    const actualText = options.actualText ?? value;
+    const actualTextEntry = actualText
+      ? ` /ActualText <${utf16beHex(actualText, true)}>`
+      : '';
     this.push(
-      [
-        'BT',
-        `/${this.font ? 'F1' : 'F0'} ${num(size)} Tf`,
-        this.fill(color),
-        `1 0 0 1 ${num(x)} ${num(at.y)} Tm`,
-        this.showText(value),
-        'ET',
-      ].join('\n'),
+      `/${structureType} << /MCID ${mcid}${actualTextEntry} >> BDC\n${operation}\nEMC`,
+      false,
     );
   }
 
@@ -283,8 +387,8 @@ export class PdfDocument {
     return `<${hex}> Tj`;
   }
 
-  private push(operation: string): void {
-    this.current.push(operation);
+  private push(operation: string, artifact = true): void {
+    this.current.push(artifact ? `/Artifact BMC\n${operation}\nEMC` : operation);
   }
 
   build(): Buffer {
@@ -330,7 +434,7 @@ export class PdfDocument {
         `/MediaBox [0 0 ${num(PDF_PAGE_WIDTH)} ${num(PDF_PAGE_HEIGHT)}] ` +
         `/Resources << /ProcSet [/PDF /Text /Vector] /Font << /F0 ${resolve('font-base')} 0 R` +
         (this.font ? ` /F1 ${resolve(resourcesToken)} 0 R` : '') +
-        ` >> >> /Contents ${resolve(`stream-${index}`)} 0 R >>`,
+        ` >> >> /StructParents ${index} /Tabs /S /Contents ${resolve(`stream-${index}`)} 0 R >>`,
       );
     });
 
@@ -373,10 +477,11 @@ export class PdfDocument {
         // second time and draw entirely different letters.
         `/FontDescriptor ${resolve('font-descriptor')} 0 R /DW 1000 /CIDToGIDMap /Identity /W ${buildWArray(metrics)} >>`,
       );
+      const toUnicodeCMap = buildToUnicodeCMap(metrics);
       addObject('font-tounicode', () =>
         Buffer.concat([
           Buffer.from(
-            `<< /Length ${TOUNICODE_CMAP.length} >>\nstream\n${TOUNICODE_CMAP}\nendstream`,
+            `<< /Length ${Buffer.byteLength(toUnicodeCMap, 'latin1')} >>\nstream\n${toUnicodeCMap}\nendstream`,
             'latin1',
           ),
         ]),
@@ -394,9 +499,85 @@ export class PdfDocument {
       build: () => `<< /Type /Pages /Count ${this.pages.length} /Kids [${kids}] >>`,
     };
 
-    addObject('catalog', () => `<< /Type /Catalog /Pages ${pagesId} 0 R >>`);
-    addObject('info', () =>
-      `<< /Producer (Salamat Health) /Title (Health Progress Report) /CreationDate (D:${pdfDate()}) >>`,
+    // --- tagged-PDF structure tree ---------------------------------------
+    let structureCounter = 0;
+    const markedNodes: MarkedStructureNode[] = [];
+    const collectMarked = (node: PdfStructureNode): void => {
+      if (node.kind === 'marked') markedNodes.push(node);
+      else node.children.forEach(collectMarked);
+    };
+    collectMarked(this.structureRoot);
+
+    addObject('struct-root', (resolve) => {
+      const byPage = new Map<number, MarkedStructureNode[]>();
+      for (const node of markedNodes) {
+        const nodes = byPage.get(node.pageIndex) ?? [];
+        nodes.push(node);
+        byPage.set(node.pageIndex, nodes);
+      }
+      const nums = this.pages
+        .map((_, pageIndex) => {
+          const nodes = [...(byPage.get(pageIndex) ?? [])].sort(
+            (a, b) => a.mcid - b.mcid,
+          );
+          const refs: string[] = [];
+          for (const node of nodes) {
+            while (refs.length < node.mcid) refs.push(`${resolve('struct-document')} 0 R`);
+            refs[node.mcid] = `${resolve(node.token as string)} 0 R`;
+          }
+          return `${pageIndex} [${refs.join(' ')}]`;
+        })
+        .join(' ');
+      return (
+        `<< /Type /StructTreeRoot /K ${resolve('struct-document')} 0 R ` +
+        `/ParentTree << /Nums [${nums}] >> /ParentTreeNextKey ${this.pages.length} >>`
+      );
+    });
+
+    const addStructureNode = (
+      node: PdfStructureNode,
+      parentToken: string,
+    ): void => {
+      const token =
+        node === this.structureRoot
+          ? 'struct-document'
+          : `struct-${structureCounter++}`;
+      node.token = token;
+      node.parentToken = parentToken;
+      addObject(token, (resolve) => {
+        if (node.kind === 'group') {
+          const children = node.children
+            .map((child) => `${resolve(child.token as string)} 0 R`)
+            .join(' ');
+          return (
+            `<< /Type /StructElem /S /${node.type} ` +
+            `/P ${resolve(parentToken)} 0 R /K [${children}] >>`
+          );
+        }
+        return (
+          `<< /Type /StructElem /S /${node.type} ` +
+          `/P ${resolve(parentToken)} 0 R /Pg ${resolve(`page-${node.pageIndex}`)} 0 R ` +
+          `/K ${node.mcid} >>`
+        );
+      });
+      if (node.kind === 'group') {
+        node.children.forEach((child) => addStructureNode(child, token));
+      }
+    };
+    addStructureNode(this.structureRoot, 'struct-root');
+
+    addObject(
+      'catalog',
+      (resolve) =>
+        `<< /Type /Catalog /Pages ${pagesId} 0 R ` +
+        `/MarkInfo << /Marked true >> /StructTreeRoot ${resolve('struct-root')} 0 R ` +
+        `/Lang (${escapePdf(this.language)}) ` +
+        `/ViewerPreferences << /DisplayDocTitle true >> >>`,
+    );
+    addObject(
+      'info',
+      () =>
+        `<< /Producer (Salamat Health) /Title <${utf16beHex(this.title, true)}> /CreationDate (D:${pdfDate()}) >>`,
     );
 
     // --- serialize ---------------------------------------------------------
@@ -454,28 +635,93 @@ export function buildWArray(metrics: TtfMetrics): string {
 }
 
 /**
- * A permissive ToUnicode CMap: maps every CID to itself, which is enough for
- * text selection/extraction in our Identity-H output (glyph ids are not
- * codepoints, so extraction quality is best-effort; rendering is exact).
+ * Build a semantic ToUnicode CMap from the embedded font's reverse cmap.
+ *
+ * PDF glyph ids are not Unicode codepoints. The previous identity CMap made
+ * extracted text meaningless even when rendering was pixel-correct. Here a
+ * glyph maps back to the logical codepoint sequence for its cmap entry;
+ * Arabic presentation forms are compatibility-decomposed (for example a
+ * lam-alef ligature maps to LAM + ALEF). Marked-content ActualText above
+ * additionally preserves whole logical strings for extraction order.
  */
-const TOUNICODE_CMAP = [
-  '/CIDInit /ProcSet findresource begin',
-  '12 dict begin',
-  'begincmap',
-  '/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def',
-  '/CMapName /Adobe-Identity-UCS def',
-  '/CMapType 2 def',
-  '1 begincodespacerange',
-  '<0000> <FFFF>',
-  'endcodespacerange',
-  '1 beginbfrange',
-  '<0000> <FFFF> <0000>',
-  'endbfrange',
-  'endcmap',
-  'CMapName currentdict /CMap defineresource pop',
-  'end',
-  'end',
-].join('\n');
+export function buildToUnicodeCMap(metrics: TtfMetrics): string {
+  const codepointsByGlyph = new Map<number, number[]>();
+  for (const [codepoint, glyph] of metrics.cmap.entries()) {
+    const candidates = codepointsByGlyph.get(glyph) ?? [];
+    candidates.push(codepoint);
+    codepointsByGlyph.set(glyph, candidates);
+  }
+
+  const entries: Array<{ glyph: number; unicode: number[] }> = [
+    { glyph: 0, unicode: [0xfffd] },
+  ];
+  const otherGlyphs = [...codepointsByGlyph.keys()]
+    .filter((glyph) => glyph > 0 && glyph <= 0xffff)
+    .sort((a, b) => a - b);
+
+  for (const glyph of otherGlyphs) {
+    const candidates = (codepointsByGlyph.get(glyph) ?? []).map((codepoint) => {
+      const logical = Array.from(
+        String.fromCodePoint(codepoint).normalize('NFKD'),
+      ).map((char) => char.codePointAt(0) as number);
+      return {
+        codepoint,
+        logical: logical.length ? logical : [codepoint],
+        presentation:
+          (codepoint >= 0xfb50 && codepoint <= 0xfeff) ||
+          (codepoint >= 0xe000 && codepoint <= 0xf8ff)
+            ? 1
+            : 0,
+      };
+    });
+    candidates.sort(
+      (a, b) =>
+        a.presentation - b.presentation ||
+        a.logical.length - b.logical.length ||
+        a.codepoint - b.codepoint,
+    );
+    entries.push({ glyph, unicode: candidates[0].logical });
+  }
+
+  const lines = [
+    '/CIDInit /ProcSet findresource begin',
+    '12 dict begin',
+    'begincmap',
+    '/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def',
+    '/CMapName /Adobe-Identity-UCS def',
+    '/CMapType 2 def',
+    '1 begincodespacerange',
+    '<0000> <FFFF>',
+    'endcodespacerange',
+  ];
+  for (let start = 0; start < entries.length; start += 100) {
+    const chunk = entries.slice(start, start + 100);
+    lines.push(`${chunk.length} beginbfchar`);
+    for (const entry of chunk) {
+      lines.push(
+        `<${entry.glyph.toString(16).toUpperCase().padStart(4, '0')}> <${utf16beHex(
+          String.fromCodePoint(...entry.unicode),
+        )}>`,
+      );
+    }
+    lines.push('endbfchar');
+  }
+  lines.push(
+    'endcmap',
+    'CMapName currentdict /CMap defineresource pop',
+    'end',
+    'end',
+  );
+  return lines.join('\n');
+}
+
+function utf16beHex(value: string, bom = false): string {
+  let hex = bom ? 'FEFF' : '';
+  for (let i = 0; i < value.length; i += 1) {
+    hex += value.charCodeAt(i).toString(16).padStart(4, '0');
+  }
+  return hex.toUpperCase();
+}
 
 function sanitizeName(name: string): string {
   return name.replace(/[^A-Za-z0-9+\-.]/g, '').slice(0, 48) || 'SalamatFont';

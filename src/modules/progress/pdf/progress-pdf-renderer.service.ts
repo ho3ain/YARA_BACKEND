@@ -1,9 +1,16 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
+import { join } from 'path';
 
 import { PdfElement, PdfLayout, Tone } from './progress-pdf-layout';
-import { PdfDocument, PDF_PAGE_HEIGHT, PDF_PAGE_WIDTH, PdfRgb } from './pdf-document';
+import {
+  PdfDocument,
+  PDF_PAGE_HEIGHT,
+  PDF_PAGE_WIDTH,
+  PdfRgb,
+  PdfStructureType,
+} from './pdf-document';
 import { TtfMetrics, parseTtfMetrics } from './ttf-metrics';
 import { prepareForPdf } from './rtl-text';
 
@@ -85,7 +92,11 @@ export class ProgressPdfRendererService {
   render(layout: PdfLayout): RenderedPdf {
     const fontPath = this.resolveFontPath();
     const metrics = fontPath ? this.loadFont(fontPath) : null;
-    const doc = new PdfDocument({ font: metrics });
+    const doc = new PdfDocument({
+      font: metrics,
+      title: layout.meta.title,
+      language: 'fa-IR',
+    });
     const state = { y: PDF_PAGE_HEIGHT - MARGIN, doc };
 
     this.drawHeader(layout, state);
@@ -121,7 +132,12 @@ export class ProgressPdfRendererService {
       { x: MARGIN, y: 22 },
       7,
       COLORS.muted,
-      { boxWidth: CONTENT_WIDTH, align: 'center' },
+      {
+        boxWidth: CONTENT_WIDTH,
+        align: 'center',
+        actualText: layout.meta.footer,
+        structureType: 'P',
+      },
     );
   }
 
@@ -138,6 +154,7 @@ export class ProgressPdfRendererService {
 
     this.textRtl(doc, layout.meta.title, MARGIN + 16, y - 14, 16, COLORS.ink, {
       bold: true,
+      structureType: 'H1',
     });
     this.textRtl(
       doc,
@@ -196,6 +213,7 @@ export class ProgressPdfRendererService {
     );
     this.textRtl(doc, element.title, MARGIN, y - 10, 12, COLORS.primary, {
       bold: true,
+      structureType: 'H2',
     });
     if (element.note) {
       this.textRtl(doc, element.note, MARGIN, y - 22, 8, COLORS.muted);
@@ -259,35 +277,57 @@ export class ProgressPdfRendererService {
       ...column,
       width: (column.width / totalWidth) * CONTENT_WIDTH,
     }));
-    // RTL: the first logical column is the right-most one.
-    const visual = element.dir === 'rtl' ? [...scaled].reverse() : scaled;
 
     const rowHeight = 16;
     let cursor = y;
 
-    // header
-    doc.rect(MARGIN, cursor - rowHeight, CONTENT_WIDTH, rowHeight, COLORS.surface);
-    this.drawRow(doc, visual, scaled.map((column) => column.label), cursor - rowHeight + 4, 8, COLORS.muted, true);
-    cursor -= rowHeight;
-
-    for (const row of element.rows) {
-      if (cursor - rowHeight < MARGIN + 40) break; // footer room; pages are capped upstream
-      this.drawRow(
-        doc,
-        visual,
-        scaled.map((column) => row[column.key] ?? ''),
-        cursor - rowHeight + 4,
-        8.5,
-        COLORS.ink,
-        false,
-      );
-      doc.line(
-        { x: MARGIN, y: cursor - rowHeight },
-        { x: MARGIN + CONTENT_WIDTH, y: cursor - rowHeight },
-        COLORS.hairline,
-        0.4,
-      );
+    doc.beginStructure('Table');
+    try {
+      doc.rect(MARGIN, cursor - rowHeight, CONTENT_WIDTH, rowHeight, COLORS.surface);
+      doc.beginStructure('TR');
+      try {
+        this.drawRow(
+          doc,
+          scaled,
+          scaled.map((column) => column.label),
+          element.dir,
+          cursor - rowHeight + 4,
+          8,
+          COLORS.muted,
+          true,
+        );
+      } finally {
+        doc.endStructure();
+      }
       cursor -= rowHeight;
+
+      for (const row of element.rows) {
+        if (cursor - rowHeight < MARGIN + 40) break;
+        doc.beginStructure('TR');
+        try {
+          this.drawRow(
+            doc,
+            scaled,
+            scaled.map((column) => row[column.key] ?? ''),
+            element.dir,
+            cursor - rowHeight + 4,
+            8.5,
+            COLORS.ink,
+            false,
+          );
+        } finally {
+          doc.endStructure();
+        }
+        doc.line(
+          { x: MARGIN, y: cursor - rowHeight },
+          { x: MARGIN + CONTENT_WIDTH, y: cursor - rowHeight },
+          COLORS.hairline,
+          0.4,
+        );
+        cursor -= rowHeight;
+      }
+    } finally {
+      doc.endStructure();
     }
 
     return cursor - 6;
@@ -295,23 +335,32 @@ export class ProgressPdfRendererService {
 
   private drawRow(
     doc: PdfDocument,
-    visualColumns: Array<{ width: number }>,
-    labels: string[],
+    columns: Array<{ key: string; label: string; width: number }>,
+    values: string[],
+    dir: 'rtl' | 'ltr',
     baseline: number,
     size: number,
     color: PdfRgb,
     isHeader: boolean,
   ): void {
-    let x = MARGIN;
-    labels.forEach((label, index) => {
-      const column = visualColumns[index];
-      if (!column) return;
-      const text = isHeader ? label : this.truncateRtl(doc, label, size, column.width - 10);
+    // Iterate in logical column order so tagged reading order follows the
+    // author's columns. Geometry starts from the opposite edge in RTL, so
+    // the first logical column is the right-most visual column.
+    let cursor = dir === 'rtl' ? MARGIN + CONTENT_WIDTH : MARGIN;
+    columns.forEach((column, index) => {
+      if (dir === 'rtl') cursor -= column.width;
+      const x = cursor;
+      if (dir === 'ltr') cursor += column.width;
+
+      const value = values[index] ?? '';
+      const text = isHeader
+        ? value
+        : this.truncateRtl(doc, value, size, column.width - 10);
       this.textRtl(doc, text, x + 5, baseline, size, color, {
         bold: isHeader,
         boxWidth: column.width - 10,
+        structureType: isHeader ? 'TH' : 'TD',
       });
-      x += column.width;
     });
   }
 
@@ -322,10 +371,11 @@ export class ProgressPdfRendererService {
   ): number {
     const items = element.items.filter((item) => Number.isFinite(item.value));
     const height = 74;
-    doc.text(prepareForPdf(element.title).map((run) => run.text).join(' '), {
-      x: MARGIN,
-      y: y - 8,
-    }, 9, COLORS.ink, { boxWidth: CONTENT_WIDTH, align: 'right' });
+    this.textRtl(doc, element.title, MARGIN, y - 8, 9, COLORS.ink, {
+      bold: true,
+      boxWidth: CONTENT_WIDTH,
+      structureType: 'H2',
+    });
 
     if (!items.length) {
       return this.drawParagraph('بدون داده', y - 14, doc);
@@ -380,10 +430,11 @@ export class ProgressPdfRendererService {
       .flatMap((entry) => entry.points.map((point) => point.value))
       .filter((value): value is number => value != null && Number.isFinite(value));
 
-    doc.text(prepareForPdf(element.title).map((run) => run.text).join(' '), {
-      x: MARGIN,
-      y: top + 6,
-    }, 9, COLORS.ink, { boxWidth: CONTENT_WIDTH, align: 'right' });
+    this.textRtl(doc, element.title, MARGIN, top + 6, 9, COLORS.ink, {
+      bold: true,
+      boxWidth: CONTENT_WIDTH,
+      structureType: 'H2',
+    });
 
     if (!values.length) {
       return this.drawParagraph(
@@ -470,19 +521,22 @@ export class ProgressPdfRendererService {
     y: number,
     size: number,
     color: PdfRgb,
-    options: { bold?: boolean; boxWidth?: number; align?: 'left' | 'right' | 'center' } = {},
+    options: {
+      bold?: boolean;
+      boxWidth?: number;
+      align?: 'left' | 'right' | 'center';
+      structureType?: PdfStructureType;
+    } = {},
   ): void {
     const shaped = this.shape(value);
-    if (options.bold) {
-      doc.text(shaped, { x, y }, size, color, {
-        boxWidth: options.boxWidth,
-        align: options.align ?? 'right',
-      });
-      return;
-    }
+    // The old bold branch emitted exactly the same operation as the regular
+    // branch; keep one path so ActualText/structure cannot drift by weight.
+    void options.bold;
     doc.text(shaped, { x, y }, size, color, {
       boxWidth: options.boxWidth,
       align: options.align ?? 'right',
+      actualText: value,
+      structureType: options.structureType ?? 'P',
     });
   }
 
@@ -550,13 +604,22 @@ export class ProgressPdfRendererService {
     const explicit = this.config.get<string>('PROGRESS_PDF_FONT_PATH');
     if (explicit && existsSync(explicit)) return explicit;
 
-    const searchPaths = (
-      this.config.get<string>('PROGRESS_PDF_FONT_SEARCH_PATHS') ??
-      '/usr/share/fonts:/usr/local/share/fonts:/app/assets/fonts'
-    )
-      .split(',')
-      .map((entry) => entry.trim())
-      .filter(Boolean);
+    const configuredSearchPaths = this.config.get<string>(
+      'PROGRESS_PDF_FONT_SEARCH_PATHS',
+    );
+    const searchPaths = configuredSearchPaths
+      ? configuredSearchPaths
+          .split(',')
+          .map((entry) => entry.trim())
+          .filter(Boolean)
+      : [
+          join(process.cwd(), 'assets/fonts'),
+          join(__dirname, '../../../../assets/fonts'),
+          join(__dirname, '../../../../../assets/fonts'),
+          '/app/assets/fonts',
+          '/usr/share/fonts',
+          '/usr/local/share/fonts',
+        ];
 
     const preferred = (
       this.config.get<string>('PROGRESS_PDF_FONT_PATTERNS') ??

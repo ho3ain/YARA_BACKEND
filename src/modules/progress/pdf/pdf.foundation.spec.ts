@@ -6,6 +6,7 @@ import {
   PDF_PAGE_HEIGHT,
   PDF_PAGE_WIDTH,
   buildWArray,
+  buildToUnicodeCMap,
 } from './pdf-document';
 import { ProgressPdfRendererService } from './progress-pdf-renderer.service';
 import { PdfLayout, countRenderedEvents } from './progress-pdf-layout';
@@ -351,6 +352,53 @@ describe('PdfDocument structure', () => {
     } as TtfMetrics;
     expect(buildWArray(metrics)).toBe('[0 [0] 1 [195 195] 3 [600]]');
   });
+
+  it('writes a tagged document with language, Unicode title and table roles', () => {
+    const doc = new PdfDocument({ title: 'گزارش پیشرفت سلامت', language: 'fa-IR' });
+    doc.text('Report', { x: 40, y: 800 }, 16, { r: 0, g: 0, b: 0 }, {
+      actualText: 'گزارش پیشرفت سلامت',
+      structureType: 'H1',
+    });
+    doc.beginStructure('Table');
+    doc.beginStructure('TR');
+    doc.text('Date', { x: 40, y: 770 }, 9, { r: 0, g: 0, b: 0 }, {
+      structureType: 'TH',
+    });
+    doc.endStructure();
+    doc.endStructure();
+
+    const buffer = doc.build();
+    const bytes = buffer.toString('latin1');
+    const content = parsePdf(buffer).pages[0].content;
+    expect(bytes).toContain('/MarkInfo << /Marked true >>');
+    expect(bytes).toContain('/Type /StructTreeRoot');
+    expect(bytes).toContain('/ParentTree');
+    expect(bytes).toContain('/Lang (fa-IR)');
+    expect(bytes).toContain('/S /Table');
+    expect(bytes).toContain('/S /TR');
+    expect(bytes).toContain('/S /TH');
+    expect(content).toContain('/ActualText <FEFF06AF0632062706310634');
+    expect(bytes).toContain('/Title <FEFF06AF0632062706310634');
+    expect(bytes).toContain('/StructParents 0');
+    expect(bytes).toContain('/Tabs /S');
+  });
+
+  it('maps glyph ids back to logical Unicode in ToUnicode', () => {
+    const cmap = buildToUnicodeCMap({
+      cmap: new Map([
+        [0x0633, 10],
+        [0xfeb3, 10],
+        [0xfefc, 11],
+        [0xfbff, 12],
+      ]),
+    } as unknown as TtfMetrics);
+
+    expect(cmap).toContain('<0000> <FFFD>');
+    expect(cmap).toContain('<000A> <0633>');
+    expect(cmap).toContain('<000B> <06440627>');
+    expect(cmap).toContain('<000C> <06CC>');
+    expect(cmap).not.toContain('beginbfrange');
+  });
 });
 
 describe('ProgressPdfRendererService', () => {
@@ -361,7 +409,10 @@ describe('ProgressPdfRendererService', () => {
     new ProgressPdfRendererService(configWith(values)).render(pdfLayout);
 
   it('parses as a PDF with one xref-verified page per rendered page', () => {
-    const rendered = renderWith({ PROGRESS_PDF_FONT_PATH: '/nonexistent/Vazirmatn.ttf' }, layout());
+    const rendered = renderWith({
+      PROGRESS_PDF_FONT_PATH: '/nonexistent/Vazirmatn.ttf',
+      PROGRESS_PDF_FONT_SEARCH_PATHS: '/nonexistent-font-root',
+    }, layout());
     expect(rendered.buffer.length).toBeGreaterThan(1000);
     expect(rendered.embedded_font).toBe(false);
     expect(rendered.font_family).toBe('Helvetica');
@@ -376,7 +427,10 @@ describe('ProgressPdfRendererService', () => {
   });
 
   it('renders ASCII/latin payload through the Helvetica fallback without throwing', () => {
-    const rendered = renderWith({ PROGRESS_PDF_FONT_PATH: '/nonexistent/Vazirmatn.ttf' }, layout());
+    const rendered = renderWith({
+      PROGRESS_PDF_FONT_PATH: '/nonexistent/Vazirmatn.ttf',
+      PROGRESS_PDF_FONT_SEARCH_PATHS: '/nonexistent-font-root',
+    }, layout());
     const content = parsePdf(rendered.buffer).pages.map((page) => page.content).join('\n');
     // Numbers, dates and latin drug names survive the fallback…
     expect(content).toContain('1405/06/01');
@@ -527,6 +581,57 @@ describe('ProgressPdfRendererService', () => {
     expect(advanceFor(0xfeb3)).toBe(816); // س initial
     expect(advanceFor(0xfbff)).toBe(390); // ی medial
     expect(advanceFor(0xfee5)).toBe(787); // ن isolated
+  });
+
+  it('finds the bundled Estedad PDF font without production env configuration', () => {
+    const rendered = renderWith({}, layout());
+    expect(rendered.embedded_font).toBe(true);
+    expect(rendered.font_family).toContain('Estedad');
+  });
+
+  it('keeps RTL table cells in logical reading order at RTL geometry', () => {
+    const base = layout();
+    const rendered = renderWith(
+      {
+        PROGRESS_PDF_FONT_PATH: '/nonexistent/Vazirmatn.ttf',
+        PROGRESS_PDF_FONT_SEARCH_PATHS: '/nonexistent-font-root',
+      },
+      {
+        ...base,
+        elements: [
+          { kind: 'section', title: 'Scores' },
+          {
+            kind: 'table',
+            columns: [
+              { key: 'date', label: 'DateColumn', width: 1 },
+              { key: 'score', label: 'ScoreColumn', width: 3 },
+            ],
+            rows: [{ date: '1405/06/01', score: '24' }],
+            dir: 'rtl',
+          },
+        ],
+      },
+    );
+
+    const bytes = rendered.buffer.toString('latin1');
+    const content = parsePdf(rendered.buffer).pages[0].content;
+    const lines = content.split('\n');
+    const xFor = (needle: string): number => {
+      const index = lines.findIndex((line) => line.includes(`(${needle}) Tj`));
+      expect(index).toBeGreaterThan(0);
+      const match = lines[index - 1].match(/1 0 0 1 ([0-9.]+) [0-9.]+ Tm/);
+      expect(match).not.toBeNull();
+      return Number(match?.[1]);
+    };
+
+    expect(bytes).toContain('/S /Table');
+    expect(bytes).toContain('/S /TR');
+    expect(bytes).toContain('/S /TH');
+    expect(bytes).toContain('/S /TD');
+    expect(content.indexOf('(DateColumn) Tj')).toBeLessThan(
+      content.indexOf('(ScoreColumn) Tj'),
+    );
+    expect(xFor('DateColumn')).toBeGreaterThan(xFor('ScoreColumn'));
   });
 
   it('reports A4 geometry so the layout math matches the drawn box', () => {
