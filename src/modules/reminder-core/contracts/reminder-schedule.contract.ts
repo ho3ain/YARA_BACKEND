@@ -31,24 +31,48 @@ export const REMINDER_INTERVAL_LIMITS: Record<
   [ReminderIntervalUnit.MONTH]: { min: 1, max: 12 },
 };
 
-/** Cyclic schedules run on a fixed 30-day cycle: on + off === 30. */
-export const CYCLIC_TOTAL_DAYS = 30;
+/**
+ * Cyclic schedules have independently configured ON/OFF phases and no fixed
+ * total length. Each phase is bounded for safety; the cycle length is their
+ * sum (for example, 21 + 7 = a 28-day cycle).
+ */
+export const CYCLIC_PHASE_MAX_DAYS = 3650;
 
 /** MULTIPLE_TIMES_DAILY accepts between 3 and 10 administrations/day. */
 export const MULTIPLE_TIMES_DAILY_MIN = 3;
 export const MULTIPLE_TIMES_DAILY_MAX = 10;
+
+const TIME_OF_DAY_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/;
+
+function assertValidUniqueTimes(times: string[]): void {
+  const canonical = times.map((value) => {
+    if (!TIME_OF_DAY_PATTERN.test(value)) {
+      throw new BadRequestException(
+        'times must use strict HH:mm or HH:mm:ss format',
+      );
+    }
+    return value.length === 5 ? `${value}:00` : value;
+  });
+  if (new Set(canonical).size !== canonical.length) {
+    throw new BadRequestException('times must not contain duplicate times');
+  }
+}
 
 /**
  * Normalize weekday values to canonical ISO-8601 numeric strings ('1'..'7',
  * Monday=1 .. Sunday=7). Accepts '1'..'7', 'mon'..'sun' (case-insensitive).
  * Returns null when any value is invalid.
  */
-export function normalizeSpecificDays(
-  value: unknown,
-): string[] | null {
+export function normalizeSpecificDays(value: unknown): string[] | null {
   if (!Array.isArray(value) || value.length === 0) return null;
   const aliases: Record<string, number> = {
-    mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6, sun: 7,
+    mon: 1,
+    tue: 2,
+    wed: 3,
+    thu: 4,
+    fri: 5,
+    sat: 6,
+    sun: 7,
   };
   const out: string[] = [];
   for (const v of value) {
@@ -188,6 +212,33 @@ export function normalizeReminderSchedule(
     cycle_off_days:
       Number(input.cycle_off_days ?? input.off_days ?? 0) || undefined,
   };
+
+  // A normalized schedule carries only the fields its selected type uses.
+  // This prevents stale values from a prior mode (or an over-broad client
+  // payload) from being persisted in schedule_config.
+  if (type !== ReminderScheduleType.INTERVAL) {
+    schedule.interval_count = undefined;
+    schedule.interval_unit = undefined;
+  }
+  if (type !== ReminderScheduleType.SPECIFIC_DAYS) {
+    schedule.specific_days = undefined;
+  }
+  if (type !== ReminderScheduleType.CYCLIC) {
+    schedule.cycle_on_days = undefined;
+    schedule.cycle_off_days = undefined;
+  }
+  if (
+    type !== ReminderScheduleType.ONCE_DAILY &&
+    type !== ReminderScheduleType.MULTIPLE_TIMES_DAILY &&
+    type !== ReminderScheduleType.SPECIFIC_DAYS &&
+    type !== ReminderScheduleType.CYCLIC
+  ) {
+    schedule.times = [];
+  }
+  if (type !== ReminderScheduleType.ONE_TIME) {
+    schedule.at = undefined;
+  }
+
   validateReminderSchedule(schedule);
   return schedule;
 }
@@ -201,6 +252,7 @@ export function validateReminderSchedule(
       if (times.length !== 1) {
         throw new BadRequestException('once_daily requires exactly one time');
       }
+      assertValidUniqueTimes(times);
       return;
     case ReminderScheduleType.MULTIPLE_TIMES_DAILY: {
       // Engine level: any 1-10 times (the wizard's stricter 3-10 rule for
@@ -211,15 +263,22 @@ export function validateReminderSchedule(
           `multiple_times_daily requires 1-${MULTIPLE_TIMES_DAILY_MAX} times`,
         );
       }
+      assertValidUniqueTimes(times);
       return;
     }
     case ReminderScheduleType.SPECIFIC_DAYS: {
       const days = normalizeSpecificDays(schedule.specific_days);
-      if (!days || days.length < 1 || !times.length) {
+      if (
+        !days ||
+        days.length < 1 ||
+        times.length < 1 ||
+        times.length > MULTIPLE_TIMES_DAILY_MAX
+      ) {
         throw new BadRequestException(
-          'specific_days requires 1-7 valid weekdays and at least one time',
+          `specific_days requires 1-7 valid weekdays and 1-${MULTIPLE_TIMES_DAILY_MAX} times`,
         );
       }
+      assertValidUniqueTimes(times);
       return;
     }
     case ReminderScheduleType.INTERVAL: {
@@ -254,13 +313,16 @@ export function validateReminderSchedule(
         !Number.isInteger(off) ||
         on < 1 ||
         off < 1 ||
-        on + off !== CYCLIC_TOTAL_DAYS ||
-        !times.length
+        on > CYCLIC_PHASE_MAX_DAYS ||
+        off > CYCLIC_PHASE_MAX_DAYS ||
+        times.length < 1 ||
+        times.length > MULTIPLE_TIMES_DAILY_MAX
       ) {
         throw new BadRequestException(
-          `cyclic requires cycle_on_days + cycle_off_days === ${CYCLIC_TOTAL_DAYS} and at least one time`,
+          `cyclic requires integer cycle_on_days and cycle_off_days between 1 and ${CYCLIC_PHASE_MAX_DAYS}, plus 1-${MULTIPLE_TIMES_DAILY_MAX} times`,
         );
       }
+      assertValidUniqueTimes(times);
       return;
     }
     case ReminderScheduleType.ONE_TIME:

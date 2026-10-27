@@ -70,6 +70,7 @@ export class MedicationPlanPreviewService {
       cycle_on_days: dto.cycle_on_days ?? null,
       cycle_off_days: dto.cycle_off_days ?? null,
       start_date: dto.start_date ? dto.start_date.slice(0, 10) : undefined,
+      end_date: dto.end_date ? dto.end_date.slice(0, 10) : null,
       quantity_per_dose: dto.quantity_per_dose ?? null,
     });
 

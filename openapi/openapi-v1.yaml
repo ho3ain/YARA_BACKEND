@@ -8426,11 +8426,29 @@ components:
           type: array
           items: { type: string, pattern: '^([01]\d|2[0-3]):([0-5]\d)$' }
           description: Wall-clock reminder times, strict HH:mm
-        cyclic_days:
+        cycle_on_days:
           type: integer
           minimum: 1
-          maximum: 29
-          description: Cyclic medication days (1-29)
+          maximum: 3650
+          description: Cyclic medication days (1-3650; no fixed cycle total)
+        cycle_off_days:
+          type: integer
+          minimum: 1
+          maximum: 3650
+          description: Cyclic stop days (1-3650; no fixed cycle total)
+        start_date:
+          type: string
+          format: date
+          description: Start date (patient local calendar date)
+        end_date:
+          type: string
+          format: date
+          description: Inclusive end date (patient local calendar date)
+        quantity_per_dose:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Dose per administration, e.g. 2 tablets
 
     ExportProgressPdfDto:
       type: object
@@ -8722,6 +8740,11 @@ components:
       required: [patient_medication_id, medication_id, is_active]
       properties:
         patient_medication_id: { type: string, format: uuid }
+        client_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Stable client-generated identity used to make offline-first creation replay-safe.
         medication_id: { type: string, format: uuid }
         patient_id: { type: string, format: uuid }
         custom_name: { type: string }
@@ -8733,6 +8756,10 @@ components:
       type: object
       required: [medication_id]
       properties:
+        client_id:
+          type: string
+          format: uuid
+          description: Stable client-generated identity. Replaying it for the same patient returns the original PatientMedication instead of creating a duplicate.
         medication_id: { type: string, format: uuid }
         custom_name: { type: string }
         is_active: { type: boolean, default: true }
@@ -8805,24 +8832,29 @@ components:
       required: [plan_id, patient_medication_id, plan_type]
       properties:
         plan_id: { type: string, format: uuid }
+        client_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Stable client-generated identity used to make offline-first creation replay-safe.
         patient_medication_id: { type: string, format: uuid }
         plan_type:
           type: string
-          enum: [DAILY, WEEKLY_DAYS, INTERVAL, CYCLIC, AS_NEEDED, MULTIPLE_TIMES_DAILY]
+          enum: [once_daily, twice_daily, interval, multiple_times_daily, specific_days, cyclic, as_needed]
         start_date: { type: string, format: date }
         end_date: { type: string, format: date, nullable: true }
         frequency_count: { type: integer, minimum: 1 }
         frequency_unit:
           type: string
-          enum: [DAY, HOUR, WEEK]
+          enum: [hour, day, month]
         specific_days:
           type: array
           items: { type: string }
         time_of_day:
           type: array
           items: { type: string, pattern: '^\d{2}:\d{2}$' }
-        cycle_on_days: { type: integer, minimum: 1 }
-        cycle_off_days: { type: integer, minimum: 1 }
+        cycle_on_days: { type: integer, minimum: 1, maximum: 3650 }
+        cycle_off_days: { type: integer, minimum: 1, maximum: 3650 }
         condition: { type: string }
         quantity_per_dose: { type: string }
 
@@ -8830,24 +8862,28 @@ components:
       type: object
       required: [patient_medication_id, plan_type]
       properties:
+        client_id:
+          type: string
+          format: uuid
+          description: Stable client-generated identity. Replaying it for the same PatientMedication returns the original plan instead of creating a duplicate.
         patient_medication_id: { type: string, format: uuid }
         start_date: { type: string, format: date }
         end_date: { type: string, format: date }
         plan_type:
           type: string
-          enum: [DAILY, WEEKLY_DAYS, INTERVAL, CYCLIC, AS_NEEDED, MULTIPLE_TIMES_DAILY]
+          enum: [once_daily, twice_daily, interval, multiple_times_daily, specific_days, cyclic, as_needed]
         frequency_count: { type: integer, minimum: 1 }
         frequency_unit:
           type: string
-          enum: [DAY, HOUR, WEEK]
+          enum: [hour, day, month]
         specific_days:
           type: array
           items: { type: string }
         time_of_day:
           type: array
           items: { type: string }
-        cycle_on_days: { type: integer, minimum: 1 }
-        cycle_off_days: { type: integer, minimum: 1 }
+        cycle_on_days: { type: integer, minimum: 1, maximum: 3650 }
+        cycle_off_days: { type: integer, minimum: 1, maximum: 3650 }
         condition: { type: string }
         quantity_per_dose: { type: string }
 
@@ -8863,8 +8899,8 @@ components:
         time_of_day:
           type: array
           items: { type: string }
-        cycle_on_days: { type: integer, minimum: 1 }
-        cycle_off_days: { type: integer, minimum: 1 }
+        cycle_on_days: { type: integer, minimum: 1, maximum: 3650 }
+        cycle_off_days: { type: integer, minimum: 1, maximum: 3650 }
         condition: { type: string }
         quantity_per_dose: { type: string }
 

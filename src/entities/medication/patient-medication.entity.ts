@@ -25,12 +25,24 @@ import { MedicalCondition } from './medical-condition.entity';
   unique: true,
   where: '"is_active" = true AND "medication_id" IS NOT NULL',
 })
+@Index('UQ_patient_medications_client_id', ['patient_id', 'client_id'], {
+  unique: true,
+  where: '"client_id" IS NOT NULL',
+})
 export class PatientMedication {
   @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })
   patient_medication_id: string;
 
   @Column({ type: 'uuid', name: 'patient_id' })
   patient_id: string;
+
+  /**
+   * Stable identity minted by an offline-first client before the first
+   * server request. It is an idempotency/reconciliation key only; the
+   * server-generated patient_medication_id remains the primary key.
+   */
+  @Column({ type: 'uuid', nullable: true, name: 'client_id' })
+  client_id: string | null;
 
   @Column({ type: 'uuid', nullable: true, name: 'medication_id' })
   medication_id: string | null;

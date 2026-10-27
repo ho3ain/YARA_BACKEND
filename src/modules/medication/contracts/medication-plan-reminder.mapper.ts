@@ -1,6 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
 import {
-  CYCLIC_TOTAL_DAYS,
   MedicationIntervalUnit,
   MedicationPlanType,
   MULTIPLE_TIMES_DAILY_MAX,
@@ -28,7 +27,7 @@ export function normalizeTimeOfDay(value: unknown): string {
       `invalid time_of_day value (expected HH:mm): ${String(value)}`,
     );
   }
-  const [raw, hour, minute, second = '00'] = value.match(TIME_PATTERN) as [
+  const [, hour, minute, second = '00'] = value.match(TIME_PATTERN) as [
     string,
     string,
     string,
@@ -57,6 +56,8 @@ export function mapIntervalUnit(
 export interface MedicationReminderScheduleInput extends MedicationScheduleDefinition {
   /** ISO date (YYYY-MM-DD) in the patient's local timezone. */
   start_date?: string;
+  /** Inclusive local end date (YYYY-MM-DD), when the plan is bounded. */
+  end_date?: string | null;
   /** Free-text dose (e.g. "2 قرص"); persisted in reminder metadata. */
   quantity_per_dose?: string | null;
 }
@@ -90,10 +91,19 @@ export function buildMedicationReminderSchedule(
     schedule.specific_days = normalizeSpecificDays(schedule.specific_days);
   }
 
-  const times = (schedule.time_of_day ?? []).map(normalizeTimeOfDay);
+  const times = (schedule.time_of_day ?? []).map(normalizeTimeOfDay).sort();
   const startDate = input.start_date
     ? input.start_date.slice(0, 10)
     : undefined;
+  if (schedule.plan_type !== MedicationPlanType.AS_NEEDED && !startDate) {
+    throw new BadRequestException(
+      'start_date is required for a scheduled medication plan',
+    );
+  }
+  const endDate = input.end_date ? input.end_date.slice(0, 10) : undefined;
+  if (endDate && startDate && endDate < startDate) {
+    throw new BadRequestException('end_date must not be before start_date');
+  }
 
   // Explicit canonical mapping between the two schedule enums (they are
   // intentionally distinct; most values share the same wire format).
@@ -110,6 +120,12 @@ export function buildMedicationReminderSchedule(
 
   const base: ReminderScheduleConfig = {
     type: typeMap[schedule.plan_type],
+    // MedicationPlan.end_date is a calendar date and includes doses on
+    // that entire local day. End the reminder config at that day's final
+    // second instead of treating the date as local midnight.
+    ...(endDate && schedule.plan_type !== MedicationPlanType.AS_NEEDED
+      ? { end_at: `${endDate}T23:59:59` }
+      : {}),
   };
 
   switch (schedule.plan_type) {
@@ -127,7 +143,8 @@ export function buildMedicationReminderSchedule(
       // time; the interval then repeats in the patient's timezone.
       base.interval_count = schedule.frequency_count ?? undefined;
       base.interval_unit = mapIntervalUnit(schedule.frequency_unit);
-      base.start_at = `${startDate}T${times[0] ?? '08:00:00'}`;
+      // validateMedicationSchedule above guarantees the explicit anchor.
+      base.start_at = `${startDate}T${times[0]}`;
       break;
     case MedicationPlanType.SPECIFIC_DAYS:
       base.specific_days = schedule.specific_days ?? undefined;
@@ -135,15 +152,10 @@ export function buildMedicationReminderSchedule(
       base.start_at = `${startDate}T00:00:00`;
       break;
     case MedicationPlanType.CYCLIC: {
-      const on = schedule.cycle_on_days ?? 0;
-      const off = schedule.cycle_off_days ?? 0;
-      if (on + off !== CYCLIC_TOTAL_DAYS) {
-        throw new BadRequestException(
-          `cyclic requires cycle_on_days + cycle_off_days === ${CYCLIC_TOTAL_DAYS}`,
-        );
-      }
-      base.cycle_on_days = on;
-      base.cycle_off_days = off;
+      // Both phases were range-validated above; their sum is the cycle
+      // length and is intentionally not forced to any fixed total.
+      base.cycle_on_days = schedule.cycle_on_days ?? undefined;
+      base.cycle_off_days = schedule.cycle_off_days ?? undefined;
       base.times = times;
       base.start_at = `${startDate}T00:00:00`;
       break;

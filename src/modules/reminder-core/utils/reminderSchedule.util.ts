@@ -74,22 +74,27 @@ export class ReminderScheduleUtil {
     }
 
     if (schedule.type === ReminderScheduleType.INTERVAL) {
-      let cursor = start;
       const count = schedule.interval_count as number;
       const unit = schedule.interval_unit as ReminderIntervalUnit;
       const results: Date[] = [];
-      let iterations = 0;
-      while (cursor <= effectiveTo && iterations < 100_000) {
-        if (cursor >= effectiveFrom) results.push(cursor.toUTC().toJSDate());
-        cursor =
+
+      // Every candidate is calculated from the original anchor, never by
+      // repeatedly adding to the previous (possibly month-end-clamped)
+      // candidate. Monthly policy is therefore deterministic: keep the
+      // anchor day-of-month, clamp only in a shorter month, then restore
+      // the anchor day in the next month (Jan 31 -> Feb 28 -> Mar 31).
+      for (let step = 0; step < 100_000; step++) {
+        const amount = count * step;
+        const cursor =
           unit === ReminderIntervalUnit.MINUTE
-            ? cursor.plus({ minutes: count })
+            ? start.plus({ minutes: amount })
             : unit === ReminderIntervalUnit.HOUR
-              ? cursor.plus({ hours: count })
+              ? start.plus({ hours: amount })
               : unit === ReminderIntervalUnit.DAY
-                ? cursor.plus({ days: count })
-                : cursor.plus({ months: count });
-        iterations++;
+                ? start.plus({ days: amount })
+                : start.plus({ months: amount });
+        if (cursor > effectiveTo) break;
+        if (cursor >= effectiveFrom) results.push(cursor.toUTC().toJSDate());
       }
       return results;
     }

@@ -21,6 +21,8 @@ import { MedicationAdherenceAnalyticsService } from '../../medication-adherence/
 import { PatientMedication } from '../../../entities/medication/patient-medication.entity';
 import { Medication } from '../../../entities/medication/medication.entity';
 import { MedicationIntakeLog } from '../../../entities/medication/medication-intake-log.entity';
+import { MedicationPlan } from '../../../entities/medication/medication-plan.entity';
+import { MedicationPlanReminderSyncService } from './medicationPlanReminderSync.service';
 
 import {
   createMockQueryBuilder,
@@ -36,6 +38,8 @@ describe('PatientMedicationService', () => {
   let intakeLogRepo: MockRepository<MedicationIntakeLog>;
   let drugInteractionService: { checkInteractionsForNewMedication: jest.Mock };
   let adherenceAnalytics: { getPeriodSummary: jest.Mock };
+  let medicationPlanRepo: MockRepository<MedicationPlan>;
+  let reminderSync: { cancelForPlan: jest.Mock; sync: jest.Mock };
 
   const patientId = '11111111-1111-1111-1111-111111111111';
   const otherPatientId = '22222222-2222-2222-2222-222222222222';
@@ -48,6 +52,12 @@ describe('PatientMedicationService', () => {
     intakeLogRepo = createMockRepository();
     drugInteractionService = { checkInteractionsForNewMedication: jest.fn().mockResolvedValue([]) };
     adherenceAnalytics = { getPeriodSummary: jest.fn().mockResolvedValue(null) };
+    medicationPlanRepo = createMockRepository();
+    medicationPlanRepo.find.mockResolvedValue([]);
+    reminderSync = {
+      cancelForPlan: jest.fn().mockResolvedValue(undefined),
+      sync: jest.fn().mockResolvedValue('reminder-1'),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -63,6 +73,14 @@ describe('PatientMedicationService', () => {
         {
           provide: getRepositoryToken(MedicationIntakeLog),
           useValue: intakeLogRepo,
+        },
+        {
+          provide: getRepositoryToken(MedicationPlan),
+          useValue: medicationPlanRepo,
+        },
+        {
+          provide: MedicationPlanReminderSyncService,
+          useValue: reminderSync,
         },
         { provide: DrugInteractionService, useValue: drugInteractionService },
         {
@@ -320,6 +338,54 @@ describe('PatientMedicationService', () => {
       expect(patientMedicationRepo.save).not.toHaveBeenCalled();
     });
 
+    it('replays an offline-first client_id to the original patient medication', async () => {
+      const clientId = '55555555-5555-5555-5555-555555555555';
+      const existing = {
+        patient_medication_id: patientMedicationId,
+        patient_id: patientId,
+        medication_id: medicationId,
+        client_id: clientId,
+        is_active: true,
+      };
+      patientMedicationRepo.findOne.mockResolvedValue(existing);
+
+      const result = await service.addPatientMedication(patientId, {
+        client_id: clientId,
+        medication_id: medicationId,
+      } as any);
+
+      expect(patientMedicationRepo.findOne).toHaveBeenCalledWith({
+        where: { client_id: clientId },
+        relations: ['medication'],
+      });
+      expect(result).toEqual({
+        medication: existing,
+        interactionWarnings: [],
+      });
+      expect(patientMedicationRepo.save).not.toHaveBeenCalled();
+      expect(
+        drugInteractionService.checkInteractionsForNewMedication,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('never resolves a client_id belonging to another patient', async () => {
+      const clientId = '55555555-5555-5555-5555-555555555555';
+      patientMedicationRepo.findOne.mockResolvedValue({
+        patient_medication_id: patientMedicationId,
+        patient_id: otherPatientId,
+        medication_id: medicationId,
+        client_id: clientId,
+      });
+
+      await expect(
+        service.addPatientMedication(patientId, {
+          client_id: clientId,
+          medication_id: medicationId,
+        } as any),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(patientMedicationRepo.save).not.toHaveBeenCalled();
+    });
+
     it('should prevent duplicate active medication', async () => {
       medicationRepo.findOne.mockResolvedValue({
         medication_id: medicationId,
@@ -398,6 +464,29 @@ describe('PatientMedicationService', () => {
 
       expect(patientMedicationRepo.save).toHaveBeenCalled();
       expect(result).toBeDefined();
+    });
+
+    it('cancels every linked plan reminder after soft-delete', async () => {
+      patientMedicationRepo.findOne.mockResolvedValue({
+        patient_medication_id: patientMedicationId,
+        patient_id: patientId,
+        is_active: true,
+      });
+      patientMedicationRepo.save.mockImplementation(async (entity: unknown) => entity);
+      medicationPlanRepo.find.mockResolvedValue([
+        { plan_id: 'plan-1' },
+        { plan_id: 'plan-2' },
+      ]);
+
+      await service.deletePatientMedication(patientId, patientMedicationId);
+
+      expect(medicationPlanRepo.find).toHaveBeenCalledWith({
+        where: { patient_medication_id: patientMedicationId },
+        select: ['plan_id'],
+      });
+      expect(reminderSync.cancelForPlan).toHaveBeenCalledTimes(2);
+      expect(reminderSync.cancelForPlan).toHaveBeenCalledWith('plan-1');
+      expect(reminderSync.cancelForPlan).toHaveBeenCalledWith('plan-2');
     });
 
     it('should throw NotFoundException when patient medication does not exist', async () => {

@@ -18,6 +18,10 @@ import { PatientMedication } from './patient-medication.entity';
 /** Canonical recurring schedule definition; not a dose occurrence. */
 @Entity({ schema: 'medication', name: 'medication_plans' })
 @Index(['patient_medication_id'])
+@Index('UQ_medication_plans_client_id', ['client_id'], {
+  unique: true,
+  where: '"client_id" IS NOT NULL',
+})
 @Check(
   'CHK_medication_plan_cycle_on_days',
   '"cycle_on_days" IS NULL OR "cycle_on_days" > 0',
@@ -32,6 +36,14 @@ export class MedicationPlan {
 
   @Column({ type: 'uuid', name: 'patient_medication_id' })
   patient_medication_id: string;
+
+  /**
+   * Stable identity minted by an offline-first client before the first
+   * server request. It lets a lost-response retry reconcile to this plan;
+   * plan_id remains the server primary key.
+   */
+  @Column({ type: 'uuid', nullable: true, name: 'client_id' })
+  client_id: string | null;
 
   @Column({ type: 'date', name: 'start_date' })
   start_date: Date;

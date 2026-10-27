@@ -1,5 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 
 import { MedicationPlanService } from './medicationPlan.service';
@@ -191,6 +195,61 @@ describe('MedicationPlanService', () => {
       expect(planRepo.save).toHaveBeenCalled();
       expect(reminderSync.sync).toHaveBeenCalledWith(saved, patientId);
       expect(result.plan_id).toBe(planId);
+    });
+
+    it('replays an offline-first client_id to the original plan and repairs reminder sync', async () => {
+      const clientId = '55555555-5555-5555-5555-555555555555';
+      const existing = buildPlan({ client_id: clientId });
+      planRepo.findOne.mockResolvedValue(existing);
+
+      const result = await service.createMedicationPlan(patientId, {
+        client_id: clientId,
+        patient_medication_id: patientMedicationId,
+        plan_type: MedicationPlanType.ONCE_DAILY,
+        time_of_day: ['08:00'],
+        start_date: '2026-01-15',
+      } as any);
+
+      expect(planRepo.findOne).toHaveBeenCalledWith({
+        where: { client_id: clientId },
+      });
+      expect(result).toBe(existing);
+      expect(planRepo.save).not.toHaveBeenCalled();
+      expect(reminderSync.sync).toHaveBeenCalledWith(existing, patientId);
+    });
+
+    it('rejects a client_id already attached to another patient medication', async () => {
+      const clientId = '55555555-5555-5555-5555-555555555555';
+      planRepo.findOne.mockResolvedValue(
+        buildPlan({
+          client_id: clientId,
+          patient_medication_id: '44444444-4444-4444-4444-444444444444',
+        }),
+      );
+
+      await expect(
+        service.createMedicationPlan(patientId, {
+          client_id: clientId,
+          patient_medication_id: patientMedicationId,
+          plan_type: MedicationPlanType.ONCE_DAILY,
+          time_of_day: ['08:00'],
+        } as any),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(planRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('rejects an end_date before start_date before persistence', async () => {
+      await expect(
+        service.createMedicationPlan(patientId, {
+          patient_medication_id: patientMedicationId,
+          plan_type: MedicationPlanType.ONCE_DAILY,
+          time_of_day: ['08:00'],
+          start_date: '2026-01-15',
+          end_date: '2026-01-14',
+        } as any),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(planRepo.save).not.toHaveBeenCalled();
+      expect(reminderSync.sync).not.toHaveBeenCalled();
     });
 
     it('should fall back to the patient timezone date when start_date is omitted', async () => {

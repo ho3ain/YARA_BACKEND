@@ -2,7 +2,10 @@ import { BadRequestException } from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { MedicationPlan } from '../../../entities/medication/medication-plan.entity';
 import { Patient } from '../../../entities/user-profiles/patient.entity';
-import { MedicationPlanType } from '../contracts/medication-plan-schedule.contract';
+import {
+  MedicationIntervalUnit,
+  MedicationPlanType,
+} from '../contracts/medication-plan-schedule.contract';
 import { MedicationPlanService } from './medicationPlan.service';
 import { PatientMedicationService } from './patientMedication.service';
 import { MedicationPlanReminderSyncService } from './medicationPlanReminderSync.service';
@@ -113,15 +116,25 @@ describe('MedicationPlanService (schedule + reminder sync wiring)', () => {
     ).rejects.toThrow(BadRequestException);
   });
 
-  it('rejects cyclic schedules where on+off !== 30', async () => {
+  it('accepts a 21/7 cyclic schedule and rejects out-of-range phases', async () => {
     const { service } = makeDeps();
+    const result = await service.createMedicationPlan('p1', {
+      patient_medication_id: 'pm1',
+      plan_type: MedicationPlanType.CYCLIC,
+      time_of_day: ['09:00'],
+      cycle_on_days: 21,
+      cycle_off_days: 7,
+    });
+    expect(result.cycle_on_days).toBe(21);
+    expect(result.cycle_off_days).toBe(7);
+
     await expect(
       service.createMedicationPlan('p1', {
         patient_medication_id: 'pm1',
         plan_type: MedicationPlanType.CYCLIC,
         time_of_day: ['09:00'],
-        cycle_on_days: 20,
-        cycle_off_days: 11,
+        cycle_on_days: 0,
+        cycle_off_days: 7,
       }),
     ).rejects.toThrow(BadRequestException);
   });
@@ -136,6 +149,25 @@ describe('MedicationPlanService (schedule + reminder sync wiring)', () => {
         quantity_per_dose: '-2 قرص',
       }),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  it('does not persist schedule fields from other plan types', async () => {
+    const { service } = makeDeps();
+    const result = await service.createMedicationPlan('p1', {
+      patient_medication_id: 'pm1',
+      plan_type: MedicationPlanType.ONCE_DAILY,
+      time_of_day: ['09:15'],
+      frequency_count: 8,
+      frequency_unit: MedicationIntervalUnit.HOUR,
+      specific_days: ['1'],
+      cycle_on_days: 21,
+      cycle_off_days: 7,
+    });
+    expect(result.frequency_count).toBeNull();
+    expect(result.frequency_unit).toBeNull();
+    expect(result.specific_days).toBeNull();
+    expect(result.cycle_on_days).toBeNull();
+    expect(result.cycle_off_days).toBeNull();
   });
 
   it('normalizes weekday aliases to ISO numeric strings', async () => {

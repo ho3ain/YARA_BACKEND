@@ -37,6 +37,7 @@ describe('Medication plan schedule contract', () => {
         plan_type: MedicationPlanType.INTERVAL,
         frequency_count: 8,
         frequency_unit: MedicationIntervalUnit.HOUR,
+        time_of_day: ['08:00'],
       },
       {
         plan_type: MedicationPlanType.MULTIPLE_TIMES_DAILY,
@@ -60,12 +61,29 @@ describe('Medication plan schedule contract', () => {
     );
   });
 
-  it('enforces the strict schedule rules (cyclic=30, multi 3-10, interval limits, weekdays 1-7)', () => {
+  it('enforces the strict schedule rules (independent cyclic phases, multi 3-10, interval limits, weekdays 1-7)', () => {
+    // No fixed 30-day total: both a 28-day and a 31-day cycle are valid.
+    expect(() =>
+      validateMedicationSchedule({
+        plan_type: MedicationPlanType.CYCLIC,
+        cycle_on_days: 21,
+        cycle_off_days: 7,
+        time_of_day: ['08:00'],
+      }),
+    ).not.toThrow();
     expect(() =>
       validateMedicationSchedule({
         plan_type: MedicationPlanType.CYCLIC,
         cycle_on_days: 20,
         cycle_off_days: 11,
+        time_of_day: ['08:00'],
+      }),
+    ).not.toThrow();
+    expect(() =>
+      validateMedicationSchedule({
+        plan_type: MedicationPlanType.CYCLIC,
+        cycle_on_days: 3651,
+        cycle_off_days: 7,
         time_of_day: ['08:00'],
       }),
     ).toThrow(BadRequestException);
@@ -99,6 +117,37 @@ describe('Medication plan schedule contract', () => {
         time_of_day: ['08:00'],
       }),
     ).toThrow(BadRequestException);
+  });
+
+  it('requires one explicit interval anchor and rejects duplicate times', () => {
+    expect(() =>
+      validateMedicationSchedule({
+        plan_type: MedicationPlanType.INTERVAL,
+        frequency_count: 8,
+        frequency_unit: MedicationIntervalUnit.HOUR,
+      }),
+    ).toThrow(/exactly one explicit time_of_day anchor/);
+    expect(() =>
+      validateMedicationSchedule({
+        plan_type: MedicationPlanType.INTERVAL,
+        frequency_count: 8,
+        frequency_unit: MedicationIntervalUnit.HOUR,
+        time_of_day: ['08:00', '20:00'],
+      }),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      validateMedicationSchedule({
+        plan_type: MedicationPlanType.TWICE_DAILY,
+        time_of_day: ['08:00', '08:00:00'],
+      }),
+    ).toThrow(/duplicate times/);
+    expect(() =>
+      validateMedicationSchedule({
+        plan_type: MedicationPlanType.SPECIFIC_DAYS,
+        specific_days: ['1', '3'],
+        time_of_day: ['08:00', '20:00'],
+      }),
+    ).not.toThrow();
   });
 
   it('rejects incomplete schedules', () => {

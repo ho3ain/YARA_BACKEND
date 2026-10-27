@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 
 import { InjectRepository } from '@nestjs/typeorm';
@@ -12,7 +13,9 @@ import { DrugInteractionService } from './drugInteraction.service';
 import { DrugInteractionSeverity } from '../../../entities/medication/drug-interaction.entity';
 
 import { Medication } from '../../../entities/medication/medication.entity';
+import { MedicationPlan } from '../../../entities/medication/medication-plan.entity';
 import { PatientMedication } from '../../../entities/medication/patient-medication.entity';
+import { MedicationPlanReminderSyncService } from './medicationPlanReminderSync.service';
 import { MedicationAdherenceAnalyticsService } from '../../medication-adherence/services/medicationAdherenceAnalytics.service';
 
 import { CreatePatientMedicationDto } from '../dto/create-patient-medication.dto';
@@ -30,6 +33,16 @@ export class PatientMedicationService {
     private readonly drugInteractionService: DrugInteractionService,
 
     private readonly adherenceAnalytics: MedicationAdherenceAnalyticsService,
+
+    // Optional only to preserve older direct unit-test construction. The
+    // production MedicationModule registers both collaborators, so an
+    // inactive PatientMedication cannot leave future plan reminders armed.
+    @Optional()
+    @InjectRepository(MedicationPlan)
+    private readonly medicationPlanRepo?: Repository<MedicationPlan>,
+
+    @Optional()
+    private readonly reminderSync?: MedicationPlanReminderSyncService,
   ) {}
 
   private isActiveMedicationUniqueViolation(error: unknown): boolean {
@@ -47,6 +60,65 @@ export class PatientMedicationService {
     return new ConflictException(
       'This medication is already active for this patient',
     );
+  }
+
+  private async cancelLinkedPlanReminders(
+    patientMedicationId: string,
+  ): Promise<void> {
+    if (!this.medicationPlanRepo || !this.reminderSync) return;
+    const plans = await this.medicationPlanRepo.find({
+      where: { patient_medication_id: patientMedicationId },
+      select: ['plan_id'],
+    });
+    for (const plan of plans) {
+      await this.reminderSync.cancelForPlan(plan.plan_id);
+    }
+  }
+
+  private async resyncLinkedPlanReminders(
+    patientId: string,
+    patientMedicationId: string,
+  ): Promise<void> {
+    if (!this.medicationPlanRepo || !this.reminderSync) return;
+    const plans = await this.medicationPlanRepo.find({
+      where: { patient_medication_id: patientMedicationId },
+    });
+    for (const plan of plans) {
+      await this.reminderSync.sync(plan, patientId);
+    }
+  }
+
+  private isClientIdUniqueViolation(error: unknown): boolean {
+    return (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      error.code === '23505' &&
+      (!('constraint' in error) ||
+        error.constraint === 'UQ_patient_medications_client_id')
+    );
+  }
+
+  /**
+   * Resolve an offline-first retry by its stable client identity. The
+   * lookup is deliberately patient-scoped: a client_id minted for another
+   * patient is a conflict, never a cross-patient lookup result.
+   */
+  private async findByClientId(
+    patientId: string,
+    clientId: string,
+  ): Promise<PatientMedication | null> {
+    const existing = await this.patientMedicationRepo.findOne({
+      where: { client_id: clientId },
+      relations: ['medication'],
+    });
+    if (!existing) return null;
+    if (existing.patient_id !== patientId) {
+      throw new ConflictException(
+        'client_id already belongs to another patient medication',
+      );
+    }
+    return existing;
   }
 
   async getPatientMedicationOrFail(
@@ -100,6 +172,13 @@ export class PatientMedicationService {
     patientId: string,
     dto: CreatePatientMedicationDto,
   ) {
+    if (dto.client_id) {
+      const existing = await this.findByClientId(patientId, dto.client_id);
+      if (existing) {
+        return { medication: existing, interactionWarnings: [] };
+      }
+    }
+
     if (dto.medication_id) {
       const medication = await this.medicationRepo.findOne({
         where: { medication_id: dto.medication_id },
@@ -148,6 +227,7 @@ export class PatientMedicationService {
 
     const entity = this.patientMedicationRepo.create({
       patient_id: patientId,
+      client_id: dto.client_id || null,
       medication_id: dto.medication_id || null,
       custom_name: dto.custom_name ?? null,
       is_active: dto.is_active ?? true,
@@ -160,6 +240,12 @@ export class PatientMedicationService {
     try {
       saved = await this.patientMedicationRepo.save(entity);
     } catch (error: unknown) {
+      if (dto.client_id && this.isClientIdUniqueViolation(error)) {
+        const existing = await this.findByClientId(patientId, dto.client_id);
+        if (existing) {
+          return { medication: existing, interactionWarnings: [] };
+        }
+      }
       if (this.isActiveMedicationUniqueViolation(error)) {
         throw this.duplicateActiveMedicationError();
       }
@@ -181,6 +267,7 @@ export class PatientMedicationService {
       patientId,
       patientMedicationId,
     );
+    const wasActive = entity.is_active;
 
     if (
       dto.medication_id !== undefined &&
@@ -261,14 +348,25 @@ export class PatientMedicationService {
       entity.is_active = dto.is_active;
     }
 
+    let saved: PatientMedication;
     try {
-      return await this.patientMedicationRepo.save(entity);
+      saved = await this.patientMedicationRepo.save(entity);
     } catch (error: unknown) {
       if (this.isActiveMedicationUniqueViolation(error)) {
         throw this.duplicateActiveMedicationError();
       }
       throw error;
     }
+
+    // A deactivated medication must not keep producing future doses just
+    // because its plans remain rows for history. Reactivation restores the
+    // same plans through the canonical reminder sync (PRN stays unscheduled).
+    if (dto.is_active === false) {
+      await this.cancelLinkedPlanReminders(patientMedicationId);
+    } else if (dto.is_active === true && !wasActive) {
+      await this.resyncLinkedPlanReminders(patientId, patientMedicationId);
+    }
+    return saved;
   }
 
   /**
@@ -287,6 +385,10 @@ export class PatientMedicationService {
     entity.is_active = false;
 
     await this.patientMedicationRepo.save(entity);
+    // Retry-safe: deleting an already inactive medication still re-runs
+    // this idempotent sweep in case a previous cancellation attempt failed
+    // after the soft-delete had already been persisted.
+    await this.cancelLinkedPlanReminders(patientMedicationId);
 
     return { deleted: true };
   }

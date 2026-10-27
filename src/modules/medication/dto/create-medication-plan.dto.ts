@@ -9,9 +9,11 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   Min,
 } from 'class-validator';
 import {
+  CYCLIC_PHASE_MAX_DAYS,
   MedicationIntervalUnit,
   MedicationPlanType,
   normalizeMedicationIntervalUnit,
@@ -29,6 +31,17 @@ function transformIntervalUnit({ value }: TransformFnParams): unknown {
 }
 
 export class CreateMedicationPlanDto {
+  @ApiProperty({
+    description:
+      'Stable client-generated identity for an offline-first creation. Replaying the same client_id for the same PatientMedication returns the original plan instead of creating a duplicate.',
+    example: '550e8400-e29b-41d4-a716-446655440002',
+    format: 'uuid',
+    required: false,
+  })
+  @IsOptional()
+  @IsUUID()
+  client_id?: string;
+
   @ApiProperty({
     description: 'The PatientMedication this plan belongs to',
     example: '550e8400-e29b-41d4-a716-446655440000',
@@ -112,29 +125,36 @@ export class CreateMedicationPlanDto {
   time_of_day?: string[];
 
   @ApiProperty({
-    description: 'Cycle on days (for CYCLIC plan type)',
+    description:
+      'Cycle on days (CYCLIC only; independently configured, no fixed cycle total)',
     example: 21,
     required: false,
     minimum: 1,
+    maximum: CYCLIC_PHASE_MAX_DAYS,
   })
   @IsOptional()
   @IsInt()
   @Min(1)
+  @Max(CYCLIC_PHASE_MAX_DAYS)
   cycle_on_days?: number;
 
   @ApiProperty({
-    description: 'Cycle off days (for CYCLIC plan type)',
+    description:
+      'Cycle off days (CYCLIC only; independently configured, no fixed cycle total)',
     example: 7,
     required: false,
     minimum: 1,
+    maximum: CYCLIC_PHASE_MAX_DAYS,
   })
   @IsOptional()
   @IsInt()
   @Min(1)
+  @Max(CYCLIC_PHASE_MAX_DAYS)
   cycle_off_days?: number;
 
   @ApiProperty({
-    description: 'Condition for taking medication (e.g. "when blood sugar > 180")',
+    description:
+      'Condition for taking medication (e.g. "when blood sugar > 180")',
     example: 'when blood sugar > 180',
     required: false,
   })

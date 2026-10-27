@@ -26,6 +26,25 @@ describe('Medication foundation entity contracts', () => {
     expect(categoryRelation?.options.onDelete).toBe('SET NULL');
   });
 
+  it('enforces stable offline-first client identities without constraining legacy rows', () => {
+    const indexes = getMetadataArgsStorage().indices;
+    const patientMedicationClient = indexes.find(
+      (item) =>
+        item.target === PatientMedication &&
+        item.name === 'UQ_patient_medications_client_id',
+    );
+    const planClient = indexes.find(
+      (item) =>
+        item.target === MedicationPlan &&
+        item.name === 'UQ_medication_plans_client_id',
+    );
+
+    expect(patientMedicationClient?.unique).toBe(true);
+    expect(patientMedicationClient?.where).toBe('"client_id" IS NOT NULL');
+    expect(planClient?.unique).toBe(true);
+    expect(planClient?.where).toBe('"client_id" IS NOT NULL');
+  });
+
   it('enforces one active PatientMedication per patient/medication pair', () => {
     const index = metadata.indices.find(
       (item) =>

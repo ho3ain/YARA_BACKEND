@@ -115,7 +115,8 @@ describe('MedicationPlanReminderSyncService', () => {
 
     const [reminder, schedule, tz] = core.resyncSchedule.mock.calls[0];
     expect(reminder).toBe(existing);
-    expect(schedule.times).toEqual(['21:00:00', '05:00:00']);
+    // The mapper canonicalizes daily times into chronological order.
+    expect(schedule.times).toEqual(['05:00:00', '21:00:00']);
     expect(tz).toBe('Asia/Tehran');
   });
 
@@ -139,14 +140,28 @@ describe('MedicationPlanReminderSyncService', () => {
       service.sync(
         makePlan({
           plan_type: MedicationPlanType.CYCLIC,
-          cycle_on_days: 20,
-          cycle_off_days: 11,
+          cycle_on_days: 0,
+          cycle_off_days: 7,
           time_of_day: ['09:00:00'],
         }),
         'p1',
       ),
     ).rejects.toThrow(BadRequestException);
     expect(core.createReminder).not.toHaveBeenCalled();
+  });
+
+  it('carries a bounded plan end_date into the reminder schedule', async () => {
+    const core = makeCore();
+    const service = new MedicationPlanReminderSyncService(core);
+
+    await service.sync(
+      makePlan({ end_date: new Date('2026-09-03T00:00:00Z') }),
+      'p1',
+    );
+
+    expect(core.createReminder.mock.calls[0][0].schedule_config.end_at).toBe(
+      '2026-09-03T23:59:59',
+    );
   });
 
   it('passes the patient timezone, never UTC, into the schedule', async () => {

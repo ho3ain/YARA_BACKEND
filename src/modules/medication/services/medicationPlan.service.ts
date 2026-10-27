@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -9,6 +10,7 @@ import { MedicationPlan } from '../../../entities/medication/medication-plan.ent
 import { DateTime } from 'luxon';
 import { Patient } from '../../../entities/user-profiles/patient.entity';
 import {
+  MedicationPlanType,
   normalizeMedicationIntervalUnit,
   normalizeMedicationPlanType,
   normalizeSpecificDays,
@@ -69,7 +71,7 @@ export class MedicationPlanService {
 
     const rawTimes = input.time_of_day ?? existing?.time_of_day ?? null;
     const times = rawTimes
-      ? rawTimes.map((t) => normalizeTimeOfDay(t).slice(0, 5))
+      ? rawTimes.map((t) => normalizeTimeOfDay(t).slice(0, 5)).sort()
       : null;
 
     const dose =
@@ -89,7 +91,72 @@ export class MedicationPlanService {
       cycle_off_days: input.cycle_off_days ?? existing?.cycle_off_days ?? null,
     };
     validateMedicationSchedule(schedule);
+
+    // Persist only fields belonging to the selected plan type. Without this
+    // step, an update that changes type would retain frequency/weekday/cycle
+    // values from the previous schedule even though they no longer apply.
+    if (planType !== MedicationPlanType.INTERVAL) {
+      schedule.frequency_count = null;
+      schedule.frequency_unit = null;
+    }
+    if (planType !== MedicationPlanType.SPECIFIC_DAYS) {
+      schedule.specific_days = null;
+    }
+    if (planType !== MedicationPlanType.CYCLIC) {
+      schedule.cycle_on_days = null;
+      schedule.cycle_off_days = null;
+    }
+    if (planType === MedicationPlanType.AS_NEEDED) {
+      schedule.time_of_day = null;
+    }
+
     return { ...schedule, quantity_per_dose: dose };
+  }
+
+  private isClientIdUniqueViolation(error: unknown): boolean {
+    return (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      error.code === '23505' &&
+      (!('constraint' in error) ||
+        error.constraint === 'UQ_medication_plans_client_id')
+    );
+  }
+
+  /**
+   * Resolve a retried offline creation without creating a second plan.
+   * Ownership is proven through the existing plan's PatientMedication;
+   * a client_id attached to another medication/patient is a conflict.
+   */
+  private async findByClientId(
+    patientId: string,
+    patientMedicationId: string,
+    clientId: string,
+  ): Promise<MedicationPlan | null> {
+    const existing = await this.medicationPlanRepo.findOne({
+      where: { client_id: clientId },
+    });
+    if (!existing) return null;
+    await this.patientMedicationService.getPatientMedicationOrFail(
+      patientId,
+      existing.patient_medication_id,
+    );
+    if (existing.patient_medication_id !== patientMedicationId) {
+      throw new ConflictException(
+        'client_id already belongs to another medication plan',
+      );
+    }
+    return existing;
+  }
+
+  private assertPlanDateRange(start: Date, end: Date | null): void {
+    if (!end) return;
+    const startDay = start.toISOString().slice(0, 10);
+    const endDay = end.toISOString().slice(0, 10);
+    if (endDay < startDay) {
+      throw new BadRequestException('end_date must not be before start_date');
+    }
   }
 
   /** Default start date = today in the patient's timezone. */
@@ -109,19 +176,53 @@ export class MedicationPlanService {
       patientId,
       dto.patient_medication_id,
     );
+    if (dto.client_id) {
+      const existing = await this.findByClientId(
+        patientId,
+        pm.patient_medication_id,
+        dto.client_id,
+      );
+      if (existing) {
+        // A prior attempt may have persisted the plan but failed before its
+        // reminder horizon was generated. Reminder sync is idempotent, so
+        // replaying it repairs that partial state without duplicating rows.
+        await this.reminderSync.sync(existing, patientId);
+        return existing;
+      }
+    }
     const schedule = this.normalizeSchedule(dto);
+    const startDate = dto.start_date
+      ? new Date(dto.start_date)
+      : await this.defaultStartDate(patientId);
+    const endDate = dto.end_date ? new Date(dto.end_date) : null;
+    this.assertPlanDateRange(startDate, endDate);
     const entity = this.medicationPlanRepo.create({
       ...dto,
       ...schedule,
+      client_id: dto.client_id ?? null,
       patient_medication_id: pm.patient_medication_id,
-      start_date: dto.start_date
-        ? new Date(dto.start_date)
-        : await this.defaultStartDate(patientId),
-      end_date: dto.end_date ? new Date(dto.end_date) : null,
+      start_date: startDate,
+      end_date: endDate,
       condition: dto.condition ?? null,
       expected_at: null,
     } as DeepPartial<MedicationPlan>);
-    const saved = await this.medicationPlanRepo.save(entity);
+    let saved: MedicationPlan;
+    try {
+      saved = await this.medicationPlanRepo.save(entity);
+    } catch (error: unknown) {
+      if (dto.client_id && this.isClientIdUniqueViolation(error)) {
+        const existing = await this.findByClientId(
+          patientId,
+          pm.patient_medication_id,
+          dto.client_id,
+        );
+        if (existing) {
+          await this.reminderSync.sync(existing, patientId);
+          return existing;
+        }
+      }
+      throw error;
+    }
 
     // The persisted schedule is the source of truth: link it to the
     // canonical reminder engine (creates Reminder + occurrences).
@@ -165,6 +266,15 @@ export class MedicationPlanService {
     }
 
     const schedule = this.normalizeSchedule(dto, plan);
+    const effectiveStart = dto.start_date
+      ? new Date(dto.start_date)
+      : new Date(plan.start_date);
+    const effectiveEnd = dto.end_date
+      ? new Date(dto.end_date)
+      : plan.end_date
+        ? new Date(plan.end_date)
+        : null;
+    this.assertPlanDateRange(effectiveStart, effectiveEnd);
     Object.assign(plan, schedule, {
       ...(dto.start_date ? { start_date: new Date(dto.start_date) } : {}),
       ...(dto.end_date ? { end_date: new Date(dto.end_date) } : {}),

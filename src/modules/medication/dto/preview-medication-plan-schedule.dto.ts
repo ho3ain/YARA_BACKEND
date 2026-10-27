@@ -14,6 +14,7 @@ import {
   Min,
 } from 'class-validator';
 import {
+  CYCLIC_PHASE_MAX_DAYS,
   MedicationIntervalUnit,
   MedicationPlanType,
   normalizeMedicationIntervalUnit,
@@ -90,20 +91,23 @@ export class PreviewMedicationPlanScheduleDto {
   time_of_day?: string[];
 
   @ApiProperty({
-    description: 'Cyclic medication days (1-29)',
+    description: `Cyclic medication days (1-${CYCLIC_PHASE_MAX_DAYS}; no fixed cycle total)`,
     required: false,
   })
   @IsOptional()
   @IsInt()
   @Min(1)
-  @Max(29)
+  @Max(CYCLIC_PHASE_MAX_DAYS)
   cycle_on_days?: number;
 
-  @ApiProperty({ description: 'Cyclic stop days (1-29)', required: false })
+  @ApiProperty({
+    description: `Cyclic stop days (1-${CYCLIC_PHASE_MAX_DAYS}; no fixed cycle total)`,
+    required: false,
+  })
   @IsOptional()
   @IsInt()
   @Min(1)
-  @Max(29)
+  @Max(CYCLIC_PHASE_MAX_DAYS)
   cycle_off_days?: number;
 
   @ApiProperty({
@@ -114,6 +118,15 @@ export class PreviewMedicationPlanScheduleDto {
   @IsOptional()
   @IsDateString()
   start_date?: string;
+
+  @ApiProperty({
+    description: 'Inclusive end date YYYY-MM-DD (patient local calendar date)',
+    example: '2026-09-10',
+    required: false,
+  })
+  @IsOptional()
+  @IsDateString()
+  end_date?: string;
 
   @ApiProperty({
     description: 'Dose per administration, e.g. 2 tablets',

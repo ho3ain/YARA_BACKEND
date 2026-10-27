@@ -158,6 +158,27 @@ describe('ReminderScheduleUtil.generateOccurrences (engine)', () => {
     ]);
   });
 
+  it('6b. monthly interval keeps the anchor day after a shorter month', () => {
+    const times = gen(
+      {
+        type: 'interval',
+        interval_count: 1,
+        interval_unit: 'month',
+        start_at: '2027-01-31T09:00:00',
+      },
+      '2027-01-01T00:00:00Z',
+      200,
+    );
+    expect(times.map((t) => localDate(t, TEHRAN))).toEqual([
+      '2027-01-31',
+      '2027-02-28', // clamped to February's last valid day
+      '2027-03-31', // anchor day restored; no cumulative drift to Mar 28
+      '2027-04-30',
+      '2027-05-31',
+      '2027-06-30',
+    ]);
+  });
+
   it('7. multiple times daily (3) at exactly the configured times', () => {
     const times = gen(
       {
@@ -289,6 +310,26 @@ describe('ReminderScheduleUtil.generateOccurrences (engine)', () => {
     expect(dates.includes('2026-09-16')).toBe(false);
   });
 
+  it('11b. cyclic 21 ON / 7 OFF repeats on a 28-day cycle', () => {
+    const times = gen(
+      {
+        type: 'cyclic',
+        cycle_on_days: 21,
+        cycle_off_days: 7,
+        times: ['08:00:00'],
+        start_at: '2026-09-01T00:00:00',
+      },
+      '2026-09-01T00:00:00Z',
+      30,
+    );
+    const dates = times.map((t) => localDate(t, TEHRAN));
+    expect(dates[0]).toBe('2026-09-01');
+    expect(dates[20]).toBe('2026-09-21');
+    expect(dates).not.toContain('2026-09-22');
+    expect(dates).not.toContain('2026-09-28');
+    expect(dates[21]).toBe('2026-09-29'); // day 29 starts the next ON phase
+  });
+
   it('15. no occurrence before the start date', () => {
     const times = gen(
       {
@@ -383,7 +424,18 @@ describe('validateReminderSchedule / normalizeReminderSchedule (validation)', ()
   const normalize = (cfg: Record<string, unknown>) =>
     normalizeReminderSchedule(cfg, new Date('2026-09-01T00:00:00Z'));
 
-  it('12. rejects cyclic where on+off !== 30 (20/11)', () => {
+  it('12. accepts independent cyclic phases (21/7 and 20/11 have no fixed total)', () => {
+    expect(() =>
+      validateReminderSchedule(
+        normalize({
+          type: 'cyclic',
+          cycle_on_days: 21,
+          cycle_off_days: 7,
+          times: ['09:00:00'],
+          start_at: '2026-09-01T00:00:00',
+        }),
+      ),
+    ).not.toThrow();
     expect(() =>
       validateReminderSchedule(
         normalize({
@@ -394,6 +446,15 @@ describe('validateReminderSchedule / normalizeReminderSchedule (validation)', ()
           start_at: '2026-09-01T00:00:00',
         }),
       ),
+    ).not.toThrow();
+    expect(() =>
+      normalize({
+        type: 'cyclic',
+        cycle_on_days: 3651,
+        cycle_off_days: 7,
+        times: ['09:00:00'],
+        start_at: '2026-09-01T00:00:00',
+      }),
     ).toThrow(BadRequestException);
   });
 
@@ -468,6 +529,24 @@ describe('validateReminderSchedule / normalizeReminderSchedule (validation)', ()
         start_at: '2026-09-01T00:00:00',
       }),
     ).toThrow(BadRequestException);
+  });
+
+  it('rejects malformed and duplicate daily times', () => {
+    expect(() =>
+      normalize({
+        type: 'multiple_times_daily',
+        times: ['08:00', '08:00:00'],
+        start_at: '2026-09-01T08:00:00',
+      }),
+    ).toThrow(/duplicate times/);
+    expect(() =>
+      normalize({
+        type: 'specific_days',
+        specific_days: ['1'],
+        times: ['25:00'],
+        start_at: '2026-09-01T00:00:00',
+      }),
+    ).toThrow(/strict HH:mm/);
   });
 
   it('rejects invalid weekday selections', () => {

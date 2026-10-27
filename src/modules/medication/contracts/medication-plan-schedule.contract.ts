@@ -29,12 +29,32 @@ export const MEDICATION_INTERVAL_LIMITS: Record<
   [MedicationIntervalUnit.MONTH]: { min: 1, max: 12 },
 };
 
-/** Cyclic mode is defined on a fixed 30-day cycle: on + off === 30. */
-export const CYCLIC_TOTAL_DAYS = 30;
+/**
+ * Cyclic mode has two independently configured phases. There is deliberately
+ * NO fixed cycle length such as 30 days: 21 ON + 7 OFF is a 28-day cycle.
+ * Each phase is still bounded to a finite, technically safe range.
+ */
+export const CYCLIC_PHASE_MAX_DAYS = 3650;
 
 /** MULTIPLE_TIMES_DAILY accepts between 3 and 10 administrations/day. */
 export const MULTIPLE_TIMES_DAILY_MIN = 3;
 export const MULTIPLE_TIMES_DAILY_MAX = 10;
+
+/** Shared upper bound for modes that accept a variable daily time list. */
+export const MAX_TIMES_PER_DAY = MULTIPLE_TIMES_DAILY_MAX;
+
+function canonicalTimeForDuplicateCheck(value: string): string {
+  return /^\d{2}:\d{2}$/.test(value) ? `${value}:00` : value;
+}
+
+function assertNoDuplicateTimes(times: string[]): void {
+  const canonical = times.map(canonicalTimeForDuplicateCheck);
+  if (new Set(canonical).size !== canonical.length) {
+    throw new BadRequestException(
+      'time_of_day must not contain duplicate times',
+    );
+  }
+}
 
 const WEEKDAY_ALIASES: Record<string, number> = {
   mon: 1,
@@ -51,9 +71,7 @@ const WEEKDAY_ALIASES: Record<string, number> = {
  * Monday=1 .. Sunday=7). Accepts '1'..'7', 'mon'..'sun' (case-insensitive).
  * Returns null when any value is invalid.
  */
-export function normalizeSpecificDays(
-  value: unknown,
-): string[] | null {
+export function normalizeSpecificDays(value: unknown): string[] | null {
   if (!Array.isArray(value) || value.length === 0) return null;
   const out: string[] = [];
   for (const v of value) {
@@ -126,6 +144,9 @@ export function validateMedicationSchedule(
   schedule: MedicationScheduleDefinition,
 ): void {
   const times = schedule.time_of_day ?? [];
+  if (schedule.plan_type !== MedicationPlanType.AS_NEEDED) {
+    assertNoDuplicateTimes(times);
+  }
 
   switch (schedule.plan_type) {
     case MedicationPlanType.ONCE_DAILY:
@@ -150,9 +171,14 @@ export function validateMedicationSchedule(
       return;
     case MedicationPlanType.SPECIFIC_DAYS: {
       const days = normalizeSpecificDays(schedule.specific_days);
-      if (!days || days.length < 1 || times.length < 1) {
+      if (
+        !days ||
+        days.length < 1 ||
+        times.length < 1 ||
+        times.length > MAX_TIMES_PER_DAY
+      ) {
         throw new BadRequestException(
-          'specific_days requires 1-7 valid weekdays and at least one time',
+          `specific_days requires 1-7 valid weekdays and 1-${MAX_TIMES_PER_DAY} times`,
         );
       }
       return;
@@ -177,6 +203,13 @@ export function validateMedicationSchedule(
           `interval_count must be between ${limits.min} and ${limits.max} for unit "${schedule.frequency_unit}"`,
         );
       }
+      // The first dose is the recurrence anchor. It must be explicit: the
+      // backend must never invent a medication time such as 08:00.
+      if (times.length !== 1) {
+        throw new BadRequestException(
+          'interval requires exactly one explicit time_of_day anchor',
+        );
+      }
       return;
     }
     case MedicationPlanType.CYCLIC: {
@@ -189,11 +222,13 @@ export function validateMedicationSchedule(
         !Number.isInteger(off) ||
         on < 1 ||
         off < 1 ||
-        on + off !== CYCLIC_TOTAL_DAYS ||
-        times.length < 1
+        on > CYCLIC_PHASE_MAX_DAYS ||
+        off > CYCLIC_PHASE_MAX_DAYS ||
+        times.length < 1 ||
+        times.length > MAX_TIMES_PER_DAY
       ) {
         throw new BadRequestException(
-          `cyclic requires cycle_on_days + cycle_off_days === ${CYCLIC_TOTAL_DAYS} and at least one time`,
+          `cyclic requires integer cycle_on_days and cycle_off_days between 1 and ${CYCLIC_PHASE_MAX_DAYS}, plus 1-${MAX_TIMES_PER_DAY} times`,
         );
       }
       return;

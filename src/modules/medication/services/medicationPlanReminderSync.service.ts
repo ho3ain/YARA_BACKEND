@@ -43,6 +43,12 @@ export class MedicationPlanReminderSyncService {
       : new Date().toISOString().slice(0, 10);
   }
 
+  private static planEndDate(plan: MedicationPlan): string | null {
+    return plan.end_date
+      ? new Date(plan.end_date).toISOString().slice(0, 10)
+      : null;
+  }
+
   /**
    * Create or update the linked Reminder for a saved medication plan and
    * (re)generate its occurrence horizon.
@@ -75,6 +81,7 @@ export class MedicationPlanReminderSyncService {
       cycle_on_days: plan.cycle_on_days ?? null,
       cycle_off_days: plan.cycle_off_days ?? null,
       start_date: MedicationPlanReminderSyncService.planStartDate(plan),
+      end_date: MedicationPlanReminderSyncService.planEndDate(plan),
       quantity_per_dose: plan.quantity_per_dose ?? null,
     });
 

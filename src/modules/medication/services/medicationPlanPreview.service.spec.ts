@@ -124,6 +124,26 @@ describe('MedicationPlanPreviewService (authoritative next-5 preview)', () => {
     expect(res.doses).toEqual([]);
   });
 
+  it('preview honors an inclusive end_date exactly like real generation', async () => {
+    const end = new Date(new Date(`${futureStart}T00:00:00Z`).getTime() + 86400000)
+      .toISOString()
+      .slice(0, 10);
+    const res = await service.preview(
+      'p1',
+      {
+        plan_type: MedicationPlanType.TWICE_DAILY,
+        time_of_day: ['09:00', '21:00'],
+        start_date: futureStart,
+        end_date: end,
+      },
+      5,
+    );
+    expect(res.doses).toHaveLength(4);
+    expect(new Set(res.doses.map((dose) => dose.local_date))).toEqual(
+      new Set([futureStart, end]),
+    );
+  });
+
   it('uses the patient timezone (no UTC fallback)', async () => {
     patientRepo.findOne.mockResolvedValueOnce({
       patient_id: 'p1',

@@ -72,16 +72,51 @@ describe('medication plan -> reminder schedule mapper', () => {
     expect(cfg.cycle_off_days).toBe(10);
   });
 
-  it('rejects CYCLIC 20/11 (on+off !== 30)', () => {
+  it('maps CYCLIC 21/7 without forcing a 30-day total', () => {
+    const cfg = buildMedicationReminderSchedule({
+      plan_type: MedicationPlanType.CYCLIC,
+      cycle_on_days: 21,
+      cycle_off_days: 7,
+      time_of_day: ['09:00'],
+      start_date: '2026-09-01',
+    });
+    expect(cfg.cycle_on_days).toBe(21);
+    expect(cfg.cycle_off_days).toBe(7);
+  });
+
+  it('maps an inclusive end_date to the end of that local day', () => {
+    const cfg = buildMedicationReminderSchedule({
+      plan_type: MedicationPlanType.ONCE_DAILY,
+      time_of_day: ['08:30'],
+      start_date: '2026-09-01',
+      end_date: '2026-09-03',
+    });
+    expect(cfg.end_at).toBe('2026-09-03T23:59:59');
     expect(() =>
       buildMedicationReminderSchedule({
-        plan_type: MedicationPlanType.CYCLIC,
-        cycle_on_days: 20,
-        cycle_off_days: 11,
-        time_of_day: ['09:00'],
+        plan_type: MedicationPlanType.ONCE_DAILY,
+        time_of_day: ['08:30'],
+        start_date: '2026-09-04',
+        end_date: '2026-09-03',
+      }),
+    ).toThrow(/end_date must not be before start_date/);
+  });
+
+  it('never invents an interval anchor or a scheduled start date', () => {
+    expect(() =>
+      buildMedicationReminderSchedule({
+        plan_type: MedicationPlanType.INTERVAL,
+        frequency_count: 8,
+        frequency_unit: MedicationIntervalUnit.HOUR,
         start_date: '2026-09-01',
       }),
-    ).toThrow(BadRequestException);
+    ).toThrow(/exactly one explicit time_of_day anchor/);
+    expect(() =>
+      buildMedicationReminderSchedule({
+        plan_type: MedicationPlanType.ONCE_DAILY,
+        time_of_day: ['09:00'],
+      }),
+    ).toThrow(/start_date is required/);
   });
 
   it('maps AS_NEEDED without any schedule fields', () => {
