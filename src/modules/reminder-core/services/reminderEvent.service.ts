@@ -26,6 +26,8 @@ export class ReminderEventService {
         reminder_id: reminder.reminder_id,
         entity_type: reminder.entity_type,
         entity_id: reminder.entity_id,
+        critical_reminder_enabled:
+          reminder.metadata?.critical_reminder_enabled === true,
       },
       occurrence: {
         occurrence_id: occurrence.occurrence_id,

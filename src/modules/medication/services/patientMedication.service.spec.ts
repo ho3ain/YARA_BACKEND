@@ -39,7 +39,11 @@ describe('PatientMedicationService', () => {
   let drugInteractionService: { checkInteractionsForNewMedication: jest.Mock };
   let adherenceAnalytics: { getPeriodSummary: jest.Mock };
   let medicationPlanRepo: MockRepository<MedicationPlan>;
-  let reminderSync: { cancelForPlan: jest.Mock; sync: jest.Mock };
+  let reminderSync: {
+    cancelForPlan: jest.Mock;
+    sync: jest.Mock;
+    syncMetadata: jest.Mock;
+  };
 
   const patientId = '11111111-1111-1111-1111-111111111111';
   const otherPatientId = '22222222-2222-2222-2222-222222222222';
@@ -57,6 +61,7 @@ describe('PatientMedicationService', () => {
     reminderSync = {
       cancelForPlan: jest.fn().mockResolvedValue(undefined),
       sync: jest.fn().mockResolvedValue('reminder-1'),
+      syncMetadata: jest.fn().mockResolvedValue(undefined),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -440,6 +445,78 @@ describe('PatientMedicationService', () => {
           dosage: '1000mg',
         } as any),
       ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('normalizes patient-entered intake advice (trim, empty -> null)', async () => {
+      const existing: any = {
+        patient_medication_id: patientMedicationId,
+        patient_id: patientId,
+        medication_id: medicationId,
+        is_active: true,
+        critical_reminder_enabled: false,
+        intake_advice: null,
+        updated_at: new Date('2026-09-01T00:00:00Z'),
+      };
+      patientMedicationRepo.findOne.mockResolvedValue(existing);
+      patientMedicationRepo.save.mockImplementation(async (e: any) => e);
+
+      const saved = await service.updatePatientMedication(
+        patientId,
+        patientMedicationId,
+        { intake_advice: '  همراه غذا  ' } as any,
+      );
+      expect(saved.intake_advice).toBe('همراه غذا');
+
+      const cleared = await service.updatePatientMedication(
+        patientId,
+        patientMedicationId,
+        { intake_advice: '   ' } as any,
+      );
+      expect(cleared.intake_advice).toBeNull();
+    });
+
+    it('a critical-only change syncs reminder metadata without regenerating occurrences', async () => {
+      const existing: any = {
+        patient_medication_id: patientMedicationId,
+        patient_id: patientId,
+        medication_id: medicationId,
+        is_active: true,
+        critical_reminder_enabled: false,
+        updated_at: new Date('2026-09-01T00:00:00Z'),
+      };
+      const plan: any = {
+        plan_id: 'plan-1',
+        patient_medication_id: patientMedicationId,
+      };
+      patientMedicationRepo.findOne.mockResolvedValue(existing);
+      patientMedicationRepo.save.mockImplementation(async (e: any) => e);
+      medicationPlanRepo.find.mockResolvedValue([plan]);
+
+      await service.updatePatientMedication(patientId, patientMedicationId, {
+        critical_reminder_enabled: true,
+      } as any);
+
+      expect(reminderSync.syncMetadata).toHaveBeenCalledWith(plan, true);
+      expect(reminderSync.sync).not.toHaveBeenCalled();
+      expect(reminderSync.cancelForPlan).not.toHaveBeenCalled();
+    });
+
+    it('rejects a stale expected_updated_at with 409 and does not save', async () => {
+      patientMedicationRepo.findOne.mockResolvedValue({
+        patient_medication_id: patientMedicationId,
+        patient_id: patientId,
+        medication_id: medicationId,
+        is_active: true,
+        updated_at: new Date('2026-09-02T00:00:00Z'),
+      } as any);
+
+      await expect(
+        service.updatePatientMedication(patientId, patientMedicationId, {
+          critical_reminder_enabled: true,
+          expected_updated_at: '2026-09-01T00:00:00Z',
+        } as any),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(patientMedicationRepo.save).not.toHaveBeenCalled();
     });
   });
 

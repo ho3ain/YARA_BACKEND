@@ -36,6 +36,7 @@ import { MedicationCategory } from '../../entities/medication/medication-categor
 import { PatientMedication } from '../../entities/medication/patient-medication.entity';
 import { MedicationPlan } from '../../entities/medication/medication-plan.entity';
 import { MedicationInventory } from '../../entities/medication/medication-inventory.entity';
+import { MedicationInventoryEvent } from '../../entities/medication/medication-inventory-event.entity';
 import { MedicationIntakeLog } from '../../entities/medication/medication-intake-log.entity';
 import { MedicationStreak } from '../../entities/medication/medication-streak.entity';
 import { DrugInteraction } from '../../entities/medication/drug-interaction.entity';
@@ -56,6 +57,7 @@ import { MedicationAdherenceModule } from '../medication-adherence/medicationAdh
       PatientMedication,
       MedicationPlan,
       MedicationInventory,
+      MedicationInventoryEvent,
       Patient,
       MedicationIntakeLog,
       MedicationStreak,

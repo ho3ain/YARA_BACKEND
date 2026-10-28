@@ -56,6 +56,7 @@ export class MedicationPlanReminderSyncService {
   async sync(
     plan: MedicationPlan,
     patientId: string,
+    criticalReminderEnabled = false,
   ): Promise<string | null> {
     validateDoseQuantity(plan.quantity_per_dose ?? null);
 
@@ -78,6 +79,8 @@ export class MedicationPlanReminderSyncService {
       frequency_unit: plan.frequency_unit ?? null,
       specific_days: plan.specific_days ?? null,
       time_of_day: plan.time_of_day ?? null,
+      weekend_days: plan.weekend_days ?? null,
+      weekend_time_of_day: plan.weekend_time_of_day ?? null,
       cycle_on_days: plan.cycle_on_days ?? null,
       cycle_off_days: plan.cycle_off_days ?? null,
       start_date: MedicationPlanReminderSyncService.planStartDate(plan),
@@ -90,8 +93,19 @@ export class MedicationPlanReminderSyncService {
       plan.plan_id,
     );
 
+    const metadata = {
+      quantity_per_dose: plan.quantity_per_dose ?? null,
+      critical_reminder_enabled: criticalReminderEnabled === true,
+    };
+
     if (existing) {
-      await this.reminderCore.resyncSchedule(existing, schedule, timezone);
+      await this.reminderCore.resyncSchedule(
+        existing,
+        schedule,
+        timezone,
+        new Date(),
+        metadata,
+      );
       return existing.reminder_id;
     }
 
@@ -101,11 +115,30 @@ export class MedicationPlanReminderSyncService {
       entity_id: plan.plan_id,
       schedule_config: { ...schedule } as Record<string, unknown>,
       timezone,
-      metadata: {
-        quantity_per_dose: plan.quantity_per_dose ?? null,
-      },
+      metadata,
     });
     return created.reminder_id;
+  }
+
+  /**
+   * Update only presentation metadata on the linked reminder. Critical
+   * reminder opt-in must affect future notifications without cancelling or
+   * regenerating a single medication occurrence.
+   */
+  async syncMetadata(
+    plan: MedicationPlan,
+    criticalReminderEnabled: boolean,
+  ): Promise<void> {
+    if (plan.plan_type === MedicationPlanType.AS_NEEDED) return;
+    const existing = await this.reminderCore.findActiveReminder(
+      ReminderEntityType.MEDICATION_PLAN,
+      plan.plan_id,
+    );
+    if (!existing) return;
+    await this.reminderCore.updateReminderMetadata(existing, {
+      quantity_per_dose: plan.quantity_per_dose ?? null,
+      critical_reminder_enabled: criticalReminderEnabled === true,
+    });
   }
 
   /** Cancel the linked reminder + future occurrences (plan deleted). */

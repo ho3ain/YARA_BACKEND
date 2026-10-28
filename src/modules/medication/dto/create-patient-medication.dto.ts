@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsBoolean, IsIn, IsOptional, IsString, IsUUID, ValidateIf } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, IsString, IsUUID, Length, ValidateIf } from 'class-validator';
 
 export class CreatePatientMedicationDto {
   @ApiProperty({
@@ -67,5 +67,28 @@ export class CreatePatientMedicationDto {
   @ValidateIf(o => o.condition_state === 'OTHER')
   @IsString()
   condition_custom?: string;
+
+  @ApiProperty({
+    description:
+      'Patient-entered intake advice for this medication. Null clears it; the server never generates medical advice.',
+    required: false,
+    nullable: true,
+    maxLength: 2000,
+  })
+  @IsOptional()
+  @ValidateIf((o) => o.intake_advice !== null)
+  @IsString()
+  @Length(0, 2000)
+  intake_advice?: string | null;
+
+  @ApiProperty({
+    description:
+      'Opt this medication into the high-importance critical reminder presentation. This does not bypass OS notification permissions or device policies.',
+    required: false,
+    default: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  critical_reminder_enabled?: boolean;
 }
 

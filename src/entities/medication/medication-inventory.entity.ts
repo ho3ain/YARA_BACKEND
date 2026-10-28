@@ -60,6 +60,14 @@ export class MedicationInventory {
   @Column({ type: 'boolean', default: false })
   refill_in_progress: boolean;
 
+  /**
+   * Whether crossing refill_threshold may create the low-stock reminder.
+   * Existing rows migrate to true because that was the previous behaviour;
+   * inventory tracking itself remains available when this is false.
+   */
+  @Column({ type: 'boolean', default: true })
+  refill_reminder_enabled: boolean;
+
   @CreateDateColumn({ type: 'timestamptz' })
   created_at: Date;
 

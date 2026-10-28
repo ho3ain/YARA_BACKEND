@@ -193,7 +193,7 @@ describe('MedicationPlanService', () => {
       expect(createArg.expected_at).toBeNull();
 
       expect(planRepo.save).toHaveBeenCalled();
-      expect(reminderSync.sync).toHaveBeenCalledWith(saved, patientId);
+      expect(reminderSync.sync).toHaveBeenCalledWith(saved, patientId, false);
       expect(result.plan_id).toBe(planId);
     });
 
@@ -215,7 +215,7 @@ describe('MedicationPlanService', () => {
       });
       expect(result).toBe(existing);
       expect(planRepo.save).not.toHaveBeenCalled();
-      expect(reminderSync.sync).toHaveBeenCalledWith(existing, patientId);
+      expect(reminderSync.sync).toHaveBeenCalledWith(existing, patientId, false);
     });
 
     it('rejects a client_id already attached to another patient medication', async () => {
@@ -293,7 +293,7 @@ describe('MedicationPlanService', () => {
         where: { plan_id: planId },
       });
       expect(result.time_of_day).toEqual(['09:00']);
-      expect(reminderSync.sync).toHaveBeenCalledWith(result, patientId);
+      expect(reminderSync.sync).toHaveBeenCalledWith(result, patientId, false);
     });
 
     it('should validate ownership of a reassigned patient_medication_id', async () => {
@@ -354,6 +354,79 @@ describe('MedicationPlanService', () => {
         } as any),
       ).rejects.toBeInstanceOf(NotFoundException);
 
+      expect(planRepo.save).not.toHaveBeenCalled();
+      expect(reminderSync.sync).not.toHaveBeenCalled();
+    });
+
+    it('persists configured weekend days/times and passes the critical context to reminder sync', async () => {
+      patientMedicationService.getPatientMedicationOrFail.mockResolvedValue({
+        patient_medication_id: patientMedicationId,
+        patient_id: patientId,
+        is_active: true,
+        critical_reminder_enabled: true,
+      });
+      planRepo.findOne.mockResolvedValue(buildPlan());
+      planRepo.save.mockImplementation(async (e: any) => e);
+
+      const result = await service.updateMedicationPlan(patientId, planId, {
+        plan_type: MedicationPlanType.ONCE_DAILY,
+        time_of_day: ['08:00'],
+        weekend_days: ['5', '6'],
+        weekend_time_of_day: ['10:00'],
+      } as any);
+
+      expect(result.weekend_days).toEqual(['5', '6']);
+      expect(result.weekend_time_of_day).toEqual(['10:00']);
+      expect(reminderSync.sync).toHaveBeenCalledWith(result, patientId, true);
+    });
+
+    it('explicit end_date: null clears a previously bounded plan', async () => {
+      planRepo.findOne.mockResolvedValue(
+        buildPlan({ end_date: new Date('2026-12-31T00:00:00Z') }),
+      );
+      planRepo.save.mockImplementation(async (e: any) => e);
+
+      const result = await service.updateMedicationPlan(patientId, planId, {
+        plan_type: MedicationPlanType.ONCE_DAILY,
+        time_of_day: ['08:00'],
+        end_date: null,
+      } as any);
+
+      expect(result.end_date).toBeNull();
+    });
+
+    it('switching to an interval plan clears an inherited weekend override', async () => {
+      planRepo.findOne.mockResolvedValue(
+        buildPlan({
+          weekend_days: ['5'],
+          weekend_time_of_day: ['10:00'],
+        }),
+      );
+      planRepo.save.mockImplementation(async (e: any) => e);
+
+      const result = await service.updateMedicationPlan(patientId, planId, {
+        plan_type: MedicationPlanType.INTERVAL,
+        frequency_count: 8,
+        frequency_unit: 'hour',
+        time_of_day: ['08:00'],
+      } as any);
+
+      expect(result.weekend_days).toBeNull();
+      expect(result.weekend_time_of_day).toBeNull();
+    });
+
+    it('rejects a stale expected_updated_at with 409 and does not save or sync', async () => {
+      planRepo.findOne.mockResolvedValue(
+        buildPlan({ updated_at: new Date('2026-09-02T00:00:00Z') }),
+      );
+
+      await expect(
+        service.updateMedicationPlan(patientId, planId, {
+          plan_type: MedicationPlanType.ONCE_DAILY,
+          time_of_day: ['08:00'],
+          expected_updated_at: '2026-09-01T00:00:00Z',
+        } as any),
+      ).rejects.toBeInstanceOf(ConflictException);
       expect(planRepo.save).not.toHaveBeenCalled();
       expect(reminderSync.sync).not.toHaveBeenCalled();
     });

@@ -91,6 +91,28 @@ export class PreviewMedicationPlanScheduleDto {
   time_of_day?: string[];
 
   @ApiProperty({
+    description: "Patient-configured weekend weekdays as ISO numbers '1'..'7'",
+    required: false,
+    type: [String],
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  weekend_days?: string[];
+
+  @ApiProperty({
+    description: 'Wall-clock times used on weekend_days, strict HH:mm',
+    example: ['10:00'],
+    required: false,
+    type: [String],
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  @Matches(/^([01]\d|2[0-3]):([0-5]\d)$/, { each: true })
+  weekend_time_of_day?: string[];
+
+  @ApiProperty({
     description: `Cyclic medication days (1-${CYCLIC_PHASE_MAX_DAYS}; no fixed cycle total)`,
     required: false,
   })

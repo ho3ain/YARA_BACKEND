@@ -116,11 +116,15 @@ export class ReminderCoreService {
     scheduleInput: ReminderScheduleConfig | Record<string, unknown>,
     timezone: string,
     now = new Date(),
+    metadata?: Record<string, unknown>,
   ): Promise<Reminder> {
     reminder.schedule_config = ReminderScheduleUtil.normalize(
       scheduleInput as Record<string, unknown>,
       now,
     );
+    if (metadata) {
+      reminder.metadata = { ...(reminder.metadata ?? {}), ...metadata };
+    }
     reminder.timezone = timezone;
     reminder.next_trigger_at = ReminderScheduleUtil.calculateNextTrigger(
       reminder.schedule_config,
@@ -137,6 +141,15 @@ export class ReminderCoreService {
       );
     }
     return saved;
+  }
+
+  /** Merge presentation metadata without touching schedule or occurrences. */
+  async updateReminderMetadata(
+    reminder: Reminder,
+    metadata: Record<string, unknown>,
+  ): Promise<Reminder> {
+    reminder.metadata = { ...(reminder.metadata ?? {}), ...metadata };
+    return this.reminderRepo.save(reminder);
   }
 
   async createReminder(dto: CreateReminderDto): Promise<Reminder> {

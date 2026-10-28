@@ -61,6 +61,9 @@ describe('MedicationPlanService (schedule + reminder sync wiring)', () => {
         time_of_day: ['08:00'],
       }),
       'p1',
+      // Per-medication critical-reminder opt-in travels with the sync; a
+      // plan whose patient-medication has not opted in passes `false`.
+      false,
     );
   });
 

@@ -103,11 +103,57 @@ export interface ReminderScheduleConfig {
   end_at?: string;
   at?: string;
   times?: string[];
+  weekend_days?: string[];
+  weekend_times?: string[];
   interval_count?: number;
   interval_unit?: ReminderIntervalUnit;
   specific_days?: string[];
   cycle_on_days?: number;
   cycle_off_days?: number;
+}
+
+const WEEKEND_SUPPORTED_TYPES = new Set<ReminderScheduleType>([
+  ReminderScheduleType.ONCE_DAILY,
+  ReminderScheduleType.MULTIPLE_TIMES_DAILY,
+  ReminderScheduleType.SPECIFIC_DAYS,
+  ReminderScheduleType.CYCLIC,
+]);
+
+function assertValidWeekendOverride(schedule: ReminderScheduleConfig): void {
+  const hasDays = !!schedule.weekend_days?.length;
+  const hasTimes = !!schedule.weekend_times?.length;
+  if (!hasDays && !hasTimes) return;
+  if (hasDays !== hasTimes) {
+    throw new BadRequestException(
+      'weekend_days and weekend_times must be provided together',
+    );
+  }
+  if (!WEEKEND_SUPPORTED_TYPES.has(schedule.type)) {
+    throw new BadRequestException(
+      `weekend times are not supported for ${schedule.type} reminders`,
+    );
+  }
+  const days = normalizeSpecificDays(schedule.weekend_days);
+  if (!days || days.length < 1 || days.length > 7) {
+    throw new BadRequestException(
+      'weekend_days must contain 1-7 valid ISO weekdays',
+    );
+  }
+  const times = schedule.weekend_times ?? [];
+  if (times.length < 1 || times.length > MULTIPLE_TIMES_DAILY_MAX) {
+    throw new BadRequestException(
+      `weekend_times must contain 1-${MULTIPLE_TIMES_DAILY_MAX} times`,
+    );
+  }
+  assertValidUniqueTimes(times);
+  if (schedule.type === ReminderScheduleType.SPECIFIC_DAYS) {
+    const specific = new Set(normalizeSpecificDays(schedule.specific_days) ?? []);
+    if (!days.some((day) => specific.has(day))) {
+      throw new BadRequestException(
+        'weekend_days must overlap specific_days for a specific_days reminder',
+      );
+    }
+  }
 }
 
 export function normalizeReminderSchedule(
@@ -135,6 +181,14 @@ export function normalizeReminderSchedule(
     : legacyTime
       ? [legacyTime]
       : [];
+  const rawWeekendTimesSource = Array.isArray(input.weekend_times)
+    ? input.weekend_times
+    : Array.isArray(input.weekend_time_of_day)
+      ? input.weekend_time_of_day
+      : [];
+  const rawWeekendTimes = rawWeekendTimesSource.filter(
+    (value): value is string => typeof value === 'string',
+  );
 
   let type: ReminderScheduleType | null = null;
   if (rawType === 'daily' || rawType === 'once_daily') {
@@ -193,6 +247,11 @@ export function normalizeReminderSchedule(
           ? now.toISOString()
           : undefined,
     times: rawTimes,
+    weekend_days:
+      normalizeSpecificDays(
+        Array.isArray(input.weekend_days) ? input.weekend_days : undefined,
+      ) ?? undefined,
+    weekend_times: rawWeekendTimes.length ? rawWeekendTimes : undefined,
     interval_count: intervalCount || undefined,
     interval_unit: Object.values(ReminderIntervalUnit).includes(
       intervalUnit as ReminderIntervalUnit,
@@ -212,6 +271,10 @@ export function normalizeReminderSchedule(
     cycle_off_days:
       Number(input.cycle_off_days ?? input.off_days ?? 0) || undefined,
   };
+
+  // Reject an explicitly supplied weekend override on a type that cannot
+  // honour it instead of silently dropping it during cleanup below.
+  assertValidWeekendOverride(schedule);
 
   // A normalized schedule carries only the fields its selected type uses.
   // This prevents stale values from a prior mode (or an over-broad client
@@ -246,6 +309,7 @@ export function normalizeReminderSchedule(
 export function validateReminderSchedule(
   schedule: ReminderScheduleConfig,
 ): void {
+  assertValidWeekendOverride(schedule);
   const times = schedule.times ?? [];
   switch (schedule.type) {
     case ReminderScheduleType.ONCE_DAILY:

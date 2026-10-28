@@ -3,7 +3,10 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Patient } from '../../../entities/user-profiles/patient.entity';
-import { NotificationType } from '../../../entities/notification/notification.entity';
+import {
+  NotificationPriority,
+  NotificationType,
+} from '../../../entities/notification/notification.entity';
 import { NotificationChannel } from '../../notification/enums/notification-channel.enum';
 import { NotificationCreatorService } from '../../notification/services/notificationCreator.service';
 import { ReminderEntityType } from '../enums/reminder-entity-type.enum';
@@ -46,6 +49,12 @@ export class MedicationReminderListener {
       custom_subject: renderMessage(null, 'notification.reminder.push.subject'),
       custom_body: renderMessage(null, 'notification.reminder.push.body'),
       channels: [NotificationChannel.IN_APP, NotificationChannel.PUSH],
+      // HIGH (not URGENT): the user's critical opt-in raises presentation
+      // priority, but it must not pretend to bypass channel or OS policies.
+      priority:
+        payload.reminder.critical_reminder_enabled === true
+          ? NotificationPriority.HIGH
+          : NotificationPriority.MEDIUM,
       type: NotificationType.REMINDER,
       medication_plan_id: payload.entityId,
       reminder_id: payload.reminderId,
@@ -54,6 +63,8 @@ export class MedicationReminderListener {
         entity_type: 'medication',
         reminder_id: payload.reminderId,
         occurrence_id: payload.occurrence.occurrence_id,
+        critical_reminder_enabled:
+          payload.reminder.critical_reminder_enabled === true,
         deep_link: `salamat://today/reminder/${payload.occurrence.occurrence_id}`,
         event_version: payload.version,
       },

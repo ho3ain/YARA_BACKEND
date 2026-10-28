@@ -88,6 +88,49 @@ export class PatientMedicationService {
     }
   }
 
+  private async syncLinkedPlanReminderMetadata(
+    medication: PatientMedication,
+  ): Promise<void> {
+    if (
+      !this.medicationPlanRepo ||
+      !this.reminderSync ||
+      typeof this.reminderSync.syncMetadata !== 'function'
+    ) {
+      return;
+    }
+    const plans = await this.medicationPlanRepo.find({
+      where: { patient_medication_id: medication.patient_medication_id },
+    });
+    for (const plan of plans) {
+      await this.reminderSync.syncMetadata(
+        plan,
+        medication.critical_reminder_enabled === true,
+      );
+    }
+  }
+
+  private assertExpectedUpdatedAt(
+    entity: PatientMedication,
+    expectedUpdatedAt?: string,
+  ): void {
+    if (!expectedUpdatedAt) return;
+    const expected = Date.parse(expectedUpdatedAt);
+    const actual = new Date(entity.updated_at).getTime();
+    if (!Number.isFinite(expected) || expected !== actual) {
+      throw new ConflictException(
+        'Patient medication changed on the server since it was last read',
+      );
+    }
+  }
+
+  private normalizeIntakeAdvice(
+    value: string | null | undefined,
+  ): string | null {
+    if (value === undefined || value === null) return null;
+    const trimmed = value.trim();
+    return trimmed ? trimmed : null;
+  }
+
   private isClientIdUniqueViolation(error: unknown): boolean {
     return (
       typeof error === 'object' &&
@@ -234,6 +277,8 @@ export class PatientMedicationService {
       condition_state: dto.condition_state || 'CATALOG',
       condition_id: dto.condition_id || null,
       condition_custom: dto.condition_custom || null,
+      intake_advice: this.normalizeIntakeAdvice(dto.intake_advice),
+      critical_reminder_enabled: dto.critical_reminder_enabled ?? false,
     });
 
     let saved: PatientMedication;
@@ -267,7 +312,9 @@ export class PatientMedicationService {
       patientId,
       patientMedicationId,
     );
+    this.assertExpectedUpdatedAt(entity, dto.expected_updated_at);
     const wasActive = entity.is_active;
+    const previousCritical = entity.critical_reminder_enabled === true;
 
     if (
       dto.medication_id !== undefined &&
@@ -320,6 +367,12 @@ export class PatientMedicationService {
     if (dto.condition_custom !== undefined) {
       entity.condition_custom = dto.condition_custom || null;
     }
+    if (dto.intake_advice !== undefined) {
+      entity.intake_advice = this.normalizeIntakeAdvice(dto.intake_advice);
+    }
+    if (dto.critical_reminder_enabled !== undefined) {
+      entity.critical_reminder_enabled = dto.critical_reminder_enabled;
+    }
 
     if (dto.is_active !== undefined) {
       if (dto.is_active === true) {
@@ -365,6 +418,13 @@ export class PatientMedicationService {
       await this.cancelLinkedPlanReminders(patientMedicationId);
     } else if (dto.is_active === true && !wasActive) {
       await this.resyncLinkedPlanReminders(patientId, patientMedicationId);
+    } else if (
+      saved.is_active &&
+      previousCritical !== (saved.critical_reminder_enabled === true)
+    ) {
+      // A presentation-only preference must update future notifications
+      // without cancelling/regenerating the medication occurrences.
+      await this.syncLinkedPlanReminderMetadata(saved);
     }
     return saved;
   }

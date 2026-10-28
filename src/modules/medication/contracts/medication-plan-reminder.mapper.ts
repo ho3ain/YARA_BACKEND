@@ -79,6 +79,8 @@ export function buildMedicationReminderSchedule(
     frequency_unit: input.frequency_unit ?? null,
     specific_days: input.specific_days ?? null,
     time_of_day: input.time_of_day ?? null,
+    weekend_days: input.weekend_days ?? null,
+    weekend_time_of_day: input.weekend_time_of_day ?? null,
     cycle_on_days: input.cycle_on_days ?? null,
     cycle_off_days: input.cycle_off_days ?? null,
   };
@@ -90,8 +92,14 @@ export function buildMedicationReminderSchedule(
   if (schedule.specific_days) {
     schedule.specific_days = normalizeSpecificDays(schedule.specific_days);
   }
+  if (schedule.weekend_days) {
+    schedule.weekend_days = normalizeSpecificDays(schedule.weekend_days);
+  }
 
   const times = (schedule.time_of_day ?? []).map(normalizeTimeOfDay).sort();
+  const weekendTimes = (schedule.weekend_time_of_day ?? [])
+    .map(normalizeTimeOfDay)
+    .sort();
   const startDate = input.start_date
     ? input.start_date.slice(0, 10)
     : undefined;
@@ -120,6 +128,12 @@ export function buildMedicationReminderSchedule(
 
   const base: ReminderScheduleConfig = {
     type: typeMap[schedule.plan_type],
+    ...(schedule.weekend_days?.length && weekendTimes.length
+      ? {
+          weekend_days: schedule.weekend_days,
+          weekend_times: weekendTimes,
+        }
+      : {}),
     // MedicationPlan.end_date is a calendar date and includes doses on
     // that entire local day. End the reminder config at that day's final
     // second instead of treating the date as local midnight.
@@ -131,12 +145,19 @@ export function buildMedicationReminderSchedule(
   switch (schedule.plan_type) {
     case MedicationPlanType.ONCE_DAILY:
       base.times = times;
-      base.start_at = `${startDate}T${times[0]}`;
+      // A weekend override may place the first dose earlier than the regular
+      // first time. Anchoring those plans at local midnight keeps the start
+      // date inclusive without inventing any additional dose.
+      base.start_at = weekendTimes.length
+        ? `${startDate}T00:00:00`
+        : `${startDate}T${times[0]}`;
       break;
     case MedicationPlanType.TWICE_DAILY:
     case MedicationPlanType.MULTIPLE_TIMES_DAILY:
       base.times = times;
-      base.start_at = `${startDate}T${times[0]}`;
+      base.start_at = weekendTimes.length
+        ? `${startDate}T00:00:00`
+        : `${startDate}T${times[0]}`;
       break;
     case MedicationPlanType.INTERVAL:
       // The first occurrence is anchored at the start date + the initial

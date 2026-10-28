@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsUUID, IsInt, IsOptional, Min } from 'class-validator';
+import { IsBoolean, IsUUID, IsInt, IsOptional, Min } from 'class-validator';
 
 export class CreateMedicationInventoryDto {
   @ApiProperty({
@@ -39,4 +39,14 @@ export class CreateMedicationInventoryDto {
   @IsOptional()
   @IsInt()
   refill_threshold?: number;
+
+  @ApiProperty({
+    description:
+      'Whether reaching refill_threshold may create a low-stock reminder. Defaults to true for backwards compatibility.',
+    required: false,
+    default: true,
+  })
+  @IsOptional()
+  @IsBoolean()
+  refill_reminder_enabled?: boolean;
 }

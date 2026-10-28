@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsBoolean, IsIn, IsOptional, IsString, IsUUID } from 'class-validator';
+import { IsBoolean, IsDateString, IsIn, IsOptional, IsString, IsUUID, Length, ValidateIf } from 'class-validator';
 
 export class UpdatePatientMedicationDto {
   @ApiProperty({
@@ -55,5 +55,37 @@ export class UpdatePatientMedicationDto {
   @IsOptional()
   @IsString()
   condition_custom?: string;
+
+  @ApiProperty({
+    description:
+      'Patient-entered intake advice for this medication. Null clears it; the server never generates medical advice.',
+    required: false,
+    nullable: true,
+    maxLength: 2000,
+  })
+  @IsOptional()
+  @ValidateIf((o) => o.intake_advice !== null)
+  @IsString()
+  @Length(0, 2000)
+  intake_advice?: string | null;
+
+  @ApiProperty({
+    description:
+      'Opt this medication into the high-importance critical reminder presentation. This does not bypass OS notification permissions or device policies.',
+    required: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  critical_reminder_enabled?: boolean;
+
+  @ApiProperty({
+    description:
+      'Optimistic concurrency guard: the updated_at value the client last saw. A stale value is rejected with 409 instead of overwriting a newer server version.',
+    required: false,
+    format: 'date-time',
+  })
+  @IsOptional()
+  @IsDateString()
+  expected_updated_at?: string;
 }
 

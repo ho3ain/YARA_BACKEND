@@ -136,8 +136,63 @@ export interface MedicationScheduleDefinition {
   frequency_unit?: MedicationIntervalUnit | null;
   specific_days?: string[] | null;
   time_of_day?: string[] | null;
+  weekend_days?: string[] | null;
+  weekend_time_of_day?: string[] | null;
   cycle_on_days?: number | null;
   cycle_off_days?: number | null;
+}
+
+const WEEKEND_SUPPORTED_PLAN_TYPES = new Set<MedicationPlanType>([
+  MedicationPlanType.ONCE_DAILY,
+  MedicationPlanType.TWICE_DAILY,
+  MedicationPlanType.MULTIPLE_TIMES_DAILY,
+  MedicationPlanType.SPECIFIC_DAYS,
+  MedicationPlanType.CYCLIC,
+]);
+
+/**
+ * Weekend times are an explicit replacement time list for explicitly
+ * configured weekend weekdays. They are intentionally unsupported for
+ * INTERVAL (replacing a wall-clock time would break the elapsed/anchored
+ * interval) and AS_NEEDED (which has no scheduled occurrences).
+ */
+export function assertValidWeekendOverride(
+  schedule: MedicationScheduleDefinition,
+): void {
+  const hasDays = !!schedule.weekend_days?.length;
+  const hasTimes = !!schedule.weekend_time_of_day?.length;
+  if (!hasDays && !hasTimes) return;
+  if (hasDays !== hasTimes) {
+    throw new BadRequestException(
+      'weekend_days and weekend_time_of_day must be provided together',
+    );
+  }
+  if (!WEEKEND_SUPPORTED_PLAN_TYPES.has(schedule.plan_type)) {
+    throw new BadRequestException(
+      `weekend times are not supported for ${schedule.plan_type} plans`,
+    );
+  }
+  const days = normalizeSpecificDays(schedule.weekend_days);
+  if (!days || days.length < 1 || days.length > 7) {
+    throw new BadRequestException(
+      'weekend_days must contain 1-7 valid ISO weekdays',
+    );
+  }
+  const times = schedule.weekend_time_of_day ?? [];
+  if (times.length < 1 || times.length > MAX_TIMES_PER_DAY) {
+    throw new BadRequestException(
+      `weekend_time_of_day must contain 1-${MAX_TIMES_PER_DAY} times`,
+    );
+  }
+  assertNoDuplicateTimes(times);
+  if (schedule.plan_type === MedicationPlanType.SPECIFIC_DAYS) {
+    const specific = new Set(normalizeSpecificDays(schedule.specific_days) ?? []);
+    if (!days.some((day) => specific.has(day))) {
+      throw new BadRequestException(
+        'weekend_days must overlap specific_days for a specific_days plan',
+      );
+    }
+  }
 }
 
 export function validateMedicationSchedule(
@@ -147,6 +202,7 @@ export function validateMedicationSchedule(
   if (schedule.plan_type !== MedicationPlanType.AS_NEEDED) {
     assertNoDuplicateTimes(times);
   }
+  assertValidWeekendOverride(schedule);
 
   switch (schedule.plan_type) {
     case MedicationPlanType.ONCE_DAILY:

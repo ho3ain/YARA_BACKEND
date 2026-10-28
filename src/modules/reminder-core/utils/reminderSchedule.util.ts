@@ -100,6 +100,10 @@ export class ReminderScheduleUtil {
     }
 
     const times = schedule.times ?? [];
+    const weekendTimes = schedule.weekend_times ?? [];
+    const weekendWeekdays = new Set(
+      (normalizeSpecificDays(schedule.weekend_days) ?? []).map(Number),
+    );
     const allowedWeekdays = new Set(
       (normalizeSpecificDays(schedule.specific_days) ?? []).map(Number),
     );
@@ -119,7 +123,11 @@ export class ReminderScheduleUtil {
         active = ((elapsed % length) + length) % length < on;
       }
       if (active) {
-        for (const time of times) {
+        const dayTimes =
+          weekendTimes.length && weekendWeekdays.has(day.weekday)
+            ? weekendTimes
+            : times;
+        for (const time of dayTimes) {
           const occurrence = applyTime(day, time);
           if (occurrence >= effectiveFrom && occurrence <= effectiveTo) {
             results.push(occurrence.toUTC().toJSDate());

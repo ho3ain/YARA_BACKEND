@@ -67,6 +67,8 @@ export class MedicationPlanPreviewService {
       frequency_unit: dto.frequency_unit ?? null,
       specific_days: dto.specific_days ?? null,
       time_of_day: dto.time_of_day ?? null,
+      weekend_days: dto.weekend_days ?? null,
+      weekend_time_of_day: dto.weekend_time_of_day ?? null,
       cycle_on_days: dto.cycle_on_days ?? null,
       cycle_off_days: dto.cycle_off_days ?? null,
       start_date: dto.start_date ? dto.start_date.slice(0, 10) : undefined,

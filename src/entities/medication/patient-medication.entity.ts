@@ -62,6 +62,22 @@ export class PatientMedication {
   @Column({ type: 'boolean', default: true, name: 'is_active' })
   is_active: boolean;
 
+  /**
+   * Patient-entered administration advice for this medication (for example,
+   * the exact wording supplied by their prescriber or pharmacist). It is a
+   * display note owned by the patient medication, never generated advice.
+   */
+  @Column({ type: 'text', nullable: true, name: 'intake_advice' })
+  intake_advice: string | null;
+
+  /** Per-medication opt-in to the high-importance reminder presentation. */
+  @Column({
+    type: 'boolean',
+    default: false,
+    name: 'critical_reminder_enabled',
+  })
+  critical_reminder_enabled: boolean;
+
   @CreateDateColumn({ type: 'timestamptz', name: 'created_at' })
   created_at: Date;
 

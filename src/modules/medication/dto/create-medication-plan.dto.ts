@@ -61,14 +61,16 @@ export class CreateMedicationPlanDto {
   start_date?: string;
 
   @ApiProperty({
-    description: 'Plan end date (ISO-8601 date string)',
+    description:
+      'Plan end date (ISO-8601 date string). On update, null explicitly clears a previously bounded plan.',
     example: '2026-07-15',
     required: false,
+    nullable: true,
     format: 'date',
   })
   @IsOptional()
   @IsDateString()
-  end_date?: string;
+  end_date?: string | null;
 
   @ApiProperty({
     description: 'Type of medication plan schedule',
@@ -123,6 +125,32 @@ export class CreateMedicationPlanDto {
   @IsArray()
   @IsString({ each: true })
   time_of_day?: string[];
+
+  @ApiProperty({
+    description:
+      'Patient-configured weekend weekdays as ISO strings 1..7. Must be sent with weekend_time_of_day; null clears the override on update.',
+    example: ['5'],
+    required: false,
+    nullable: true,
+    type: [String],
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  weekend_days?: string[] | null;
+
+  @ApiProperty({
+    description:
+      'Explicit HH:mm times used instead of time_of_day on weekend_days. Supported for daily, specific-days and cyclic plans; rejected for interval and as-needed plans.',
+    example: ['10:00'],
+    required: false,
+    nullable: true,
+    type: [String],
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  weekend_time_of_day?: string[] | null;
 
   @ApiProperty({
     description:

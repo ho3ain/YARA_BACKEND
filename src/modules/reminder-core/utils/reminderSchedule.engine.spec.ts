@@ -403,6 +403,49 @@ describe('ReminderScheduleUtil.generateOccurrences (engine)', () => {
     expect(nov2.toISOString()).toBe('2026-11-02T13:30:00.000Z');
   });
 
+  it('20. weekend override replaces times only on configured weekend days', () => {
+    // 2026-09-01 is a Tuesday; Friday=5 (09-04) and Saturday=6 (09-05).
+    const times = gen(
+      {
+        type: 'once_daily',
+        times: ['08:00:00'],
+        weekend_days: ['5', '6'],
+        weekend_times: ['10:00:00', '22:00:00'],
+        start_at: '2026-09-01T08:00:00',
+      },
+      '2026-09-01T00:00:00Z',
+      7,
+    );
+    const byDay = new Map<string, string[]>();
+    for (const t of times) {
+      const day = localDate(t, TEHRAN);
+      byDay.set(day, [...(byDay.get(day) ?? []), localTime(t, TEHRAN)]);
+    }
+    expect(byDay.get('2026-09-01')).toEqual(['08:00:00']);
+    expect(byDay.get('2026-09-03')).toEqual(['08:00:00']);
+    expect(byDay.get('2026-09-04')).toEqual(['10:00:00', '22:00:00']);
+    expect(byDay.get('2026-09-05')).toEqual(['10:00:00', '22:00:00']);
+    expect(byDay.get('2026-09-06')).toEqual(['08:00:00']);
+    expect(byDay.get('2026-09-07')).toEqual(['08:00:00']);
+  });
+
+  it('21. a plan starting on a configured weekend day uses weekend times from day one', () => {
+    const times = gen(
+      {
+        type: 'once_daily',
+        times: ['08:00:00'],
+        weekend_days: ['5'],
+        weekend_times: ['11:00:00'],
+        start_at: '2026-09-04T08:00:00',
+      },
+      '2026-09-04T00:00:00Z',
+      2,
+    );
+    expect(localDate(times[0], TEHRAN)).toBe('2026-09-04');
+    expect(localTime(times[0], TEHRAN)).toBe('11:00:00');
+    expect(localTime(times[1], TEHRAN)).toBe('08:00:00');
+  });
+
   it('19. repeated generation is deterministic (idempotent computation)', () => {
     const cfg = {
       type: 'multiple_times_daily',
@@ -574,5 +617,58 @@ describe('validateReminderSchedule / normalizeReminderSchedule (validation)', ()
       start_at: '2026-09-01T00:00:00',
     });
     expect(ok.specific_days).toEqual(['1', '5']);
+  });
+
+  it('rejects weekend times on interval and as-needed schedules', () => {
+    expect(() =>
+      normalize({
+        type: 'interval',
+        frequency_count: 8,
+        frequency_unit: 'hour',
+        times: ['08:00:00'],
+        weekend_days: ['5'],
+        weekend_times: ['10:00:00'],
+        start_at: '2026-09-01T08:00:00',
+      }),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      normalize({
+        type: 'as_needed',
+        weekend_days: ['5'],
+        weekend_times: ['10:00:00'],
+        start_at: '2026-09-01T08:00:00',
+      }),
+    ).toThrow(BadRequestException);
+  });
+
+  it('requires weekend days and times together and overlapping specific days', () => {
+    expect(() =>
+      normalize({
+        type: 'once_daily',
+        times: ['08:00:00'],
+        weekend_days: ['5'],
+        start_at: '2026-09-01T08:00:00',
+      }),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      normalize({
+        type: 'specific_days',
+        specific_days: ['1'],
+        times: ['08:00:00'],
+        weekend_days: ['5'],
+        weekend_times: ['10:00:00'],
+        start_at: '2026-09-01T08:00:00',
+      }),
+    ).toThrow(BadRequestException);
+    const ok = normalize({
+      type: 'specific_days',
+      specific_days: ['1', '5'],
+      times: ['08:00:00'],
+      weekend_days: ['5'],
+      weekend_time_of_day: ['10:00'],
+      start_at: '2026-09-01T08:00:00',
+    });
+    expect(ok.weekend_days).toEqual(['5']);
+    expect(ok.weekend_times).toEqual(['10:00']);
   });
 });

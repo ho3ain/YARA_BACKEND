@@ -82,6 +82,29 @@ export class MedicationPlan {
   })
   time_of_day: string[] | null;
 
+  /**
+   * Patient-configured weekend weekdays (ISO 1..7). These are not inferred
+   * from a locale or country: the client only sends them after the user has
+   * explicitly chosen which weekdays count as their weekend.
+   */
+  @Column({
+    type: 'varchar',
+    length: 3,
+    array: true,
+    nullable: true,
+    name: 'weekend_days',
+  })
+  weekend_days: string[] | null;
+
+  /** Explicit wall-clock times used instead of time_of_day on weekend_days. */
+  @Column({
+    type: 'time without time zone',
+    array: true,
+    nullable: true,
+    name: 'weekend_time_of_day',
+  })
+  weekend_time_of_day: string[] | null;
+
   @Column({ type: 'integer', nullable: true, name: 'cycle_on_days' })
   cycle_on_days: number | null;
 

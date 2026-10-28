@@ -12,6 +12,7 @@ export interface ReminderEventPayloadV1 {
     reminder_id: string;
     entity_type: string;
     entity_id: string;
+    critical_reminder_enabled?: boolean;
   };
   occurrence: {
     occurrence_id: string;

@@ -11,6 +11,10 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
 import { MedicationInventory } from '../../../entities/medication/medication-inventory.entity';
+import {
+  MedicationInventoryEvent,
+  MedicationInventoryEventType,
+} from '../../../entities/medication/medication-inventory-event.entity';
 import { MedicationIntakeLog } from '../../../entities/medication/medication-intake-log.entity';
 import { MedicationIntakeStatus } from '../utils/medicationIntakeStatus.enum';
 
@@ -110,6 +114,7 @@ export class MedicationIntakeService {
 
             const decrementAmount =
               dto.dose_taken && dto.dose_taken > 0 ? dto.dose_taken : 1;
+            const previousRemaining = inventory.remaining_count;
 
             inventory.remaining_count = Math.max(
               0,
@@ -119,6 +124,28 @@ export class MedicationIntakeService {
             inventory.last_taken_at = createdLog.taken_at ?? takenAt;
 
             await manager.save(inventory);
+
+            // Ledger the already-performed deduction; this adds history,
+            // never a second deduction. The inventory model is whole-unit,
+            // so only an integral actual delta can be represented faithfully.
+            const actualDelta =
+              inventory.remaining_count - previousRemaining;
+            if (
+              Number.isInteger(actualDelta) &&
+              actualDelta < 0 &&
+              createdLog.log_id
+            ) {
+              await manager.save(MedicationInventoryEvent, {
+                inventory_id: inventory.inventory_id,
+                patient_medication_id: pm.patient_medication_id,
+                client_event_id: `intake:${createdLog.log_id}`,
+                event_type: MedicationInventoryEventType.CONSUMPTION,
+                quantity_delta: actualDelta,
+                resulting_remaining_count: inventory.remaining_count,
+                note: null,
+                created_by_user_id: null,
+              });
+            }
           }
         }
 

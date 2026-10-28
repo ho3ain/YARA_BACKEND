@@ -1,5 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 
 import { MedicationInventoryService } from './medicationInventory.service';
@@ -13,6 +17,7 @@ import { DataSource } from 'typeorm';
 
 
 import { MedicationInventory } from '../../../entities/medication/medication-inventory.entity';
+import { MedicationInventoryEvent } from '../../../entities/medication/medication-inventory-event.entity';
 import { PatientMedication } from '../../../entities/medication/patient-medication.entity';
 
 import {
@@ -25,6 +30,7 @@ describe('MedicationInventoryService', () => {
   let service: MedicationInventoryService;
 
   let inventoryRepo: MockRepository<MedicationInventory>;
+  let inventoryEventRepo: MockRepository<MedicationInventoryEvent>;
   let patientMedicationRepo: MockRepository<PatientMedication>;
   let patientMedicationService: { getPatientMedicationOrFail: jest.Mock };
   let reminderCore: {
@@ -41,6 +47,7 @@ describe('MedicationInventoryService', () => {
 
   beforeEach(async () => {
     inventoryRepo = createMockRepository();
+    inventoryEventRepo = createMockRepository();
     patientMedicationRepo = createMockRepository();
 
     patientMedicationService = {
@@ -82,6 +89,10 @@ describe('MedicationInventoryService', () => {
         {
           provide: getRepositoryToken(MedicationInventory),
           useValue: inventoryRepo,
+        },
+        {
+          provide: getRepositoryToken(MedicationInventoryEvent),
+          useValue: inventoryEventRepo,
         },
         {
           provide: getRepositoryToken(PatientMedication),
@@ -204,6 +215,7 @@ describe('MedicationInventoryService', () => {
         initial_count: 30,
         remaining_count: 30,
         refill_threshold: 5,
+        refill_reminder_enabled: true,
       });
       expect(inventoryRepo.save).toHaveBeenCalledWith(created);
       expect(result.inventory_id).toBe(inventoryId);
@@ -474,6 +486,199 @@ describe('MedicationInventoryService', () => {
           entity_id: inventoryId,
         }),
       );
+    });
+  });
+
+  describe('management settings & inventory events', () => {
+    const updatedAt = new Date('2026-09-01T00:00:00Z');
+
+    it('updateInventorySettings saves threshold/enabled and cancelling refill reminder when disabled', async () => {
+      const inv = buildInventory({
+        remaining_count: 3,
+        refill_threshold: 5,
+        refill_reminder_enabled: true,
+        updated_at: updatedAt,
+      });
+      inventoryRepo.findOne.mockResolvedValue(inv);
+      inventoryRepo.save.mockImplementation(async (e: any) => e);
+      reminderCore.findActiveReminder.mockResolvedValue({
+        reminder_id: 'rem-9',
+      });
+
+      const saved = await service.updateInventorySettings(
+        patientId,
+        patientMedicationId,
+        {
+          refill_threshold: 2,
+          refill_reminder_enabled: false,
+          expected_updated_at: updatedAt.toISOString(),
+        } as any,
+      );
+
+      expect(saved.refill_threshold).toBe(2);
+      expect(saved.refill_reminder_enabled).toBe(false);
+      expect(reminderCore.cancelReminderByEntity).toHaveBeenCalledWith(
+        'medication_refill',
+        inventoryId,
+      );
+      expect(reminderCore.createReminder).not.toHaveBeenCalled();
+    });
+
+    it('updateInventorySettings rejects a stale expected_updated_at with 409', async () => {
+      inventoryRepo.findOne.mockResolvedValue(
+        buildInventory({ updated_at: updatedAt }),
+      );
+      await expect(
+        service.updateInventorySettings(patientId, patientMedicationId, {
+          refill_threshold: 3,
+          expected_updated_at: '2026-08-01T00:00:00Z',
+        } as any),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(inventoryRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('listInventoryEvents returns [] without inventory and newest-first with a clamped limit', async () => {
+      inventoryRepo.findOne.mockResolvedValue(null);
+      await expect(
+        service.listInventoryEvents(patientId, patientMedicationId, 20),
+      ).resolves.toEqual([]);
+
+      inventoryRepo.findOne.mockResolvedValue(buildInventory());
+      inventoryEventRepo.find.mockResolvedValue([{ event_id: 'e1' }] as any);
+      await service.listInventoryEvents(patientId, patientMedicationId, 500);
+      expect(inventoryEventRepo.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          order: { created_at: 'DESC' },
+          take: 100,
+        }),
+      );
+    });
+
+    function mockEventTransaction(inv: any, existingEvent: any = null) {
+      const qb = {
+        setLock: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        getOne: jest.fn().mockResolvedValue(inv),
+      };
+      const txEventRepo = {
+        findOne: jest.fn().mockResolvedValue(existingEvent),
+        create: jest.fn((x: any) => x),
+        save: jest.fn(async (x: any) => ({ event_id: 'event-1', ...x })),
+      };
+      const manager = {
+        createQueryBuilder: jest.fn().mockReturnValue(qb),
+        getRepository: jest.fn().mockReturnValue(txEventRepo),
+        save: jest.fn(async (e: any) => e),
+      };
+      (dataSource as any).transaction = jest.fn(async (cb: any) =>
+        cb(manager),
+      );
+      return { manager, txEventRepo };
+    }
+
+    const clientEventId = '44444444-4444-4444-4444-444444444444';
+
+    it('applyInventoryEvent adds a package to initial+remaining and records the event', async () => {
+      const inv = buildInventory({ initial_count: 30, remaining_count: 10 });
+      const { txEventRepo } = mockEventTransaction(inv);
+
+      const result = await service.applyInventoryEvent(
+        patientId,
+        patientMedicationId,
+        {
+          client_event_id: clientEventId,
+          event_type: 'package_added',
+          quantity_delta: 20,
+        } as any,
+        'user-1',
+      );
+
+      expect(result.replayed).toBe(false);
+      expect(result.inventory.initial_count).toBe(50);
+      expect(result.inventory.remaining_count).toBe(30);
+      expect(txEventRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          client_event_id: clientEventId,
+          quantity_delta: 20,
+          resulting_remaining_count: 30,
+        }),
+      );
+    });
+
+    it('applyInventoryEvent replays the same client_event_id without reapplying the delta', async () => {
+      const inv = buildInventory({ initial_count: 50, remaining_count: 30 });
+      const { manager } = mockEventTransaction(inv, {
+        event_id: 'event-1',
+        event_type: 'package_added',
+        quantity_delta: 20,
+        resulting_remaining_count: 30,
+      });
+
+      const result = await service.applyInventoryEvent(
+        patientId,
+        patientMedicationId,
+        {
+          client_event_id: clientEventId,
+          event_type: 'package_added',
+          quantity_delta: 20,
+        } as any,
+        'user-1',
+      );
+
+      expect(result.replayed).toBe(true);
+      expect(result.inventory.remaining_count).toBe(30);
+      expect(manager.save).not.toHaveBeenCalled();
+    });
+
+    it('applyInventoryEvent conflicts (409) when a replayed client_event_id carries a different payload', async () => {
+      const inv = buildInventory({ initial_count: 50, remaining_count: 30 });
+      mockEventTransaction(inv, {
+        event_id: 'event-1',
+        event_type: 'package_added',
+        quantity_delta: 20,
+        resulting_remaining_count: 30,
+      });
+
+      await expect(
+        service.applyInventoryEvent(patientId, patientMedicationId, {
+          client_event_id: clientEventId,
+          event_type: 'package_added',
+          quantity_delta: 10,
+        } as any),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('applyInventoryEvent rejects a stale manual correction and a zero-delta correction', async () => {
+      const inv = buildInventory({ initial_count: 30, remaining_count: 10 });
+      mockEventTransaction(inv);
+
+      await expect(
+        service.applyInventoryEvent(patientId, patientMedicationId, {
+          client_event_id: clientEventId,
+          event_type: 'manual_adjustment',
+          target_remaining_count: 4,
+          expected_remaining_count: 9,
+        } as any),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      await expect(
+        service.applyInventoryEvent(patientId, patientMedicationId, {
+          client_event_id: clientEventId,
+          event_type: 'manual_adjustment',
+          target_remaining_count: 10,
+          expected_remaining_count: 10,
+        } as any),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('applyInventoryEvent validates the payload before opening a transaction', async () => {
+      await expect(
+        service.applyInventoryEvent(patientId, patientMedicationId, {
+          client_event_id: clientEventId,
+          event_type: 'package_added',
+        } as any),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect((dataSource as any).transaction).toBeUndefined();
     });
   });
 });
