@@ -48,7 +48,14 @@ export class PatientAccessService {
         where: { user_id: actor.user_id },
       });
       if (!selfPatient) {
-        throw new NotFoundException('Self patient profile not found');
+        // A distinct, stable code lets clients distinguish this recoverable
+        // onboarding precondition from a deleted/foreign resource while
+        // preserving the established 404 status. Explicit-patient lookups
+        // below intentionally keep the generic NOT_FOUND response.
+        throw new NotFoundException({
+          error_code: 'PATIENT_PROFILE_REQUIRED',
+          message: 'Self patient profile not found',
+        });
       }
       return selfPatient;
     }

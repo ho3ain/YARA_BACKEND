@@ -56,17 +56,18 @@ export class AllExceptionsFilter implements ExceptionFilter {
       randomUUID();
 
     const { status, code, message, details } = this.mapException(exception);
+    const safePath = this.safeRequestTarget(request.url);
 
     // Log only 5xx (server errors). 4xx is normal client behavior.
     if (status >= 500) {
       const stack = exception instanceof Error ? exception.stack : undefined;
       this.logger.error(
-        `[${correlationId}] ${request.method} ${request.url} -> ${status} ${code}: ${message}`,
+        `[${correlationId}] ${request.method} ${safePath} -> ${status} ${code}: ${message}`,
         stack,
       );
     } else {
       this.logger.warn(
-        `[${correlationId}] ${request.method} ${request.url} -> ${status} ${code}: ${message}`,
+        `[${correlationId}] ${request.method} ${safePath} -> ${status} ${code}: ${message}`,
       );
     }
 
@@ -78,7 +79,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       message,
       status,
       correlation_id: correlationId,
-      path: request.url,
+      path: safePath,
       timestamp: new Date().toISOString(),
     };
     if (details !== undefined) {
@@ -96,6 +97,46 @@ export class AllExceptionsFilter implements ExceptionFilter {
     }
 
     response.status(status).json(body);
+  }
+
+  /**
+   * Reduce a raw request target to a route template before it is logged or
+   * echoed in an error body. Query values can contain share codes, patient
+   * ids and health dates; correlation_id is the supported way to trace the
+   * exact server-side request, so diagnostics only need path shape + keys.
+   */
+  private safeRequestTarget(rawUrl: string | undefined): string {
+    const target = rawUrl ?? '';
+    const [pathPart = '', queryPart = ''] = target.split(/[?#]/, 2);
+    const path = pathPart
+      .split('/')
+      .map((segment) => {
+        if (!segment) return segment;
+        let decoded = segment;
+        try {
+          decoded = decodeURIComponent(segment);
+        } catch {
+          // Classification can proceed on the encoded segment.
+        }
+        if (
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+            decoded,
+          ) ||
+          /^\d+$/.test(decoded) ||
+          /^local[-:]/i.test(decoded) ||
+          (decoded.length >= 32 && /^[A-Za-z0-9_-]+$/.test(decoded))
+        ) {
+          return ':id';
+        }
+        return segment;
+      })
+      .join('/');
+
+    if (!queryPart) return path;
+    const keys = [...new Set([...new URLSearchParams(queryPart).keys()])];
+    return keys.length
+      ? `${path}?${keys.map((key) => `${encodeURIComponent(key)}=:value`).join('&')}`
+      : path;
   }
 
   /**

@@ -150,12 +150,19 @@ describe('PatientProfileService completion contract', () => {
     expect(repository.findOne).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps a missing profile a 404, so the hub offers to complete it', async () => {
+  it('keeps a missing profile a coded 404, so the hub offers to complete it', async () => {
     (repository.findOne as jest.Mock).mockResolvedValue(null);
 
-    await expect(service.getPatientProfileWithCompletion('u1')).rejects.toThrow(
-      NotFoundException,
-    );
+    const error = await service
+      .getPatientProfileWithCompletion('u1')
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(NotFoundException);
+    expect((error as NotFoundException).getStatus()).toBe(404);
+    expect((error as NotFoundException).getResponse()).toMatchObject({
+      error_code: 'PATIENT_PROFILE_REQUIRED',
+      message: 'Patient profile not found',
+    });
     expect(calculate).not.toHaveBeenCalled();
   });
 });

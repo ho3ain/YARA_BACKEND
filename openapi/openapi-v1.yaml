@@ -1813,9 +1813,19 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/PatientMedication'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/PatientProfileRequired'
     post:
       tags: [medication]
       summary: Create a PatientMedication
+      parameters:
+        - name: patient_id
+          in: query
+          schema: { type: string, format: uuid }
       requestBody:
         required: true
         content:
@@ -1829,6 +1839,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PatientMedication'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/PatientProfileRequired'
 
   /medication/my/{patientMedicationId}:
     get:
@@ -2714,6 +2730,12 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Reminder'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/PatientProfileRequired'
 
   /reminders/history:
     get:
@@ -2738,6 +2760,12 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Reminder'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/PatientProfileRequired'
 
   /reminders/{id}:
     get:
@@ -4883,6 +4911,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Patient'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/PatientProfileRequired'
     patch:
       tags: [userProfile]
       summary: Update current patient profile
@@ -4895,6 +4927,10 @@ paths:
       responses:
         '200':
           description: Patient updated
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/PatientProfileRequired'
 
   /patient/profile/me/with-completion:
     get:
@@ -4913,6 +4949,10 @@ paths:
                       completion_percentage:
                         type: number
                         format: float
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/PatientProfileRequired'
 
   /patient/profile/caregivers:
     get:
@@ -7625,6 +7665,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/PatientProfileRequired'
 
   /reminders/streak:
     get:
@@ -7639,6 +7681,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/PatientProfileRequired'
 
   /symptoms/analytics/trend:
     get:
@@ -7739,6 +7783,31 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
+    PatientProfileRequired:
+      description: >-
+        The authenticated account has no self Patient profile for implicit-self
+        subject resolution. This is the recoverable PATIENT_PROFILE_REQUIRED
+        onboarding precondition, not a missing arbitrary resource.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorResponse'
+              - type: object
+                properties:
+                  code:
+                    type: string
+                    enum: [PATIENT_PROFILE_REQUIRED]
+                  status:
+                    type: integer
+                    enum: [404]
+          example:
+            code: PATIENT_PROFILE_REQUIRED
+            message: Self patient profile not found
+            status: 404
+            correlation_id: 00000000-0000-4000-8000-000000000000
+            path: /medication/my
+            timestamp: '2026-10-28T00:00:00.000Z'
     Conflict:
       description: State conflict, unique constraint violation
       content:

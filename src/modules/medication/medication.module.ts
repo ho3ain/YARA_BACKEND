@@ -72,8 +72,13 @@ import { MedicationAdherenceModule } from '../medication-adherence/medicationAdh
   ],
   controllers: [
     MedicationCatalogController,
-    PatientMedicationController,
+    // Route precedence matters across controllers: Nest/Express matches in
+    // registration order. The literal `medication/my/plans` controller must
+    // be registered before `medication/my/:patientMedicationId`, otherwise
+    // GET /medication/my/plans is captured as an ID and rejected by the UUID
+    // pipe instead of reaching the plan list.
     MedicationPlanController,
+    PatientMedicationController,
     MedicationInventoryController,
     MedicationIntakeController,
     DrugInteractionController,

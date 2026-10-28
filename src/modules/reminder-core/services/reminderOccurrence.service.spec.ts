@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { DataSource, Repository } from 'typeorm';
 import { ReminderOccurrence } from '../../../entities/reminder/reminder-occurrence.entity';
 import { Reminder } from '../../../entities/reminder/reminder.entity';
@@ -86,6 +86,20 @@ describe('ReminderOccurrenceService', () => {
         status: ReminderOccurrenceStatus.DUE,
       }),
     ]);
+  });
+
+  it('propagates PATIENT_PROFILE_REQUIRED before querying Today occurrences', async () => {
+    const { service, occurrenceRepo, patientAccess } = setup();
+    const missingProfile = new NotFoundException({
+      error_code: 'PATIENT_PROFILE_REQUIRED',
+      message: 'Self patient profile not found',
+    });
+    patientAccess.resolvePatientForActor.mockRejectedValue(missingProfile);
+
+    await expect(
+      service.getTodayForActor(actor, undefined, '2026-10-28'),
+    ).rejects.toBe(missingProfile);
+    expect(occurrenceRepo.find).not.toHaveBeenCalled();
   });
 
   it('completes a due occurrence without changing Reminder lifecycle', async () => {

@@ -126,6 +126,37 @@ describe('AllExceptionsFilter (Phase 4C)', () => {
     expect(body.message).toBe('Internal server error'); // generic, not leak
   });
 
+  it('preserves a domain error_code as the canonical response code', () => {
+    expect(
+      invoke(
+        new NotFoundException({
+          error_code: 'PATIENT_PROFILE_REQUIRED',
+          message: 'Self patient profile not found',
+        }),
+      ),
+    ).toMatchObject({
+      code: 'PATIENT_PROFILE_REQUIRED',
+      message: 'Self patient profile not found',
+      status: 404,
+    });
+  });
+
+  it('redacts ids and query values from the echoed request path', () => {
+    (mockRequest as { url: string }).url =
+      '/progress/share/view?share_code=123456&patient_id=11111111-1111-4111-8111-111111111111';
+    const path = (
+      invoke(new NotFoundException('missing')) as {
+        path: unknown;
+      }
+    ).path;
+
+    expect(path).toBe(
+      '/progress/share/view?share_code=:value&patient_id=:value',
+    );
+    expect(path).not.toContain('123456');
+    expect(path).not.toContain('11111111');
+  });
+
   it('should include validation_errors for class-validator arrays', () => {
     const body = invoke(
       new BadRequestException(['email must be valid', 'password too short']),

@@ -39,7 +39,10 @@ export class PatientProfileService {
     });
 
     if (!patient) {
-      throw new NotFoundException('Patient profile not found');
+      throw new NotFoundException({
+        error_code: 'PATIENT_PROFILE_REQUIRED',
+        message: 'Patient profile not found',
+      });
     }
 
     return patient;

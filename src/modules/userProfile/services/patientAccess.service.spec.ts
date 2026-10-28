@@ -185,10 +185,30 @@ describe('PatientAccessService subject resolution', () => {
     );
   });
 
-  it('rejects implicit self resolution when no linked Patient exists', async () => {
+  it('rejects implicit self resolution with PATIENT_PROFILE_REQUIRED when no linked Patient exists', async () => {
     (patientRepo.findOne as jest.Mock).mockResolvedValue(null);
+
+    await expect(service.resolvePatientForActor(actor)).rejects.toMatchObject({
+      response: {
+        error_code: 'PATIENT_PROFILE_REQUIRED',
+        message: 'Self patient profile not found',
+      },
+    });
     await expect(service.resolvePatientForActor(actor)).rejects.toThrow(
       NotFoundException,
     );
+  });
+
+  it('keeps an explicitly requested missing Patient as generic NOT_FOUND', async () => {
+    (patientRepo.findOne as jest.Mock).mockResolvedValue(null);
+
+    const error = await service
+      .resolvePatientForActor(actor, 'missing-patient')
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(NotFoundException);
+    expect((error as NotFoundException).getResponse()).not.toMatchObject({
+      error_code: 'PATIENT_PROFILE_REQUIRED',
+    });
   });
 });

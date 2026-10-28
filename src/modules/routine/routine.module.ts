@@ -51,8 +51,11 @@ import { UserProfileModule } from '../userProfile/userProfile.module';
     CreateRoutineController,
     CreateBlockController,
     CreateItemController,
-    GetRoutineController,
+    // Register literal `routines/today` before parameterized `routines/:id`;
+    // Express matches in registration order, so the reverse order turns the
+    // today timeline into a lookup for a routine whose ID is "today".
     GetTodayRoutineController,
+    GetRoutineController,
   ],
 
   providers: [
