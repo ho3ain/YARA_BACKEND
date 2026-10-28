@@ -1711,9 +1711,16 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Medication'
+                type: object
+                required: [items, total, limit, offset]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Medication'
+                  total: { type: integer, minimum: 0 }
+                  limit: { type: integer, minimum: 1, maximum: 100 }
+                  offset: { type: integer, minimum: 0 }
     post:
       tags: [medication]
       summary: Create a medication (pharmacist only)
@@ -8883,7 +8890,7 @@ components:
         brand_name: { type: string, maxLength: 255 }
         manufacturer: { type: string, maxLength: 255 }
         dosage_form: { type: string, maxLength: 100 }
-        strength: { type: string, maxLength: 100 }
+        strength: { type: string, maxLength: 255 }
         image_url: { type: string, maxLength: 255 }
         warnings:
           type: array

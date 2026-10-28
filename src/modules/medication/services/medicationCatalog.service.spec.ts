@@ -14,7 +14,6 @@ import { PatientMedication } from '../../../entities/medication/patient-medicati
 // invokes — no permissive proxy, so a genuinely unmet expectation still fails.
 // No assertion was weakened to achieve this.
 
-
 import {
   createMockQueryBuilder,
   createMockRepository,
@@ -102,6 +101,59 @@ describe('MedicationCatalogService', () => {
 
       expect(qb.andWhere).toHaveBeenCalled();
       expect(result.total).toBe(1);
+    });
+
+    it('should normalize Persian/Arabic variants, match strength tokens and rank name matches', async () => {
+      const qb = createMockQueryBuilder();
+      qb.getManyAndCount.mockResolvedValue([[], 0]);
+      medicationRepo.createQueryBuilder.mockReturnValue(qb);
+
+      await service.listMedications({
+        limit: 20,
+        offset: 0,
+        q: 'سيكلوسپورين ۰.۰۵',
+      } as any);
+
+      expect(qb.setParameter).toHaveBeenCalledWith(
+        'medicationSearchExact',
+        'سیکلوسپورین 0.05',
+      );
+      expect(qb.setParameter).toHaveBeenCalledWith(
+        'medicationSearchFirstToken',
+        'سیکلوسپورین',
+      );
+      const whereParameters = qb.andWhere.mock.calls.map(
+        ([, parameters]: any[]) => parameters,
+      );
+      expect(whereParameters[0]).toMatchObject({
+        medicationSearchToken0: '%سیکلوسپورین%',
+      });
+      expect(whereParameters[1]).toMatchObject({
+        medicationSearchToken1: '%0.05%',
+      });
+      expect(qb.orderBy.mock.calls[0][0]).toContain('CASE');
+      expect(qb.addOrderBy).toHaveBeenCalledWith('m.name', 'ASC');
+      expect(qb.addOrderBy).toHaveBeenCalledWith(
+        'm.strength',
+        'ASC',
+        'NULLS LAST',
+      );
+    });
+
+    it('should escape LIKE wildcards in a search query', async () => {
+      const qb = createMockQueryBuilder();
+      qb.getManyAndCount.mockResolvedValue([[], 0]);
+      medicationRepo.createQueryBuilder.mockReturnValue(qb);
+
+      await service.listMedications({
+        limit: 20,
+        offset: 0,
+        q: '50%_',
+      } as any);
+
+      expect(qb.andWhere.mock.calls[0][1]).toMatchObject({
+        medicationSearchToken0: '%50\\%\\_%',
+      });
     });
   });
 

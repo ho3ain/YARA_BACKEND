@@ -51,7 +51,9 @@ export class Medication {
   @Column({ type: 'varchar', length: 100, nullable: true, name: 'dosage_form' })
   dosage_form: string | null;
 
-  @Column({ type: 'varchar', length: 100, nullable: true, name: 'strength' })
+  // Combination products can carry a long multi-component strength string;
+  // the reviewed reference catalog currently requires up to 220 characters.
+  @Column({ type: 'varchar', length: 255, nullable: true, name: 'strength' })
   strength: string | null;
 
   @Column({ type: 'varchar', length: 255, nullable: true, name: 'image_url' })

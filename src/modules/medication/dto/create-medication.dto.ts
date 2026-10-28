@@ -75,11 +75,11 @@ export class CreateMedicationDto {
     description: 'Strength (e.g. 500mg, 10mg/ml)',
     example: '500mg',
     required: false,
-    maxLength: 100,
+    maxLength: 255,
   })
   @IsOptional()
   @IsString()
-  @MaxLength(100)
+  @MaxLength(255)
   strength?: string;
 
   @ApiProperty({

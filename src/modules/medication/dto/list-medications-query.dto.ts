@@ -4,7 +4,8 @@ import { Transform } from 'class-transformer';
 
 export class ListMedicationsQueryDto {
   @ApiProperty({
-    description: 'Search query (matches name, generic_name, brand_name)',
+    description:
+      'Search query; every token matches across name, generic_name, brand_name, manufacturer, strength and dosage_form. Persian/Arabic keyboard variants and ZWNJ are normalized.',
     example: 'metformin',
     required: false,
   })
@@ -60,7 +61,14 @@ export class ListMedicationsQueryDto {
 
   @ApiProperty({
     description: 'Field to order by',
-    enum: ['name', 'brand_name', 'dosage_form', 'strength', 'created_at', 'updated_at'],
+    enum: [
+      'name',
+      'brand_name',
+      'dosage_form',
+      'strength',
+      'created_at',
+      'updated_at',
+    ],
     example: 'name',
     required: false,
     default: 'name',

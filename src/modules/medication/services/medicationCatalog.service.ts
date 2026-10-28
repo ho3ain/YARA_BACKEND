@@ -13,6 +13,13 @@ import { PatientMedication } from '../../../entities/medication/patient-medicati
 import { ListMedicationsQueryDto } from '../dto/list-medications-query.dto';
 import { CreateMedicationDto } from '../dto/create-medication.dto';
 import { UpdateMedicationDto } from '../dto/update-medication.dto';
+import {
+  escapeMedicationSearchPattern,
+  MEDICATION_SEARCH_TRANSLATE_PARAMETERS,
+  normalizeMedicationSearchText,
+  normalizedMedicationSearchSql,
+  tokenizeMedicationSearchText,
+} from './medicationCatalogSearch';
 
 @Injectable()
 export class MedicationCatalogService {
@@ -61,23 +68,108 @@ export class MedicationCatalogService {
     const safeOrderDir = orderDir === 'DESC' ? 'DESC' : 'ASC';
 
     const qb = this.medicationRepo.createQueryBuilder('m');
+    const normalizedQuery = normalizeMedicationSearchText(q);
+    const searchTokens = tokenizeMedicationSearchText(normalizedQuery);
 
-    if (q) {
-      qb.andWhere(
-        `(m.name ILIKE :q OR m.generic_name ILIKE :q OR m.brand_name ILIKE :q OR m.manufacturer ILIKE :q)`,
-        { q: `%${q}%` },
+    const normalizedName = normalizedMedicationSearchSql('m.name');
+    const normalizedGenericName =
+      normalizedMedicationSearchSql('m.generic_name');
+    const normalizedBrandName = normalizedMedicationSearchSql('m.brand_name');
+    const normalizedManufacturer =
+      normalizedMedicationSearchSql('m.manufacturer');
+    const normalizedDosageForm = normalizedMedicationSearchSql('m.dosage_form');
+    const normalizedStrength = normalizedMedicationSearchSql('m.strength');
+
+    if (searchTokens.length > 0) {
+      const searchableText = `concat_ws(' ', ${normalizedName}, ${normalizedGenericName}, ${normalizedBrandName}, ${normalizedManufacturer}, ${normalizedStrength}, ${normalizedDosageForm})`;
+      const escapedQuery = escapeMedicationSearchPattern(normalizedQuery);
+
+      const firstSearchToken = searchTokens[0];
+      const escapedFirstToken = escapeMedicationSearchPattern(firstSearchToken);
+      qb.setParameter('medicationSearchExact', normalizedQuery);
+      qb.setParameter('medicationSearchPrefix', `${escapedQuery}%`);
+      qb.setParameter('medicationSearchContains', `%${escapedQuery}%`);
+      qb.setParameter('medicationSearchFirstToken', firstSearchToken);
+      qb.setParameter(
+        'medicationSearchFirstTokenPrefix',
+        `${escapedFirstToken}%`,
       );
+      qb.setParameter(
+        'medicationSearchFirstTokenContains',
+        `%${escapedFirstToken}%`,
+      );
+
+      // Every token must match somewhere in the combined catalog identity.
+      // That makes natural wizard searches such as the Persian/English name
+      // plus a strength work without treating spaces as a literal phrase that
+      // has to exist inside one individual column.
+      searchTokens.forEach((token, index) => {
+        const parameter = `medicationSearchToken${index}`;
+        qb.andWhere(`${searchableText} ILIKE :${parameter} ESCAPE '\\'`, {
+          ...MEDICATION_SEARCH_TRANSLATE_PARAMETERS,
+          [parameter]: `%${escapeMedicationSearchPattern(token)}%`,
+        });
+      });
     }
 
-    if (brand) {
-      qb.andWhere('m.brand_name ILIKE :brand', { brand: `%${brand}%` });
+    const normalizedBrand = normalizeMedicationSearchText(brand);
+    if (normalizedBrand) {
+      qb.andWhere(`${normalizedBrandName} ILIKE :brand ESCAPE '\\'`, {
+        ...MEDICATION_SEARCH_TRANSLATE_PARAMETERS,
+        brand: `%${escapeMedicationSearchPattern(normalizedBrand)}%`,
+      });
     }
 
-    if (dosageForm) {
-      qb.andWhere('m.dosage_form = :dosageForm', { dosageForm });
+    const normalizedDosageFormFilter =
+      normalizeMedicationSearchText(dosageForm);
+    if (normalizedDosageFormFilter) {
+      qb.andWhere(`${normalizedDosageForm} = :dosageForm`, {
+        ...MEDICATION_SEARCH_TRANSLATE_PARAMETERS,
+        dosageForm: normalizedDosageFormFilter,
+      });
     }
 
-    qb.orderBy(`m.${safeOrderBy}`, safeOrderDir).skip(offset).take(limit);
+    if (
+      searchTokens.length > 0 &&
+      safeOrderBy === 'name' &&
+      safeOrderDir === 'ASC'
+    ) {
+      // An exact or prefix match on the display/generic name should not be
+      // pushed out of the App's first 20 results by unrelated substring or
+      // strength-only matches. All remaining ties are deterministic so a
+      // named medication's strengths/forms do not jump between searches.
+      qb.orderBy(
+        `CASE
+          WHEN ${normalizedName} = :medicationSearchExact OR ${normalizedGenericName} = :medicationSearchExact THEN 0
+          WHEN ${normalizedName} = :medicationSearchFirstToken OR ${normalizedGenericName} = :medicationSearchFirstToken THEN 1
+          WHEN ${normalizedName} LIKE :medicationSearchPrefix ESCAPE '\\' OR ${normalizedGenericName} LIKE :medicationSearchPrefix ESCAPE '\\' THEN 2
+          WHEN ${normalizedName} LIKE :medicationSearchFirstTokenPrefix ESCAPE '\\' OR ${normalizedGenericName} LIKE :medicationSearchFirstTokenPrefix ESCAPE '\\' THEN 3
+          WHEN ${normalizedBrandName} LIKE :medicationSearchPrefix ESCAPE '\\' OR ${normalizedManufacturer} LIKE :medicationSearchPrefix ESCAPE '\\' OR ${normalizedBrandName} LIKE :medicationSearchFirstTokenPrefix ESCAPE '\\' OR ${normalizedManufacturer} LIKE :medicationSearchFirstTokenPrefix ESCAPE '\\' THEN 4
+          WHEN ${normalizedName} LIKE :medicationSearchContains ESCAPE '\\' OR ${normalizedGenericName} LIKE :medicationSearchContains ESCAPE '\\' OR ${normalizedName} LIKE :medicationSearchFirstTokenContains ESCAPE '\\' OR ${normalizedGenericName} LIKE :medicationSearchFirstTokenContains ESCAPE '\\' THEN 5
+          ELSE 6
+        END`,
+        'ASC',
+      )
+        .addOrderBy('m.name', 'ASC')
+        .addOrderBy('m.generic_name', 'ASC', 'NULLS LAST')
+        .addOrderBy('m.strength', 'ASC', 'NULLS LAST')
+        .addOrderBy('m.dosage_form', 'ASC', 'NULLS LAST')
+        .addOrderBy('m.medication_id', 'ASC');
+    } else {
+      qb.orderBy(`m.${safeOrderBy}`, safeOrderDir);
+      if (safeOrderBy !== 'name') {
+        qb.addOrderBy('m.name', 'ASC');
+      }
+      if (safeOrderBy !== 'strength') {
+        qb.addOrderBy('m.strength', 'ASC', 'NULLS LAST');
+      }
+      if (safeOrderBy !== 'dosage_form') {
+        qb.addOrderBy('m.dosage_form', 'ASC', 'NULLS LAST');
+      }
+      qb.addOrderBy('m.medication_id', 'ASC');
+    }
+
+    qb.skip(offset).take(limit);
 
     const [items, total] = await qb.getManyAndCount();
 
