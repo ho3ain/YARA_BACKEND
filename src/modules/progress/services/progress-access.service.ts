@@ -242,9 +242,14 @@ export class ProgressAccessService {
     }
 
     if (persons.length === 0) {
-      throw new NotFoundException(
-        'No health subject profile is available for this account',
-      );
+      // Same stable precondition as implicit-self Patient resolution: this
+      // discovery endpoint has proved there is neither a self Patient nor a
+      // managed subject, so clients can stop repeating patient-scoped reads
+      // instead of seeing an indistinguishable generic NOT_FOUND.
+      throw new NotFoundException({
+        error_code: 'PATIENT_PROFILE_REQUIRED',
+        message: 'No health subject profile is available for this account',
+      });
     }
     return persons;
   }

@@ -476,6 +476,14 @@ export class AuthService {
     onboarding_completed: boolean;
     preferred_language: string | null;
     must_change_password: boolean;
+    user: {
+      user_id: string;
+      email: string | null;
+      role: UserRole;
+      onboarding_completed: boolean;
+      preferred_language: string | null;
+      must_change_password: boolean;
+    };
   }> {
     await this.touchLastLogin(user);
     const accessSecret = this.getJwtSecret('JWT_ACCESS_SECRET');
@@ -512,6 +520,18 @@ export class AuthService {
       onboarding_completed: user.onboarding_completed,
       preferred_language: user.preferred_language,
       must_change_password: user.must_change_password === true,
+      // The mobile LoginResponse contract carries the authenticated user so
+      // fresh OTP/dev-login can hydrate account + patient-profile state in
+      // the same path as session restore. Without it, role/onboarding were
+      // unknown after login and patient-scoped reads stayed permissive.
+      user: {
+        user_id: user.user_id,
+        email: user.email ?? null,
+        role: this.getCanonicalRole(user.role),
+        onboarding_completed: user.onboarding_completed,
+        preferred_language: user.preferred_language,
+        must_change_password: user.must_change_password === true,
+      },
     };
   }
 

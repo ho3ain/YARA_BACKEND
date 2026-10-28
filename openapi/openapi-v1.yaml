@@ -7378,6 +7378,8 @@ paths:
           description: Person list (never empty for a valid account)
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/PatientProfileRequired'
 
   /progress/aggregate:
     get:
@@ -8800,7 +8802,7 @@ components:
       required: [user_id, email, role]
       properties:
         user_id: { type: string, format: uuid }
-        email: { type: string, format: email }
+        email: { type: string, format: email, nullable: true, description: 'Null for phone-only accounts.' }
         role:
           type: string
           enum: [patient, caregiver, pharmacist, doctor, admin, super_admin, support]

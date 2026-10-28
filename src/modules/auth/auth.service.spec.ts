@@ -181,6 +181,67 @@ describe('AuthService — stable auth error codes (panel login/register)', () =>
  * already-revoked token. The old contract (required token + 401 on unknown)
  * made every empty-body logout a 400 and every double logout a 401.
  */
+describe('AuthService.login — app session contract', () => {
+  const originalAccessSecret = process.env.JWT_ACCESS_SECRET;
+  const originalRefreshSecret = process.env.JWT_REFRESH_SECRET;
+
+  beforeEach(() => {
+    process.env.JWT_ACCESS_SECRET = 'test-access-secret';
+    process.env.JWT_REFRESH_SECRET = 'test-refresh-secret';
+  });
+
+  afterAll(() => {
+    process.env.JWT_ACCESS_SECRET = originalAccessSecret;
+    process.env.JWT_REFRESH_SECRET = originalRefreshSecret;
+  });
+
+  it('returns the authenticated user the app needs to hydrate account state', async () => {
+    const users = {
+      save: jest.fn().mockResolvedValue(undefined),
+    };
+    const sessions = {
+      create: jest.fn((value: unknown) => value),
+      save: jest.fn().mockResolvedValue(undefined),
+    };
+    const jwt = {
+      sign: jest.fn(
+        (_payload: unknown, options: { secret: string }) =>
+          `signed-with-${options.secret}`,
+      ),
+    };
+    const service = new AuthService(
+      users as unknown as never,
+      sessions as unknown as never,
+      {} as unknown as never,
+      jwt as unknown as JwtService,
+    );
+    const user = {
+      user_id: 'u-42',
+      email: 'patient@yara.example',
+      role: 'PATIENT',
+      onboarding_completed: true,
+      preferred_language: 'fa',
+      must_change_password: false,
+    } as unknown as User;
+
+    await expect(service.login(user, '127.0.0.1', 'jest')).resolves.toEqual({
+      access_token: 'signed-with-test-access-secret',
+      refresh_token: 'signed-with-test-refresh-secret',
+      onboarding_completed: true,
+      preferred_language: 'fa',
+      must_change_password: false,
+      user: {
+        user_id: 'u-42',
+        email: 'patient@yara.example',
+        role: 'patient',
+        onboarding_completed: true,
+        preferred_language: 'fa',
+        must_change_password: false,
+      },
+    });
+  });
+});
+
 describe('AuthService.logout — idempotent revocation (B-FIX)', () => {
   let sessions: { delete: jest.Mock };
 
