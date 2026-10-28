@@ -158,6 +158,21 @@ describe('ReminderOccurrenceService', () => {
     );
   });
 
+  it('keeps an occurrence due exactly at the boundary on the old schedule (strictly-greater cutoff)', async () => {
+    // The effective boundary is exclusive on the new-schedule side: an
+    // occurrence due exactly at the resync instant belongs to the
+    // outgoing schedule and must not be cancelled. This mirrors the
+    // app, where the new version owns instants strictly after the edit.
+    const { service, occurrenceRepo } = setup();
+    const boundary = new Date('2026-08-23T12:00:00Z');
+    await service.cancelFuture('r1', boundary);
+    const criteria = occurrenceRepo.update.mock.calls[0][0] as {
+      due_at: { type: string; value: Date };
+    };
+    expect(criteria.due_at.type).toBe('moreThan');
+    expect(new Date(criteria.due_at.value).getTime()).toBe(boundary.getTime());
+  });
+
   /**
    * claimDue() stamps the claimed rows with a fresh `claim_token` inside the
    * transaction, then re-reads them as hydrated TypeORM entities via

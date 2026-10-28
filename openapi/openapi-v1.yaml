@@ -8845,6 +8845,12 @@ components:
         patient_id: { type: string, format: uuid }
         custom_name: { type: string }
         is_active: { type: boolean, default: true }
+        condition_state:
+          type: string
+          enum: [CATALOG, PREFER_NOT_TO_SAY, OTHER]
+          default: CATALOG
+        condition_id: { type: string, format: uuid, nullable: true }
+        condition_custom: { type: string, nullable: true }
         intake_advice:
           type: string
           nullable: true
@@ -8868,6 +8874,17 @@ components:
         medication_id: { type: string, format: uuid }
         custom_name: { type: string }
         is_active: { type: boolean, default: true }
+        condition_state:
+          type: string
+          enum: [CATALOG, PREFER_NOT_TO_SAY, OTHER]
+          default: CATALOG
+        condition_id:
+          type: string
+          format: uuid
+          description: Required when condition_state is CATALOG.
+        condition_custom:
+          type: string
+          description: Required when condition_state is OTHER.
         intake_advice:
           type: string
           nullable: true
@@ -8884,6 +8901,11 @@ components:
         custom_name: { type: string }
         is_active: { type: boolean }
         medication_id: { type: string, format: uuid }
+        condition_state:
+          type: string
+          enum: [CATALOG, PREFER_NOT_TO_SAY, OTHER]
+        condition_id: { type: string, format: uuid }
+        condition_custom: { type: string }
         intake_advice:
           type: string
           nullable: true
@@ -9103,7 +9125,7 @@ components:
         refill_threshold:
           type: integer
           minimum: 0
-          description: Must not exceed initial_count.
+          description: Whole-unit warning level at or below which stock is considered low. May exceed the currently registered stock.
         refill_reminder_enabled:
           type: boolean
           description: Disabling cancels the active low-stock refill reminder.

@@ -101,7 +101,7 @@ describe('Medication foundation entity contracts', () => {
       .map((item) => item.name);
     expect(names).toEqual(
       expect.arrayContaining([
-        'CHK_medication_inventory_initial_positive',
+        'CHK_medication_inventory_initial_nonnegative',
         'CHK_medication_inventory_remaining_range',
         'CHK_medication_inventory_threshold_range',
       ]),

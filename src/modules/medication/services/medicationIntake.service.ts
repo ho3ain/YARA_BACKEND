@@ -74,8 +74,10 @@ export class MedicationIntakeService {
       ? new Date(dto.scheduled_time)
       : null;
 
-    const log = await this.intakeLogRepo.manager.transaction(
-      async (manager) => {
+    let log: MedicationIntakeLog;
+    try {
+      log = await this.intakeLogRepo.manager.transaction(
+        async (manager) => {
         const duplicateExists = await manager.exists(MedicationIntakeLog, {
           where: {
             patient_medication_id: pm.patient_medication_id,
@@ -149,9 +151,34 @@ export class MedicationIntakeService {
           }
         }
 
-        return createdLog;
-      },
-    );
+          return createdLog;
+        },
+      );
+    } catch (error) {
+      // The exists-check above handles the common duplicate; two truly
+      // concurrent retries can both pass it and race the INSERT. The
+      // unique index UQ_medication_intake_patient_expected is the final
+      // guard — surface it as the same 409 the client already handles
+      // instead of an opaque 500. The losing transaction rolled back, so
+      // its inventory deduction never happened (no double deduction).
+      const driverError = (error as { driverError?: unknown })?.driverError;
+      const code =
+        (driverError as { code?: string } | undefined)?.code ??
+        (error as { code?: string })?.code;
+      const constraint =
+        (driverError as { constraint?: string } | undefined)?.constraint ??
+        (error as { constraint?: string })?.constraint;
+      if (
+        code === '23505' &&
+        (constraint === 'UQ_medication_intake_patient_expected' ||
+          constraint === undefined)
+      ) {
+        throw new ConflictException(
+          'Intake log for this expected time already exists',
+        );
+      }
+      throw error;
+    }
 
     let adherenceStatus: string | null = null;
     try {

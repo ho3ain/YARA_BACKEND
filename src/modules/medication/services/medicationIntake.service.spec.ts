@@ -274,6 +274,32 @@ status: 'taken',
       expect(manager.save).not.toHaveBeenCalled();
     });
 
+    it('maps a raced duplicate INSERT (unique index) to the same 409, not a 500', async () => {
+      // Two concurrent retries can both pass the exists probe; the unique
+      // index UQ_medication_intake_patient_expected then rejects the loser
+      // at INSERT time. The service must translate PG 23505 into the same
+      // ConflictException the probe path raises.
+      manager.exists.mockResolvedValue(false);
+      manager.save.mockRejectedValue(
+        Object.assign(new Error('duplicate key value violates unique constraint'), {
+          driverError: {
+            code: '23505',
+            constraint: 'UQ_medication_intake_patient_expected',
+          },
+        }),
+      );
+
+      await expect(
+        service.recordIntake(
+          patientId,
+          intakeDto({
+            patient_medication_id: patientMedicationId,
+            status: 'taken',
+          }),
+        ),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
     it('should decrease inventory when dose is taken and inventory exists', async () => {
       manager.exists.mockResolvedValue(false);
       manager.save.mockImplementation(async (e: any) => e);

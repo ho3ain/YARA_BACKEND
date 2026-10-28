@@ -148,8 +148,8 @@ describe('MedicationInventoryService', () => {
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
-    it('should throw BadRequestException when initial_count is not a positive integer', async () => {
-      for (const bad of [0, -1, 1.5, 'invalid', null]) {
+    it('should throw BadRequestException when initial_count is not a non-negative integer', async () => {
+      for (const bad of [-1, 1.5, 'invalid', null]) {
         await expect(
           service.upsertInventory(patientId, {
             patient_medication_id: patientMedicationId,
@@ -158,6 +158,36 @@ describe('MedicationInventoryService', () => {
         ).rejects.toBeInstanceOf(BadRequestException);
       }
       expect(inventoryRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('should accept zero initial stock (tracking can start while out of stock) without a zero-delta ledger event', async () => {
+      inventoryRepo.findOne.mockResolvedValue(null);
+      const created = buildInventory({
+        initial_count: 0,
+        remaining_count: 0,
+        refill_threshold: 5,
+      });
+      inventoryRepo.create.mockReturnValue(created);
+      inventoryRepo.save.mockResolvedValue(created);
+
+      const result = await service.upsertInventory(patientId, {
+        patient_medication_id: patientMedicationId,
+        initial_count: 0,
+        remaining_count: 0,
+        refill_threshold: 5,
+      } as any);
+
+      expect(inventoryRepo.create).toHaveBeenCalledWith({
+        patient_medication_id: patientMedicationId,
+        initial_count: 0,
+        remaining_count: 0,
+        refill_threshold: 5,
+        refill_reminder_enabled: true,
+      });
+      expect(result.remaining_count).toBe(0);
+      // recordInventoryEvent skips zero deltas: an opening balance of 0
+      // must not write an event (the ledger forbids quantity_delta = 0).
+      expect(inventoryEventRepo.save).not.toHaveBeenCalled();
     });
 
     it('should reject remaining_count greater than initial_count', async () => {
@@ -171,14 +201,38 @@ describe('MedicationInventoryService', () => {
       expect(inventoryRepo.save).not.toHaveBeenCalled();
     });
 
-    it('should reject refill_threshold greater than initial_count', async () => {
-      await expect(
-        service.upsertInventory(patientId, {
-          patient_medication_id: patientMedicationId,
-          initial_count: 10,
-          refill_threshold: 11,
-        } as any),
-      ).rejects.toBeInstanceOf(BadRequestException);
+    it('should accept a refill_threshold greater than initial_count (a warning level, not a subset of stock)', async () => {
+      inventoryRepo.findOne.mockResolvedValue(null);
+      const created = buildInventory({
+        initial_count: 10,
+        remaining_count: 10,
+        refill_threshold: 30,
+      });
+      inventoryRepo.create.mockReturnValue(created);
+      inventoryRepo.save.mockResolvedValue(created);
+
+      const result = await service.upsertInventory(patientId, {
+        patient_medication_id: patientMedicationId,
+        initial_count: 10,
+        refill_threshold: 30,
+      } as any);
+
+      expect(inventoryRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({ initial_count: 10, refill_threshold: 30 }),
+      );
+      expect(result.refill_threshold).toBe(30);
+    });
+
+    it('should still reject a negative or fractional refill_threshold', async () => {
+      for (const bad of [-1, 2.5]) {
+        await expect(
+          service.upsertInventory(patientId, {
+            patient_medication_id: patientMedicationId,
+            initial_count: 10,
+            refill_threshold: bad,
+          } as any),
+        ).rejects.toBeInstanceOf(BadRequestException);
+      }
       expect(inventoryRepo.save).not.toHaveBeenCalled();
     });
 
@@ -522,6 +576,33 @@ describe('MedicationInventoryService', () => {
         inventoryId,
       );
       expect(reminderCore.createReminder).not.toHaveBeenCalled();
+    });
+
+    it('updateInventorySettings accepts a threshold above initial_count and below current stock semantics stay intact', async () => {
+      const inv = buildInventory({
+        initial_count: 10,
+        remaining_count: 4,
+        refill_threshold: 5,
+        refill_reminder_enabled: true,
+        updated_at: updatedAt,
+      });
+      inventoryRepo.findOne.mockResolvedValue(inv);
+      inventoryRepo.save.mockImplementation(async (e: any) => e);
+
+      const saved = await service.updateInventorySettings(
+        patientId,
+        patientMedicationId,
+        {
+          refill_threshold: 40,
+          expected_updated_at: updatedAt.toISOString(),
+        } as any,
+      );
+
+      expect(saved.refill_threshold).toBe(40);
+      expect(saved.remaining_count).toBe(4);
+      // 4 <= 40 with reminders enabled and no active reminder -> exactly
+      // one refill reminder is created (dedupe is by active reminder).
+      expect(reminderCore.createReminder).toHaveBeenCalledTimes(1);
     });
 
     it('updateInventorySettings rejects a stale expected_updated_at with 409', async () => {

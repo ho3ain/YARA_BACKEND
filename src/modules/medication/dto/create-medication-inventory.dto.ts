@@ -11,12 +11,13 @@ export class CreateMedicationInventoryDto {
   patient_medication_id: string;
 
   @ApiProperty({
-    description: 'Initial count of medication units (e.g. pills, ml)',
+    description:
+      'Initial count of medication units (e.g. pills, ml). Zero is valid: tracking may start while the patient is out of stock.',
     example: 30,
-    minimum: 1,
+    minimum: 0,
   })
   @IsInt()
-  @Min(1)
+  @Min(0)
   initial_count: number;
 
   @ApiProperty({
@@ -31,7 +32,7 @@ export class CreateMedicationInventoryDto {
 
   @ApiProperty({
     description:
-      'Threshold below which a refill reminder is triggered. Optional.',
+      'Threshold below which a refill reminder is triggered. Optional. It is a warning level in whole units and may be greater than the currently registered stock.',
     example: 5,
     required: false,
     minimum: 0,

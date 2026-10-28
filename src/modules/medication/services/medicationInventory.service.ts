@@ -278,13 +278,15 @@ export class MedicationInventoryService {
     }
 
     if (dto.refill_threshold !== undefined) {
+      // A warning level may legitimately exceed the stock registered so
+      // far; only wholeness/non-negativity is enforced (see
+      // assertValidInventoryPayload for the rationale).
       if (
         !Number.isInteger(dto.refill_threshold) ||
-        dto.refill_threshold < 0 ||
-        dto.refill_threshold > inventory.initial_count
+        dto.refill_threshold < 0
       ) {
         throw new BadRequestException(
-          'refill_threshold must be a non-negative integer no greater than initial_count',
+          'refill_threshold must be a non-negative integer',
         );
       }
       inventory.refill_threshold = dto.refill_threshold;
@@ -531,8 +533,12 @@ export class MedicationInventoryService {
     remainingCount: number | undefined,
     refillThreshold: number | undefined,
   ) {
-    if (!Number.isInteger(initialCount) || initialCount < 1) {
-      throw new BadRequestException('initial_count must be a positive integer');
+    // Zero is a real stock state (tracking can start while out of stock);
+    // the wizard's frozen ">= 0" rule is the product contract here.
+    if (!Number.isInteger(initialCount) || initialCount < 0) {
+      throw new BadRequestException(
+        'initial_count must be a non-negative integer',
+      );
     }
 
     if (remainingCount !== undefined) {
@@ -550,15 +556,14 @@ export class MedicationInventoryService {
     }
 
     if (refillThreshold !== undefined) {
+      // The threshold is a warning level, not a subset of the registered
+      // stock: warning at 30 while 10 are on hand (more are usually bought
+      // later) is a legitimate configuration, so it is not bounded by
+      // initialCount. remaining_count stays bounded because remaining units
+      // are by definition a subset of the units ever registered.
       if (!Number.isInteger(refillThreshold) || refillThreshold < 0) {
         throw new BadRequestException(
           'refill_threshold must be a non-negative integer',
-        );
-      }
-
-      if (refillThreshold > initialCount) {
-        throw new BadRequestException(
-          'refill_threshold cannot be greater than initial_count',
         );
       }
     }
