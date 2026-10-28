@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
+import { DateTime } from 'luxon';
+
 import { Routine } from '../../../entities/routine/routine.entity';
 import { RoutineStatus } from '../enums/routine-status.enum';
 import { ScheduleResolverService } from './schedule-resolver.service';
@@ -50,6 +52,11 @@ export class RoutineSchedulerService {
     }> = [];
 
     for (const routine of routines) {
+      // A routine registered to start on a future calendar day must not
+      // contribute items to today's timeline; likewise, its end day is
+      // inclusive and no item is emitted after it.
+      if (!this.isRoutineActiveOnLocalDay(routine, today)) continue;
+
       for (const block of routine.blocks ?? []) {
         const items = (block as any).items ?? [];
 
@@ -76,5 +83,58 @@ export class RoutineSchedulerService {
     }
 
     return this.timelineBuilder.build(resolvedItems);
+  }
+
+  private isRoutineActiveOnLocalDay(routine: Routine, instant: Date): boolean {
+    const zone = routine.timezone || 'UTC';
+    const localDay = DateTime.fromJSDate(instant).setZone(zone);
+    const todayKey = localDay.isValid
+      ? localDay.toISODate()
+      : DateTime.fromJSDate(instant, { zone: 'UTC' }).toISODate();
+    if (!todayKey) return true;
+
+    const startKey = this.routineBoundDateKey(routine.start_date, zone);
+    if (startKey && startKey > todayKey) return false;
+
+    const endKey = this.routineBoundDateKey(routine.end_date, zone);
+    if (endKey && endKey < todayKey) return false;
+
+    return true;
+  }
+
+  /**
+   * Routine DTOs document start/end as calendar dates, but they are stored
+   * in timestamptz columns. A UTC-midnight value therefore represents that
+   * UTC calendar date; any other timestamp is interpreted on the routine's
+   * own local calendar. This avoids moving a date-only bound one day early
+   * in negative-offset routine timezones.
+   */
+  private routineBoundDateKey(
+    value: Date | string | null | undefined,
+    zone: string,
+  ): string | null {
+    if (!value) return null;
+
+    if (typeof value === 'string') {
+      const dateOnly = /^(\d{4}-\d{2}-\d{2})(?:T.*)?$/.exec(value.trim());
+      if (dateOnly && !value.includes('T')) return dateOnly[1];
+      const parsed = DateTime.fromISO(value).setZone(zone);
+      return parsed.isValid ? parsed.toISODate() : null;
+    }
+
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return null;
+
+    const isUtcMidnight =
+      date.getUTCHours() === 0 &&
+      date.getUTCMinutes() === 0 &&
+      date.getUTCSeconds() === 0 &&
+      date.getUTCMilliseconds() === 0;
+    if (isUtcMidnight) {
+      return DateTime.fromJSDate(date, { zone: 'UTC' }).toISODate();
+    }
+
+    const local = DateTime.fromJSDate(date).setZone(zone);
+    return local.isValid ? local.toISODate() : null;
   }
 }

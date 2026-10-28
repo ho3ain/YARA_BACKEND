@@ -49,6 +49,33 @@ describe('canonical Reminder schedule contract', () => {
     );
   });
 
+  it('honors explicit start_date/end_date aliases as inclusive local days', () => {
+    const schedule = normalizeReminderSchedule(
+      {
+        type: 'daily',
+        times: ['08:00'],
+        start_date: '2026-09-10',
+        end_date: '2026-09-12',
+      },
+      now,
+    );
+
+    expect(schedule.start_at).toBe('2026-09-10T00:00:00');
+    expect(schedule.end_at).toBe('2026-09-12T23:59:59');
+    expect(
+      ReminderScheduleUtil.generateOccurrences(
+        schedule,
+        'Asia/Tehran',
+        new Date('2026-09-01T00:00:00Z'),
+        new Date('2026-09-15T23:59:59Z'),
+      ).map((date) => date.toISOString()),
+    ).toEqual([
+      '2026-09-10T04:30:00.000Z',
+      '2026-09-11T04:30:00.000Z',
+      '2026-09-12T04:30:00.000Z',
+    ]);
+  });
+
   it('persists and expands canonical daily occurrences', () => {
     const schedule = normalizeReminderSchedule({ type: 'daily', hour: 8 }, now);
     expect(

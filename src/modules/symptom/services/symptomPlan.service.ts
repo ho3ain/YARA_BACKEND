@@ -19,6 +19,11 @@ import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user
 import { Patient } from '../../../entities/user-profiles/patient.entity';
 import { SymptomSubjectService } from './symptomSubject.service';
 import { ReminderCoreService } from '../../reminder-core/services/reminderCore.service';
+import {
+  planDateOnly,
+  planEndAt,
+  planStartAt,
+} from '../../reminder-core/utils/planDate.util';
 
 @Injectable()
 export class SymptomPlanService {
@@ -52,6 +57,18 @@ export class SymptomPlanService {
       throw new BadRequestException('At least one symptom is required');
     }
 
+    const startDate = planDateOnly(dto.start_date);
+    if (!startDate) {
+      throw new BadRequestException('start_date must use YYYY-MM-DD format');
+    }
+    const endDate = dto.end_date ? planDateOnly(dto.end_date) : null;
+    if (dto.end_date && !endDate) {
+      throw new BadRequestException('end_date must use YYYY-MM-DD format');
+    }
+    if (endDate && endDate < startDate) {
+      throw new BadRequestException('end_date must not be before start_date');
+    }
+
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
     await queryRunner.startTransaction();
@@ -69,7 +86,8 @@ export class SymptomPlanService {
             ? dto.default_baseline
             : null,
         timezone: patient.timezone ?? 'UTC',
-        start_date: dto.start_date,
+        start_date: startDate,
+        end_date: endDate,
         active: true,
       });
 
@@ -240,27 +258,44 @@ export class SymptomPlanService {
     const times = timesRaw.filter(
       (value): value is string => typeof value === 'string',
     );
+    const startAt = planStartAt(plan.start_date);
+    const endAt = planEndAt(plan.end_date);
+    const bounds = {
+      ...(startAt ? { start_at: startAt } : {}),
+      ...(endAt ? { end_at: endAt } : {}),
+    };
     switch (plan.frequency_type) {
       case SymptomFrequencyType.DAILY:
-        return { type: 'daily', times };
+        return { ...bounds, type: 'daily', times };
       case SymptomFrequencyType.WEEKLY_DAYS: {
         const days = Array.isArray(config.days_of_week)
           ? (config.days_of_week as number[]).filter(
               (v) => typeof v === 'number',
             )
           : [];
-        return { type: 'specific_days', specific_days: days, times };
+        return {
+          ...bounds,
+          type: 'specific_days',
+          specific_days: days,
+          times,
+        };
       }
       case SymptomFrequencyType.EVERY_X_DAYS: {
         const interval = Number(config.interval_days);
+        const intervalStartAt = planStartAt(
+          plan.start_date,
+          [...times].sort()[0],
+        );
         return {
+          ...(endAt ? { end_at: endAt } : {}),
+          ...(intervalStartAt ? { start_at: intervalStartAt } : {}),
           type: 'interval',
           interval_count: interval,
           interval_unit: 'day',
         };
       }
       case SymptomFrequencyType.AS_NEEDED:
-        return { type: 'as_needed' };
+        return { ...bounds, type: 'as_needed' };
       default:
         throw new BadRequestException(
           `Unsupported symptom frequency_type: ${plan.frequency_type}`,

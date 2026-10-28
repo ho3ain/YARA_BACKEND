@@ -11,6 +11,10 @@ import { ActivityTemplate } from '../../../entities/activity/activity-template.e
 import { Patient } from '../../../entities/user-profiles/patient.entity';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { ReminderCoreService } from '../../reminder-core/services/reminderCore.service';
+import {
+  planDateOnly,
+  planStartAt,
+} from '../../reminder-core/utils/planDate.util';
 import { CreateActivityPlanDto } from '../dto/createActivityPlan.dto';
 import { UpdateActivityPlanDto } from '../dto/updateActivityPlan.dto';
 import { ActivityFrequencyType } from '../enums/activity-frequency-type.enum';
@@ -44,6 +48,9 @@ export class ActivityPlanService {
     ) {
       throw new NotFoundException('Activity template not found');
     }
+    const startDate = dto.start_date ? planDateOnly(dto.start_date) : null;
+    if (dto.start_date && !startDate)
+      throw new BadRequestException('start_date must use YYYY-MM-DD format');
     const plan = await this.planRepo.save(
       this.planRepo.create({
         patient_id: patient.patient_id,
@@ -54,6 +61,7 @@ export class ActivityPlanService {
         custom_name: dto.custom_name ?? null,
         frequency_type: dto.frequency_type,
         frequency_config: dto.frequency_config ?? null,
+        start_date: startDate,
         active: true,
       }),
     );
@@ -71,6 +79,12 @@ export class ActivityPlanService {
     if (dto.frequency_type) plan.frequency_type = dto.frequency_type;
     if (dto.frequency_config) plan.frequency_config = dto.frequency_config;
     if (dto.active !== undefined) plan.active = dto.active;
+    if (dto.start_date !== undefined) {
+      const startDate = planDateOnly(dto.start_date);
+      if (!startDate)
+        throw new BadRequestException('start_date must use YYYY-MM-DD format');
+      plan.start_date = startDate;
+    }
     const saved = await this.planRepo.save(plan);
     const link = await this.linkRepo.findOne({
       where: { activity_plan_id: planId },
@@ -81,7 +95,7 @@ export class ActivityPlanService {
         await this.reminderCore.pauseForActor(actor, link.reminder_id);
       else if (dto.active === true)
         await this.reminderCore.resumeForActor(actor, link.reminder_id);
-      if (dto.frequency_type || dto.frequency_config) {
+      if (dto.frequency_type || dto.frequency_config || dto.start_date) {
         await this.reminderCore.updateForActor(actor, link.reminder_id, {
           schedule_config: this.toReminderSchedule(saved),
         });
@@ -161,29 +175,38 @@ export class ActivityPlanService {
           (value): value is string => typeof value === 'string',
         )
       : [];
+    const startAt = planStartAt(plan.start_date);
+    const bounds = startAt ? { start_at: startAt } : {};
     switch (plan.frequency_type) {
       case ActivityFrequencyType.DAILY:
-        return { type: 'daily', times };
+        return { ...bounds, type: 'daily', times };
       case ActivityFrequencyType.WEEKLY_DAYS:
         return {
+          ...bounds,
           type: 'specific_days',
           specific_days: config.days_of_week,
           times,
         };
-      case ActivityFrequencyType.EVERY_X_DAYS:
+      case ActivityFrequencyType.EVERY_X_DAYS: {
+        const intervalStartAt = planStartAt(
+          plan.start_date,
+          [...times].sort()[0],
+        );
         return {
+          ...(intervalStartAt ? { start_at: intervalStartAt } : {}),
           type: 'interval',
           interval_count: config.interval_days,
           interval_unit: 'day',
         };
+      }
       case ActivityFrequencyType.X_TIMES_PER_DAY:
         if (!times.length)
           throw new BadRequestException(
             'reminder_times required for x_times_per_day',
           );
-        return { type: 'multiple_times_daily', times };
+        return { ...bounds, type: 'multiple_times_daily', times };
       case ActivityFrequencyType.AS_NEEDED:
-        return { type: 'as_needed' };
+        return { ...bounds, type: 'as_needed' };
     }
   }
 }

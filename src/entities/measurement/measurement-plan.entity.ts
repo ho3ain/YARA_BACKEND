@@ -64,6 +64,10 @@ export class MeasurementPlan {
   @Column({ type: 'boolean', default: true })
   reminder_enabled: boolean;
 
+  /** First local calendar day on which this plan may generate reminders. */
+  @Column({ type: 'date', nullable: true })
+  start_date: string | null;
+
   @Column({
     type: 'enum',
     enum: MeasurementPlanStatus,

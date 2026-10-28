@@ -2,6 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import {
   IsArray,
   IsBoolean,
+  IsDateString,
   IsEnum,
   IsInt,
   IsObject,
@@ -111,4 +112,15 @@ export class CreateMeasurementPlanDto {
   @IsOptional()
   @IsBoolean()
   reminder_enabled?: boolean;
+
+  @ApiProperty({
+    description:
+      'Plan start date (YYYY-MM-DD) in the patient timezone. No reminder occurrence is generated before this local day. If omitted, the plan starts when it is created.',
+    example: '2026-01-15',
+    required: false,
+    format: 'date',
+  })
+  @IsOptional()
+  @IsDateString()
+  start_date?: string;
 }

@@ -8,12 +8,31 @@ import {
   ManyToOne,
   PrimaryColumn,
   UpdateDateColumn,
+  ValueTransformer,
 } from 'typeorm';
 import {
   MedicationIntervalUnit,
   MedicationPlanType,
 } from '../../modules/medication/contracts/medication-plan-schedule.contract';
 import { PatientMedication } from './patient-medication.entity';
+import { planDateOnly } from '../../modules/reminder-core/utils/planDate.util';
+
+/**
+ * MedicationPlan start/end are calendar dates, not instants. The default
+ * date persistence path can move a UTC-midnight Date to the previous day
+ * when the server process runs in a negative-offset timezone. Converting
+ * to the exact YYYY-MM-DD day first keeps the selected start day stable
+ * regardless of the process timezone, and hydration returns the canonical
+ * UTC-midnight representation already used by existing callers.
+ */
+export const medicationPlanDateTransformer: ValueTransformer = {
+  to: (value: Date | string | null): string | null =>
+    planDateOnly(value) ?? null,
+  from: (value: string | Date | null): Date | null => {
+    const date = planDateOnly(value);
+    return date ? new Date(`${date}T00:00:00.000Z`) : null;
+  },
+};
 
 /** Canonical recurring schedule definition; not a dose occurrence. */
 @Entity({ schema: 'medication', name: 'medication_plans' })
@@ -45,10 +64,19 @@ export class MedicationPlan {
   @Column({ type: 'uuid', nullable: true, name: 'client_id' })
   client_id: string | null;
 
-  @Column({ type: 'date', name: 'start_date' })
+  @Column({
+    type: 'date',
+    name: 'start_date',
+    transformer: medicationPlanDateTransformer,
+  })
   start_date: Date;
 
-  @Column({ type: 'date', nullable: true, name: 'end_date' })
+  @Column({
+    type: 'date',
+    nullable: true,
+    name: 'end_date',
+    transformer: medicationPlanDateTransformer,
+  })
   end_date: Date | null;
 
   @Column({ type: 'varchar', length: 50, name: 'plan_type' })

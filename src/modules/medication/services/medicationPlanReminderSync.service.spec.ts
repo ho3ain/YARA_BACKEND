@@ -164,6 +164,26 @@ describe('MedicationPlanReminderSyncService', () => {
     );
   });
 
+  it('keeps a local-midnight stored start_date on that same calendar day', async () => {
+    const core = makeCore();
+    const service = new MedicationPlanReminderSyncService(core);
+
+    await service.sync(
+      makePlan({
+        // PostgreSQL date values can materialize as local midnight in the
+        // backend process timezone. Reading that instant through UTC would
+        // move the plan one day earlier in positive-offset zones.
+        start_date: new Date(2026, 8, 1),
+        end_date: new Date(2026, 8, 3),
+      }),
+      'p1',
+    );
+
+    const schedule = core.createReminder.mock.calls[0][0].schedule_config;
+    expect(schedule.start_at).toBe('2026-09-01T09:00:00');
+    expect(schedule.end_at).toBe('2026-09-03T23:59:59');
+  });
+
   it('passes the patient timezone, never UTC, into the schedule', async () => {
     const core = makeCore({
       resolvePatientTimezone: jest.fn().mockResolvedValue('Asia/Tehran'),

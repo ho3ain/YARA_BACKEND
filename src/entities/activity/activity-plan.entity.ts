@@ -32,6 +32,8 @@ export class ActivityPlan {
     string,
     unknown
   > | null;
+  /** First local calendar day on which this plan may generate reminders. */
+  @Column({ type: 'date', nullable: true }) start_date: string | null;
   @Column({ default: true }) active: boolean;
   @Column({ type: 'timestamptz', default: () => 'now()' }) created_at: Date;
 

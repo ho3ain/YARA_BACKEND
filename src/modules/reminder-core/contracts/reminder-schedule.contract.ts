@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { planDateOnly } from '../utils/planDate.util';
 
 export enum ReminderScheduleType {
   ONCE_DAILY = 'once_daily',
@@ -235,11 +236,46 @@ export function normalizeReminderSchedule(
     intervalUnit = ReminderIntervalUnit.DAY;
   }
 
+  // Date-only aliases are part of several legacy/domain payloads. They
+  // must never be silently discarded: a reminder explicitly registered
+  // from a calendar day starts on that local day, not at creation time on
+  // an earlier day. An explicit canonical start_at/end_at still wins.
+  const startDate =
+    input.start_date === undefined || input.start_date === null
+      ? undefined
+      : planDateOnly(input.start_date as string | Date);
+  if (
+    input.start_date !== undefined &&
+    input.start_date !== null &&
+    !startDate
+  ) {
+    throw new BadRequestException('start_date must use YYYY-MM-DD format');
+  }
+  const endDate =
+    input.end_date === undefined || input.end_date === null
+      ? undefined
+      : planDateOnly(input.end_date as string | Date);
+  if (input.end_date !== undefined && input.end_date !== null && !endDate) {
+    throw new BadRequestException('end_date must use YYYY-MM-DD format');
+  }
+  if (startDate && endDate && endDate < startDate) {
+    throw new BadRequestException('end_date must not be before start_date');
+  }
+
   const schedule: ReminderScheduleConfig = {
     type,
     start_at:
-      typeof input.start_at === 'string' ? input.start_at : now.toISOString(),
-    end_at: typeof input.end_at === 'string' ? input.end_at : undefined,
+      typeof input.start_at === 'string'
+        ? input.start_at
+        : startDate
+          ? `${startDate}T00:00:00`
+          : now.toISOString(),
+    end_at:
+      typeof input.end_at === 'string'
+        ? input.end_at
+        : endDate
+          ? `${endDate}T23:59:59`
+          : undefined,
     at:
       typeof input.at === 'string'
         ? input.at

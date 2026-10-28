@@ -9316,6 +9316,7 @@ components:
         target_config:
           type: object
         reminder_enabled: { type: boolean }
+        start_date: { type: string, format: date, nullable: true }
 
     CreateMeasurementPlanDto:
       type: object
@@ -9335,6 +9336,7 @@ components:
         target_config:
           type: object
         reminder_enabled: { type: boolean }
+        start_date: { type: string, format: date, description: 'First local calendar day on which this plan may generate reminders; no occurrence precedes it.' }
 
     MeasurementRecord:
       type: object
@@ -9389,6 +9391,7 @@ components:
           enum: [DAILY, WEEKLY_DAYS, EVERY_X_DAYS, X_TIMES_PER_DAY, AS_NEEDED]
         frequency_config:
           type: object
+        start_date: { type: string, format: date, nullable: true }
         is_active: { type: boolean }
 
     CreateActivityPlanDto:
@@ -9401,6 +9404,7 @@ components:
         frequency_type: { type: string }
         frequency_config:
           type: object
+        start_date: { type: string, format: date, description: 'First local calendar day on which this plan may generate reminders; no occurrence precedes it.' }
 
     UpdateActivityPlanDto:
       type: object
@@ -9409,6 +9413,7 @@ components:
         frequency_config:
           type: object
         active: { type: boolean }
+        start_date: { type: string, format: date, description: 'New first local calendar day for future reminder generation; no newly generated occurrence precedes it.' }
 
     ActivityLog:
       type: object

@@ -51,10 +51,14 @@ describe('ActivityPlanService canonical reminder integration', () => {
       template_id: 't1',
       frequency_type: ActivityFrequencyType.DAILY,
       frequency_config: { reminder_times: ['08:00', '20:00'] },
+      start_date: '2026-09-10',
     });
 
     expect(result.patient_id).toBe('p1');
     expect(result.created_by_user_id).toBe('u1');
+    expect(result).toEqual(
+      expect.objectContaining({ start_date: '2026-09-10' }),
+    );
     expect(reminder.createForActor).toHaveBeenCalledWith(
       actor,
       expect.objectContaining({
@@ -63,6 +67,7 @@ describe('ActivityPlanService canonical reminder integration', () => {
         schedule_config: {
           type: 'daily',
           times: ['08:00', '20:00'],
+          start_at: '2026-09-10T00:00:00',
           // ensureReminder() embeds the template's display metadata so the
           // client can render the reminder offline without a follow-up fetch.
           metadata: {

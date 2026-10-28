@@ -9,6 +9,7 @@ import {
 } from '../contracts/medication-plan-reminder.mapper';
 import { ReminderEntityType } from '../../reminder-core/enums/reminder-entity-type.enum';
 import { ReminderCoreService } from '../../reminder-core/services/reminderCore.service';
+import { planDateOnly } from '../../reminder-core/utils/planDate.util';
 
 /**
  * Bridges the persisted medication schedule (source of truth for WHAT the
@@ -36,17 +37,20 @@ export class MedicationPlanReminderSyncService {
 
   constructor(private readonly reminderCore: ReminderCoreService) {}
 
-  /** Calendar date (YYYY-MM-DD) of the stored plan.start_date, verbatim. */
+  /**
+   * Calendar date (YYYY-MM-DD) of the stored plan.start_date, verbatim.
+   * A date column may be represented as a string, a UTC-midnight Date, or
+   * a local-midnight Date; planDateOnly preserves the intended day for all
+   * three instead of shifting local-midnight values through toISOString().
+   */
   private static planStartDate(plan: MedicationPlan): string {
-    return plan.start_date
-      ? new Date(plan.start_date).toISOString().slice(0, 10)
-      : new Date().toISOString().slice(0, 10);
+    return (
+      planDateOnly(plan.start_date) ?? new Date().toISOString().slice(0, 10)
+    );
   }
 
   private static planEndDate(plan: MedicationPlan): string | null {
-    return plan.end_date
-      ? new Date(plan.end_date).toISOString().slice(0, 10)
-      : null;
+    return planDateOnly(plan.end_date) ?? null;
   }
 
   /**

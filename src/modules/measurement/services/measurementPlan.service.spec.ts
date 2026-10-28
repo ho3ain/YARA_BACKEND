@@ -47,15 +47,22 @@ describe('MeasurementPlanService canonical ownership', () => {
       times_of_day: ['08:00'],
       selected_unit_code: 'kg',
       reminder_enabled: true,
+      start_date: '2026-09-10',
     });
 
     expect(result.patient_id).toBe('p1');
     expect(result.created_by_user_id).toBe('u1');
+    expect(result).toEqual(
+      expect.objectContaining({ start_date: '2026-09-10' }),
+    );
     expect(reminder.createReminder).toHaveBeenCalledWith(
       expect.objectContaining({
         patient_id: 'p1',
         created_by_user_id: 'u1',
         entity_type: 'measurement_plan',
+        schedule_config: expect.objectContaining({
+          start_at: '2026-09-10T00:00:00',
+        }),
       }),
     );
   });

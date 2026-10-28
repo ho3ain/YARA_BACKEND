@@ -91,7 +91,9 @@ describe('SymptomPlanService — Epic 8 canonical contract', () => {
     const result = await service.createPlan(actor, patient, {
       patient_id: 'p1',
       frequency_type: SymptomFrequencyType.DAILY,
+      frequency_config: { reminder_times: ['08:00'] },
       start_date: '2026-08-24',
+      end_date: '2026-09-24',
       symptoms: [{ symptom_id: 's1' }],
     });
 
@@ -104,6 +106,12 @@ describe('SymptomPlanService — Epic 8 canonical contract', () => {
         created_by_user_id: 'u1',
         entity_type: 'symptom_plan',
         entity_id: 'plan-1',
+        schedule_config: expect.objectContaining({
+          type: 'daily',
+          times: ['08:00'],
+          start_at: '2026-08-24T00:00:00',
+          end_at: '2026-09-24T23:59:59',
+        }),
       }),
     );
   });

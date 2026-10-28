@@ -9,6 +9,11 @@ import { MeasurementDefinition } from '../../../entities/measurement/measurement
 import { MeasurementPlan } from '../../../entities/measurement/measurement-plan.entity';
 import { Patient } from '../../../entities/user-profiles/patient.entity';
 import { ReminderCoreService } from '../../reminder-core/services/reminderCore.service';
+import {
+  planDateOnly,
+  planStartAt,
+} from '../../reminder-core/utils/planDate.util';
+import { MeasurementFrequencyType } from '../enums/measurement-frequency-type.enum';
 import { CreateMeasurementPlanDto } from '../dto/create-plan.dto';
 import { MeasurementSubjectService } from './measurementSubject.service';
 import { MeasurementUnitConversionService } from './measurementUnitConversion.service';
@@ -50,6 +55,10 @@ export class MeasurementPlanService {
       definition,
       dto.selected_unit_code,
     );
+    const startDate = dto.start_date ? planDateOnly(dto.start_date) : null;
+    if (dto.start_date && !startDate) {
+      throw new BadRequestException('start_date must use YYYY-MM-DD format');
+    }
 
     const saved = await this.planRepo.save(
       this.planRepo.create({
@@ -65,6 +74,7 @@ export class MeasurementPlanService {
         selected_unit_code: dto.selected_unit_code,
         target_config: dto.target_config ?? null,
         reminder_enabled: dto.reminder_enabled ?? true,
+        start_date: startDate,
       }),
     );
 
@@ -79,6 +89,12 @@ export class MeasurementPlanService {
           times: saved.times_of_day ?? undefined,
           every_x_days: saved.every_x_days ?? undefined,
           week_days: saved.week_days ?? undefined,
+          start_at: planStartAt(
+            saved.start_date,
+            saved.frequency_type === MeasurementFrequencyType.EVERY_X_DAYS
+              ? [...(saved.times_of_day ?? [])].sort()[0]
+              : undefined,
+          ),
         },
         timezone: patient.timezone,
         metadata: {
