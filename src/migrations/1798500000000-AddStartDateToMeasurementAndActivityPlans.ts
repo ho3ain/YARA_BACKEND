@@ -13,23 +13,26 @@ export class AddStartDateToMeasurementAndActivityPlans1798500000000 implements M
   name = 'AddStartDateToMeasurementAndActivityPlans1798500000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
+    // The entities are schema-qualified (`measurement.plans` and
+    // `activity.activity_plans`); unqualified names resolve through the
+    // connection search_path (public) and do not exist there.
     await queryRunner.query(`
-      ALTER TABLE "measurement_plans"
+      ALTER TABLE "measurement"."plans"
       ADD COLUMN IF NOT EXISTS "start_date" date
     `);
     await queryRunner.query(`
-      ALTER TABLE "activity_plans"
+      ALTER TABLE "activity"."activity_plans"
       ADD COLUMN IF NOT EXISTS "start_date" date
     `);
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`
-      ALTER TABLE "activity_plans"
+      ALTER TABLE "activity"."activity_plans"
       DROP COLUMN IF EXISTS "start_date"
     `);
     await queryRunner.query(`
-      ALTER TABLE "measurement_plans"
+      ALTER TABLE "measurement"."plans"
       DROP COLUMN IF EXISTS "start_date"
     `);
   }
