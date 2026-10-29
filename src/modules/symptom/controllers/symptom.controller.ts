@@ -16,6 +16,7 @@ import { SymptomPlanService } from '../services/symptomPlan.service';
 import { SymptomCatalogService } from '../services/symptomCatalog.service';
 import { CreateSymptomPlanDto } from '../dto/createSymptomPlan.dto';
 import { UpdateSymptomPlanDto } from '../dto/updateSymptomPlan.dto';
+import { SymptomCatalogQueryDto } from '../dto/symptomCatalogQuery.dto';
 
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
@@ -37,18 +38,40 @@ export class SymptomController {
     private readonly patientAccess: PatientAccessService,
   ) {}
 
+  /**
+   * Catalog categories with symptom counts. The App builds its category
+   * filter from this response instead of hard-coding Persian category names.
+   */
+  @ApiBearerAuth('bearer')
+  @Get('categories')
+  @Roles(UserRole.PATIENT, UserRole.ADMIN, UserRole.CAREGIVER)
+  async getCategories() {
+    return this.catalogService.findCategories();
+  }
+
   @ApiBearerAuth('bearer')
   @Get('catalog')
   @Roles(UserRole.PATIENT, UserRole.ADMIN, UserRole.CAREGIVER)
-  async getCatalog() {
-    return this.catalogService.findAll();
+  async getCatalog(@Query() query: SymptomCatalogQueryDto) {
+    const options = {
+      categoryId: query.category_id ?? null,
+      limit: query.limit ?? null,
+      offset: query.offset ?? null,
+    };
+    const searchText = query.q?.trim();
+    if (searchText) return this.catalogService.search(searchText, options);
+    return this.catalogService.findAll(options);
   }
 
   @ApiBearerAuth('bearer')
   @Get('catalog/search')
   @Roles(UserRole.PATIENT, UserRole.ADMIN, UserRole.CAREGIVER)
-  async search(@Query('q') query: string) {
-    return this.catalogService.search(query);
+  async search(@Query() query: SymptomCatalogQueryDto) {
+    return this.catalogService.search(query.q, {
+      categoryId: query.category_id ?? null,
+      limit: query.limit ?? null,
+      offset: query.offset ?? null,
+    });
   }
 
   @ApiBearerAuth('bearer')

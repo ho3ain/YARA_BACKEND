@@ -1,0 +1,3942 @@
+{
+  "symptom_categories": [
+    {
+      "name": "عمومی",
+      "description": null
+    },
+    {
+      "name": "روان‌شناختی",
+      "description": null
+    },
+    {
+      "name": "خواب",
+      "description": null
+    },
+    {
+      "name": "سر و صورت",
+      "description": null
+    },
+    {
+      "name": "چشم و بینایی",
+      "description": null
+    },
+    {
+      "name": "گوش و تعادل",
+      "description": null
+    },
+    {
+      "name": "بینی و سینوس",
+      "description": null
+    },
+    {
+      "name": "دهان، دندان و گلو",
+      "description": null
+    },
+    {
+      "name": "تنفسی",
+      "description": null
+    },
+    {
+      "name": "قلبی‌عروقی",
+      "description": null
+    },
+    {
+      "name": "گوارشی",
+      "description": null
+    },
+    {
+      "name": "عضلانی‌اسکلتی",
+      "description": null
+    },
+    {
+      "name": "عصبی",
+      "description": null
+    },
+    {
+      "name": "پوستی، مو و ناخن",
+      "description": null
+    },
+    {
+      "name": "ادراری",
+      "description": null
+    },
+    {
+      "name": "باروری و جنسی",
+      "description": null
+    },
+    {
+      "name": "هورمونی و متابولیک",
+      "description": null
+    },
+    {
+      "name": "غذا و واکنش‌های بدنی",
+      "description": null
+    }
+  ],
+  "symptoms": [
+    {
+      "name": "خستگی",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Fatigue"
+      ]
+    },
+    {
+      "name": "خستگی شدید",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "ضعف عمومی",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Generalized weakness"
+      ]
+    },
+    {
+      "name": "بی‌حالی",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "کمبود انرژی",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Low energy"
+      ]
+    },
+    {
+      "name": "احساس ناخوشی عمومی",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Malaise"
+      ]
+    },
+    {
+      "name": "احساس کسالت",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Lethargy"
+      ]
+    },
+    {
+      "name": "تب",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Fever"
+      ]
+    },
+    {
+      "name": "احساس تب بدون اندازه‌گیری دما",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "لرز",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Chills"
+      ]
+    },
+    {
+      "name": "تعریق",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تعریق شبانه",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "تعریق هنگام خواب",
+        "Night sweats"
+      ]
+    },
+    {
+      "name": "تعریق بیش از حد",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Hyperhidrosis"
+      ]
+    },
+    {
+      "name": "احساس گرمای غیرعادی",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس سرمای غیرعادی",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "عدم تحمل گرما",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Heat intolerance"
+      ]
+    },
+    {
+      "name": "عدم تحمل سرما",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Cold intolerance"
+      ]
+    },
+    {
+      "name": "کاهش اشتها",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Loss of appetite",
+        "Anorexia"
+      ]
+    },
+    {
+      "name": "افزایش اشتها",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Increased appetite"
+      ]
+    },
+    {
+      "name": "تشنگی زیاد",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "تشنگی بیش از حد",
+        "Polydipsia"
+      ]
+    },
+    {
+      "name": "خشکی بدن یا احساس کم‌آبی",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "کاهش وزن ناخواسته",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Unintended weight loss"
+      ]
+    },
+    {
+      "name": "افزایش وزن ناخواسته",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Unintended weight gain"
+      ]
+    },
+    {
+      "name": "احساس سنگینی بدن",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "ضعف پس از فعالیت",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خستگی پس از بیدار شدن",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "احساس خستگی پس از خواب"
+      ]
+    },
+    {
+      "name": "احساس ناخوشی پس از غذا",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "کاهش تحمل فعالیت",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس ناخوشی هنگام ایستادن",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "احساس ناخوشی پس از ایستادن"
+      ]
+    },
+    {
+      "name": "اضطراب",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Anxiety"
+      ]
+    },
+    {
+      "name": "نگرانی زیاد",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس ترس",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "حمله وحشت‌زدگی",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Panic attack"
+      ]
+    },
+    {
+      "name": "احساس تنش",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "بی‌قراری",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تحریک‌پذیری",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "زودرنجی",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "غمگینی",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Sadness"
+      ]
+    },
+    {
+      "name": "خلق پایین",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس ناامیدی",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس درماندگی",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس تنهایی",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس گناه",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس شرمندگی",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس بی‌ارزشی",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "کاهش انگیزه",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "کاهش علاقه به فعالیت‌ها",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس بی‌حوصلگی",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "نوسانات خلقی",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس فشار روانی",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس غرق‌شدن در مشکلات",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "دشواری در آرام شدن",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "دشواری در تمرکز به علت نگرانی",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "افکار پراکنده",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Scattered thoughts"
+      ]
+    },
+    {
+      "name": "احساس آشفتگی ذهنی",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "حساسیت عاطفی بیشتر از معمول",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "گریه کردن بیش از معمول",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس خشم",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس کلافگی",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس بی‌حسی عاطفی",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس جداافتادگی از محیط",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس غیرواقعی بودن محیط",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس غیرواقعی بودن خود",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "کاهش اعتمادبه‌نفس",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس فرسودگی روانی",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "دشواری در کنار آمدن با استرس",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس آرامش کمتر از معمول",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس شادی کمتر از معمول",
+      "category_name": "روان‌شناختی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "دشواری در به خواب رفتن",
+      "category_name": "خواب",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Insomnia"
+      ]
+    },
+    {
+      "name": "بیدار شدن مکرر در طول شب",
+      "category_name": "خواب",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "بیدار شدن زودتر از موعد",
+      "category_name": "خواب",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "بیدار شدن و ناتوانی در دوباره خوابیدن",
+      "category_name": "خواب",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خواب بی‌کیفیت",
+      "category_name": "خواب",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خواب غیرترمیم‌کننده",
+      "category_name": "خواب",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Non-restorative sleep"
+      ]
+    },
+    {
+      "name": "خواب‌آلودگی روزانه",
+      "category_name": "خواب",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Daytime sleepiness"
+      ]
+    },
+    {
+      "name": "خواب‌آلودگی شدید",
+      "category_name": "خواب",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خواب بیش از معمول",
+      "category_name": "خواب",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خواب کمتر از معمول",
+      "category_name": "خواب",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "بیدار شدن با سردرد",
+      "category_name": "خواب",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "کابوس",
+      "category_name": "خواب",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Nightmares"
+      ]
+    },
+    {
+      "name": "خواب‌های آشفته",
+      "category_name": "خواب",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "دندان‌قروچه هنگام خواب",
+      "category_name": "خواب",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Sleep bruxism"
+      ]
+    },
+    {
+      "name": "راه رفتن در خواب",
+      "category_name": "خواب",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Sleepwalking"
+      ]
+    },
+    {
+      "name": "صحبت کردن در خواب",
+      "category_name": "خواب",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Sleep talking"
+      ]
+    },
+    {
+      "name": "احساس بی‌قراری پاها هنگام استراحت",
+      "category_name": "خواب",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Restless legs"
+      ]
+    },
+    {
+      "name": "خروپف گزارش‌شده",
+      "category_name": "خواب",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Snoring"
+      ]
+    },
+    {
+      "name": "احساس خفگی یا نفس‌نفس زدن در خواب",
+      "category_name": "خواب",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "دشواری در بیدار شدن",
+      "category_name": "خواب",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تغییر الگوی خواب",
+      "category_name": "خواب",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تغییر زمان خواب",
+      "category_name": "خواب",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "چرت‌زدن ناخواسته در طول روز",
+      "category_name": "خواب",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Unintended daytime napping"
+      ]
+    },
+    {
+      "name": "سردرد",
+      "category_name": "سر و صورت",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Headache"
+      ]
+    },
+    {
+      "name": "سردرد ضربان‌دار",
+      "category_name": "سر و صورت",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Throbbing headache"
+      ]
+    },
+    {
+      "name": "سردرد فشاری",
+      "category_name": "سر و صورت",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "سردرد یک‌طرفه",
+      "category_name": "سر و صورت",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Unilateral headache"
+      ]
+    },
+    {
+      "name": "سردرد پشت سر",
+      "category_name": "سر و صورت",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Occipital headache"
+      ]
+    },
+    {
+      "name": "سردرد پیشانی",
+      "category_name": "سر و صورت",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "سردرد اطراف چشم",
+      "category_name": "سر و صورت",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "سردرد صبحگاهی",
+      "category_name": "سر و صورت",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "سردرد پس از فعالیت",
+      "category_name": "سر و صورت",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "حساسیت سر به لمس",
+      "category_name": "سر و صورت",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد صورت",
+      "category_name": "سر و صورت",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد پیشانی",
+      "category_name": "سر و صورت",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Forehead pain"
+      ]
+    },
+    {
+      "name": "درد گونه",
+      "category_name": "سر و صورت",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد فک",
+      "category_name": "سر و صورت",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد مفصل فک",
+      "category_name": "سر و صورت",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "TMJ pain"
+      ]
+    },
+    {
+      "name": "قفل شدن فک",
+      "category_name": "سر و صورت",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Jaw locking"
+      ]
+    },
+    {
+      "name": "صدای کلیک فک",
+      "category_name": "سر و صورت",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Jaw clicking"
+      ]
+    },
+    {
+      "name": "گرفتگی عضلات فک",
+      "category_name": "سر و صورت",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تورم صورت",
+      "category_name": "سر و صورت",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس فشار در صورت",
+      "category_name": "سر و صورت",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس فشار در سینوس‌ها",
+      "category_name": "سر و صورت",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "احساس فشار سینوس"
+      ]
+    },
+    {
+      "name": "حساسیت به نور",
+      "category_name": "سر و صورت",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "حساسیت غیرعادی به نور",
+        "Photophobia"
+      ]
+    },
+    {
+      "name": "حساسیت به صدا",
+      "category_name": "سر و صورت",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "حساسیت غیرعادی به صدا"
+      ]
+    },
+    {
+      "name": "حساسیت به بو",
+      "category_name": "سر و صورت",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "حساسیت غیرعادی به بو"
+      ]
+    },
+    {
+      "name": "احساس سنگینی سر",
+      "category_name": "سر و صورت",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس سبکی سر",
+      "category_name": "سر و صورت",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد چشم",
+      "category_name": "چشم و بینایی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "سوزش چشم",
+      "category_name": "چشم و بینایی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خارش چشم",
+      "category_name": "چشم و بینایی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خشکی چشم",
+      "category_name": "چشم و بینایی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Dry eye"
+      ]
+    },
+    {
+      "name": "اشک‌ریزش",
+      "category_name": "چشم و بینایی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "قرمزی چشم",
+      "category_name": "چشم و بینایی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تورم پلک",
+      "category_name": "چشم و بینایی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "پرش پلک",
+      "category_name": "چشم و بینایی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تاری دید",
+      "category_name": "چشم و بینایی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Blurred vision"
+      ]
+    },
+    {
+      "name": "دوبینی",
+      "category_name": "چشم و بینایی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Diplopia",
+        "Double vision"
+      ]
+    },
+    {
+      "name": "کاهش دید",
+      "category_name": "چشم و بینایی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Vision loss"
+      ]
+    },
+    {
+      "name": "دیدن لکه‌های شناور",
+      "category_name": "چشم و بینایی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Floaters"
+      ]
+    },
+    {
+      "name": "دیدن جرقه‌های نور",
+      "category_name": "چشم و بینایی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Photopsia",
+        "Light flashes"
+      ]
+    },
+    {
+      "name": "حساسیت چشم به نور",
+      "category_name": "چشم و بینایی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس جسم خارجی در چشم",
+      "category_name": "چشم و بینایی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "احساس شن‌ریزه در چشم"
+      ]
+    },
+    {
+      "name": "خستگی چشم",
+      "category_name": "چشم و بینایی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "فشار چشم",
+      "category_name": "چشم و بینایی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "دشواری در تمرکز دید",
+      "category_name": "چشم و بینایی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تغییر ناگهانی بینایی",
+      "category_name": "چشم و بینایی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "دیدن هاله اطراف نورها",
+      "category_name": "چشم و بینایی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خشکی یا پوسته‌ریزی اطراف پلک",
+      "category_name": "چشم و بینایی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "ترشح از چشم",
+      "category_name": "چشم و بینایی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "چسبیدن پلک‌ها هنگام بیدار شدن",
+      "category_name": "چشم و بینایی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد گوش",
+      "category_name": "گوش و تعادل",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خارش گوش",
+      "category_name": "گوش و تعادل",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس گرفتگی گوش",
+      "category_name": "گوش و تعادل",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "احساس پری گوش"
+      ]
+    },
+    {
+      "name": "احساس فشار در گوش",
+      "category_name": "گوش و تعادل",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "صدای زنگ در گوش",
+      "category_name": "گوش و تعادل",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "وزوز گوش",
+      "category_name": "گوش و تعادل",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Tinnitus"
+      ]
+    },
+    {
+      "name": "کاهش شنوایی",
+      "category_name": "گوش و تعادل",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Hearing loss"
+      ]
+    },
+    {
+      "name": "شنوایی خفه یا مبهم",
+      "category_name": "گوش و تعادل",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "ترشح از گوش",
+      "category_name": "گوش و تعادل",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "سرگیجه",
+      "category_name": "گوش و تعادل",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Dizziness",
+        "Vertigo"
+      ]
+    },
+    {
+      "name": "احساس چرخش محیط",
+      "category_name": "گوش و تعادل",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس عدم تعادل",
+      "category_name": "گوش و تعادل",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تلوتلو خوردن",
+      "category_name": "گوش و تعادل",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس نزدیک شدن به غش",
+      "category_name": "گوش و تعادل",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "حساسیت به حرکت",
+      "category_name": "گوش و تعادل",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Motion sensitivity"
+      ]
+    },
+    {
+      "name": "تهوع ناشی از حرکت",
+      "category_name": "گوش و تعادل",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Motion sickness"
+      ]
+    },
+    {
+      "name": "احساس فشار گوش هنگام تغییر ارتفاع",
+      "category_name": "گوش و تعادل",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "گرفتگی بینی",
+      "category_name": "بینی و سینوس",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Nasal congestion"
+      ]
+    },
+    {
+      "name": "آبریزش بینی",
+      "category_name": "بینی و سینوس",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Runny nose",
+        "Rhinorrhea"
+      ]
+    },
+    {
+      "name": "عطسه",
+      "category_name": "بینی و سینوس",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Sneezing"
+      ]
+    },
+    {
+      "name": "عطسه مکرر",
+      "category_name": "بینی و سینوس",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خارش بینی",
+      "category_name": "بینی و سینوس",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خشکی بینی",
+      "category_name": "بینی و سینوس",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خون‌دماغ",
+      "category_name": "بینی و سینوس",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Epistaxis",
+        "Nosebleed"
+      ]
+    },
+    {
+      "name": "کاهش حس بویایی",
+      "category_name": "بینی و سینوس",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "از دست دادن حس بویایی",
+      "category_name": "بینی و سینوس",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تغییر حس بویایی",
+      "category_name": "بینی و سینوس",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "بوی غیرعادی بدون منبع مشخص",
+      "category_name": "بینی و سینوس",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "ترشحات پشت حلق",
+      "category_name": "بینی و سینوس",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد سینوس",
+      "category_name": "بینی و سینوس",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد هنگام خم شدن در ناحیه صورت",
+      "category_name": "بینی و سینوس",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خشکی و دلمه داخل بینی",
+      "category_name": "بینی و سینوس",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد دندان",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Toothache"
+      ]
+    },
+    {
+      "name": "حساسیت دندان به سردی",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "حساسیت دندان به گرمی",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "حساسیت دندان به شیرینی",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد لثه",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خونریزی لثه",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Gum bleeding"
+      ]
+    },
+    {
+      "name": "تورم لثه",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "زخم دهان",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "آفت دهان",
+        "Mouth ulcer",
+        "Aphthous ulcer"
+      ]
+    },
+    {
+      "name": "خشکی دهان",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Dry mouth",
+        "Xerostomia"
+      ]
+    },
+    {
+      "name": "افزایش بزاق",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Excessive salivation",
+        "Hypersalivation"
+      ]
+    },
+    {
+      "name": "کاهش بزاق",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "بوی بد دهان",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Halitosis",
+        "Bad breath"
+      ]
+    },
+    {
+      "name": "تغییر حس چشایی",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "کاهش حس چشایی",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "مزه فلزی دهان",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Metallic taste"
+      ]
+    },
+    {
+      "name": "مزه تلخ دهان",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "مزه ترش دهان",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "سوزش زبان",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد زبان",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Tongue pain"
+      ]
+    },
+    {
+      "name": "تورم زبان",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "زخم زبان",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "لکه‌های غیرعادی زبان",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خشکی لب",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "ترک‌خوردگی لب",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "زخم لب",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد گلو",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "گلودرد",
+        "Sore throat"
+      ]
+    },
+    {
+      "name": "خشونت صدا",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "گرفتگی صدا",
+        "Hoarseness"
+      ]
+    },
+    {
+      "name": "از دست دادن صدا",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس توده در گلو",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس خراش در گلو",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "دشواری در بلع",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Dysphagia"
+      ]
+    },
+    {
+      "name": "درد هنگام بلع",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Odynophagia"
+      ]
+    },
+    {
+      "name": "احساس گیر کردن غذا در گلو",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Food sticking sensation"
+      ]
+    },
+    {
+      "name": "سرفه هنگام بلع",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "سکسکه",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Hiccups"
+      ]
+    },
+    {
+      "name": "درد هنگام باز کردن دهان",
+      "category_name": "دهان، دندان و گلو",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "سرفه",
+      "category_name": "تنفسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Cough"
+      ]
+    },
+    {
+      "name": "سرفه خشک",
+      "category_name": "تنفسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Dry cough"
+      ]
+    },
+    {
+      "name": "سرفه خلط‌دار",
+      "category_name": "تنفسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Productive cough"
+      ]
+    },
+    {
+      "name": "سرفه شبانه",
+      "category_name": "تنفسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "سرفه مداوم",
+      "category_name": "تنفسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خلط زیاد",
+      "category_name": "تنفسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خلط غلیظ",
+      "category_name": "تنفسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تغییر رنگ خلط",
+      "category_name": "تنفسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "وجود خون در خلط",
+      "category_name": "تنفسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Hemoptysis"
+      ]
+    },
+    {
+      "name": "تنگی نفس",
+      "category_name": "تنفسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Shortness of breath",
+        "Dyspnea"
+      ]
+    },
+    {
+      "name": "نفس‌تنگی هنگام فعالیت",
+      "category_name": "تنفسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "نفس‌تنگی در حالت استراحت",
+      "category_name": "تنفسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس کمبود هوا",
+      "category_name": "تنفسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تنفس سریع",
+      "category_name": "تنفسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تنفس سطحی",
+      "category_name": "تنفسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خس‌خس سینه",
+      "category_name": "تنفسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Wheezing"
+      ]
+    },
+    {
+      "name": "صدای غیرعادی هنگام تنفس",
+      "category_name": "تنفسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد هنگام نفس عمیق",
+      "category_name": "تنفسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس فشار در قفسه سینه",
+      "category_name": "تنفسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد قفسه سینه",
+      "category_name": "تنفسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Chest pain"
+      ]
+    },
+    {
+      "name": "احساس سنگینی قفسه سینه",
+      "category_name": "تنفسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس گرفتگی قفسه سینه",
+      "category_name": "تنفسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تنفس دشوار هنگام دراز کشیدن",
+      "category_name": "تنفسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "بیدار شدن با تنگی نفس",
+      "category_name": "تنفسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "گرفتگی صدا همراه با مشکل تنفسی",
+      "category_name": "تنفسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس نیاز به آه کشیدن مکرر",
+      "category_name": "تنفسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تپش قلب",
+      "category_name": "قلبی‌عروقی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "احساس کوبش قلب",
+        "Palpitations"
+      ]
+    },
+    {
+      "name": "احساس ضربان نامنظم",
+      "category_name": "قلبی‌عروقی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس جا افتادن ضربان قلب",
+      "category_name": "قلبی‌عروقی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "ضربان قلب سریع",
+      "category_name": "قلبی‌عروقی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "ضربان قلب کند همراه با ناراحتی",
+      "category_name": "قلبی‌عروقی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد قفسه سینه هنگام فعالیت",
+      "category_name": "قلبی‌عروقی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس سبکی سر هنگام برخاستن",
+      "category_name": "قلبی‌عروقی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "غش کردن",
+      "category_name": "قلبی‌عروقی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Fainting",
+        "Syncope"
+      ]
+    },
+    {
+      "name": "دست و پای سرد",
+      "category_name": "قلبی‌عروقی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "سردی غیرعادی انگشتان",
+      "category_name": "قلبی‌عروقی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تغییر رنگ انگشتان در سرما",
+      "category_name": "قلبی‌عروقی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تورم پاها",
+      "category_name": "قلبی‌عروقی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تورم مچ پا",
+      "category_name": "قلبی‌عروقی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تورم دست‌ها",
+      "category_name": "قلبی‌عروقی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس سنگینی پاها",
+      "category_name": "قلبی‌عروقی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد ساق پا",
+      "category_name": "قلبی‌عروقی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "گرفتگی ساق پا",
+      "category_name": "قلبی‌عروقی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Calf cramps"
+      ]
+    },
+    {
+      "name": "احساس نبض در سر یا گردن",
+      "category_name": "قلبی‌عروقی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "کبودی آسان",
+      "category_name": "قلبی‌عروقی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Easy bruising"
+      ]
+    },
+    {
+      "name": "قرمزی غیرعادی اندام‌ها",
+      "category_name": "قلبی‌عروقی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس گرمی یا سوزش در اندام‌ها",
+      "category_name": "قلبی‌عروقی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد شکم",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Abdominal pain"
+      ]
+    },
+    {
+      "name": "گرفتگی شکم",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد بالای شکم",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد پایین شکم",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد سمت راست شکم",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد سمت چپ شکم",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد اطراف ناف",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد زیر دنده‌ها",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "نفخ شکم",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Bloating"
+      ]
+    },
+    {
+      "name": "احساس پری شکم",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس سنگینی پس از غذا",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "بزرگ شدن یا اتساع شکم",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "گاز روده",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "دفع گاز بیش از معمول",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "آروغ زدن",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Belching"
+      ]
+    },
+    {
+      "name": "تهوع",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Nausea"
+      ]
+    },
+    {
+      "name": "استفراغ",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Vomiting"
+      ]
+    },
+    {
+      "name": "استفراغ مکرر",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "استفراغ پس از غذا",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "استفراغ خونی",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Hematemesis"
+      ]
+    },
+    {
+      "name": "سوزش سر دل",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "سوزش معده",
+        "Heartburn"
+      ]
+    },
+    {
+      "name": "رفلاکس اسید",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Acid reflux",
+        "GERD symptoms"
+      ]
+    },
+    {
+      "name": "برگشت غذا به دهان",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "ترش کردن",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Sour taste regurgitation"
+      ]
+    },
+    {
+      "name": "سوءهاضمه",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Dyspepsia",
+        "Indigestion"
+      ]
+    },
+    {
+      "name": "احساس سیری زودرس",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Early satiety"
+      ]
+    },
+    {
+      "name": "کاهش تحمل غذا",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "یبوست",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Constipation"
+      ]
+    },
+    {
+      "name": "اسهال",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Diarrhea"
+      ]
+    },
+    {
+      "name": "مدفوع شل",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "مدفوع سفت",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تغییر عادت دفع",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس دفع ناکامل",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس فوریت در دفع",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "بی‌اختیاری مدفوع",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Fecal incontinence"
+      ]
+    },
+    {
+      "name": "درد هنگام دفع",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خارش مقعد",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد مقعد",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خون در مدفوع",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Rectal bleeding",
+        "Blood in stool"
+      ]
+    },
+    {
+      "name": "مدفوع سیاه و قیری",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Melena",
+        "Black stool"
+      ]
+    },
+    {
+      "name": "مخاط در مدفوع",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "مدفوع مخاطی"
+      ]
+    },
+    {
+      "name": "تغییر غیرعادی رنگ مدفوع",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس پیچش روده",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "صدای زیاد شکم",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس ناراحتی پس از غذا",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "عدم تحمل غذایی گزارش‌شده",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس گرسنگی زودهنگام",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "کاهش اشتها همراه با ناراحتی گوارشی",
+      "category_name": "گوارشی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد عضلانی",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Myalgia"
+      ]
+    },
+    {
+      "name": "گرفتگی عضله",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "اسپاسم عضلانی",
+        "Muscle cramps"
+      ]
+    },
+    {
+      "name": "پرش عضله",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "پرش غیرارادی عضلات",
+        "Muscle twitching"
+      ]
+    },
+    {
+      "name": "ضعف عضلانی",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "سفتی عضلات",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد مفصل",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Joint pain",
+        "Arthralgia"
+      ]
+    },
+    {
+      "name": "تورم مفصل",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خشکی مفصل",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "کاهش دامنه حرکت",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد هنگام حرکت",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد هنگام استراحت",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "حساسیت به لمس",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "حساسیت بیش از حد به لمس"
+      ]
+    },
+    {
+      "name": "درد استخوان",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد کمر",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Back pain"
+      ]
+    },
+    {
+      "name": "درد پایین کمر",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد بالای کمر",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد گردن",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خشکی گردن",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد شانه",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد بازو",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد آرنج",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد مچ دست",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد دست",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد انگشتان دست",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد لگن",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد ران",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد زانو",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد مچ پا",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد پا",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد پاشنه",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد کف پا",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد انگشتان پا",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "کمردرد منتشرشونده به پا",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد تیرکشنده",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Shooting pain"
+      ]
+    },
+    {
+      "name": "درد با حرکت ناگهانی",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خشکی بدن پس از بیدار شدن",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "کاهش قدرت گرفتن اشیا",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "لرزش دست",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "لرزش پا",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "اختلال در راه رفتن",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "دشواری در راه رفتن"
+      ]
+    },
+    {
+      "name": "لنگیدن",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس بی‌ثباتی مفصل",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد پس از فعالیت بدنی",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد پس از نشستن طولانی",
+      "category_name": "عضلانی‌اسکلتی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "بی‌حسی",
+      "category_name": "عصبی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Numbness"
+      ]
+    },
+    {
+      "name": "گزگز",
+      "category_name": "عصبی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "مورمور شدن",
+        "سوزن‌سوزن شدن",
+        "Tingling",
+        "Pins and needles"
+      ]
+    },
+    {
+      "name": "احساس سوزش عصبی",
+      "category_name": "عصبی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد تیرکشنده عصبی",
+      "category_name": "عصبی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Shooting nerve pain"
+      ]
+    },
+    {
+      "name": "لرزش",
+      "category_name": "عصبی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "لرزش غیرارادی",
+        "Tremor"
+      ]
+    },
+    {
+      "name": "کاهش حس لمس",
+      "category_name": "عصبی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس شوک الکتریکی",
+      "category_name": "عصبی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Electric shock sensation"
+      ]
+    },
+    {
+      "name": "ضعف یک اندام",
+      "category_name": "عصبی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "دشواری در هماهنگی حرکات",
+      "category_name": "عصبی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "اختلال تعادل",
+      "category_name": "عصبی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "اختلال در تمرکز",
+      "category_name": "عصبی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "فراموشی",
+      "category_name": "عصبی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Forgetfulness",
+        "Memory loss"
+      ]
+    },
+    {
+      "name": "مشکل در یادآوری کلمات",
+      "category_name": "عصبی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "کندی فکر",
+      "category_name": "عصبی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس مه‌آلودگی ذهنی",
+      "category_name": "عصبی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "گیجی",
+      "category_name": "عصبی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "سردرگمی",
+      "category_name": "عصبی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "دشواری در یافتن کلمات",
+      "category_name": "عصبی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "دشواری در دنبال کردن گفتگو",
+      "category_name": "عصبی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "حساسیت غیرعادی به درد",
+      "category_name": "عصبی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس درد در پاسخ به لمس ملایم",
+      "category_name": "عصبی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "حرکات غیرارادی",
+      "category_name": "عصبی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "گرفتگی ناگهانی عضلات",
+      "category_name": "عصبی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Sudden muscle cramps"
+      ]
+    },
+    {
+      "name": "خارش پوست",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Pruritus"
+      ]
+    },
+    {
+      "name": "خشکی پوست",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "خشکی پوست غیرعادی"
+      ]
+    },
+    {
+      "name": "قرمزی پوست",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "بثورات پوستی",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Rash"
+      ]
+    },
+    {
+      "name": "کهیر",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Urticaria",
+        "Hives"
+      ]
+    },
+    {
+      "name": "آکنه",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "جوش",
+        "Acne"
+      ]
+    },
+    {
+      "name": "تاول",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Blisters"
+      ]
+    },
+    {
+      "name": "پوسته‌ریزی",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "ترک پوست",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تورم پوست",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "سوزش پوست",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Skin burning"
+      ]
+    },
+    {
+      "name": "درد پوست",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "حساسیت پوستی",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "لکه‌های پوستی جدید",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تغییر رنگ پوست",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "رنگ‌پریدگی",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Pallor"
+      ]
+    },
+    {
+      "name": "زردی پوست",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Jaundice"
+      ]
+    },
+    {
+      "name": "تعریق کمتر از معمول",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Hypohidrosis"
+      ]
+    },
+    {
+      "name": "بوی غیرعادی بدن",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "ریزش مو",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "ریزش موی غیرعادی",
+        "Hair loss",
+        "Alopecia"
+      ]
+    },
+    {
+      "name": "نازک شدن مو",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Thinning hair"
+      ]
+    },
+    {
+      "name": "شکنندگی مو",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Brittle hair"
+      ]
+    },
+    {
+      "name": "خارش پوست سر",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Scalp itching"
+      ]
+    },
+    {
+      "name": "شوره سر",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "پوسته‌ریزی پوست سر",
+        "Dandruff"
+      ]
+    },
+    {
+      "name": "شکنندگی ناخن",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Brittle nails"
+      ]
+    },
+    {
+      "name": "تغییر رنگ ناخن",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خطوط یا فرورفتگی ناخن",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "التهاب اطراف ناخن",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "زخم دیرترمیم‌شونده",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "حساسیت پوست به نور",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس داغی پوست",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس سرمای پوست",
+      "category_name": "پوستی، مو و ناخن",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد هنگام ادرار",
+      "category_name": "ادراری",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Dysuria"
+      ]
+    },
+    {
+      "name": "سوزش هنگام ادرار",
+      "category_name": "ادراری",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تکرر ادرار",
+      "category_name": "ادراری",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Urinary frequency"
+      ]
+    },
+    {
+      "name": "فوریت در ادرار",
+      "category_name": "ادراری",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "افزایش حجم ادرار",
+      "category_name": "ادراری",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "ادرار بیش از معمول",
+        "Polyuria"
+      ]
+    },
+    {
+      "name": "کاهش حجم ادرار",
+      "category_name": "ادراری",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "ادرار شبانه مکرر",
+      "category_name": "ادراری",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "شب‌ادراری",
+        "Nocturia"
+      ]
+    },
+    {
+      "name": "بی‌اختیاری ادرار",
+      "category_name": "ادراری",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Urinary incontinence"
+      ]
+    },
+    {
+      "name": "نشت ادرار هنگام سرفه یا خنده",
+      "category_name": "ادراری",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "دشواری در شروع ادرار",
+      "category_name": "ادراری",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "جریان ضعیف ادرار",
+      "category_name": "ادراری",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "قطع و وصل شدن جریان ادرار",
+      "category_name": "ادراری",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس تخلیه ناکامل مثانه",
+      "category_name": "ادراری",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خون در ادرار",
+      "category_name": "ادراری",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Hematuria"
+      ]
+    },
+    {
+      "name": "ادرار کدر",
+      "category_name": "ادراری",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "بوی غیرعادی ادرار",
+      "category_name": "ادراری",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تغییر غیرعادی رنگ ادرار",
+      "category_name": "ادراری",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد پایین شکم هنگام ادرار",
+      "category_name": "ادراری",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد پهلو",
+      "category_name": "ادراری",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Flank pain"
+      ]
+    },
+    {
+      "name": "درد ناحیه مثانه",
+      "category_name": "ادراری",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "نشت ادرار هنگام فعالیت",
+      "category_name": "ادراری",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس فشار در مثانه",
+      "category_name": "ادراری",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد قاعدگی",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Dysmenorrhea",
+        "Menstrual cramps"
+      ]
+    },
+    {
+      "name": "گرفتگی زیر شکم هنگام قاعدگی",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خونریزی قاعدگی شدید",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خونریزی قاعدگی کم",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "قاعدگی نامنظم",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Irregular periods"
+      ]
+    },
+    {
+      "name": "طولانی شدن قاعدگی",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "کوتاه شدن قاعدگی",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "لکه‌بینی بین قاعدگی‌ها",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Spotting"
+      ]
+    },
+    {
+      "name": "خونریزی پس از رابطه جنسی",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Postcoital bleeding"
+      ]
+    },
+    {
+      "name": "نفخ پیش از قاعدگی",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "حساسیت پستان پیش از قاعدگی",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تغییر خلق پیش از قاعدگی",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "سردرد مرتبط با قاعدگی",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خستگی مرتبط با قاعدگی",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تهوع مرتبط با قاعدگی",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد هنگام تخمک‌گذاری",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "ترشحات واژینال غیرمعمول",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Abnormal vaginal discharge"
+      ]
+    },
+    {
+      "name": "خارش واژن",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Vaginal itching"
+      ]
+    },
+    {
+      "name": "سوزش واژن",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خشکی واژن",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد هنگام رابطه جنسی",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Dyspareunia"
+      ]
+    },
+    {
+      "name": "درد ناحیه تناسلی",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "کاهش میل جنسی",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Low libido"
+      ]
+    },
+    {
+      "name": "افزایش میل جنسی نسبت به معمول",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "اختلال نعوظ",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Erectile dysfunction"
+      ]
+    },
+    {
+      "name": "درد بیضه",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Testicular pain"
+      ]
+    },
+    {
+      "name": "تورم بیضه",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد هنگام انزال",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "گرگرفتگی",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Hot flashes"
+      ]
+    },
+    {
+      "name": "تعریق شبانه مرتبط با تغییرات هورمونی",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خارش ناحیه تناسلی",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "سوزش ناحیه تناسلی",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تورم ناحیه تناسلی",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "زخم ناحیه تناسلی",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "توده یا برجستگی جدید در ناحیه تناسلی",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خشکی ناحیه تناسلی",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تغییر در عملکرد جنسی",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "ترشح تناسلی غیرمعمول",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "تغییر غیرمعمول در ترشحات تناسلی"
+      ]
+    },
+    {
+      "name": "ناراحتی پس از رابطه جنسی",
+      "category_name": "باروری و جنسی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تعریق غیرعادی",
+      "category_name": "هورمونی و متابولیک",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "گرسنگی بیش از حد",
+      "category_name": "هورمونی و متابولیک",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خستگی غیرعادی",
+      "category_name": "هورمونی و متابولیک",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تغییر وزن ناخواسته",
+      "category_name": "هورمونی و متابولیک",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تغییر میل جنسی",
+      "category_name": "هورمونی و متابولیک",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تغییرات خلق مرتبط با چرخه قاعدگی",
+      "category_name": "هورمونی و متابولیک",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "لرزش همراه با احساس گرسنگی",
+      "category_name": "هورمونی و متابولیک",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "ضعف همراه با تعریق",
+      "category_name": "هورمونی و متابولیک",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس ضعف پس از غذا",
+      "category_name": "هورمونی و متابولیک",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تهوع پس از غذا",
+      "category_name": "غذا و واکنش‌های بدنی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد شکم پس از غذا",
+      "category_name": "غذا و واکنش‌های بدنی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "نفخ پس از غذا",
+      "category_name": "غذا و واکنش‌های بدنی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "اسهال پس از غذا",
+      "category_name": "غذا و واکنش‌های بدنی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "یبوست پس از تغییر رژیم غذایی",
+      "category_name": "غذا و واکنش‌های بدنی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خارش پس از خوردن غذا",
+      "category_name": "غذا و واکنش‌های بدنی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "کهیر پس از غذا",
+      "category_name": "غذا و واکنش‌های بدنی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تورم لب پس از غذا",
+      "category_name": "غذا و واکنش‌های بدنی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تورم زبان پس از غذا",
+      "category_name": "غذا و واکنش‌های بدنی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس گرفتگی گلو پس از غذا",
+      "category_name": "غذا و واکنش‌های بدنی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "عطسه مرتبط با مواجهه با محرک",
+      "category_name": "غذا و واکنش‌های بدنی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "آبریزش بینی مرتبط با آلرژی",
+      "category_name": "غذا و واکنش‌های بدنی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خارش چشم مرتبط با آلرژی",
+      "category_name": "غذا و واکنش‌های بدنی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "خس‌خس پس از مواجهه با محرک",
+      "category_name": "غذا و واکنش‌های بدنی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "واکنش پوستی پس از تماس با ماده‌ای خاص",
+      "category_name": "غذا و واکنش‌های بدنی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "حساسیت به بوی خاص",
+      "category_name": "غذا و واکنش‌های بدنی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "حساسیت به دود",
+      "category_name": "غذا و واکنش‌های بدنی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Smoke sensitivity"
+      ]
+    },
+    {
+      "name": "تهوع ناشی از بو",
+      "category_name": "غذا و واکنش‌های بدنی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس ناخوشی پس از مصرف دارو",
+      "category_name": "غذا و واکنش‌های بدنی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "درد نامشخص",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "ناراحتی جسمی نامشخص",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس فشار در بدن",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس سنگینی در اندام‌ها",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "ضعف ناگهانی",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس بی‌قراری جسمی",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس لرزش داخلی",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "تغییر غیرمعمول در حس بدن",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "کاهش توان انجام فعالیت‌های روزمره",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": [
+        "Reduced functional capacity"
+      ]
+    },
+    {
+      "name": "احساس ناخوشی پس از فعالیت",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    },
+    {
+      "name": "احساس ناخوشی در زمان خاصی از روز",
+      "category_name": "عمومی",
+      "description": null,
+      "medical_code": null,
+      "aliases": []
+    }
+  ]
+}

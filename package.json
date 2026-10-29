@@ -29,6 +29,7 @@
     "seed:medication-catalog": "ts-node scripts/seed-medication-catalog.ts",
     "seed:activity-catalog": "ts-node scripts/seed-activity-catalog.ts",
     "seed:measurement-catalog": "ts-node scripts/seed-measurement-catalog.ts",
+    "seed:symptom-catalog": "ts-node scripts/seed-symptom-catalog.ts",
     "openapi:generate": "ts-node scripts/generate-openapi-spec.ts",
     "openapi:lint": "python3 scripts/openapi-lint.py",
     "openapi:lint:strict": "python3 scripts/openapi-lint.py --strict",
