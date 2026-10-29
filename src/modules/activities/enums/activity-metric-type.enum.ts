@@ -6,4 +6,5 @@ export enum ActivityMetricType {
   DISTANCE = 'distance',
   STEPS = 'steps',
   NUMERIC = 'numeric',
+  QUANTITY = 'quantity',
 }

@@ -1,0 +1,1278 @@
+{
+  "activities": [
+    {
+      "key": "brushing_teeth",
+      "name": "مسواک زدن",
+      "category": "مراقبت شخصی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "flossing",
+      "name": "استفاده از نخ دندان",
+      "category": "مراقبت شخصی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "mouthwash",
+      "name": "استفاده از دهان‌شویه",
+      "category": "مراقبت شخصی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "tongue_cleaning",
+      "name": "تمیز کردن زبان",
+      "category": "مراقبت شخصی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "showering",
+      "name": "استحمام",
+      "category": "مراقبت شخصی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "cold_shower",
+      "name": "دوش آب سرد",
+      "category": "مراقبت شخصی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "face_washing",
+      "name": "شستن صورت",
+      "category": "مراقبت شخصی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "skin_care",
+      "name": "مراقبت از پوست",
+      "category": "مراقبت شخصی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "moisturizer_application",
+      "name": "استفاده از مرطوب‌کننده",
+      "category": "مراقبت شخصی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "shaving",
+      "name": "اصلاح صورت یا بدن",
+      "category": "مراقبت شخصی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "hair_care",
+      "name": "مراقبت از مو",
+      "category": "مراقبت شخصی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "nail_care",
+      "name": "مراقبت از ناخن",
+      "category": "مراقبت شخصی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "hand_washing",
+      "name": "شستن دست‌ها",
+      "category": "مراقبت شخصی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "toilet_routine",
+      "name": "روتین سرویس بهداشتی",
+      "category": "مراقبت شخصی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "intimate_hygiene",
+      "name": "بهداشت ناحیه تناسلی",
+      "category": "مراقبت شخصی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "incontinence_pad_change",
+      "name": "تعویض پد یا پوشینه",
+      "category": "مراقبت شخصی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "dental_night_guard",
+      "name": "استفاده از محافظ دندان شبانه",
+      "category": "مراقبت شخصی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "contact_lens_care",
+      "name": "مراقبت از لنز تماسی",
+      "category": "مراقبت شخصی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "eye_exercises",
+      "name": "تمرین‌های چشم",
+      "category": "مراقبت شخصی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "household_chores",
+      "name": "انجام کارهای خانه",
+      "category": "فعالیت روزمره",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "bed_making",
+      "name": "مرتب کردن تختخواب",
+      "category": "فعالیت روزمره",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "rest_break",
+      "name": "استراحت برنامه‌ریزی‌شده",
+      "category": "فعالیت روزمره",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "walking",
+      "name": "پیاده‌روی",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "brisk_walking",
+      "name": "پیاده‌روی تند",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "running",
+      "name": "دویدن",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "jogging",
+      "name": "دویدن آرام",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "cycling",
+      "name": "دوچرخه‌سواری",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "stationary_cycling",
+      "name": "دوچرخه ثابت",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "elliptical_training",
+      "name": "تمرین با دستگاه الپتیکال",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "swimming",
+      "name": "شنا",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "water_aerobics",
+      "name": "تمرین هوازی در آب",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "aerobics",
+      "name": "ایروبیک",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "fitness_training",
+      "name": "تمرینات تناسب اندام",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "strength_training",
+      "name": "تمرینات قدرتی",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "weight_training",
+      "name": "تمرین با وزنه",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "resistance_band_training",
+      "name": "تمرین با کش مقاومتی",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "bodyweight_training",
+      "name": "تمرین با وزن بدن",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "stretching",
+      "name": "حرکات کششی",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "warm_up",
+      "name": "گرم کردن پیش از ورزش",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "cool_down",
+      "name": "سرد کردن پس از ورزش",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "balance_training",
+      "name": "تمرین تعادل",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "flexibility_training",
+      "name": "تمرین انعطاف‌پذیری",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "core_workout",
+      "name": "تمرینات میان‌تنه",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "abdominal_workout",
+      "name": "تمرینات شکم",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "back_workout",
+      "name": "تمرینات عضلات کمر",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "leg_workout",
+      "name": "تمرینات عضلات پا",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "arm_shoulder_workout",
+      "name": "تمرینات دست و شانه",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "jump_rope",
+      "name": "طناب زدن",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "stair_climbing",
+      "name": "بالا رفتن از پله",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "hiking",
+      "name": "کوهنوردی و طبیعت‌گردی",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "rock_climbing",
+      "name": "صخره‌نوردی",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "dancing",
+      "name": "رقص",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "yoga",
+      "name": "یوگا",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "pilates",
+      "name": "پیلاتس",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "tai_chi",
+      "name": "تای‌چی",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "group_exercise",
+      "name": "ورزش گروهی",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "personal_training",
+      "name": "تمرین ورزشی با مربی",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "general_physical_activity",
+      "name": "فعالیت بدنی آزاد",
+      "category": "فعالیت بدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "badminton",
+      "name": "بدمینتون",
+      "category": "ورزش و بازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "basketball",
+      "name": "بسکتبال",
+      "category": "ورزش و بازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "football",
+      "name": "فوتبال",
+      "category": "ورزش و بازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "volleyball",
+      "name": "والیبال",
+      "category": "ورزش و بازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "tennis",
+      "name": "تنیس",
+      "category": "ورزش و بازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "table_tennis",
+      "name": "تنیس روی میز",
+      "category": "ورزش و بازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "bowling",
+      "name": "بولینگ",
+      "category": "ورزش و بازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "darts",
+      "name": "دارت",
+      "category": "ورزش و بازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "baseball",
+      "name": "بیس‌بال",
+      "category": "ورزش و بازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "golf",
+      "name": "گلف",
+      "category": "ورزش و بازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "skating",
+      "name": "اسکیت",
+      "category": "ورزش و بازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "downhill_skiing",
+      "name": "اسکی روی شیب",
+      "category": "ورزش و بازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "cross_country_skiing",
+      "name": "اسکی صحرانوردی",
+      "category": "ورزش و بازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "snowboarding",
+      "name": "اسنوبورد",
+      "category": "ورزش و بازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "rowing",
+      "name": "قایق‌رانی و پاروزنی",
+      "category": "ورزش و بازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "kayaking",
+      "name": "کایاک‌سواری",
+      "category": "ورزش و بازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "martial_arts",
+      "name": "هنرهای رزمی",
+      "category": "ورزش و بازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "boxing",
+      "name": "بوکس",
+      "category": "ورزش و بازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "wrestling",
+      "name": "کشتی",
+      "category": "ورزش و بازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "gymnastics",
+      "name": "ژیمناستیک",
+      "category": "ورزش و بازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "active_play_with_children",
+      "name": "بازی فعال با کودکان",
+      "category": "ورزش و بازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "active_play_with_pet",
+      "name": "بازی فعال با حیوان خانگی",
+      "category": "ورزش و بازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "gardening",
+      "name": "باغبانی",
+      "category": "فعالیت روزمره",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "physiotherapy",
+      "name": "فیزیوتراپی",
+      "category": "توان‌بخشی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "prescribed_physiotherapy",
+      "name": "تمرین‌های تجویزشده فیزیوتراپی",
+      "category": "توان‌بخشی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "post_surgery_rehabilitation",
+      "name": "تمرین‌های توان‌بخشی پس از جراحی",
+      "category": "توان‌بخشی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "stroke_rehabilitation",
+      "name": "تمرین‌های توان‌بخشی پس از سکته",
+      "category": "توان‌بخشی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "joint_mobility",
+      "name": "تمرین‌های حرکتی مفاصل",
+      "category": "توان‌بخشی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "range_of_motion",
+      "name": "تمرین‌های دامنه حرکتی",
+      "category": "توان‌بخشی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "coordination_training",
+      "name": "تمرین هماهنگی حرکتی",
+      "category": "توان‌بخشی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "posture_training",
+      "name": "تمرین اصلاح وضعیت بدن",
+      "category": "توان‌بخشی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "gait_training",
+      "name": "تمرین اصلاح راه رفتن",
+      "category": "توان‌بخشی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "pelvic_floor_exercises",
+      "name": "تمرین عضلات کف لگن",
+      "category": "توان‌بخشی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "kegel_exercises",
+      "name": "تمرین کگل",
+      "category": "توان‌بخشی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "respiratory_muscle_training",
+      "name": "تمرین تقویت عضلات تنفسی",
+      "category": "توان‌بخشی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "spine_exercises",
+      "name": "تمرین‌های ستون فقرات",
+      "category": "توان‌بخشی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "neck_exercises",
+      "name": "تمرین‌های گردن",
+      "category": "توان‌بخشی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "shoulder_exercises",
+      "name": "تمرین‌های شانه",
+      "category": "توان‌بخشی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "knee_exercises",
+      "name": "تمرین‌های زانو",
+      "category": "توان‌بخشی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "wrist_ankle_exercises",
+      "name": "تمرین‌های مچ دست و پا",
+      "category": "توان‌بخشی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "hand_finger_exercises",
+      "name": "تمرین‌های دست و انگشتان",
+      "category": "توان‌بخشی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "speech_therapy",
+      "name": "گفتاردرمانی",
+      "category": "توان‌بخشی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "swallowing_exercises",
+      "name": "تمرین‌های بلع",
+      "category": "توان‌بخشی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "occupational_therapy",
+      "name": "کاردرمانی",
+      "category": "توان‌بخشی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "massage_therapy",
+      "name": "ماساژ درمانی",
+      "category": "توان‌بخشی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "acupuncture",
+      "name": "طب سوزنی",
+      "category": "مراقبت درمانی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "prescribed_exercises",
+      "name": "تمرین‌های ورزشی تجویزشده پزشک",
+      "category": "توان‌بخشی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "breathing_exercise",
+      "name": "تمرین تنفسی",
+      "category": "تنفس و خواب",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "diaphragmatic_breathing",
+      "name": "تنفس دیافراگمی",
+      "category": "تنفس و خواب",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "deep_breathing",
+      "name": "تنفس عمیق",
+      "category": "تنفس و خواب",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "pursed_lip_breathing",
+      "name": "تنفس با لب‌های غنچه‌شده",
+      "category": "تنفس و خواب",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "effective_cough_training",
+      "name": "تمرین سرفه مؤثر",
+      "category": "تنفس و خواب",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "incentive_spirometry",
+      "name": "تمرین با اسپیرومتر تشویقی",
+      "category": "تنفس و خواب",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "airway_clearance",
+      "name": "تمرین پاک‌سازی راه‌های هوایی",
+      "category": "تنفس و خواب",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "cpap_use",
+      "name": "استفاده از دستگاه CPAP",
+      "category": "تنفس و خواب",
+      "metric_type": "duration",
+      "default_unit": "ساعت"
+    },
+    {
+      "key": "bipap_use",
+      "name": "استفاده از دستگاه BiPAP",
+      "category": "تنفس و خواب",
+      "metric_type": "duration",
+      "default_unit": "ساعت"
+    },
+    {
+      "key": "oxygen_therapy",
+      "name": "اکسیژن‌درمانی",
+      "category": "تنفس و خواب",
+      "metric_type": "duration",
+      "default_unit": "ساعت"
+    },
+    {
+      "key": "nebulizer_use",
+      "name": "استفاده از دستگاه نبولایزر",
+      "category": "تنفس و خواب",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "inhaler_use",
+      "name": "استفاده از اسپری استنشاقی",
+      "category": "تنفس و خواب",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "ems_use",
+      "name": "استفاده از دستگاه تحریک الکتریکی عضلات",
+      "category": "توان‌بخشی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "hearing_aid_use",
+      "name": "استفاده از سمعک",
+      "category": "مراقبت شخصی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "compression_stockings",
+      "name": "استفاده از جوراب فشاری",
+      "category": "مراقبت درمانی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "mobility_aid_use",
+      "name": "استفاده از وسایل کمکی حرکتی",
+      "category": "مراقبت درمانی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "sleep_monitoring_device",
+      "name": "استفاده از دستگاه پایش خواب",
+      "category": "تنفس و خواب",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "bedtime_routine",
+      "name": "روتین پیش از خواب",
+      "category": "تنفس و خواب",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "morning_routine",
+      "name": "روتین صبحگاهی",
+      "category": "فعالیت روزمره",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "planned_nap",
+      "name": "چرت روزانه برنامه‌ریزی‌شده",
+      "category": "تنفس و خواب",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "breakfast",
+      "name": "صبحانه خوردن",
+      "category": "تغذیه و نوشیدنی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "lunch",
+      "name": "ناهار خوردن",
+      "category": "تغذیه و نوشیدنی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "dinner",
+      "name": "شام خوردن",
+      "category": "تغذیه و نوشیدنی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "snack",
+      "name": "میان‌وعده خوردن",
+      "category": "تغذیه و نوشیدنی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "water_intake",
+      "name": "نوشیدن آب",
+      "category": "تغذیه و نوشیدنی",
+      "metric_type": "quantity",
+      "default_unit": "میلی‌لیتر"
+    },
+    {
+      "key": "daily_water_goal",
+      "name": "رسیدن به هدف روزانه آب",
+      "category": "تغذیه و نوشیدنی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "food_logging",
+      "name": "ثبت وعده غذایی",
+      "category": "تغذیه و نوشیدنی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "diet_plan",
+      "name": "رعایت برنامه غذایی",
+      "category": "تغذیه و نوشیدنی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "fruit_vegetable_intake",
+      "name": "مصرف میوه و سبزیجات",
+      "category": "تغذیه و نوشیدنی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "protein_intake",
+      "name": "مصرف پروتئین کافی",
+      "category": "تغذیه و نوشیدنی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "supplement_intake",
+      "name": "مصرف مکمل غذایی",
+      "category": "تغذیه و نوشیدنی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "caffeine_intake",
+      "name": "مصرف نوشیدنی کافئین‌دار",
+      "category": "تغذیه و نوشیدنی",
+      "metric_type": "quantity",
+      "default_unit": "فنجان"
+    },
+    {
+      "key": "caffeine_reduction",
+      "name": "محدود کردن مصرف کافئین",
+      "category": "تغذیه و نوشیدنی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "sugary_drink_reduction",
+      "name": "پرهیز از نوشیدنی‌های شیرین",
+      "category": "تغذیه و نوشیدنی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "low_sodium_diet",
+      "name": "رعایت رژیم کم‌نمک",
+      "category": "تغذیه و نوشیدنی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "prescribed_diet",
+      "name": "رعایت رژیم تجویزشده پزشکی",
+      "category": "تغذیه و نوشیدنی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "calorie_tracking",
+      "name": "ثبت کالری دریافتی",
+      "category": "تغذیه و نوشیدنی",
+      "metric_type": "quantity",
+      "default_unit": "کیلوکالری"
+    },
+    {
+      "key": "meal_preparation",
+      "name": "آماده کردن غذا",
+      "category": "تغذیه و نوشیدنی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "scheduled_meal",
+      "name": "خوردن وعده غذایی در ساعت مشخص",
+      "category": "تغذیه و نوشیدنی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "alcohol_tracking",
+      "name": "ثبت مصرف الکل",
+      "category": "تغذیه و نوشیدنی",
+      "metric_type": "quantity",
+      "default_unit": "واحد"
+    },
+    {
+      "key": "smoking_reduction",
+      "name": "ترک یا محدود کردن سیگار",
+      "category": "سبک زندگی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "tobacco_avoidance",
+      "name": "پرهیز از دخانیات",
+      "category": "سبک زندگی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "nicotine_reduction",
+      "name": "پیروی از برنامه ترک نیکوتین",
+      "category": "سبک زندگی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "wound_care",
+      "name": "مراقبت از زخم",
+      "category": "مراقبت درمانی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "dressing_change",
+      "name": "تعویض پانسمان",
+      "category": "مراقبت درمانی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "catheter_care",
+      "name": "مراقبت از سوند یا کاتتر",
+      "category": "مراقبت درمانی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "drain_care",
+      "name": "مراقبت از درن",
+      "category": "مراقبت درمانی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "injection_site_care",
+      "name": "مراقبت از محل تزریق",
+      "category": "مراقبت درمانی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "dialysis_session",
+      "name": "انجام دیالیز طبق برنامه",
+      "category": "مراقبت درمانی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "postoperative_care",
+      "name": "مراقبت پس از جراحی",
+      "category": "مراقبت درمانی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "prescribed_home_care",
+      "name": "انجام مراقبت‌های تجویزشده در منزل",
+      "category": "مراقبت درمانی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "medical_supply_change",
+      "name": "تعویض وسایل مصرفی پزشکی",
+      "category": "مراقبت درمانی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "medical_equipment_cleaning",
+      "name": "تمیز کردن تجهیزات پزشکی",
+      "category": "مراقبت درمانی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "cpap_cleaning",
+      "name": "تمیز کردن دستگاه CPAP",
+      "category": "تنفس و خواب",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "denture_cleaning",
+      "name": "تمیز کردن دندان مصنوعی",
+      "category": "مراقبت شخصی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "prosthesis_care",
+      "name": "مراقبت از پروتز یا عضو مصنوعی",
+      "category": "مراقبت درمانی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "ostomy_bag_change",
+      "name": "تعویض کیسه استوما",
+      "category": "مراقبت درمانی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "ostomy_skin_care",
+      "name": "مراقبت از پوست اطراف استوما",
+      "category": "مراقبت درمانی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "foot_care",
+      "name": "مراقبت از پا",
+      "category": "مراقبت درمانی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "diabetic_foot_care",
+      "name": "مراقبت از پای دیابتی طبق برنامه درمانی",
+      "category": "مراقبت درمانی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "blood_clot_prevention_exercises",
+      "name": "تمرین‌های پیشگیری از لخته طبق دستور پزشک",
+      "category": "مراقبت درمانی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "meditation",
+      "name": "مدیتیشن",
+      "category": "آرام‌سازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "mindfulness",
+      "name": "ذهن‌آگاهی",
+      "category": "آرام‌سازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "relaxation",
+      "name": "تمرین آرام‌سازی",
+      "category": "آرام‌سازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "progressive_muscle_relaxation",
+      "name": "ریلکسیشن عضلانی پیشرونده",
+      "category": "آرام‌سازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "calming_breathing",
+      "name": "تمرین تنفس آرام‌بخش",
+      "category": "آرام‌سازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "guided_imagery",
+      "name": "تصویرسازی ذهنی هدایت‌شده",
+      "category": "آرام‌سازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "gratitude_practice",
+      "name": "تمرین شکرگزاری",
+      "category": "آرام‌سازی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "journaling",
+      "name": "نوشتن در دفتر روزانه",
+      "category": "آرام‌سازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "thought_recording",
+      "name": "ثبت افکار",
+      "category": "آرام‌سازی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "focus_practice",
+      "name": "تمرین تمرکز",
+      "category": "آرام‌سازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "relaxing_music",
+      "name": "گوش دادن به موسیقی آرام‌بخش",
+      "category": "آرام‌سازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "nature_time",
+      "name": "گذراندن زمان در طبیعت",
+      "category": "آرام‌سازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "screen_free_rest",
+      "name": "استراحت بدون صفحه‌نمایش",
+      "category": "سبک زندگی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "stress_management",
+      "name": "تمرین مدیریت استرس",
+      "category": "آرام‌سازی",
+      "metric_type": "duration",
+      "default_unit": "دقیقه"
+    },
+    {
+      "key": "prescribed_psychological_exercises",
+      "name": "تمرین‌های تجویزشده روان‌شناس",
+      "category": "آرام‌سازی",
+      "metric_type": "completion",
+      "default_unit": null
+    },
+    {
+      "key": "custom_activity",
+      "name": "فعالیت دلخواه",
+      "category": "سایر فعالیت‌ها",
+      "metric_type": "completion",
+      "default_unit": null
+    }
+  ]
+}

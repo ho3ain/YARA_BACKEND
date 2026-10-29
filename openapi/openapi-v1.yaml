@@ -7250,6 +7250,12 @@ paths:
       responses:
         '200':
           description: Activity templates matching the optional search term
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ActivityTemplate'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -9381,6 +9387,20 @@ components:
             type: object
 
     # ---------- Activity ----------
+    ActivityTemplate:
+      type: object
+      required: [id, key, name, category, metric_type, is_system]
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string, maxLength: 100 }
+        name: { type: string, maxLength: 150 }
+        category: { type: string, maxLength: 100 }
+        metric_type:
+          type: string
+          enum: [completion, duration, count, volume, distance, steps, numeric, quantity]
+        default_unit: { type: string, maxLength: 50, nullable: true }
+        is_system: { type: boolean }
+
     ActivityPlan:
       type: object
       properties:

@@ -155,9 +155,48 @@ export function amountLabel(metricType: unknown): string {
       return 'حجم';
     case ActivityMetricType.COUNT:
       return 'تعداد';
+    case ActivityMetricType.QUANTITY:
+      return 'مقدار';
     default:
       return 'مقدار';
   }
+}
+
+const HOUR_DURATION_UNITS = new Set([
+  'ساعت',
+  'h',
+  'hr',
+  'hrs',
+  'hour',
+  'hours',
+]);
+
+const SECOND_DURATION_UNITS = new Set([
+  'ثانیه',
+  's',
+  'sec',
+  'secs',
+  'second',
+  'seconds',
+]);
+
+/**
+ * Activity templates may store a duration in hours (for example CPAP,
+ * BiPAP, or oxygen therapy). The daily chart has a single minute axis, so
+ * convert only at this aggregation boundary and leave the stored event
+ * value/unit untouched. Unknown or minute units retain the historical
+ * minutes interpretation.
+ */
+export function activityDurationMinutes(
+  value: number,
+  unit: string | null,
+): number {
+  if (!Number.isFinite(value)) return 0;
+
+  const normalizedUnit = (unit ?? '').trim().toLowerCase();
+  if (HOUR_DURATION_UNITS.has(normalizedUnit)) return value * 60;
+  if (SECOND_DURATION_UNITS.has(normalizedUnit)) return value / 60;
+  return value;
 }
 
 export function formatActivityValue(
@@ -196,8 +235,11 @@ export function buildActivityCharts(
     entry.count += 1;
     if (String(row.status).toLowerCase() === 'done') entry.done += 1;
     const value = row.value == null ? 0 : Number(row.value);
-    if (String(row.metric_type) === ActivityMetricType.DURATION && Number.isFinite(value)) {
-      entry.minutes += value;
+    if (
+      String(row.metric_type) === ActivityMetricType.DURATION &&
+      Number.isFinite(value)
+    ) {
+      entry.minutes += activityDurationMinutes(value, row.unit);
     }
     byDay.set(dayKey, entry);
   }

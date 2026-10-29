@@ -27,6 +27,7 @@
     "migration:show": "npm run typeorm -- migration:show",
     "audit:inventory-orphans": "ts-node scripts/audit-inventory-orphan-rows.ts",
     "seed:medication-catalog": "ts-node scripts/seed-medication-catalog.ts",
+    "seed:activity-catalog": "ts-node scripts/seed-activity-catalog.ts",
     "openapi:generate": "ts-node scripts/generate-openapi-spec.ts",
     "openapi:lint": "python3 scripts/openapi-lint.py",
     "openapi:lint:strict": "python3 scripts/openapi-lint.py --strict",
