@@ -1,0 +1,1324 @@
+{
+  "measurement_units": [
+    {
+      "code": "kg",
+      "name": "کیلوگرم",
+      "symbol": "kg",
+      "conversion_meta": {
+        "base_unit_code": "kg",
+        "multiply_factor": 1,
+        "add_offset": 0
+      }
+    },
+    {
+      "code": "lb",
+      "name": "پوند",
+      "symbol": "lb",
+      "conversion_meta": {
+        "base_unit_code": "kg",
+        "multiply_factor": 0.45359237,
+        "add_offset": 0
+      }
+    },
+    {
+      "code": "cm",
+      "name": "سانتی‌متر",
+      "symbol": "cm",
+      "conversion_meta": {
+        "base_unit_code": "cm",
+        "multiply_factor": 1,
+        "add_offset": 0
+      }
+    },
+    {
+      "code": "m",
+      "name": "متر",
+      "symbol": "m",
+      "conversion_meta": {
+        "base_unit_code": "cm",
+        "multiply_factor": 100,
+        "add_offset": 0
+      }
+    },
+    {
+      "code": "in",
+      "name": "اینچ",
+      "symbol": "in",
+      "conversion_meta": {
+        "base_unit_code": "cm",
+        "multiply_factor": 2.54,
+        "add_offset": 0
+      }
+    },
+    {
+      "code": "mmHg",
+      "name": "میلی‌متر جیوه",
+      "symbol": "mmHg",
+      "conversion_meta": {
+        "base_unit_code": "mmHg",
+        "multiply_factor": 1,
+        "add_offset": 0
+      }
+    },
+    {
+      "code": "bpm",
+      "name": "ضربان در دقیقه",
+      "symbol": "bpm",
+      "conversion_meta": {
+        "base_unit_code": "bpm",
+        "multiply_factor": 1,
+        "add_offset": 0
+      }
+    },
+    {
+      "code": "C",
+      "name": "درجه سلسیوس",
+      "symbol": "°C",
+      "conversion_meta": {
+        "base_unit_code": "C",
+        "multiply_factor": 1,
+        "add_offset": 0
+      }
+    },
+    {
+      "code": "F",
+      "name": "درجه فارنهایت",
+      "symbol": "°F",
+      "conversion_meta": {
+        "base_unit_code": "C",
+        "multiply_factor": 0.5555555556,
+        "add_offset": -17.7777777778
+      }
+    },
+    {
+      "code": "mg_dL",
+      "name": "میلی‌گرم در دسی‌لیتر",
+      "symbol": "mg/dL",
+      "conversion_meta": {
+        "base_unit_code": "mg_dL",
+        "multiply_factor": 1,
+        "add_offset": 0
+      }
+    },
+    {
+      "code": "mmol_L_glucose",
+      "name": "میلی‌مول در لیتر، گلوکز",
+      "symbol": "mmol/L",
+      "conversion_meta": {
+        "base_unit_code": "mg_dL",
+        "multiply_factor": 18.0182,
+        "add_offset": 0
+      }
+    },
+    {
+      "code": "pct",
+      "name": "درصد",
+      "symbol": "%",
+      "conversion_meta": {
+        "base_unit_code": "pct",
+        "multiply_factor": 1,
+        "add_offset": 0
+      }
+    },
+    {
+      "code": "ml",
+      "name": "میلی‌لیتر",
+      "symbol": "mL",
+      "conversion_meta": {
+        "base_unit_code": "ml",
+        "multiply_factor": 1,
+        "add_offset": 0
+      }
+    },
+    {
+      "code": "L",
+      "name": "لیتر",
+      "symbol": "L",
+      "conversion_meta": {
+        "base_unit_code": "ml",
+        "multiply_factor": 1000,
+        "add_offset": 0
+      }
+    },
+    {
+      "code": "min",
+      "name": "دقیقه",
+      "symbol": "min",
+      "conversion_meta": {
+        "base_unit_code": "min",
+        "multiply_factor": 1,
+        "add_offset": 0
+      }
+    },
+    {
+      "code": "h",
+      "name": "ساعت",
+      "symbol": "h",
+      "conversion_meta": {
+        "base_unit_code": "min",
+        "multiply_factor": 60,
+        "add_offset": 0
+      }
+    },
+    {
+      "code": "s",
+      "name": "ثانیه",
+      "symbol": "s",
+      "conversion_meta": {
+        "base_unit_code": "min",
+        "multiply_factor": 0.0166666667,
+        "add_offset": 0
+      }
+    },
+    {
+      "code": "km",
+      "name": "کیلومتر",
+      "symbol": "km",
+      "conversion_meta": {
+        "base_unit_code": "km",
+        "multiply_factor": 1,
+        "add_offset": 0
+      }
+    },
+    {
+      "code": "mi",
+      "name": "مایل",
+      "symbol": "mi",
+      "conversion_meta": {
+        "base_unit_code": "km",
+        "multiply_factor": 1.609344,
+        "add_offset": 0
+      }
+    },
+    {
+      "code": "kcal",
+      "name": "کیلوکالری",
+      "symbol": "kcal",
+      "conversion_meta": {
+        "base_unit_code": "kcal",
+        "multiply_factor": 1,
+        "add_offset": 0
+      }
+    },
+    {
+      "code": "count",
+      "name": "تعداد",
+      "symbol": "عدد",
+      "conversion_meta": {
+        "base_unit_code": "count",
+        "multiply_factor": 1,
+        "add_offset": 0
+      }
+    },
+    {
+      "code": "steps",
+      "name": "قدم",
+      "symbol": "قدم",
+      "conversion_meta": {
+        "base_unit_code": "steps",
+        "multiply_factor": 1,
+        "add_offset": 0
+      }
+    },
+    {
+      "code": "breaths_min",
+      "name": "تنفس در دقیقه",
+      "symbol": "تنفس/دقیقه",
+      "conversion_meta": {
+        "base_unit_code": "breaths_min",
+        "multiply_factor": 1,
+        "add_offset": 0
+      }
+    },
+    {
+      "code": "floors",
+      "name": "طبقه",
+      "symbol": "طبقه",
+      "conversion_meta": {
+        "base_unit_code": "floors",
+        "multiply_factor": 1,
+        "add_offset": 0
+      }
+    },
+    {
+      "code": "L_min",
+      "name": "لیتر در دقیقه",
+      "symbol": "L/min",
+      "conversion_meta": {
+        "base_unit_code": "L_min",
+        "multiply_factor": 1,
+        "add_offset": 0
+      }
+    },
+    {
+      "code": "kgf",
+      "name": "کیلوگرم‌نیرو",
+      "symbol": "kgf",
+      "conversion_meta": {
+        "base_unit_code": "kgf",
+        "multiply_factor": 1,
+        "add_offset": 0
+      }
+    },
+    {
+      "code": "lbf",
+      "name": "پوند‌نیرو",
+      "symbol": "lbf",
+      "conversion_meta": {
+        "base_unit_code": "kgf",
+        "multiply_factor": 0.45359237,
+        "add_offset": 0
+      }
+    },
+    {
+      "code": "days",
+      "name": "روز",
+      "symbol": "روز",
+      "conversion_meta": {
+        "base_unit_code": "days",
+        "multiply_factor": 1,
+        "add_offset": 0
+      }
+    },
+    {
+      "code": "points",
+      "name": "امتیاز",
+      "symbol": "امتیاز",
+      "conversion_meta": {
+        "base_unit_code": "points",
+        "multiply_factor": 1,
+        "add_offset": 0
+      }
+    }
+  ],
+  "measurements": [
+    {
+      "slug": "weight",
+      "display_name": "وزن بدن",
+      "description": "ثبت و پیگیری وزن بدن",
+      "category": "body",
+      "value_type": "single",
+      "default_unit_code": "kg",
+      "allowed_unit_codes": [
+        "kg",
+        "lb"
+      ],
+      "supports_goal": true,
+      "supports_reminder": true,
+      "supports_notes": true,
+      "is_popular": true,
+      "is_active": true,
+      "search_keywords": [
+        "weight",
+        "body weight",
+        "وزن",
+        "وزن بدن",
+        "ترازو"
+      ]
+    },
+    {
+      "slug": "height",
+      "display_name": "قد",
+      "description": "ثبت قد بدن",
+      "category": "body",
+      "value_type": "single",
+      "default_unit_code": "cm",
+      "allowed_unit_codes": [
+        "cm",
+        "m",
+        "in"
+      ],
+      "supports_goal": false,
+      "supports_reminder": false,
+      "supports_notes": true,
+      "is_popular": true,
+      "is_active": true,
+      "search_keywords": [
+        "height",
+        "قد",
+        "قد بدن"
+      ]
+    },
+    {
+      "slug": "waist_circumference",
+      "display_name": "دور کمر",
+      "description": "اندازه‌گیری دور کمر با متر",
+      "category": "body",
+      "value_type": "single",
+      "default_unit_code": "cm",
+      "allowed_unit_codes": [
+        "cm",
+        "m",
+        "in"
+      ],
+      "supports_goal": true,
+      "supports_reminder": true,
+      "supports_notes": true,
+      "is_popular": true,
+      "is_active": true,
+      "search_keywords": [
+        "waist",
+        "waist circumference",
+        "دور کمر"
+      ]
+    },
+    {
+      "slug": "hip_circumference",
+      "display_name": "دور باسن",
+      "description": "اندازه‌گیری دور باسن با متر",
+      "category": "body",
+      "value_type": "single",
+      "default_unit_code": "cm",
+      "allowed_unit_codes": [
+        "cm",
+        "m",
+        "in"
+      ],
+      "supports_goal": false,
+      "supports_reminder": true,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "hip",
+        "hip circumference",
+        "دور باسن"
+      ]
+    },
+    {
+      "slug": "neck_circumference",
+      "display_name": "دور گردن",
+      "description": "اندازه‌گیری دور گردن با متر",
+      "category": "body",
+      "value_type": "single",
+      "default_unit_code": "cm",
+      "allowed_unit_codes": [
+        "cm",
+        "m",
+        "in"
+      ],
+      "supports_goal": false,
+      "supports_reminder": true,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "neck circumference",
+        "دور گردن"
+      ]
+    },
+    {
+      "slug": "chest_circumference",
+      "display_name": "دور سینه",
+      "description": "اندازه‌گیری دور سینه با متر",
+      "category": "body",
+      "value_type": "single",
+      "default_unit_code": "cm",
+      "allowed_unit_codes": [
+        "cm",
+        "m",
+        "in"
+      ],
+      "supports_goal": false,
+      "supports_reminder": true,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "chest circumference",
+        "دور سینه"
+      ]
+    },
+    {
+      "slug": "arm_circumference",
+      "display_name": "دور بازو",
+      "description": "اندازه‌گیری دور بازو با متر",
+      "category": "body",
+      "value_type": "single",
+      "default_unit_code": "cm",
+      "allowed_unit_codes": [
+        "cm",
+        "m",
+        "in"
+      ],
+      "supports_goal": false,
+      "supports_reminder": true,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "arm circumference",
+        "دور بازو"
+      ]
+    },
+    {
+      "slug": "thigh_circumference",
+      "display_name": "دور ران",
+      "description": "اندازه‌گیری دور ران با متر",
+      "category": "body",
+      "value_type": "single",
+      "default_unit_code": "cm",
+      "allowed_unit_codes": [
+        "cm",
+        "m",
+        "in"
+      ],
+      "supports_goal": false,
+      "supports_reminder": true,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "thigh circumference",
+        "دور ران"
+      ]
+    },
+    {
+      "slug": "body_fat_percentage",
+      "display_name": "درصد چربی بدن",
+      "description": "ثبت درصد چربی اندازه‌گیری‌شده با ترازوی سازگار",
+      "category": "body",
+      "value_type": "single",
+      "default_unit_code": "pct",
+      "allowed_unit_codes": [
+        "pct"
+      ],
+      "supports_goal": true,
+      "supports_reminder": true,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "body fat",
+        "body fat percentage",
+        "چربی بدن",
+        "درصد چربی"
+      ]
+    },
+    {
+      "slug": "muscle_mass",
+      "display_name": "توده عضلانی",
+      "description": "ثبت توده عضلانی گزارش‌شده توسط دستگاه سازگار",
+      "category": "body",
+      "value_type": "single",
+      "default_unit_code": "kg",
+      "allowed_unit_codes": [
+        "kg",
+        "lb"
+      ],
+      "supports_goal": true,
+      "supports_reminder": true,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "muscle mass",
+        "توده عضلانی",
+        "عضله"
+      ]
+    },
+    {
+      "slug": "body_water_percentage",
+      "display_name": "درصد آب بدن",
+      "description": "ثبت درصد آب بدن گزارش‌شده توسط دستگاه سازگار",
+      "category": "body",
+      "value_type": "single",
+      "default_unit_code": "pct",
+      "allowed_unit_codes": [
+        "pct"
+      ],
+      "supports_goal": false,
+      "supports_reminder": true,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "body water",
+        "آب بدن",
+        "درصد آب بدن"
+      ]
+    },
+    {
+      "slug": "blood_pressure",
+      "display_name": "فشار خون",
+      "description": "ثبت فشار سیستولیک (عدد بالا) و دیاستولیک (عدد پایین) در یک اندازه‌گیری",
+      "category": "vitals",
+      "value_type": "compound",
+      "default_unit_code": "mmHg",
+      "allowed_unit_codes": [
+        "mmHg"
+      ],
+      "supports_goal": true,
+      "supports_reminder": true,
+      "supports_notes": true,
+      "is_popular": true,
+      "is_active": true,
+      "search_keywords": [
+        "blood pressure",
+        "systolic",
+        "diastolic",
+        "BP",
+        "فشار خون",
+        "فشار بالا",
+        "فشار پایین",
+        "فشارسنج"
+      ]
+    },
+    {
+      "slug": "heart-rate",
+      "display_name": "ضربان قلب",
+      "description": "ثبت تعداد ضربان قلب در دقیقه؛ قابل ورود دستی یا دریافت از دستگاه سازگار",
+      "category": "cardiovascular",
+      "value_type": "single",
+      "default_unit_code": "bpm",
+      "allowed_unit_codes": [
+        "bpm"
+      ],
+      "supports_goal": true,
+      "supports_reminder": true,
+      "supports_notes": true,
+      "is_popular": true,
+      "is_active": true,
+      "search_keywords": [
+        "heart rate",
+        "pulse",
+        "bpm",
+        "ضربان قلب",
+        "نبض",
+        "ساعت هوشمند",
+        "Apple Health"
+      ]
+    },
+    {
+      "slug": "resting-heart-rate",
+      "display_name": "ضربان قلب در حالت استراحت",
+      "description": "ثبت ضربان قلب در حالت استراحت",
+      "category": "cardiovascular",
+      "value_type": "single",
+      "default_unit_code": "bpm",
+      "allowed_unit_codes": [
+        "bpm"
+      ],
+      "supports_goal": true,
+      "supports_reminder": false,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "resting heart rate",
+        "RHR",
+        "ضربان استراحت",
+        "نبض استراحت",
+        "Apple Health"
+      ]
+    },
+    {
+      "slug": "sleeping-heart-rate",
+      "display_name": "ضربان قلب هنگام خواب",
+      "description": "ثبت میانگین یا مقدار گزارش‌شده ضربان قلب هنگام خواب",
+      "category": "cardiovascular",
+      "value_type": "single",
+      "default_unit_code": "bpm",
+      "allowed_unit_codes": [
+        "bpm"
+      ],
+      "supports_goal": false,
+      "supports_reminder": false,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "sleeping heart rate",
+        "sleep heart rate",
+        "ضربان خواب",
+        "ساعت هوشمند"
+      ]
+    },
+    {
+      "slug": "daily-average-heart-rate",
+      "display_name": "میانگین روزانه ضربان قلب",
+      "description": "ثبت میانگین روزانه ضربان قلب در صورت پشتیبانی دستگاه",
+      "category": "cardiovascular",
+      "value_type": "single",
+      "default_unit_code": "bpm",
+      "allowed_unit_codes": [
+        "bpm"
+      ],
+      "supports_goal": false,
+      "supports_reminder": false,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "average heart rate",
+        "daily heart rate",
+        "میانگین ضربان قلب",
+        "Apple Health"
+      ]
+    },
+    {
+      "slug": "body-temperature",
+      "display_name": "دمای بدن",
+      "description": "ثبت دمای بدن با دماسنج",
+      "category": "vitals",
+      "value_type": "single",
+      "default_unit_code": "C",
+      "allowed_unit_codes": [
+        "C",
+        "F"
+      ],
+      "supports_goal": false,
+      "supports_reminder": true,
+      "supports_notes": true,
+      "is_popular": true,
+      "is_active": true,
+      "search_keywords": [
+        "body temperature",
+        "temperature",
+        "temp",
+        "تب",
+        "دمای بدن",
+        "دماسنج"
+      ]
+    },
+    {
+      "slug": "blood-glucose",
+      "display_name": "قند خون",
+      "description": "ثبت قند خون با دستگاه تست قند؛ شرایط اندازه‌گیری را در یادداشت مشخص کنید",
+      "category": "glucose",
+      "value_type": "single",
+      "default_unit_code": "mg_dL",
+      "allowed_unit_codes": [
+        "mg_dL",
+        "mmol_L_glucose"
+      ],
+      "supports_goal": true,
+      "supports_reminder": true,
+      "supports_notes": true,
+      "is_popular": true,
+      "is_active": true,
+      "search_keywords": [
+        "blood glucose",
+        "blood sugar",
+        "glucose",
+        "sugar",
+        "قند خون",
+        "گلوکز",
+        "ناشتا",
+        "بعد غذا",
+        "گلوکومتر"
+      ]
+    },
+    {
+      "slug": "oxygen-saturation",
+      "display_name": "اشباع اکسیژن خون",
+      "description": "ثبت درصد SpO₂ با پالس اکسیمتر یا دستگاه سازگار",
+      "category": "vitals",
+      "value_type": "single",
+      "default_unit_code": "pct",
+      "allowed_unit_codes": [
+        "pct"
+      ],
+      "supports_goal": false,
+      "supports_reminder": true,
+      "supports_notes": true,
+      "is_popular": true,
+      "is_active": true,
+      "search_keywords": [
+        "oxygen saturation",
+        "oxygen",
+        "spo2",
+        "sao2",
+        "اکسیژن خون",
+        "پالس اکسیمتر"
+      ]
+    },
+    {
+      "slug": "respiratory-rate",
+      "display_name": "تعداد تنفس در دقیقه",
+      "description": "ثبت تعداد تنفس در یک دقیقه",
+      "category": "vitals",
+      "value_type": "single",
+      "default_unit_code": "breaths_min",
+      "allowed_unit_codes": [
+        "breaths_min"
+      ],
+      "supports_goal": false,
+      "supports_reminder": true,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "respiratory rate",
+        "breathing rate",
+        "تنفس",
+        "تعداد تنفس"
+      ]
+    },
+    {
+      "slug": "sleep-duration",
+      "display_name": "مدت خواب شبانه",
+      "description": "ثبت مجموع مدت خواب شبانه؛ امکان دریافت از دستگاه سازگار",
+      "category": "lifestyle",
+      "value_type": "single",
+      "default_unit_code": "min",
+      "allowed_unit_codes": [
+        "min",
+        "h"
+      ],
+      "supports_goal": true,
+      "supports_reminder": false,
+      "supports_notes": true,
+      "is_popular": true,
+      "is_active": true,
+      "search_keywords": [
+        "sleep duration",
+        "sleep time",
+        "مدت خواب",
+        "خواب شبانه",
+        "Apple Health",
+        "ساعت هوشمند"
+      ]
+    },
+    {
+      "slug": "sleep-latency",
+      "display_name": "مدت زمان به خواب رفتن",
+      "description": "مدت زمان بین رفتن به تخت و به خواب رفتن",
+      "category": "lifestyle",
+      "value_type": "single",
+      "default_unit_code": "min",
+      "allowed_unit_codes": [
+        "min",
+        "h"
+      ],
+      "supports_goal": true,
+      "supports_reminder": false,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "sleep latency",
+        "time to fall asleep",
+        "زمان به خواب رفتن"
+      ]
+    },
+    {
+      "slug": "night-awakenings",
+      "display_name": "تعداد بیدار شدن‌های شبانه",
+      "description": "تعداد دفعات بیدار شدن در طول خواب شبانه",
+      "category": "lifestyle",
+      "value_type": "single",
+      "default_unit_code": "count",
+      "allowed_unit_codes": [
+        "count"
+      ],
+      "supports_goal": false,
+      "supports_reminder": false,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "night awakenings",
+        "awakenings",
+        "بیدار شدن شبانه"
+      ]
+    },
+    {
+      "slug": "night-awake-duration",
+      "display_name": "مدت بیداری در طول شب",
+      "description": "مجموع زمان بیداری پس از شروع خواب شبانه",
+      "category": "lifestyle",
+      "value_type": "single",
+      "default_unit_code": "min",
+      "allowed_unit_codes": [
+        "min",
+        "h"
+      ],
+      "supports_goal": false,
+      "supports_reminder": false,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "awake duration",
+        "wake after sleep onset",
+        "مدت بیداری شبانه"
+      ]
+    },
+    {
+      "slug": "nap-duration",
+      "display_name": "مدت چرت روزانه",
+      "description": "مدت زمان خواب کوتاه در طول روز",
+      "category": "lifestyle",
+      "value_type": "single",
+      "default_unit_code": "min",
+      "allowed_unit_codes": [
+        "min",
+        "h"
+      ],
+      "supports_goal": false,
+      "supports_reminder": false,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "nap duration",
+        "nap",
+        "چرت روزانه"
+      ]
+    },
+    {
+      "slug": "deep-sleep-duration",
+      "display_name": "مدت خواب عمیق",
+      "description": "مدت خواب عمیق گزارش‌شده توسط دستگاه سازگار",
+      "category": "lifestyle",
+      "value_type": "single",
+      "default_unit_code": "min",
+      "allowed_unit_codes": [
+        "min",
+        "h"
+      ],
+      "supports_goal": false,
+      "supports_reminder": false,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "deep sleep",
+        "خواب عمیق",
+        "Apple Health",
+        "ساعت هوشمند"
+      ]
+    },
+    {
+      "slug": "rem-sleep-duration",
+      "display_name": "مدت خواب REM",
+      "description": "مدت خواب REM گزارش‌شده توسط دستگاه سازگار",
+      "category": "lifestyle",
+      "value_type": "single",
+      "default_unit_code": "min",
+      "allowed_unit_codes": [
+        "min",
+        "h"
+      ],
+      "supports_goal": false,
+      "supports_reminder": false,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "REM sleep",
+        "REM",
+        "خواب REM",
+        "ساعت هوشمند"
+      ]
+    },
+    {
+      "slug": "sleep-score",
+      "display_name": "امتیاز خواب",
+      "description": "ثبت امتیاز خواب ارائه‌شده توسط دستگاه یا اپلیکیشن سازگار",
+      "category": "lifestyle",
+      "value_type": "single",
+      "default_unit_code": "points",
+      "allowed_unit_codes": [
+        "points"
+      ],
+      "supports_goal": false,
+      "supports_reminder": false,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "sleep score",
+        "امتیاز خواب",
+        "ساعت هوشمند"
+      ]
+    },
+    {
+      "slug": "daily-steps",
+      "display_name": "تعداد قدم‌های روزانه",
+      "description": "مجموع قدم‌های ثبت‌شده در طول روز؛ قابل دریافت از تلفن یا ساعت سازگار",
+      "category": "lifestyle",
+      "value_type": "single",
+      "default_unit_code": "steps",
+      "allowed_unit_codes": [
+        "steps"
+      ],
+      "supports_goal": true,
+      "supports_reminder": false,
+      "supports_notes": true,
+      "is_popular": true,
+      "is_active": true,
+      "search_keywords": [
+        "steps",
+        "step count",
+        "قدم",
+        "تعداد قدم",
+        "Apple Health",
+        "ساعت هوشمند"
+      ]
+    },
+    {
+      "slug": "daily-distance",
+      "display_name": "مسافت طی‌شده روزانه",
+      "description": "مسافت روزانه ثبت‌شده توسط تلفن یا دستگاه پوشیدنی",
+      "category": "lifestyle",
+      "value_type": "single",
+      "default_unit_code": "km",
+      "allowed_unit_codes": [
+        "km",
+        "mi"
+      ],
+      "supports_goal": true,
+      "supports_reminder": false,
+      "supports_notes": true,
+      "is_popular": true,
+      "is_active": true,
+      "search_keywords": [
+        "distance",
+        "walking distance",
+        "مسافت",
+        "مسافت روزانه",
+        "Apple Health"
+      ]
+    },
+    {
+      "slug": "active-calories",
+      "display_name": "کالری فعال مصرف‌شده",
+      "description": "کالری مصرف‌شده بر اثر فعالیت بدنی، طبق گزارش دستگاه",
+      "category": "lifestyle",
+      "value_type": "single",
+      "default_unit_code": "kcal",
+      "allowed_unit_codes": [
+        "kcal"
+      ],
+      "supports_goal": true,
+      "supports_reminder": false,
+      "supports_notes": true,
+      "is_popular": true,
+      "is_active": true,
+      "search_keywords": [
+        "active calories",
+        "active energy",
+        "کالری فعال",
+        "Apple Health",
+        "ساعت هوشمند"
+      ]
+    },
+    {
+      "slug": "total-calories",
+      "display_name": "کل کالری مصرف‌شده",
+      "description": "کل انرژی مصرف‌شده طبق گزارش دستگاه؛ ممکن است شامل انرژی پایه نیز باشد",
+      "category": "lifestyle",
+      "value_type": "single",
+      "default_unit_code": "kcal",
+      "allowed_unit_codes": [
+        "kcal"
+      ],
+      "supports_goal": false,
+      "supports_reminder": false,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "total calories",
+        "total energy",
+        "کل کالری",
+        "Apple Health"
+      ]
+    },
+    {
+      "slug": "daily-activity-duration",
+      "display_name": "مدت فعالیت بدنی روزانه",
+      "description": "مجموع مدت فعالیت بدنی ثبت‌شده",
+      "category": "lifestyle",
+      "value_type": "single",
+      "default_unit_code": "min",
+      "allowed_unit_codes": [
+        "min",
+        "h"
+      ],
+      "supports_goal": true,
+      "supports_reminder": false,
+      "supports_notes": true,
+      "is_popular": true,
+      "is_active": true,
+      "search_keywords": [
+        "activity duration",
+        "exercise duration",
+        "مدت فعالیت",
+        "فعالیت بدنی",
+        "Apple Health"
+      ]
+    },
+    {
+      "slug": "moderate-vigorous-activity-duration",
+      "display_name": "مدت فعالیت متوسط تا شدید",
+      "description": "مدت فعالیت بدنی با شدت متوسط یا زیاد طبق داده‌های موجود",
+      "category": "lifestyle",
+      "value_type": "single",
+      "default_unit_code": "min",
+      "allowed_unit_codes": [
+        "min",
+        "h"
+      ],
+      "supports_goal": true,
+      "supports_reminder": false,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "moderate activity",
+        "vigorous activity",
+        "فعالیت متوسط",
+        "فعالیت شدید"
+      ]
+    },
+    {
+      "slug": "sedentary-duration",
+      "display_name": "مدت کم‌تحرکی",
+      "description": "مدت زمان کم‌تحرکی گزارش‌شده توسط دستگاه سازگار",
+      "category": "lifestyle",
+      "value_type": "single",
+      "default_unit_code": "min",
+      "allowed_unit_codes": [
+        "min",
+        "h"
+      ],
+      "supports_goal": false,
+      "supports_reminder": false,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "sedentary time",
+        "inactivity",
+        "کم‌تحرکی",
+        "مدت نشستن"
+      ]
+    },
+    {
+      "slug": "floors-climbed",
+      "display_name": "تعداد طبقات بالا رفته",
+      "description": "تعداد طبقات ثبت‌شده توسط تلفن یا دستگاه سازگار",
+      "category": "lifestyle",
+      "value_type": "single",
+      "default_unit_code": "floors",
+      "allowed_unit_codes": [
+        "floors"
+      ],
+      "supports_goal": true,
+      "supports_reminder": false,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "floors climbed",
+        "flights climbed",
+        "طبقات",
+        "پله",
+        "Apple Health"
+      ]
+    },
+    {
+      "slug": "urine-volume",
+      "display_name": "حجم ادرار",
+      "description": "ثبت حجم ادرار در هر نوبت یا بازه مشخص",
+      "category": "vitals",
+      "value_type": "single",
+      "default_unit_code": "ml",
+      "allowed_unit_codes": [
+        "ml",
+        "L"
+      ],
+      "supports_goal": false,
+      "supports_reminder": true,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "urine volume",
+        "urine output",
+        "حجم ادرار"
+      ]
+    },
+    {
+      "slug": "urination-frequency",
+      "display_name": "تعداد دفعات ادرار",
+      "description": "تعداد دفعات ادرار در یک بازه مشخص",
+      "category": "vitals",
+      "value_type": "single",
+      "default_unit_code": "count",
+      "allowed_unit_codes": [
+        "count"
+      ],
+      "supports_goal": false,
+      "supports_reminder": true,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "urination frequency",
+        "urination",
+        "تعداد دفعات ادرار"
+      ]
+    },
+    {
+      "slug": "bowel-movement-frequency",
+      "display_name": "تعداد دفعات اجابت مزاج",
+      "description": "ثبت تعداد دفعات اجابت مزاج در یک بازه مشخص",
+      "category": "vitals",
+      "value_type": "single",
+      "default_unit_code": "count",
+      "allowed_unit_codes": [
+        "count"
+      ],
+      "supports_goal": false,
+      "supports_reminder": true,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "bowel movement",
+        "bowel frequency",
+        "اجابت مزاج",
+        "دفع"
+      ]
+    },
+    {
+      "slug": "menstrual-bleeding-duration",
+      "display_name": "مدت خون‌ریزی قاعدگی",
+      "description": "مدت خون‌ریزی در هر دوره قاعدگی",
+      "category": "lifestyle",
+      "value_type": "single",
+      "default_unit_code": "days",
+      "allowed_unit_codes": [
+        "days"
+      ],
+      "supports_goal": false,
+      "supports_reminder": false,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "menstrual duration",
+        "period duration",
+        "قاعدگی",
+        "مدت پریود"
+      ]
+    },
+    {
+      "slug": "menstrual-cycle-length",
+      "display_name": "طول چرخه قاعدگی",
+      "description": "تعداد روزهای بین شروع دو دوره قاعدگی متوالی",
+      "category": "lifestyle",
+      "value_type": "single",
+      "default_unit_code": "days",
+      "allowed_unit_codes": [
+        "days"
+      ],
+      "supports_goal": false,
+      "supports_reminder": false,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "menstrual cycle length",
+        "cycle length",
+        "چرخه قاعدگی",
+        "طول چرخه"
+      ]
+    },
+    {
+      "slug": "peak-expiratory-flow",
+      "display_name": "حداکثر جریان بازدمی",
+      "description": "ثبت بیشترین جریان هوای بازدمی با دستگاه پیک‌فلو",
+      "category": "vitals",
+      "value_type": "single",
+      "default_unit_code": "L_min",
+      "allowed_unit_codes": [
+        "L_min"
+      ],
+      "supports_goal": false,
+      "supports_reminder": true,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "peak flow",
+        "peak expiratory flow",
+        "PEF",
+        "آسم",
+        "پیک فلو"
+      ]
+    },
+    {
+      "slug": "grip-strength",
+      "display_name": "قدرت پنجه دست",
+      "description": "ثبت قدرت گرفتن دست با دینامومتر",
+      "category": "body",
+      "value_type": "single",
+      "default_unit_code": "kgf",
+      "allowed_unit_codes": [
+        "kgf",
+        "lbf"
+      ],
+      "supports_goal": false,
+      "supports_reminder": true,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "grip strength",
+        "hand grip",
+        "قدرت پنجه",
+        "قدرت دست",
+        "دینامومتر"
+      ]
+    },
+    {
+      "slug": "room-temperature",
+      "display_name": "دمای اتاق",
+      "description": "ثبت دمای محیط اتاق با دماسنج محیطی",
+      "category": "lifestyle",
+      "value_type": "single",
+      "default_unit_code": "C",
+      "allowed_unit_codes": [
+        "C",
+        "F"
+      ],
+      "supports_goal": false,
+      "supports_reminder": false,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "room temperature",
+        "دمای اتاق",
+        "دمای محیط"
+      ]
+    },
+    {
+      "slug": "room-humidity",
+      "display_name": "رطوبت اتاق",
+      "description": "ثبت رطوبت نسبی محیط با رطوبت‌سنج",
+      "category": "lifestyle",
+      "value_type": "single",
+      "default_unit_code": "pct",
+      "allowed_unit_codes": [
+        "pct"
+      ],
+      "supports_goal": false,
+      "supports_reminder": false,
+      "supports_notes": true,
+      "is_popular": false,
+      "is_active": true,
+      "search_keywords": [
+        "room humidity",
+        "humidity",
+        "رطوبت اتاق",
+        "رطوبت محیط"
+      ]
+    }
+  ]
+}

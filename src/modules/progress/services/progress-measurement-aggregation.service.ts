@@ -38,8 +38,10 @@ export interface MeasurementRow {
   component_key: string;
   normalized_value: number;
   entered_value: number;
-  unit_code: string;
-  unit_symbol: string;
+  entered_unit_code: string;
+  entered_unit_symbol: string;
+  normalized_unit_code: string;
+  normalized_unit_symbol: string;
   recorded_at: Date | string;
   note: string | null;
 }
@@ -92,7 +94,8 @@ export class ProgressMeasurementAggregationService {
         .createQueryBuilder('record')
         .innerJoin('record.components', 'component')
         .innerJoin('record.measurement_definition', 'definition')
-        .leftJoin('record.entered_unit', 'unit')
+        .leftJoin('record.entered_unit', 'entered_unit')
+        .leftJoin('record.normalized_unit', 'normalized_unit')
         .where('record.patient_id = :patientId', { patientId: patient.patient_id })
         .andWhere('record.recorded_at BETWEEN :from AND :to', {
           from: range.from,
@@ -109,8 +112,10 @@ export class ProgressMeasurementAggregationService {
           'component.component_key AS component_key',
           'component.normalized_value AS normalized_value',
           'component.value AS entered_value',
-          "COALESCE(unit.code, definition.default_unit_code) AS unit_code",
-          "COALESCE(unit.symbol, definition.default_unit_code) AS unit_symbol",
+          'COALESCE(entered_unit.code, record.entered_unit_code) AS entered_unit_code',
+          'COALESCE(entered_unit.symbol, record.entered_unit_code) AS entered_unit_symbol',
+          'COALESCE(normalized_unit.code, definition.default_unit_code) AS normalized_unit_code',
+          'COALESCE(normalized_unit.symbol, definition.default_unit_code) AS normalized_unit_symbol',
           'record.recorded_at AS recorded_at',
           'record.note AS note',
         ])
@@ -221,8 +226,8 @@ export function groupRows(rows: MeasurementRow[]): MeasurementRecordGroup[] {
     }
     group.values.set(row.component_key, {
       value: Number(row.normalized_value),
-      unit: row.unit_code,
-      symbol: row.unit_symbol,
+      unit: row.normalized_unit_code,
+      symbol: row.normalized_unit_symbol,
     });
   }
 

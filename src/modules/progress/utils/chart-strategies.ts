@@ -71,10 +71,6 @@ export abstract class BaseMeasurementStrategy implements MeasurementStrategy {
     return [{ section_id: `${definition.slug}__trend`, title: definition.display_name }];
   }
 
-  reference(): ProgressChartAxis['reference'] {
-    return null;
-  }
-
   axis_unit(definition: MeasurementDefinitionLike): string | null {
     return definition.default_unit_code ?? null;
   }
@@ -129,8 +125,17 @@ export class HeartRateStrategy extends BaseMeasurementStrategy {
     return [{ component_key: 'value', label: 'ضربان', color_key: 'danger' }];
   }
 
-  reference(): ProgressChartAxis['reference'] {
-    return { label: 'بازه استراحت', min: 60, max: 100 };
+  reference(
+    definition: MeasurementDefinitionLike,
+  ): ProgressChartAxis['reference'] {
+    const slug = definition.slug.toLowerCase();
+    const restingContext =
+      slug === 'heart-rate' ||
+      slug === 'heart_rate' ||
+      slug === 'pulse' ||
+      slug === 'bpm' ||
+      slug.includes('resting');
+    return restingContext ? { label: 'بازه استراحت', min: 60, max: 100 } : null;
   }
 }
 
@@ -160,7 +165,12 @@ export class WeightStrategy extends BaseMeasurementStrategy {
 
   matches(definition: MeasurementDefinitionLike): boolean {
     const slug = definition.slug.toLowerCase();
-    return slug.includes('weight') || slug.includes('mass');
+    return (
+      slug.includes('weight') ||
+      slug === 'mass' ||
+      slug === 'body-mass' ||
+      slug === 'body_mass'
+    );
   }
 
   series(): MeasurementSeriesSpec[] {
@@ -182,8 +192,16 @@ export class TemperatureStrategy extends BaseMeasurementStrategy {
     return [{ component_key: 'value', label: 'دما', color_key: 'warning' }];
   }
 
-  reference(): ProgressChartAxis['reference'] {
-    return { label: 'بازه طبیعی', min: 36, max: 37.5 };
+  reference(
+    definition: MeasurementDefinitionLike,
+  ): ProgressChartAxis['reference'] {
+    const slug = definition.slug.toLowerCase();
+    const environmental =
+      slug.includes('room') ||
+      slug.includes('ambient') ||
+      slug.includes('environment') ||
+      slug.includes('outdoor');
+    return environmental ? null : { label: 'بازه طبیعی', min: 36, max: 37.5 };
   }
 }
 

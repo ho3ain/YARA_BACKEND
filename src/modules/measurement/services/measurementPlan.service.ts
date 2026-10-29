@@ -48,7 +48,8 @@ export class MeasurementPlanService {
     });
     if (!definition)
       throw new NotFoundException('Measurement definition not found');
-    if (!definition.supports_reminder && dto.reminder_enabled) {
+    const reminderEnabled = dto.reminder_enabled ?? true;
+    if (!definition.supports_reminder && reminderEnabled) {
       throw new BadRequestException('Definition does not support reminders');
     }
     await this.unitConversion.assertUnitAllowed(
@@ -73,7 +74,7 @@ export class MeasurementPlanService {
         times_of_day: dto.times_of_day ?? null,
         selected_unit_code: dto.selected_unit_code,
         target_config: dto.target_config ?? null,
-        reminder_enabled: dto.reminder_enabled ?? true,
+        reminder_enabled: reminderEnabled,
         start_date: startDate,
       }),
     );

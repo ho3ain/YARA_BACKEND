@@ -66,4 +66,44 @@ describe('MeasurementPlanService canonical ownership', () => {
       }),
     );
   });
+
+  it('rejects the default reminder for a Definition that does not support reminders', async () => {
+    const planRepo = {
+      create: jest.fn((value: MeasurementPlan) => value),
+      save: jest.fn(),
+    };
+    const reminder = { createReminder: jest.fn().mockResolvedValue({}) };
+    const service = new MeasurementPlanService(
+      planRepo as unknown as Repository<MeasurementPlan>,
+      {
+        findOne: jest.fn().mockResolvedValue({
+          id: 'd-height',
+          is_active: true,
+          supports_reminder: false,
+        }),
+      } as unknown as Repository<MeasurementDefinition>,
+      {
+        validateFrequency: jest.fn(),
+      },
+      {
+        assertUnitAllowed: jest.fn(),
+      } as unknown as MeasurementUnitConversionService,
+      {
+        validateLegacyRecipient: jest.fn(),
+      } as unknown as MeasurementSubjectService,
+      reminder as unknown as ReminderCoreService,
+    );
+
+    await expect(
+      service.create('u1', patient, {
+        patient_id: 'p1',
+        measurement_definition_id: 'd-height',
+        frequency_type: MeasurementFrequencyType.DAILY,
+        times_of_day: ['08:00'],
+        selected_unit_code: 'cm',
+      }),
+    ).rejects.toThrow('Definition does not support reminders');
+    expect(planRepo.save).not.toHaveBeenCalled();
+    expect(reminder.createReminder).not.toHaveBeenCalled();
+  });
 });

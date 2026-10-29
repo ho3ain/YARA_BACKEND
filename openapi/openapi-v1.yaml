@@ -9294,14 +9294,34 @@ components:
     # ---------- Measurement ----------
     MeasurementDefinition:
       type: object
-      required: [measurement_definition_id, display_name]
+      required: [id, slug, display_name, category, value_type, default_unit_code, allowed_unit_codes, supports_goal, supports_reminder, supports_notes, is_popular, is_active, created_at, updated_at]
       properties:
-        measurement_definition_id: { type: string, format: uuid }
-        display_name: { type: string }
-        slug: { type: string }
-        description: { type: string }
-        is_active: { type: boolean }
+        id: { type: string, format: uuid }
+        slug: { type: string, maxLength: 120 }
+        display_name: { type: string, maxLength: 255 }
+        description: { type: string, nullable: true }
+        category:
+          type: string
+          enum: [vitals, body, glucose, labs, cardiovascular, lifestyle, custom]
+        value_type:
+          type: string
+          enum: [single, compound]
+        default_unit_code: { type: string, maxLength: 20 }
+        allowed_unit_codes:
+          type: array
+          minItems: 1
+          items: { type: string, maxLength: 20 }
+        supports_goal: { type: boolean }
+        supports_reminder: { type: boolean }
+        supports_notes: { type: boolean }
         is_popular: { type: boolean }
+        is_active: { type: boolean }
+        search_keywords:
+          type: array
+          nullable: true
+          items: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
 
     MeasurementPlan:
       type: object
