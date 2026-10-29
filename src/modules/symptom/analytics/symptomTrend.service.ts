@@ -8,7 +8,7 @@ export class SymptomTrendService {
   async getTrend(
     profileId: string,
     symptomId: string,
-  ): Promise<'UP' | 'DOWN' | 'STABLE'> {
+  ): Promise<'UP' | 'DOWN' | 'STABLE' | 'INSUFFICIENT_DATA'> {
     const now = new Date();
 
     const mid = new Date();
@@ -30,6 +30,10 @@ export class SymptomTrendService {
       mid,
       now,
     );
+
+    if (firstWeek === null || secondWeek === null) {
+      return 'INSUFFICIENT_DATA';
+    }
 
     const diff = secondWeek - firstWeek;
 

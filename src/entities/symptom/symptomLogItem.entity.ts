@@ -26,9 +26,12 @@ export class SymptomLogItem {
   @Column({ type: 'uuid', name: 'symptom_id' })
   symptom_id: string;
 
-  /** Canonical severity 0..10. */
-  @Column({ type: 'int' })
-  severity: number;
+  /**
+   * Legacy canonical severity 0..10 when a client explicitly recorded it.
+   * Null means severity was not recorded; it is never a zero severity.
+   */
+  @Column({ type: 'int', nullable: true })
+  severity: number | null;
 
   @ManyToOne(() => SymptomLog, (log) => log.items, {
     onDelete: 'CASCADE',

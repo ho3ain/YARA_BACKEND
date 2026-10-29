@@ -19,16 +19,6 @@ import { User } from '../auth/user.entity';
 @Index(['patient_id', 'logged_at'])
 @Index(['plan_id'])
 @Index(['recorded_by_user_id'])
-/**
- * One log per (patient, plan, calendar day in patient timezone).
- * Day key is the canonical day bucket so the same patient cannot submit
- * two separate logs for the same plan on the same local day.
- */
-@Unique('UQ_symptom_log_patient_plan_day', [
-  'patient_id',
-  'plan_id',
-  'log_day',
-])
 @Check(
   'CHK_symptom_log_mood_range',
   '"mood_score" IS NULL OR ("mood_score" >= 0 AND "mood_score" <= 10)',
@@ -41,8 +31,9 @@ export class SymptomLog {
   @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })
   log_id: string;
 
-  @Column({ type: 'uuid', name: 'plan_id' })
-  plan_id: string;
+  /** Null for a manual entry that is not tied to a symptom reminder plan. */
+  @Column({ type: 'uuid', name: 'plan_id', nullable: true })
+  plan_id: string | null;
 
   /** Canonical Health Subject. */
   @Column({ type: 'uuid', name: 'patient_id' })

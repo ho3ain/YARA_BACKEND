@@ -133,14 +133,23 @@ export class ProgressSymptomAggregationService {
 
       const items = group.filter((row) => row.symptom_name);
       if (items.length) {
-        const maxSeverity = Math.max(...items.map((row) => Number(row.severity ?? 0)));
+        const recordedSeverities = items
+          .map((row) => row.severity)
+          .filter((severity): severity is number => severity !== null)
+          .map(Number);
         fields.push({
           key: 'symptoms',
           label: items.length === 1 ? 'علامت' : 'علائم',
           value: items
-            .map((row) => `${row.symptom_name} (${row.severity ?? 0}/10)`)
+            .map((row) =>
+              row.severity === null
+                ? `${row.symptom_name}`
+                : `${row.symptom_name} (${row.severity}/10)`,
+            )
             .join('، '),
-          tone: severityTone(maxSeverity),
+          tone: recordedSeverities.length
+            ? severityTone(Math.max(...recordedSeverities))
+            : 'neutral',
         });
       }
 
@@ -157,12 +166,17 @@ export class ProgressSymptomAggregationService {
       events.push({
         id: head.log_id,
         tab: 'symptoms',
-        kind: items.length ? 'symptom_log' : 'mood_log',
+        kind:
+          items.length || head.mood_score === null
+            ? 'symptom_log'
+            : 'mood_log',
         title: items.length
           ? items.length === 1
             ? (items[0].symptom_name as string)
             : `${items.length} علامت`
-          : 'ثبت حال روزانه',
+          : head.mood_score === null
+            ? 'ثبت وضعیت'
+            : 'ثبت حال روزانه',
         at: at.toISOString(),
         day_key: dayKeyOf(head, timezone),
         time: toLocalTime(at, timezone),
@@ -237,9 +251,11 @@ export function buildSymptomCharts(
   // ---- severity distribution (per symptom, worst + average) ----
   const perSymptom = new Map<string, { name: string; values: number[] }>();
   for (const row of rows) {
-    if (!row.symptom_id || !row.symptom_name) continue;
+    if (!row.symptom_id || !row.symptom_name || row.severity === null) {
+      continue;
+    }
     const entry = perSymptom.get(row.symptom_id) ?? { name: row.symptom_name, values: [] };
-    entry.values.push(Number(row.severity ?? 0));
+    entry.values.push(Number(row.severity));
     perSymptom.set(row.symptom_id, entry);
   }
 

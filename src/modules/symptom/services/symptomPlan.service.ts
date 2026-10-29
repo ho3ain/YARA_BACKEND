@@ -233,12 +233,13 @@ export class SymptomPlanService {
       created_by_user_id: actor.user_id,
       entity_type: 'symptom_plan',
       entity_id: plan.plan_id,
-      schedule_config: {
-        ...this.toReminderSchedule(plan),
-        metadata: {
-          title: renderMessage(null, 'notification.symptom.subject'),
-          symptoms: symptomsMetadata,
-        },
+      schedule_config: this.toReminderSchedule(plan),
+      // Reminder presentation metadata belongs on Reminder.metadata — the
+      // field Today and the local-notification scheduler actually read — not
+      // nested inside schedule_config, where pre-selection was invisible.
+      metadata: {
+        title: renderMessage(null, 'notification.symptom.subject'),
+        symptoms: symptomsMetadata,
       },
       timezone: patient.timezone ?? 'UTC',
     });

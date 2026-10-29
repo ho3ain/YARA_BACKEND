@@ -112,6 +112,9 @@ describe('SymptomPlanService — Epic 8 canonical contract', () => {
           start_at: '2026-08-24T00:00:00',
           end_at: '2026-09-24T23:59:59',
         }),
+        metadata: expect.objectContaining({
+          symptoms: [{ id: 's1', name: 'Headache' }],
+        }),
       }),
     );
   });

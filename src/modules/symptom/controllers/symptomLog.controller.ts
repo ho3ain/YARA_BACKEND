@@ -3,12 +3,18 @@ import {
   Post,
   Get,
   Body,
+  Headers,
   Param,
   Query,
   UseGuards,
   ParseUUIDPipe,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiHeader,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 
 import { SymptomLogService } from '../services/symptomLog.service';
 import { SymptomPlanService } from '../services/symptomPlan.service';
@@ -36,20 +42,43 @@ export class SymptomLogController {
   ) {}
 
   @ApiBearerAuth('bearer')
+  @ApiOperation({
+    summary: 'Create a mood and symptom entry',
+    description:
+      'Creates a manual entry when plan_id is omitted, or an entry linked to an existing symptom reminder plan when plan_id is supplied.',
+  })
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: false,
+    description:
+      'Stable key for one user-confirmed save attempt. Reusing it with the same payload returns the original entry; reusing it with a different payload returns 409.',
+  })
   @Post()
   @Roles(UserRole.PATIENT, UserRole.CAREGIVER, UserRole.ADMIN)
   async createLog(
     @AuthUser() actor: AuthenticatedUser,
     @Body() dto: CreateSymptomLogDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    const plan = await this.planService.findById(dto.plan_id);
-    if (!plan) throw new NotFoundException('Symptom plan not found');
+    let requestedPatientId = dto.patient_id;
+
+    if (dto.plan_id) {
+      const plan = await this.planService.findById(dto.plan_id);
+      if (!plan) throw new NotFoundException('Symptom plan not found');
+      requestedPatientId = plan.patient_id;
+    }
+
     const patient = await this.patientAccess.resolvePatientForActor(
       actor,
-      plan.patient_id,
+      requestedPatientId,
       CaregiverPermission.EDIT_SYMPTOMS,
     );
-    return this.logService.createLog(actor, patient, dto);
+    return this.logService.createLog(
+      actor,
+      patient,
+      dto,
+      idempotencyKey,
+    );
   }
 
   @Get('recent')

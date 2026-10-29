@@ -31,10 +31,13 @@ export class SymptomAggregationService {
       })
       .getMany();
 
-    if (!items.length) return 0;
+    const severities = items
+      .map((item) => item.severity)
+      .filter((severity): severity is number => severity !== null);
+    if (!severities.length) return null;
 
-    const sum = items.reduce((acc, i) => acc + i.severity, 0);
-    return sum / items.length;
+    const sum = severities.reduce((acc, severity) => acc + severity, 0);
+    return sum / severities.length;
   }
 
   async getAggregationByDateRange(patientId: string, start: Date, end: Date) {

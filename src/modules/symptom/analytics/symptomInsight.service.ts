@@ -20,7 +20,7 @@ export class SymptomInsightService {
       where: { id: symptomId },
     });
 
-    if (!symptom) return null;
+    if (!symptom || trend === 'INSUFFICIENT_DATA') return null;
 
     switch (trend) {
       case 'UP':
