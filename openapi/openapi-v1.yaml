@@ -2521,10 +2521,56 @@ paths:
   # ======================================================================
   # Symptom
   # ======================================================================
+  /symptoms/categories:
+    get:
+      tags: [symptom]
+      summary: List symptom categories with symptom counts
+      description: |
+        Active catalog categories. The App builds its category filter from this
+        response instead of hard-coding Persian category names.
+      security:
+        - bearer: []
+      responses:
+        '200':
+          description: Catalog categories ordered by name
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SymptomCategorySummary'
+        '401':
+          description: Missing or invalid access token
+
   /symptoms/catalog:
     get:
       tags: [symptom]
       summary: Get symptom catalog
+      description: |
+        Returns catalog symptoms with their category and aliases. Without
+        parameters the response is the historical full catalog. `q` switches to
+        the alias-aware Persian search; `category_id`, `limit` and `offset`
+        narrow and page the result.
+      security:
+        - bearer: []
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Persian name, alias, or medical code fragment
+          schema: { type: string, maxLength: 120 }
+        - name: category_id
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 200 }
+        - name: offset
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0 }
       responses:
         '200':
           description: List of symptom definitions
@@ -2534,15 +2580,37 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/SymptomDefinition'
+        '400':
+          description: Invalid category id or pagination value
+        '401':
+          description: Missing or invalid access token
 
   /symptoms/catalog/search:
     get:
       tags: [symptom]
       summary: Search symptom catalog
+      description: |
+        Persian-name and alias search. Kept for existing clients; it shares the
+        normalization and narrowing of `GET /symptoms/catalog?q=`.
+      security:
+        - bearer: []
       parameters:
         - name: q
           in: query
-          schema: { type: string }
+          required: false
+          schema: { type: string, maxLength: 120 }
+        - name: category_id
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 200 }
+        - name: offset
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0 }
       responses:
         '200':
           description: Search results
@@ -2646,7 +2714,21 @@ paths:
   /symptom-logs:
     post:
       tags: [symptom]
-      summary: Log symptoms
+      summary: Create a mood and symptom entry
+      description: >-
+        Creates a manual entry when plan_id is omitted, or an entry linked to
+        an existing symptom reminder plan when plan_id is supplied. Mood,
+        symptoms, per-symptom severity and note are all optional; multiple
+        entries on the same local day are allowed.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: >-
+            Stable key for one user-confirmed save attempt. Reusing it with
+            the same payload returns the original entry; reusing it with a
+            different payload returns 409.
+          schema: { type: string, maxLength: 255 }
       requestBody:
         required: true
         content:
@@ -2655,11 +2737,21 @@ paths:
               $ref: '#/components/schemas/CreateSymptomLogDto'
       responses:
         '201':
-          description: Log created
+          description: Entry created
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/SymptomLog'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
 
   /symptom-logs/recent:
     get:
@@ -9496,14 +9588,38 @@ components:
         completed: { type: boolean }
 
     # ---------- Symptom ----------
+    SymptomCategorySummary:
+      type: object
+      required: [id, name, symptom_count]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, example: 'عمومی' }
+        symptom_count: { type: integer, minimum: 0, example: 40 }
+
     SymptomDefinition:
       type: object
+      required: [id, name, is_custom]
       properties:
-        symptom_id: { type: string, format: uuid }
-        name: { type: string }
-        slug: { type: string }
-        description: { type: string }
-        category: { type: string }
+        id: { type: string, format: uuid }
+        name: { type: string, example: 'سردرد' }
+        medical_code: { type: string, nullable: true }
+        description: { type: string, nullable: true }
+        is_custom:
+          type: boolean
+          description: True only for user-authored symptoms; the seeded catalog is false.
+        category:
+          type: object
+          nullable: true
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+        aliases:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              alias: { type: string, example: 'Headache' }
 
     SymptomPlan:
       type: object
@@ -9556,39 +9672,100 @@ components:
 
     SymptomLog:
       type: object
-      required: [log_id, plan_id, items]
+      required: [log_id, patient_id, recorded_by_user_id, logged_at, log_day, items]
       properties:
         log_id: { type: string, format: uuid }
-        plan_id: { type: string, format: uuid }
+        plan_id: { type: string, format: uuid, nullable: true }
         patient_id: { type: string, format: uuid }
+        recorded_by_user_id: { type: string, format: uuid }
+        logged_at: { type: string, format: date-time }
         log_day: { type: string, format: date }
+        timezone: { type: string, nullable: true }
         mood_score:
           type: integer
+          nullable: true
           minimum: 0
           maximum: 10
-        note: { type: string, maxLength: 2000 }
+        note: { type: string, nullable: true, maxLength: 2000 }
+        created_at: { type: string, format: date-time }
         items:
           type: array
-          minItems: 1
+          minItems: 0
           items:
             type: object
-            required: [symptom_id, severity]
+            required: [log_id, symptom_id]
             properties:
+              id: { type: string, format: uuid }
+              log_id: { type: string, format: uuid }
               symptom_id: { type: string, format: uuid }
-              severity: { type: integer, minimum: 0, maximum: 10 }
+              severity:
+                type: integer
+                nullable: true
+                minimum: 0
+                maximum: 10
+                description: >-
+                  Null means severity was not recorded. Current clients send
+                  1-10 only when the user selects a value on that symptom's
+                  progress bar; 0 remains possible only in legacy data.
+
+    SymptomLogItemInput:
+      type: object
+      required: [symptom_id]
+      properties:
+        symptom_id: { type: string, format: uuid }
+        severity:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 10
+          description: >-
+            Optional per-symptom severity. Current clients send 1-10 only
+            when selected on that symptom's progress bar and omit it or send
+            null when not recorded. The stored canonical range remains 0-10
+            for legacy data compatibility.
 
     CreateSymptomLogDto:
       type: object
-      required: [plan_id, items]
       properties:
-        plan_id: { type: string, format: uuid }
-        mood_score: { type: integer, minimum: 0, maximum: 10 }
-        note: { type: string, maxLength: 2000 }
+        plan_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Omit or send null for a manual entry with no reminder plan.
+        patient_id:
+          type: string
+          format: uuid
+          description: >-
+            Canonical patient ID, used when recording for another authorized
+            patient. When plan_id is supplied it must match that plan.
+        profile_id:
+          type: string
+          format: uuid
+          deprecated: true
+          description: Legacy field accepted only when equal to the resolved patient_id.
+        logged_at:
+          type: string
+          format: date-time
+          description: >-
+            The instant the entry describes, as ISO 8601 with an explicit UTC
+            offset such as a trailing Z. When omitted, the server receipt
+            time is used only for backwards compatibility.
+        mood_score:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 10
+        note:
+          type: string
+          nullable: true
+          maxLength: 200
+          description: At most 200 Unicode code points for new entries.
         items:
           type: array
-          minItems: 1
+          minItems: 0
+          default: []
           items:
-            type: object
+            $ref: '#/components/schemas/SymptomLogItemInput'
 
     # ---------- Routine ----------
     Routine:
