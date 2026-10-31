@@ -10,7 +10,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import {ApiTags, ApiBearerAuth} from '@nestjs/swagger';
+import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 
 import { MedicationCatalogService } from '../services/medicationCatalog.service';
 
@@ -34,6 +34,12 @@ export class MedicationCatalogController {
   @Roles('patient', 'caregiver', 'pharmacist')
   listMedications(@Query() query: ListMedicationsQueryDto) {
     return this.catalogService.listMedications(query);
+  }
+
+  @Get(':medicationId/conditions')
+  @Roles('patient', 'caregiver', 'pharmacist')
+  listIndications(@Param('medicationId', ParseUUIDPipe) medicationId: string) {
+    return this.catalogService.listIndications(medicationId);
   }
 
   @ApiBearerAuth('bearer')

@@ -212,6 +212,7 @@ dotenv.config();
  * `migration:generate` and `migration:run` in CI.
  */
 import { MedicalCondition } from './entities/medication/medical-condition.entity';
+import { MedicationIndication } from './entities/medication/medication-indication.entity';
 
 export const ENTITIES = [
   // Personalised content platform (schema `content`): editorial surface, audience
@@ -333,6 +334,7 @@ export const ENTITIES = [
   Patient,
   Pharmacist,
   MedicalCondition,
+  MedicationIndication,
 
   // RELEASE-VERIFICATION DB-01 — Operations Platform domains. Registered so
   // the CLI entity model matches the schema the migrations actually build,

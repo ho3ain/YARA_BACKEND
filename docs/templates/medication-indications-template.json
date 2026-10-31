@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "conditions": [
+    {
+      "condition_id": "UUID-وضعیت-پزشکی",
+      "name": "نام بیماری یا وضعیت پزشکی",
+      "category": null
+    }
+  ],
+  "indications": [
+    {
+      "medication_id": "UUID-داروی-موجود-در-کاتالوگ",
+      "condition_id": "UUID-وضعیت-پزشکی",
+      "source_reference": "منبع معتبر و قابل بررسی",
+      "reviewed_by": "نام یا شناسه بازبین بالینی",
+      "reviewed_at": "YYYY-MM-DDTHH:mm:ssZ"
+    }
+  ]
+}

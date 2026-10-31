@@ -43,6 +43,24 @@ export class MedicationCatalogService {
     return med;
   }
 
+  /** Curated associations only; never infer indications from drug names. */
+  async listIndications(medicationId: string) {
+    await this.getMedicationOrFail(medicationId);
+    const rows: unknown = await this.medicationRepo.manager.query(
+      `SELECT c.condition_id, c.name, c.category
+       FROM medication.medication_indications i
+       JOIN medication.medical_conditions c ON c.condition_id = i.condition_id
+       WHERE i.medication_id = $1
+       ORDER BY c.name, c.condition_id`,
+      [medicationId],
+    );
+    return rows as {
+      condition_id: string;
+      name: string;
+      category: string | null;
+    }[];
+  }
+
   async listMedications(query: ListMedicationsQueryDto) {
     const {
       q,

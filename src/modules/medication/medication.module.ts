@@ -43,6 +43,7 @@ import { DrugInteraction } from '../../entities/medication/drug-interaction.enti
 import { RefillRequest } from '../../entities/medication/refill-request.entity';
 import { PharmacyInventory } from '../../entities/pharmacy/pharmacy-inventory.entity';
 import { MedicalCondition } from '../../entities/medication/medical-condition.entity';
+import { MedicationIndication } from '../../entities/medication/medication-indication.entity';
 
 // External modules
 import { ReminderCoreModule } from '../reminder-core/reminder-core.module';
@@ -65,6 +66,7 @@ import { MedicationAdherenceModule } from '../medication-adherence/medicationAdh
       RefillRequest,
       PharmacyInventory,
       MedicalCondition,
+      MedicationIndication,
     ]),
     ReminderCoreModule,
     UserProfileModule,
