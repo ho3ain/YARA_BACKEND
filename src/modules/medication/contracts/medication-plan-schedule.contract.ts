@@ -11,6 +11,7 @@ export enum MedicationPlanType {
 }
 
 export enum MedicationIntervalUnit {
+  MINUTE = 'minute',
   HOUR = 'hour',
   DAY = 'day',
   MONTH = 'month',
@@ -24,6 +25,7 @@ export const MEDICATION_INTERVAL_LIMITS: Record<
   MedicationIntervalUnit,
   { min: number; max: number }
 > = {
+  [MedicationIntervalUnit.MINUTE]: { min: 30, max: 30 },
   [MedicationIntervalUnit.HOUR]: { min: 1, max: 168 },
   [MedicationIntervalUnit.DAY]: { min: 1, max: 365 },
   [MedicationIntervalUnit.MONTH]: { min: 1, max: 12 },
@@ -186,7 +188,9 @@ export function assertValidWeekendOverride(
   }
   assertNoDuplicateTimes(times);
   if (schedule.plan_type === MedicationPlanType.SPECIFIC_DAYS) {
-    const specific = new Set(normalizeSpecificDays(schedule.specific_days) ?? []);
+    const specific = new Set(
+      normalizeSpecificDays(schedule.specific_days) ?? [],
+    );
     if (!days.some((day) => specific.has(day))) {
       throw new BadRequestException(
         'weekend_days must overlap specific_days for a specific_days plan',

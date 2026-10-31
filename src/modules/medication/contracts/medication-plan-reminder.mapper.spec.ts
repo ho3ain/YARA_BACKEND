@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { DateTime } from 'luxon';
+import { ReminderScheduleUtil } from '../../reminder-core/utils/reminderSchedule.util';
 import {
   buildMedicationReminderSchedule,
   normalizeTimeOfDay,
@@ -45,6 +45,38 @@ describe('medication plan -> reminder schedule mapper', () => {
     expect(cfg.interval_count).toBe(8);
     expect(cfg.interval_unit).toBe('hour');
     expect(cfg.start_at).toBe('2026-09-01T08:00:00');
+  });
+
+  it('maps and generates a real 30-minute schedule in the patient timezone', () => {
+    const cfg = buildMedicationReminderSchedule({
+      plan_type: MedicationPlanType.INTERVAL,
+      frequency_count: 30,
+      frequency_unit: MedicationIntervalUnit.MINUTE,
+      time_of_day: ['08:00'],
+      start_date: '2026-09-01',
+    });
+    expect(cfg.interval_unit).toBe('minute');
+    expect(
+      ReminderScheduleUtil.generateOccurrences(
+        cfg,
+        'Asia/Tehran',
+        new Date('2026-09-01T04:30:00Z'),
+        new Date('2026-09-01T05:30:00Z'),
+      ).map((d) => d.toISOString()),
+    ).toEqual([
+      '2026-09-01T04:30:00.000Z',
+      '2026-09-01T05:00:00.000Z',
+      '2026-09-01T05:30:00.000Z',
+    ]);
+    expect(() =>
+      buildMedicationReminderSchedule({
+        plan_type: MedicationPlanType.INTERVAL,
+        frequency_count: 15,
+        frequency_unit: MedicationIntervalUnit.MINUTE,
+        time_of_day: ['08:00'],
+        start_date: '2026-09-01',
+      }),
+    ).toThrow();
   });
 
   it('maps SPECIFIC_DAYS to canonical ISO weekdays', () => {

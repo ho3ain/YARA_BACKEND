@@ -42,6 +42,8 @@ export function mapIntervalUnit(
 ): ReminderIntervalUnit | undefined {
   if (!unit) return undefined;
   switch (unit) {
+    case MedicationIntervalUnit.MINUTE:
+      return ReminderIntervalUnit.MINUTE;
     case MedicationIntervalUnit.HOUR:
       return ReminderIntervalUnit.HOUR;
     case MedicationIntervalUnit.DAY:
