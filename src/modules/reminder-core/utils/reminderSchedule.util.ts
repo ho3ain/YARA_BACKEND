@@ -78,6 +78,28 @@ export class ReminderScheduleUtil {
       const unit = schedule.interval_unit as ReminderIntervalUnit;
       const results: Date[] = [];
 
+      // Measurement day intervals may specify several local wall-clock times.
+      // Anchor by calendar day, preserving DST behavior and the legacy
+      // single-instant interval when interval_times is absent.
+      if (unit === ReminderIntervalUnit.DAY && schedule.interval_times) {
+        const anchorDay = start.startOf('day');
+        const elapsedDays = Math.max(
+          0,
+          Math.floor(effectiveFrom.startOf('day').diff(anchorDay, 'days').days),
+        );
+        let index = Math.max(0, Math.floor(elapsedDays / count));
+        for (let iteration = 0; iteration < 100_000; iteration++, index++) {
+          const day = anchorDay.plus({ days: count * index });
+          if (day > effectiveTo) break;
+          for (const time of schedule.interval_times) {
+            const occurrence = applyTime(day, time);
+            if (occurrence >= effectiveFrom && occurrence <= effectiveTo)
+              results.push(occurrence.toUTC().toJSDate());
+          }
+        }
+        return results.sort((a, b) => a.getTime() - b.getTime());
+      }
+
       // Every candidate is calculated from the original anchor, never by
       // repeatedly adding to the previous (possibly month-end-clamped)
       // candidate. Monthly policy is therefore deterministic: keep the

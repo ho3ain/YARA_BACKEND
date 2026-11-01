@@ -42,6 +42,9 @@ export const CYCLIC_PHASE_MAX_DAYS = 3650;
 /** MULTIPLE_TIMES_DAILY accepts between 3 and 10 administrations/day. */
 export const MULTIPLE_TIMES_DAILY_MIN = 3;
 export const MULTIPLE_TIMES_DAILY_MAX = 10;
+// Generic daily/specific-day reminders may carry up to 24 measurement times.
+// Medication-specific validation and cyclic/weekend limits stay unchanged.
+export const GENERIC_SCHEDULE_TIMES_MAX = 24;
 
 const TIME_OF_DAY_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/;
 
@@ -107,6 +110,7 @@ export interface ReminderScheduleConfig {
   weekend_days?: string[];
   weekend_times?: string[];
   interval_count?: number;
+  interval_times?: string[];
   interval_unit?: ReminderIntervalUnit;
   specific_days?: string[];
   cycle_on_days?: number;
@@ -148,7 +152,9 @@ function assertValidWeekendOverride(schedule: ReminderScheduleConfig): void {
   }
   assertValidUniqueTimes(times);
   if (schedule.type === ReminderScheduleType.SPECIFIC_DAYS) {
-    const specific = new Set(normalizeSpecificDays(schedule.specific_days) ?? []);
+    const specific = new Set(
+      normalizeSpecificDays(schedule.specific_days) ?? [],
+    );
     if (!days.some((day) => specific.has(day))) {
       throw new BadRequestException(
         'weekend_days must overlap specific_days for a specific_days reminder',
@@ -182,6 +188,15 @@ export function normalizeReminderSchedule(
     : legacyTime
       ? [legacyTime]
       : [];
+  if (
+    input.interval_times !== undefined &&
+    (!Array.isArray(input.interval_times) ||
+      input.interval_times.some((value) => typeof value !== 'string'))
+  ) {
+    throw new BadRequestException(
+      'interval_times must be an array of time strings',
+    );
+  }
   const rawWeekendTimesSource = Array.isArray(input.weekend_times)
     ? input.weekend_times
     : Array.isArray(input.weekend_time_of_day)
@@ -289,6 +304,11 @@ export function normalizeReminderSchedule(
       ) ?? undefined,
     weekend_times: rawWeekendTimes.length ? rawWeekendTimes : undefined,
     interval_count: intervalCount || undefined,
+    interval_times: Array.isArray(input.interval_times)
+      ? input.interval_times.filter(
+          (value): value is string => typeof value === 'string',
+        )
+      : undefined,
     interval_unit: Object.values(ReminderIntervalUnit).includes(
       intervalUnit as ReminderIntervalUnit,
     )
@@ -318,6 +338,7 @@ export function normalizeReminderSchedule(
   if (type !== ReminderScheduleType.INTERVAL) {
     schedule.interval_count = undefined;
     schedule.interval_unit = undefined;
+    schedule.interval_times = undefined;
   }
   if (type !== ReminderScheduleType.SPECIFIC_DAYS) {
     schedule.specific_days = undefined;
@@ -355,12 +376,12 @@ export function validateReminderSchedule(
       assertValidUniqueTimes(times);
       return;
     case ReminderScheduleType.MULTIPLE_TIMES_DAILY: {
-      // Engine level: any 1-10 times (the wizard's stricter 3-10 rule for
+      // Engine level: any 1-24 times (the wizard's stricter 3-10 rule for
       // the MULTIPLE option is enforced by the medication plan contract;
       // TWICE_DAILY plans legitimately map here with exactly 2 times).
-      if (times.length < 1 || times.length > MULTIPLE_TIMES_DAILY_MAX) {
+      if (times.length < 1 || times.length > GENERIC_SCHEDULE_TIMES_MAX) {
         throw new BadRequestException(
-          `multiple_times_daily requires 1-${MULTIPLE_TIMES_DAILY_MAX} times`,
+          `multiple_times_daily requires 1-${GENERIC_SCHEDULE_TIMES_MAX} times`,
         );
       }
       assertValidUniqueTimes(times);
@@ -372,10 +393,10 @@ export function validateReminderSchedule(
         !days ||
         days.length < 1 ||
         times.length < 1 ||
-        times.length > MULTIPLE_TIMES_DAILY_MAX
+        times.length > GENERIC_SCHEDULE_TIMES_MAX
       ) {
         throw new BadRequestException(
-          `specific_days requires 1-7 valid weekdays and 1-${MULTIPLE_TIMES_DAILY_MAX} times`,
+          `specific_days requires 1-7 valid weekdays and 1-${GENERIC_SCHEDULE_TIMES_MAX} times`,
         );
       }
       assertValidUniqueTimes(times);
@@ -391,6 +412,18 @@ export function validateReminderSchedule(
         throw new BadRequestException(
           'interval requires a positive integer interval_count and interval_unit',
         );
+      }
+      if (schedule.interval_times !== undefined) {
+        if (
+          schedule.interval_unit !== ReminderIntervalUnit.DAY ||
+          schedule.interval_times.length < 1 ||
+          schedule.interval_times.length > GENERIC_SCHEDULE_TIMES_MAX
+        ) {
+          throw new BadRequestException(
+            'interval_times requires 1-24 times and a day interval',
+          );
+        }
+        assertValidUniqueTimes(schedule.interval_times);
       }
       const limits = REMINDER_INTERVAL_LIMITS[schedule.interval_unit];
       if (

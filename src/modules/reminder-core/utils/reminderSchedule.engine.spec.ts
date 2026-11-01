@@ -566,7 +566,7 @@ describe('validateReminderSchedule / normalizeReminderSchedule (validation)', ()
     ).not.toThrow();
   });
 
-  it('engine accepts 1-10 times; 11+ rejected (3-10 wizard rule is the plan layer)', () => {
+  it('engine accepts up to 24 times; 25 rejected (medication limits remain separate)', () => {
     expect(() =>
       normalize({
         type: 'multiple_times_daily',
@@ -574,17 +574,88 @@ describe('validateReminderSchedule / normalizeReminderSchedule (validation)', ()
         start_at: '2026-09-01T08:00:00',
       }),
     ).not.toThrow();
-    const eleven = Array.from(
-      { length: 11 },
+    const twentyFour = Array.from(
+      { length: 24 },
       (_, i) => `${String(i).padStart(2, '0')}:00:00`,
     );
+    expect(() => normalize({ type: 'daily', times: twentyFour })).not.toThrow();
+    const twentyFive = [...twentyFour, '00:30:00'];
     expect(() =>
       normalize({
         type: 'multiple_times_daily',
-        times: eleven,
+        times: twentyFive,
         start_at: '2026-09-01T00:00:00',
       }),
     ).toThrow(BadRequestException);
+  });
+
+  it('generates all interval wall-clock times on every second local day across DST', () => {
+    const result = ReminderScheduleUtil.generateOccurrences(
+      {
+        type: 'interval',
+        interval_count: 2,
+        interval_unit: 'day',
+        interval_times: ['08:00', '20:00'],
+        start_at: '2026-03-07T00:00:00',
+      },
+      NY,
+      new Date('2026-03-07T00:00:00Z'),
+      new Date('2026-03-12T00:00:00Z'),
+    );
+    expect(
+      result.map((d) => `${localDate(d, NY)} ${localTime(d, NY)}`),
+    ).toEqual([
+      '2026-03-07 08:00:00',
+      '2026-03-07 20:00:00',
+      '2026-03-09 08:00:00',
+      '2026-03-09 20:00:00',
+      '2026-03-11 08:00:00',
+      '2026-03-11 20:00:00',
+    ]);
+  });
+  it('generates 24 distinct occurrences in one active interval day', () => {
+    const times = Array.from(
+      { length: 24 },
+      (_, i) => `${String(i).padStart(2, '0')}:00`,
+    );
+    const result = ReminderScheduleUtil.generateOccurrences(
+      {
+        type: 'interval',
+        interval_count: 2,
+        interval_unit: 'day',
+        interval_times: times,
+        start_at: '2026-09-01T00:00:00',
+      },
+      TEHRAN,
+      new Date('2026-08-31T20:30:00Z'),
+      new Date('2026-09-01T20:29:59Z'),
+    );
+    expect(result).toHaveLength(24);
+    expect(new Set(result.map((d) => d.getTime())).size).toBe(24);
+  });
+  it('rejects missing, duplicate and excessive interval times', () => {
+    const base = {
+      type: 'interval',
+      interval_count: 2,
+      interval_unit: 'day',
+      start_at: '2026-09-01T00:00:00',
+    };
+    expect(() => normalize({ ...base, interval_times: [] })).toThrow();
+    expect(() =>
+      normalize({ ...base, interval_times: ['08:00', '08:00:00'] }),
+    ).toThrow();
+    expect(() =>
+      normalize({
+        ...base,
+        interval_times: [
+          ...Array.from(
+            { length: 24 },
+            (_, i) => `${String(i).padStart(2, '0')}:00`,
+          ),
+          '00:30',
+        ],
+      }),
+    ).toThrow();
   });
 
   it('rejects malformed and duplicate daily times', () => {

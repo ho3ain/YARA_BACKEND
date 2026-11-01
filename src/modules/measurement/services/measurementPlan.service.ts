@@ -78,30 +78,22 @@ export class MeasurementPlanService {
       reminder_enabled: reminderEnabled,
       start_date: startDate,
     });
-    if (
-      reminderEnabled &&
-      dto.frequency_type === MeasurementFrequencyType.EVERY_X_DAYS &&
-      dto.times_of_day?.length !== 1
-    ) {
-      throw new BadRequestException(
-        'every_x_days requires exactly one explicit reminder time',
-      );
-    }
     // The public measurement API uses JS weekdays (0=Sunday); reminder-core
     // uses ISO weekdays (7=Sunday). Preserve the persisted API representation.
     const schedule = {
       type: candidate.frequency_type,
       times: candidate.times_of_day ?? undefined,
+      interval_times:
+        candidate.frequency_type === MeasurementFrequencyType.EVERY_X_DAYS &&
+        reminderEnabled
+          ? (candidate.times_of_day ?? [])
+          : undefined,
       every_x_days: candidate.every_x_days ?? undefined,
       week_days: candidate.week_days?.map((day) => (day === 0 ? 7 : day)),
       start_at:
         candidate.frequency_type === MeasurementFrequencyType.EVERY_X_DAYS &&
         reminderEnabled
-          ? intervalPlanStartAt(
-              candidate.start_date,
-              candidate.times_of_day?.[0],
-              patient.timezone,
-            )
+          ? intervalPlanStartAt(candidate.start_date, '00:00', patient.timezone)
           : planStartAt(candidate.start_date),
     };
     if (candidate.reminder_enabled) ReminderScheduleUtil.normalize(schedule);

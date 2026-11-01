@@ -119,13 +119,11 @@ describe('MeasurementPlanService canonical ownership', () => {
     const service = new MeasurementPlanService(
       planRepo as unknown as Repository<MeasurementPlan>,
       {
-        findOne: jest
-          .fn()
-          .mockResolvedValue({
-            id: 'd1',
-            is_active: true,
-            supports_reminder: true,
-          }),
+        findOne: jest.fn().mockResolvedValue({
+          id: 'd1',
+          is_active: true,
+          supports_reminder: true,
+        }),
       } as unknown as Repository<MeasurementDefinition>,
       new MeasurementValidationService(),
       {
@@ -167,13 +165,11 @@ describe('MeasurementPlanService canonical ownership', () => {
     const service = new MeasurementPlanService(
       planRepo as unknown as Repository<MeasurementPlan>,
       {
-        findOne: jest
-          .fn()
-          .mockResolvedValue({
-            id: 'd1',
-            is_active: true,
-            supports_reminder: true,
-          }),
+        findOne: jest.fn().mockResolvedValue({
+          id: 'd1',
+          is_active: true,
+          supports_reminder: true,
+        }),
       } as unknown as Repository<MeasurementDefinition>,
       new MeasurementValidationService(),
       {
@@ -210,5 +206,93 @@ describe('MeasurementPlanService canonical ownership', () => {
     }
     expect(planRepo.save).not.toHaveBeenCalled();
     expect(reminder.createReminder).not.toHaveBeenCalled();
+  });
+  it('creates an as-needed measurement plan without creating a reminder', async () => {
+    const planRepo = {
+      create: jest.fn((v: MeasurementPlan) => v),
+      save: jest.fn((v: MeasurementPlan) =>
+        Promise.resolve({ id: 'p1', ...v }),
+      ),
+    };
+    const reminder = { createReminder: jest.fn() };
+    const service = new MeasurementPlanService(
+      planRepo as unknown as Repository<MeasurementPlan>,
+      {
+        findOne: jest
+          .fn()
+          .mockResolvedValue({
+            id: 'd1',
+            is_active: true,
+            supports_reminder: false,
+          }),
+      } as unknown as Repository<MeasurementDefinition>,
+      new MeasurementValidationService(),
+      {
+        assertUnitAllowed: jest.fn(),
+      } as unknown as MeasurementUnitConversionService,
+      {
+        validateLegacyRecipient: jest.fn(),
+      } as unknown as MeasurementSubjectService,
+      reminder as unknown as ReminderCoreService,
+    );
+    const plan = await service.create('u1', patient, {
+      measurement_definition_id: 'd1',
+      selected_unit_code: 'kg',
+      frequency_type: MeasurementFrequencyType.AS_NEEDED,
+      reminder_enabled: false,
+    });
+    expect(plan.reminder_enabled).toBe(false);
+    expect(reminder.createReminder).not.toHaveBeenCalled();
+  });
+  it('persists multiple wall-clock times on every X days, preserving the calendar anchor', async () => {
+    const planRepo = {
+      create: jest.fn((v: MeasurementPlan) => v),
+      save: jest.fn((v: MeasurementPlan) =>
+        Promise.resolve({ id: 'p1', ...v }),
+      ),
+    };
+    const reminder = { createReminder: jest.fn().mockResolvedValue({}) };
+    const service = new MeasurementPlanService(
+      planRepo as unknown as Repository<MeasurementPlan>,
+      {
+        findOne: jest
+          .fn()
+          .mockResolvedValue({
+            id: 'd1',
+            is_active: true,
+            supports_reminder: true,
+          }),
+      } as unknown as Repository<MeasurementDefinition>,
+      new MeasurementValidationService(),
+      {
+        assertUnitAllowed: jest.fn(),
+      } as unknown as MeasurementUnitConversionService,
+      {
+        validateLegacyRecipient: jest.fn(),
+      } as unknown as MeasurementSubjectService,
+      reminder as unknown as ReminderCoreService,
+    );
+    await service.create('u1', patient, {
+      measurement_definition_id: 'd1',
+      selected_unit_code: 'kg',
+      frequency_type: MeasurementFrequencyType.EVERY_X_DAYS,
+      every_x_days: 2,
+      times_of_day: ['20:00', '08:00'],
+      start_date: '2026-09-01',
+    });
+    const config = reminder.createReminder.mock.calls[0][0].schedule_config;
+    expect(config.interval_times).toEqual(['20:00', '08:00']);
+    const occurrences = ReminderScheduleUtil.generateOccurrences(
+      config,
+      'Asia/Tehran',
+      new Date('2026-08-31T20:30:00Z'),
+      new Date('2026-09-03T20:30:00Z'),
+    );
+    expect(occurrences.map((d) => d.toISOString())).toEqual([
+      '2026-09-01T04:30:00.000Z',
+      '2026-09-01T16:30:00.000Z',
+      '2026-09-03T04:30:00.000Z',
+      '2026-09-03T16:30:00.000Z',
+    ]);
   });
 });
