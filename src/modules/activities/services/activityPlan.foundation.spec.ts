@@ -68,17 +68,107 @@ describe('ActivityPlanService canonical reminder integration', () => {
           type: 'daily',
           times: ['08:00', '20:00'],
           start_at: '2026-09-10T00:00:00',
-          // ensureReminder() embeds the template's display metadata so the
-          // client can render the reminder offline without a follow-up fetch.
-          metadata: {
-            title: 'Daily walk',
-            metric_type: 'completion',
-            unit: 'min',
-            template_id: 't1',
-          },
+        },
+        metadata: {
+          title: 'Daily walk',
+          metric_type: 'completion',
+          unit: 'min',
+          template_id: 't1',
         },
       }),
     );
     expect(linkRepo.save).toHaveBeenCalledTimes(1);
+  });
+  it('creates a named custom activity and stores presentation metadata outside the schedule', async () => {
+    const plans = {
+      create: jest.fn((v: ActivityPlan) => v),
+      save: jest.fn((v: ActivityPlan) => Promise.resolve({ id: 'a1', ...v })),
+    };
+    const links = {
+      findOne: jest.fn().mockResolvedValue(null),
+      create: jest.fn((v: ActivityReminderLink) => v),
+      save: jest.fn(),
+    };
+    const reminder = {
+      createForActor: jest.fn().mockResolvedValue({ reminder_id: 'r1' }),
+    };
+    const service = new ActivityPlanService(
+      plans as unknown as Repository<ActivityPlan>,
+      links as unknown as Repository<ActivityReminderLink>,
+      {} as Repository<ActivityTemplate>,
+      reminder as unknown as ReminderCoreService,
+      new ActivitySubjectService(),
+    );
+    await service.createPlan(actor, patient, {
+      custom_name: '  حرکت دلخواه  ',
+      frequency_type: ActivityFrequencyType.DAILY,
+      frequency_config: { reminder_times: ['09:00'] },
+    });
+    expect(reminder.createForActor).toHaveBeenCalledWith(
+      actor,
+      expect.objectContaining({
+        metadata: { title: 'حرکت دلخواه', metric_type: 'completion' },
+        schedule_config: expect.not.objectContaining({
+          metadata: expect.anything(),
+        }),
+      }),
+    );
+  });
+  it('rejects unnamed activities and malformed schedules before saving', async () => {
+    const plans = { create: jest.fn((v: ActivityPlan) => v), save: jest.fn() };
+    const service = new ActivityPlanService(
+      plans as unknown as Repository<ActivityPlan>,
+      {} as Repository<ActivityReminderLink>,
+      {} as Repository<ActivityTemplate>,
+      {} as ReminderCoreService,
+      new ActivitySubjectService(),
+    );
+    await expect(
+      service.createPlan(actor, patient, {
+        custom_name: '   ',
+        frequency_type: ActivityFrequencyType.DAILY,
+      }),
+    ).rejects.toThrow();
+    await expect(
+      service.createPlan(actor, patient, {
+        custom_name: 'ورزش',
+        frequency_type: ActivityFrequencyType.DAILY,
+        frequency_config: { reminder_times: ['99:00'] },
+      }),
+    ).rejects.toThrow();
+    expect(plans.save).not.toHaveBeenCalled();
+  });
+  it('rejects an invalid edit before saving while allowing a plan to be paused', async () => {
+    const base = {
+      id: 'a1',
+      patient_id: 'p1',
+      active: true,
+      frequency_type: ActivityFrequencyType.DAILY,
+      frequency_config: { reminder_times: ['08:00'] },
+    } as ActivityPlan;
+    const plans = {
+      findOne: jest.fn(() => Promise.resolve({ ...base })),
+      save: jest.fn((v: ActivityPlan) => Promise.resolve(v)),
+    };
+    const links = {
+      findOne: jest.fn().mockResolvedValue({ reminder_id: 'r1' }),
+    };
+    const reminder = { pauseForActor: jest.fn(), updateForActor: jest.fn() };
+    const service = new ActivityPlanService(
+      plans as unknown as Repository<ActivityPlan>,
+      links as unknown as Repository<ActivityReminderLink>,
+      {} as Repository<ActivityTemplate>,
+      reminder as unknown as ReminderCoreService,
+      new ActivitySubjectService(),
+    );
+    await expect(
+      service.updatePlan(actor, patient, 'a1', {
+        frequency_config: { reminder_times: ['99:99'] },
+      }),
+    ).rejects.toThrow();
+    expect(plans.save).not.toHaveBeenCalled();
+    expect(reminder.updateForActor).not.toHaveBeenCalled();
+    await service.updatePlan(actor, patient, 'a1', { active: false });
+    expect(reminder.pauseForActor).toHaveBeenCalledWith(actor, 'r1');
   });
 });

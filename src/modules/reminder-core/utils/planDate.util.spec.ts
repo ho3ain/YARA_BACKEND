@@ -1,4 +1,9 @@
-import { planDateOnly, planEndAt, planStartAt } from './planDate.util';
+import {
+  intervalPlanStartAt,
+  planDateOnly,
+  planEndAt,
+  planStartAt,
+} from './planDate.util';
 import { medicationPlanDateTransformer } from '../../../entities/medication/medication-plan.entity';
 
 describe('planDateOnly', () => {
@@ -38,5 +43,19 @@ describe('planDateOnly', () => {
     expect(planStartAt('2026-09-01')).toBe('2026-09-01T00:00:00');
     expect(planStartAt('2026-09-01', '08:30')).toBe('2026-09-01T08:30:00');
     expect(planEndAt('2026-09-01')).toBe('2026-09-01T23:59:59');
+  });
+  it('anchors an undated interval to the patient local calendar day and explicit time', () => {
+    expect(
+      intervalPlanStartAt(
+        null,
+        '08:30',
+        'Asia/Tehran',
+        new Date('2026-09-01T22:00:00Z'),
+      ),
+    ).toBe('2026-09-02T08:30:00');
+    expect(() =>
+      intervalPlanStartAt('2026-09-01', '25:70', 'Asia/Tehran'),
+    ).toThrow();
+    expect(() => intervalPlanStartAt(null, '08:30', 'Invalid/Zone')).toThrow();
   });
 });

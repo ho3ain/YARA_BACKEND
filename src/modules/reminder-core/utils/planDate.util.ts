@@ -1,3 +1,6 @@
+import { BadRequestException } from '@nestjs/common';
+import { DateTime } from 'luxon';
+
 const DATE_ONLY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/;
 const TIME_OF_DAY_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/;
 
@@ -93,4 +96,32 @@ export function planEndAt(
 ): string | undefined {
   const date = planDateOnly(value);
   return date ? `${date}T23:59:59` : undefined;
+}
+
+/** Interval plans require a real wall-clock anchor, never a guessed midnight. */
+export function intervalPlanStartAt(
+  date: string | Date | null | undefined,
+  time: string | undefined,
+  timezone: string,
+  createdAt: Date = new Date(),
+): string {
+  if (!time || !TIME_OF_DAY_PATTERN.test(time)) {
+    throw new BadRequestException(
+      'interval requires one valid explicit reminder time',
+    );
+  }
+  let day = planDateOnly(date);
+  if (date != null && !day)
+    throw new BadRequestException('valid interval anchor date is required');
+  if (!day) {
+    if (!timezone?.trim())
+      throw new BadRequestException('valid patient timezone is required');
+    const local = DateTime.fromJSDate(createdAt, { zone: timezone });
+    if (!local.isValid)
+      throw new BadRequestException('valid patient timezone is required');
+    day = local.toISODate() ?? undefined;
+  }
+  if (!day)
+    throw new BadRequestException('valid interval anchor date is required');
+  return `${day}T${normalizeAnchorTime(time)}`;
 }

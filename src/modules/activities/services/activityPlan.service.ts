@@ -11,7 +11,9 @@ import { ActivityTemplate } from '../../../entities/activity/activity-template.e
 import { Patient } from '../../../entities/user-profiles/patient.entity';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { ReminderCoreService } from '../../reminder-core/services/reminderCore.service';
+import { ReminderScheduleUtil } from '../../reminder-core/utils/reminderSchedule.util';
 import {
+  intervalPlanStartAt,
   planDateOnly,
   planStartAt,
 } from '../../reminder-core/utils/planDate.util';
@@ -42,6 +44,12 @@ export class ActivityPlanService {
       patient.patient_id,
       dto.profile_id,
     );
+    const customName = dto.custom_name?.trim();
+    if (!dto.template_id && !customName) {
+      throw new BadRequestException(
+        'A template or a non-empty custom name is required',
+      );
+    }
     if (
       dto.template_id &&
       !(await this.templateRepo.exist({ where: { id: dto.template_id } }))
@@ -51,20 +59,26 @@ export class ActivityPlanService {
     const startDate = dto.start_date ? planDateOnly(dto.start_date) : null;
     if (dto.start_date && !startDate)
       throw new BadRequestException('start_date must use YYYY-MM-DD format');
-    const plan = await this.planRepo.save(
-      this.planRepo.create({
-        patient_id: patient.patient_id,
-        created_by_user_id: actor.user_id,
-        user_id: actor.user_id,
-        profile_id: dto.profile_id ?? null,
-        template_id: dto.template_id ?? null,
-        custom_name: dto.custom_name ?? null,
-        frequency_type: dto.frequency_type,
-        frequency_config: dto.frequency_config ?? null,
-        start_date: startDate,
-        active: true,
-      }),
-    );
+    const candidate = this.planRepo.create({
+      patient_id: patient.patient_id,
+      created_by_user_id: actor.user_id,
+      user_id: actor.user_id,
+      profile_id: dto.profile_id ?? null,
+      template_id: dto.template_id ?? null,
+      custom_name: customName || null,
+      frequency_type: dto.frequency_type,
+      frequency_config: dto.frequency_config ?? null,
+      start_date: startDate,
+      active: true,
+    });
+    // Reject unsupported or malformed reminder schedules before persisting a
+    // plan. Do not leave a plan behind for a predictable validation error.
+    if (candidate.frequency_type !== ActivityFrequencyType.AS_NEEDED) {
+      ReminderScheduleUtil.normalize(
+        this.toReminderSchedule(candidate, patient.timezone),
+      );
+    }
+    const plan = await this.planRepo.save(candidate);
     await this.ensureReminder(actor, patient, plan);
     return plan;
   }
@@ -85,6 +99,20 @@ export class ActivityPlanService {
         throw new BadRequestException('start_date must use YYYY-MM-DD format');
       plan.start_date = startDate;
     }
+    // An invalid update must not be persisted while the old reminder keeps
+    // running. Pausing a legacy invalid plan must still remain possible.
+    if (
+      plan.active &&
+      plan.frequency_type !== ActivityFrequencyType.AS_NEEDED &&
+      (dto.frequency_type ||
+        dto.frequency_config ||
+        dto.start_date ||
+        dto.active === true)
+    ) {
+      ReminderScheduleUtil.normalize(
+        this.toReminderSchedule(plan, patient.timezone),
+      );
+    }
     const saved = await this.planRepo.save(plan);
     const link = await this.linkRepo.findOne({
       where: { activity_plan_id: planId },
@@ -97,7 +125,7 @@ export class ActivityPlanService {
         await this.reminderCore.resumeForActor(actor, link.reminder_id);
       if (dto.frequency_type || dto.frequency_config || dto.start_date) {
         await this.reminderCore.updateForActor(actor, link.reminder_id, {
-          schedule_config: this.toReminderSchedule(saved),
+          schedule_config: this.toReminderSchedule(saved, patient.timezone),
         });
       }
     } else if (saved.active) {
@@ -131,15 +159,17 @@ export class ActivityPlanService {
     if (existing) return existing;
 
     // Fetch template to embed metadata for offline execution in the frontend
-    let metadata: any = null;
+    let metadata: Record<string, unknown> | undefined;
     if (plan.template_id) {
-      const template = await this.templateRepo.findOne({ where: { id: plan.template_id } });
+      const template = await this.templateRepo.findOne({
+        where: { id: plan.template_id },
+      });
       if (template) {
         metadata = {
           title: plan.custom_name || template.name,
           metric_type: template.metric_type,
           unit: template.default_unit,
-          template_id: template.id
+          template_id: template.id,
         };
       }
     } else if (plan.custom_name) {
@@ -154,10 +184,8 @@ export class ActivityPlanService {
       created_by_user_id: actor.user_id,
       entity_type: 'activity_plan',
       entity_id: plan.id,
-      schedule_config: {
-        ...this.toReminderSchedule(plan),
-        metadata,
-      },
+      schedule_config: this.toReminderSchedule(plan, patient.timezone),
+      metadata,
       timezone: patient.timezone,
     });
     return this.linkRepo.save(
@@ -168,7 +196,10 @@ export class ActivityPlanService {
     );
   }
 
-  private toReminderSchedule(plan: ActivityPlan): Record<string, unknown> {
+  private toReminderSchedule(
+    plan: ActivityPlan,
+    timezone: string,
+  ): Record<string, unknown> {
     const config = plan.frequency_config ?? {};
     const times = Array.isArray(config.reminder_times)
       ? config.reminder_times.filter(
@@ -188,9 +219,15 @@ export class ActivityPlanService {
           times,
         };
       case ActivityFrequencyType.EVERY_X_DAYS: {
-        const intervalStartAt = planStartAt(
+        if (times.length !== 1)
+          throw new BadRequestException(
+            'every_x_days requires exactly one explicit reminder time',
+          );
+        const intervalStartAt = intervalPlanStartAt(
           plan.start_date,
-          [...times].sort()[0],
+          times[0],
+          timezone,
+          plan.created_at ?? new Date(),
         );
         return {
           ...(intervalStartAt ? { start_at: intervalStartAt } : {}),

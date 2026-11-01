@@ -75,10 +75,7 @@ describe('ReminderScheduleUtil.generateOccurrences (engine)', () => {
   });
 
   it('3. PRN (as_needed) produces NO scheduled occurrences', () => {
-    const times = gen(
-      { type: 'as_needed' },
-      '2026-09-01T00:00:00Z',
-    );
+    const times = gen({ type: 'as_needed' }, '2026-09-01T00:00:00Z');
     expect(times).toEqual([]);
   });
 
@@ -107,6 +104,26 @@ describe('ReminderScheduleUtil.generateOccurrences (engine)', () => {
       '00:00:00',
     ]);
     expect(times[0].toISOString()).toBe('2026-09-01T04:30:00.000Z');
+  });
+
+  it('continues a 30-minute interval anchored more than 100000 steps ago', () => {
+    const cfg = {
+      type: 'interval',
+      interval_count: 30,
+      interval_unit: 'minute',
+      start_at: '2010-01-01T08:00:00',
+    };
+    const times = ReminderScheduleUtil.generateOccurrences(
+      cfg,
+      'Asia/Tehran',
+      new Date('2026-09-01T04:30:00Z'),
+      new Date('2026-09-01T05:30:00Z'),
+    );
+    expect(times.map((d) => d.toISOString())).toEqual([
+      '2026-09-01T04:30:00.000Z',
+      '2026-09-01T05:00:00.000Z',
+      '2026-09-01T05:30:00.000Z',
+    ]);
   });
 
   it('5. interval every 3 days', () => {
@@ -217,12 +234,19 @@ describe('ReminderScheduleUtil.generateOccurrences (engine)', () => {
     // is UTC+3:30), so the window holds 09-01 04:15..09:15 plus 09-02
     // 00:15..03:15 — still exactly ten occurrences, all configured times.
     expect(occurrences.length).toBe(10);
-    expect(
-      occurrences.map((t) => localTime(t, TEHRAN)),
-    ).toEqual(['04:15:00','05:15:00','06:15:00','07:15:00','08:15:00','09:15:00','00:15:00','01:15:00','02:15:00','03:15:00']);
-    const distinct = new Set(
-      occurrences.map((t) => localTime(t, TEHRAN)),
-    );
+    expect(occurrences.map((t) => localTime(t, TEHRAN))).toEqual([
+      '04:15:00',
+      '05:15:00',
+      '06:15:00',
+      '07:15:00',
+      '08:15:00',
+      '09:15:00',
+      '00:15:00',
+      '01:15:00',
+      '02:15:00',
+      '03:15:00',
+    ]);
+    const distinct = new Set(occurrences.map((t) => localTime(t, TEHRAN)));
     expect(distinct.size).toBe(10);
   });
 
@@ -369,12 +393,7 @@ describe('ReminderScheduleUtil.generateOccurrences (engine)', () => {
     };
     const tehran = gen(cfg, '2026-09-01T00:00:00Z', 1, TEHRAN);
     // Sao Paulo is UTC-3 on 2026-09-01 (no DST)
-    const saoPaulo = gen(
-      cfg,
-      '2026-09-01T00:00:00Z',
-      1,
-      'America/Sao_Paulo',
-    );
+    const saoPaulo = gen(cfg, '2026-09-01T00:00:00Z', 1, 'America/Sao_Paulo');
     expect(tehran[0].toISOString()).toBe('2026-09-01T05:00:00.000Z');
     expect(saoPaulo[0].toISOString()).toBe('2026-09-01T11:30:00.000Z');
     for (const t of saoPaulo)
@@ -395,9 +414,7 @@ describe('ReminderScheduleUtil.generateOccurrences (engine)', () => {
     );
     for (const t of times) expect(localTime(t, NY)).toBe('08:30:00');
     // Oct 25 is EDT: 08:30 -> 12:30Z ; Nov 2 is EST: 08:30 -> 13:30Z
-    const oct25 = times.find(
-      (t) => localDate(t, NY) === '2026-10-25',
-    ) as Date;
+    const oct25 = times.find((t) => localDate(t, NY) === '2026-10-25') as Date;
     const nov2 = times.find((t) => localDate(t, NY) === '2026-11-02') as Date;
     expect(oct25.toISOString()).toBe('2026-10-25T12:30:00.000Z');
     expect(nov2.toISOString()).toBe('2026-11-02T13:30:00.000Z');
@@ -452,12 +469,8 @@ describe('ReminderScheduleUtil.generateOccurrences (engine)', () => {
       times: ['08:00:00', '14:00:00', '21:00:00'],
       start_at: '2026-09-01T08:00:00',
     };
-    const a = gen(cfg, '2026-09-01T00:00:00Z', 30).map((t) =>
-      t.toISOString(),
-    );
-    const b = gen(cfg, '2026-09-01T00:00:00Z', 30).map((t) =>
-      t.toISOString(),
-    );
+    const a = gen(cfg, '2026-09-01T00:00:00Z', 30).map((t) => t.toISOString());
+    const b = gen(cfg, '2026-09-01T00:00:00Z', 30).map((t) => t.toISOString());
     expect(a).toEqual(b);
     expect(new Set(a).size).toBe(a.length); // no duplicates within a set
   });

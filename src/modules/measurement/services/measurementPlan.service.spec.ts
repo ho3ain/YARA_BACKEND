@@ -3,6 +3,8 @@ import { MeasurementDefinition } from '../../../entities/measurement/measurement
 import { MeasurementPlan } from '../../../entities/measurement/measurement-plan.entity';
 import { Patient } from '../../../entities/user-profiles/patient.entity';
 import { ReminderCoreService } from '../../reminder-core/services/reminderCore.service';
+import { ReminderScheduleUtil } from '../../reminder-core/utils/reminderSchedule.util';
+import { MeasurementValidationService } from './measurementValidation.service';
 import { MeasurementFrequencyType } from '../enums/measurement-frequency-type.enum';
 import { MeasurementPlanService } from './measurementPlan.service';
 import { MeasurementSubjectService } from './measurementSubject.service';
@@ -103,6 +105,109 @@ describe('MeasurementPlanService canonical ownership', () => {
         selected_unit_code: 'cm',
       }),
     ).rejects.toThrow('Definition does not support reminders');
+    expect(planRepo.save).not.toHaveBeenCalled();
+    expect(reminder.createReminder).not.toHaveBeenCalled();
+  });
+  it('converts API Sunday 0 to ISO Sunday 7 and produces the right day', async () => {
+    const planRepo = {
+      create: jest.fn((v: MeasurementPlan) => v),
+      save: jest.fn((v: MeasurementPlan) =>
+        Promise.resolve({ id: 'p1', ...v }),
+      ),
+    };
+    const reminder = { createReminder: jest.fn().mockResolvedValue({}) };
+    const service = new MeasurementPlanService(
+      planRepo as unknown as Repository<MeasurementPlan>,
+      {
+        findOne: jest
+          .fn()
+          .mockResolvedValue({
+            id: 'd1',
+            is_active: true,
+            supports_reminder: true,
+          }),
+      } as unknown as Repository<MeasurementDefinition>,
+      new MeasurementValidationService(),
+      {
+        assertUnitAllowed: jest.fn(),
+      } as unknown as MeasurementUnitConversionService,
+      {
+        validateLegacyRecipient: jest.fn(),
+      } as unknown as MeasurementSubjectService,
+      reminder as unknown as ReminderCoreService,
+    );
+    const saved = await service.create('u1', patient, {
+      measurement_definition_id: 'd1',
+      frequency_type: MeasurementFrequencyType.SPECIFIC_WEEKDAYS,
+      week_days: [0],
+      times_of_day: ['08:00'],
+      selected_unit_code: 'kg',
+      start_date: '2026-09-01',
+    });
+    expect(saved.week_days).toEqual([0]);
+    const input = reminder.createReminder.mock.calls[0][0].schedule_config;
+    expect(input.week_days).toEqual([7]);
+    const occurrences = ReminderScheduleUtil.generateOccurrences(
+      input,
+      'Asia/Tehran',
+      new Date('2026-09-05T00:00:00Z'),
+      new Date('2026-09-07T00:00:00Z'),
+    );
+    expect(occurrences.map((d) => d.toISOString())).toEqual([
+      '2026-09-06T04:30:00.000Z',
+    ]);
+  });
+
+  it('rejects invalid reminder schedules before creating a plan', async () => {
+    const planRepo = {
+      create: jest.fn((v: MeasurementPlan) => v),
+      save: jest.fn(),
+    };
+    const reminder = { createReminder: jest.fn() };
+    const service = new MeasurementPlanService(
+      planRepo as unknown as Repository<MeasurementPlan>,
+      {
+        findOne: jest
+          .fn()
+          .mockResolvedValue({
+            id: 'd1',
+            is_active: true,
+            supports_reminder: true,
+          }),
+      } as unknown as Repository<MeasurementDefinition>,
+      new MeasurementValidationService(),
+      {
+        assertUnitAllowed: jest.fn(),
+      } as unknown as MeasurementUnitConversionService,
+      {
+        validateLegacyRecipient: jest.fn(),
+      } as unknown as MeasurementSubjectService,
+      reminder as unknown as ReminderCoreService,
+    );
+    for (const input of [
+      {
+        frequency_type: MeasurementFrequencyType.SPECIFIC_WEEKDAYS,
+        week_days: [0],
+        times_of_day: [],
+      },
+      {
+        frequency_type: MeasurementFrequencyType.DAILY,
+        times_of_day: ['25:70'],
+      },
+      {
+        frequency_type: MeasurementFrequencyType.EVERY_X_DAYS,
+        every_x_days: 2,
+        times_of_day: ['invalid'],
+      },
+    ]) {
+      await expect(
+        service.create('u1', patient, {
+          measurement_definition_id: 'd1',
+          selected_unit_code: 'kg',
+          ...input,
+        }),
+      ).rejects.toThrow();
+    }
     expect(planRepo.save).not.toHaveBeenCalled();
     expect(reminder.createReminder).not.toHaveBeenCalled();
   });

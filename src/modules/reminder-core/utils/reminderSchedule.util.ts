@@ -83,8 +83,26 @@ export class ReminderScheduleUtil {
       // candidate. Monthly policy is therefore deterministic: keep the
       // anchor day-of-month, clamp only in a shorter month, then restore
       // the anchor day in the next month (Jan 31 -> Feb 28 -> Mar 31).
-      for (let step = 0; step < 100_000; step++) {
-        const amount = count * step;
+      // Fixed-duration intervals can jump near the requested window without
+      // walking years of history. Keep the original anchor for every step.
+      const fixedUnitMs =
+        unit === ReminderIntervalUnit.MINUTE
+          ? 60_000
+          : unit === ReminderIntervalUnit.HOUR
+            ? 3_600_000
+            : null;
+      const firstStep =
+        fixedUnitMs === null
+          ? 0
+          : Math.max(
+              0,
+              Math.floor(
+                (effectiveFrom.toMillis() - start.toMillis()) /
+                  (count * fixedUnitMs),
+              ),
+            );
+      for (let iteration = 0; iteration < 100_000; iteration++) {
+        const amount = count * (firstStep + iteration);
         const cursor =
           unit === ReminderIntervalUnit.MINUTE
             ? start.plus({ minutes: amount })
