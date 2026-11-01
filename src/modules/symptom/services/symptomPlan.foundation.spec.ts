@@ -1,3 +1,4 @@
+import { ReminderScheduleUtil } from '../../reminder-core/utils/reminderSchedule.util';
 import { Repository } from 'typeorm';
 import { SymptomPlan } from '../../../entities/symptom/symptomPlan.entity';
 import { SymptomPlanItem } from '../../../entities/symptom/symptomPlanItem.entity';
@@ -174,5 +175,22 @@ describe('SymptomPlanService — Epic 8 canonical contract', () => {
     );
     await service.deactivate(actor, 'plan-1');
     expect(reminder.cancelForActor).not.toHaveBeenCalled();
+  });
+});
+
+describe('general mood check-in', () => {
+  it('creates a plan without a fabricated symptom and preserves multiple interval times', async () => {
+    const save = jest.fn(async (a: any, b?: any) => b === undefined ? { plan_id: 'plan-general', ...a } : b);
+    const dataSource = { createQueryRunner: () => ({ connect: jest.fn(), startTransaction: jest.fn(), commitTransaction: jest.fn(), rollbackTransaction: jest.fn(), release: jest.fn(), manager: { create: (_e: any, value: any) => value, save } }) };
+    const planRepo = { findOne: jest.fn(async () => ({ plan_id: 'plan-general', patient_id: 'p1', items: [] })) };
+    const itemRepo = { find: jest.fn().mockResolvedValue([]) };
+    const links = { findOne: jest.fn().mockResolvedValue(null), create: jest.fn((v: any) => v), save: jest.fn(async (v: any) => v) };
+    const reminder = { createForActor: jest.fn().mockResolvedValue({ reminder_id: 'r1' }) };
+    const service = new SymptomPlanService(planRepo as any, itemRepo as any, links as any, dataSource as any, new SymptomSubjectService(), reminder as any);
+    await service.createPlan(actor, patient, { frequency_type: SymptomFrequencyType.EVERY_X_DAYS, frequency_config: { schedule_version: 2, interval_days: 3, reminder_times: ['08:00', '20:00'] }, start_date: '2026-11-01', symptoms: [] });
+    const payload = reminder.createForActor.mock.calls[0][1];
+    expect(payload.metadata.symptoms).toEqual([]);
+    const result = ReminderScheduleUtil.generateOccurrences(payload.schedule_config, 'UTC', new Date('2026-11-01T00:00:00Z'), new Date('2026-11-05T00:00:00Z'));
+    expect(result.map((v) => v.toISOString())).toEqual(['2026-11-01T08:00:00.000Z', '2026-11-01T20:00:00.000Z', '2026-11-04T08:00:00.000Z', '2026-11-04T20:00:00.000Z']);
   });
 });

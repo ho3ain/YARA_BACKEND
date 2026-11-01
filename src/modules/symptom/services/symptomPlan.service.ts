@@ -2,7 +2,6 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
-  ConflictException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
@@ -19,7 +18,9 @@ import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user
 import { Patient } from '../../../entities/user-profiles/patient.entity';
 import { SymptomSubjectService } from './symptomSubject.service';
 import { ReminderCoreService } from '../../reminder-core/services/reminderCore.service';
+import { ReminderScheduleUtil } from '../../reminder-core/utils/reminderSchedule.util';
 import {
+  intervalPlanStartAt,
   planDateOnly,
   planEndAt,
   planStartAt,
@@ -53,8 +54,8 @@ export class SymptomPlanService {
       dto.profile_id,
     );
 
-    if (!dto.symptoms || dto.symptoms.length === 0) {
-      throw new BadRequestException('At least one symptom is required');
+    if (!Array.isArray(dto.symptoms)) {
+      throw new BadRequestException('symptoms must be an array');
     }
 
     const startDate = planDateOnly(dto.start_date);
@@ -67,6 +68,18 @@ export class SymptomPlanService {
     }
     if (endDate && endDate < startDate) {
       throw new BadRequestException('end_date must not be before start_date');
+    }
+
+    if (dto.frequency_type !== SymptomFrequencyType.AS_NEEDED) {
+      ReminderScheduleUtil.normalize(
+        this.toReminderSchedule({
+          frequency_type: dto.frequency_type,
+          frequency_config: dto.frequency_config ?? null,
+          start_date: startDate,
+          end_date: endDate ?? null,
+          timezone: patient.timezone ?? 'UTC',
+        } as SymptomPlan),
+      );
     }
 
     const queryRunner = this.dataSource.createQueryRunner();
@@ -283,6 +296,20 @@ export class SymptomPlanService {
       }
       case SymptomFrequencyType.EVERY_X_DAYS: {
         const interval = Number(config.interval_days);
+        if (config.schedule_version === 2) {
+          return {
+            ...(endAt ? { end_at: endAt } : {}),
+            start_at: intervalPlanStartAt(
+              plan.start_date,
+              '00:00',
+              plan.timezone ?? 'UTC',
+            ),
+            type: 'interval',
+            interval_count: interval,
+            interval_unit: 'day',
+            interval_times: times,
+          };
+        }
         const intervalStartAt = planStartAt(
           plan.start_date,
           [...times].sort()[0],
@@ -299,7 +326,7 @@ export class SymptomPlanService {
         return { ...bounds, type: 'as_needed' };
       default:
         throw new BadRequestException(
-          `Unsupported symptom frequency_type: ${plan.frequency_type}`,
+          `Unsupported symptom frequency_type: ${String(plan.frequency_type)}`,
         );
     }
   }

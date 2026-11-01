@@ -74,7 +74,8 @@ export class CreateSymptomPlanDto {
   frequency_type: SymptomFrequencyType;
 
   @ApiProperty({
-    description: 'Frequency configuration (structure depends on frequency_type)',
+    description:
+      'Frequency configuration (structure depends on frequency_type)',
     required: false,
     type: Object,
     additionalProperties: true,
@@ -116,9 +117,10 @@ export class CreateSymptomPlanDto {
   end_date?: string;
 
   @ApiProperty({
-    description: 'Symptoms to track in this plan',
+    description:
+      'Symptoms to preselect; an empty array creates a general mood/symptom check-in.',
     type: [SymptomPlanItemInput],
-    minItems: 1,
+    minItems: 0,
   })
   @IsArray()
   @ValidateNested({ each: true })

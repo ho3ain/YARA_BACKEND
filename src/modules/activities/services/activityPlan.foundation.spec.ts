@@ -1,3 +1,4 @@
+import { ReminderScheduleUtil } from '../../reminder-core/utils/reminderSchedule.util';
 import { Repository } from 'typeorm';
 import { ActivityPlan } from '../../../entities/activity/activity-plan.entity';
 import { ActivityReminderLink } from '../../../entities/activity/activity-reminder-link.entity';
@@ -170,5 +171,18 @@ describe('ActivityPlanService canonical reminder integration', () => {
     expect(reminder.updateForActor).not.toHaveBeenCalled();
     await service.updatePlan(actor, patient, 'a1', { active: false });
     expect(reminder.pauseForActor).toHaveBeenCalledWith(actor, 'r1');
+  });
+});
+
+describe('activity interval days v2', () => {
+  it('retains all times across interval days in the actual occurrence engine', async () => {
+    const plans = { create: jest.fn((v: any) => v), save: jest.fn(async (v: any) => ({ ...v, id: 'a1' })) };
+    const links = { findOne: jest.fn().mockResolvedValue(null), create: jest.fn((v: any) => v), save: jest.fn(async (v: any) => v) };
+    const reminder = { createForActor: jest.fn().mockResolvedValue({ reminder_id: 'r1' }) };
+    const service = new ActivityPlanService(plans as any, links as any, {} as any, reminder as any, new ActivitySubjectService());
+    await service.createPlan(actor, patient, { custom_name: 'پیاده‌روی', start_date: '2026-11-01', frequency_type: ActivityFrequencyType.EVERY_X_DAYS, frequency_config: { schedule_version: 2, interval_days: 3, reminder_times: ['08:00', '20:00'] } });
+    const schedule = reminder.createForActor.mock.calls[0][1].schedule_config;
+    const result = ReminderScheduleUtil.generateOccurrences(schedule, 'UTC', new Date('2026-11-01T00:00:00Z'), new Date('2026-11-05T00:00:00Z'));
+    expect(result.map((v) => v.toISOString())).toEqual(['2026-11-01T08:00:00.000Z', '2026-11-01T20:00:00.000Z', '2026-11-04T08:00:00.000Z', '2026-11-04T20:00:00.000Z']);
   });
 });

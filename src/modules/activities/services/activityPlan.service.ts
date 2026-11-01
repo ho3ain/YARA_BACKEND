@@ -219,6 +219,22 @@ export class ActivityPlanService {
           times,
         };
       case ActivityFrequencyType.EVERY_X_DAYS: {
+        // Version 2 represents multiple wall-clock times on each interval day.
+        // Keep legacy single-instant schedules unchanged for existing clients.
+        if (config.schedule_version === 2) {
+          return {
+            start_at: intervalPlanStartAt(
+              plan.start_date,
+              '00:00',
+              timezone,
+              plan.created_at ?? new Date(),
+            ),
+            type: 'interval',
+            interval_count: config.interval_days,
+            interval_unit: 'day',
+            interval_times: times,
+          };
+        }
         if (times.length !== 1)
           throw new BadRequestException(
             'every_x_days requires exactly one explicit reminder time',
