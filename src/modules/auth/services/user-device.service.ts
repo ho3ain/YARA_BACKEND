@@ -19,6 +19,7 @@ export class UserDeviceService {
     if (device) {
       device.last_used_at = new Date();
       device.is_active = true;
+      device.platform = dto.platform;
       return this.deviceRepo.save(device);
     }
 
@@ -31,9 +32,9 @@ export class UserDeviceService {
     return this.deviceRepo.save(device);
   }
 
-  async unregisterDevice(deviceToken: string) {
+  async unregisterDevice(userId: string, deviceToken: string) {
     await this.deviceRepo.update(
-      { device_token: deviceToken },
+      { user_id: userId, device_token: deviceToken },
       { is_active: false },
     );
   }

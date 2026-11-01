@@ -1,11 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { QueryFailedError, Repository } from 'typeorm';
 import { Notification } from 'src/entities/notification/notification.entity';
 import { NotificationAttempt } from 'src/entities/notification/notification-attempt.entity';
 import { NotificationStatus } from '../enums/notification-status.enum';
 import { NotificationChannel } from '../enums/notification-channel.enum';
-import { NotificationDedupService } from './notificationDedup.service';
 import { NotificationRateLimiterService } from './notificationRateLimiter.service';
 import { NotificationMetricsService } from './notificationMetrics.service';
 import { NotificationClaimService } from './notificationClaim.service';
@@ -16,7 +15,6 @@ import {
 import { SmsProviderService } from '../providers/smsProvider.service';
 import { EmailProviderService } from '../providers/emailProvider.service';
 import { PushProviderService } from '../providers/pushProvider.service';
-import { randomUUID } from 'crypto';
 
 /**
  * Notification Dispatcher (NOT-005, NOT-006).
@@ -38,7 +36,6 @@ export class NotificationDispatcherService {
   private readonly logger = new Logger(NotificationDispatcherService.name);
 
   constructor(
-    private dedupService: NotificationDedupService,
     private rateLimiter: NotificationRateLimiterService,
     private metrics: NotificationMetricsService,
     private claimService: NotificationClaimService,
@@ -57,13 +54,9 @@ export class NotificationDispatcherService {
    * exists for this notification, that attempt is reused.
    */
   async dispatchNotification(notification: Notification): Promise<void> {
-    const dedupKey = `${notification.user_id}_${notification.channel}_${notification.template_id ?? 'none'}_${notification.medication_plan_id ?? 'none'}`;
-
-    if (this.dedupService.isDuplicate(dedupKey, 30)) {
-      this.logger.warn(`Duplicate notification skipped: ${dedupKey}`);
-      return;
-    }
-
+    // Do not deduplicate by user/template/time: distinct notifications can
+    // legitimately share all of those fields. A durable per-notification
+    // attempt key and atomic claim below provide the actual identity boundary.
     if (!this.rateLimiter.allow()) {
       throw new Error('Rate limit exceeded');
     }
@@ -99,12 +92,22 @@ export class NotificationDispatcherService {
     } catch (err) {
       const latency = Date.now() - startTime;
       const errorMessage = err instanceof Error ? err.message : String(err);
-      await this.claimService.finalise(attempt.attempt_id, claimToken, 'FAILED', {
-        latency_ms: latency,
-        error_message: errorMessage,
-        error_code: 'PROVIDER_EXCEPTION',
-      });
-      this.metrics.incrementFailed();
+      const finalised = await this.claimService.finalise(
+        attempt.attempt_id,
+        claimToken,
+        'FAILED',
+        {
+          latency_ms: latency,
+          error_message: errorMessage,
+          error_code: 'PROVIDER_EXCEPTION',
+        },
+      );
+      if (finalised) {
+        await this.notificationRepo.update(notification.notification_id, {
+          status: NotificationStatus.FAILED,
+        });
+        this.metrics.incrementFailed();
+      }
       this.logger.error(
         `Provider ${providerName} threw for notification ${notification.notification_id}: ${errorMessage}`,
       );
@@ -112,15 +115,18 @@ export class NotificationDispatcherService {
     }
 
     const latency = Date.now() - startTime;
+    const supportsDeliveryConfirmation =
+      provider.supportsDeliveryConfirmation();
     const nextAttemptStatus = this.mapProviderResultToAttemptStatus(
       result.status,
+      supportsDeliveryConfirmation,
     );
     const nextNotificationStatus = this.mapProviderResultToNotificationStatus(
       result.status,
-      provider.supportsDeliveryConfirmation(),
+      supportsDeliveryConfirmation,
     );
 
-    await this.claimService.finalise(
+    const finalised = await this.claimService.finalise(
       attempt.attempt_id,
       claimToken,
       nextAttemptStatus,
@@ -135,6 +141,15 @@ export class NotificationDispatcherService {
       },
     );
 
+    if (!finalised) {
+      // Another worker replaced the claim; this stale worker must not
+      // overwrite the canonical notification state with its result.
+      this.logger.warn(
+        `Attempt ${attempt.attempt_id} lost its claim before finalisation`,
+      );
+      return;
+    }
+
     await this.notificationRepo.update(notification.notification_id, {
       status: nextNotificationStatus,
       // OPS-100: sent_at marks an actual provider acceptance (SENT/DELIVERED)
@@ -143,14 +158,17 @@ export class NotificationDispatcherService {
         nextNotificationStatus === NotificationStatus.SENT ||
         nextNotificationStatus === NotificationStatus.DELIVERED
           ? new Date()
-          : notification.sent_at ?? null,
+          : (notification.sent_at ?? null),
       delivered_at:
         nextNotificationStatus === NotificationStatus.DELIVERED
           ? new Date()
-          : notification.delivered_at ?? null,
+          : (notification.delivered_at ?? null),
     });
 
-    if (nextNotificationStatus === NotificationStatus.SENT || nextNotificationStatus === NotificationStatus.DELIVERED) {
+    if (
+      nextNotificationStatus === NotificationStatus.SENT ||
+      nextNotificationStatus === NotificationStatus.DELIVERED
+    ) {
       this.metrics.incrementSent();
     }
   }
@@ -171,20 +189,39 @@ export class NotificationDispatcherService {
     });
     const nextNumber = (last?.attempt_number ?? 0) + 1;
 
-    return this.attemptRepo.save(
-      this.attemptRepo.create({
-        notification_id: notification.notification_id,
-        attempt_number: nextNumber,
-        channel: notification.channel,
-        provider: this.providerNameForChannel(notification.channel),
-        status: 'PROCESSING',
-        user_id: notification.user_id,
-        patient_id: notification.patient_id ?? null,
-        reminder_id: notification.reminder_id ?? null,
-        reminder_occurrence_id: notification.reminder_occurrence_id ?? null,
-        idempotency_key: idempotencyKey,
-      }),
-    );
+    try {
+      return await this.attemptRepo.save(
+        this.attemptRepo.create({
+          notification_id: notification.notification_id,
+          attempt_number: nextNumber,
+          channel: notification.channel,
+          provider: this.providerNameForChannel(notification.channel),
+          status: 'PROCESSING',
+          user_id: notification.user_id,
+          patient_id: notification.patient_id ?? null,
+          reminder_id: notification.reminder_id ?? null,
+          reminder_occurrence_id: notification.reminder_occurrence_id ?? null,
+          idempotency_key: idempotencyKey,
+        }),
+      );
+    } catch (error) {
+      // Concurrent creators can both miss the initial lookup. The unique
+      // constraint selects a winner; re-read only this specific conflict.
+      const driver =
+        error instanceof QueryFailedError
+          ? (error.driverError as { code?: string; constraint?: string })
+          : undefined;
+      if (
+        driver?.code === '23505' &&
+        driver.constraint === 'UQ_notification_attempt_idempotency_key'
+      ) {
+        const winner = await this.attemptRepo.findOne({
+          where: { idempotency_key: idempotencyKey },
+        });
+        if (winner) return winner;
+      }
+      throw error;
+    }
   }
 
   private selectProvider(channel: NotificationChannel): NotificationProvider {
@@ -199,7 +236,9 @@ export class NotificationDispatcherService {
         // IN_APP is a database-only channel; should not go through the
         // dispatcher. The creator service can short-circuit IN_APP
         // before reaching here.
-        throw new Error('IN_APP notifications do not require provider dispatch');
+        throw new Error(
+          'IN_APP notifications do not require provider dispatch',
+        );
       default:
         throw new Error('Unsupported channel');
     }
@@ -220,12 +259,13 @@ export class NotificationDispatcherService {
 
   private mapProviderResultToAttemptStatus(
     s: ProviderResult['status'],
+    supportsDeliveryConfirmation: boolean,
   ): 'PROVIDER_ACCEPTED' | 'DELIVERED' | 'REJECTED' | 'FAILED' {
     switch (s) {
       case 'ACCEPTED':
         return 'PROVIDER_ACCEPTED';
       case 'DELIVERED':
-        return 'DELIVERED';
+        return supportsDeliveryConfirmation ? 'DELIVERED' : 'PROVIDER_ACCEPTED';
       case 'REJECTED':
         return 'REJECTED';
       case 'FAILED':
@@ -241,13 +281,15 @@ export class NotificationDispatcherService {
 
   private mapProviderResultToNotificationStatus(
     s: ProviderResult['status'],
-    _supportsDeliveryConfirmation: boolean,
+    supportsDeliveryConfirmation: boolean,
   ): NotificationStatus {
     switch (s) {
       case 'ACCEPTED':
         return NotificationStatus.SENT;
       case 'DELIVERED':
-        return NotificationStatus.DELIVERED;
+        return supportsDeliveryConfirmation
+          ? NotificationStatus.DELIVERED
+          : NotificationStatus.SENT;
       case 'REJECTED':
       case 'FAILED':
       case 'UNKNOWN':

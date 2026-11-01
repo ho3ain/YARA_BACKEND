@@ -30,4 +30,49 @@ describe('ActivityLogService consistency', () => {
       }),
     ).rejects.toThrow(BadRequestException);
   });
+  it('does not complete a different occurrence when an occurrence id is supplied', async () => {
+    const findOne = jest.fn().mockResolvedValue(null);
+    const manager = {
+      create: jest.fn((_entity, value: object) => value),
+      save: jest.fn((value: object) =>
+        Promise.resolve({ ...value, id: 'log-1' }),
+      ),
+      findOne,
+    };
+    const service = new ActivityLogService(
+      {} as Repository<ActivityLog>,
+      {
+        findOne: jest
+          .fn()
+          .mockResolvedValue({ id: 'a1', patient_id: 'p1', active: true }),
+      } as unknown as Repository<ActivityPlan>,
+      {
+        transaction: async (
+          work: (manager: typeof manager) => Promise<unknown>,
+        ) => work(manager),
+      } as unknown as DataSource,
+      {
+        aggregate: jest.fn().mockResolvedValue(null),
+      } as unknown as ActivityAggregationService,
+      new ActivitySubjectService(),
+    );
+    await service.logActivity(
+      actor,
+      { patient_id: 'p1', timezone: 'UTC' } as Patient,
+      {
+        activity_plan_id: 'a1',
+        patient_id: 'p1',
+        reminder_occurrence_id: 'occ-1',
+      },
+    );
+    const calls = findOne.mock.calls as unknown as Array<
+      [unknown, { where: Record<string, unknown> }]
+    >;
+    expect(calls[0][1].where).toMatchObject({
+      patient_id: 'p1',
+      activity_plan_id: 'a1',
+      reminder_occurrence_id: 'occ-1',
+      completed: false,
+    });
+  });
 });

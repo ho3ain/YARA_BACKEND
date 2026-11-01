@@ -107,7 +107,7 @@ import { LoggingModule } from './utils/logging.module';
       useFactory: (config: ConfigService) => {
         const host = config.get<string>('REDIS_HOST');
         if (!host) {
-          return undefined as any;
+          return undefined as never;
         }
         return {
           connection: {
@@ -207,19 +207,10 @@ export class AppModule implements NestModule {
     // Database context (always)
     consumer.apply(DbContextMiddleware).forRoutes('*');
 
-    // Idempotency: apply to mutation routes that opt-in via the
-    // `idempotency-key` header. The middleware is a no-op when the
-    // header is absent. Coverage scope (Phase 1 / PH1-SEC-003):
-    //   - prescriptions/*  (idempotency_key on entity, Epic 10)
-    //   - pharmacy/*       (idempotency_key on entity, Epic 10)
-    //   - symptoms/*       (one-log-per-day DB unique, Epic 8)
-    //   - routines/*       (UQ_routine_task_occurrence, Epic 11)
-    //   - notifications/*  (idempotency_key on entity, Epic 9)
-    //   - medication/*     (PatientMedication partial unique, Epic 3)
-    //   - measurement/*    (unique component key, Epic 6)
-    // Other modules (auth, userProfile, reminder-core, activities)
-    // either do not need idempotency (read-mostly) or rely on
-    // server-side request semantics (login/refresh).
+    // The legacy pre-guard cache is a pass-through: it cannot safely
+    // authorize resource access or atomically commit a mutation. A header
+    // alone does NOT make a route retry-safe; only explicitly implemented
+    // transactional domain-level idempotency provides that guarantee.
     consumer
       .apply(IdempotencyMiddleware)
       .exclude(
@@ -236,24 +227,8 @@ export class AppModule implements NestModule {
         { path: 'notifications/(.*)', method: RequestMethod.ALL },
         { path: 'medication/(.*)', method: RequestMethod.ALL },
         { path: 'measurement/(.*)', method: RequestMethod.ALL },
-        // Personalised content platform: reader signals, journey enrolment,
-        // campaign telemetry and every admin mutation are retry-safe when the
-        // client sends an `idempotency-key` (the middleware is a no-op without
-        // it, so reads and non-retried writes are untouched).
         { path: 'content/(.*)', method: RequestMethod.ALL },
-        // OPS-047: the support surface joins the same best-effort replay
-        // cache. The path uses the NATIVE path-to-regexp v8 named-wildcard
-        // syntax (`{*path}`) — verified against path-to-regexp 8.4.2 +
-        // @nestjs/core 11.2.3 (the legacy `support/(.*)` spelling is rejected
-        // by v8 outright and only survives through Nest's LegacyRouteConverter
-        // auto-convert, which also logs a deprecation warning; `support/{*path}`
-        // compiles natively). The two STRICT-idempotency mutations are
-        // EXCLUDED from this principal-less cache: POST /support/tickets and
-        // POST /support/tickets/{*path}/messages enforce the OPS-047 contract
-        // INSIDE the service (method+path+key+PRINCIPAL scoping, payload-conflict
-        // 409) against public.api_idempotency_keys / the OPS-040 message dedupe
-        // — a pre-guard replay would silently answer a different principal and
-        // hide those conflicts.
+        // Support's strict mutations have their own service-level contract.
         { path: 'support/{*path}', method: RequestMethod.ALL },
       );
   }

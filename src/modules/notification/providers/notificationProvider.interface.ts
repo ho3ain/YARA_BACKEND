@@ -17,14 +17,10 @@ import { Notification } from '../../../entities/notification/notification.entity
  *   FAILED    — provider call errored or timed out. Retryable per
  *               retry policy.
  *   UNKNOWN   — provider outcome could not be determined.
- *               Default to ACCEPTED + manual investigation.
+ *               Never treat as accepted; investigate before any retry.
  */
 export type ProviderResultStatus =
-  | 'ACCEPTED'
-  | 'DELIVERED'
-  | 'REJECTED'
-  | 'FAILED'
-  | 'UNKNOWN';
+  'ACCEPTED' | 'DELIVERED' | 'REJECTED' | 'FAILED' | 'UNKNOWN';
 
 export interface ProviderResult {
   status: ProviderResultStatus;

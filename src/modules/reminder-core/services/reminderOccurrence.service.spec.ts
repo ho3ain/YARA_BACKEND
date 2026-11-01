@@ -40,7 +40,12 @@ function setup(occurrence?: ReminderOccurrence) {
     findOne: jest.fn().mockResolvedValue(occurrence ?? null),
     find: jest.fn().mockResolvedValue([]),
     save: jest.fn((value: ReminderOccurrence) => Promise.resolve(value)),
-    update: jest.fn().mockResolvedValue({ affected: 1 }),
+    update: jest.fn(
+      (_criteria: unknown, changes: Partial<ReminderOccurrence>) => {
+        if (occurrence) Object.assign(occurrence, changes);
+        return Promise.resolve({ affected: 1 });
+      },
+    ),
     create: jest.fn((value: ReminderOccurrence) => value),
   };
   const patientAccess = {
@@ -160,6 +165,40 @@ describe('ReminderOccurrenceService', () => {
     ).rejects.toThrow(ConflictException);
   });
 
+  it('rejects a competing terminal action after the state changed', async () => {
+    const occurrence = {
+      occurrence_id: 'o1',
+      patient_id: 'p1',
+      status: ReminderOccurrenceStatus.DUE,
+    } as ReminderOccurrence;
+    const { service, occurrenceRepo } = setup(occurrence);
+    occurrenceRepo.update.mockImplementationOnce(() => {
+      occurrence.status = ReminderOccurrenceStatus.SKIPPED;
+      return Promise.resolve({ affected: 0 });
+    });
+    await expect(
+      service.applyAction(actor, 'o1', ReminderOccurrenceStatus.COMPLETED),
+    ).rejects.toThrow(ConflictException);
+    expect(occurrence.status).toBe(ReminderOccurrenceStatus.SKIPPED);
+  });
+
+  it('does not write an occurrence update when it was completed concurrently', async () => {
+    const occurrence = {
+      occurrence_id: 'o1',
+      patient_id: 'p1',
+      status: ReminderOccurrenceStatus.DUE,
+    } as ReminderOccurrence;
+    const { service, occurrenceRepo } = setup(occurrence);
+    occurrenceRepo.update.mockImplementationOnce(() => {
+      occurrence.status = ReminderOccurrenceStatus.COMPLETED;
+      return Promise.resolve({ affected: 0 });
+    });
+    await expect(
+      service.updateOccurrenceForActor(actor, 'o1', { note: 'late' }),
+    ).rejects.toThrow(ConflictException);
+    expect(occurrence.note).toBeUndefined();
+  });
+
   it('cancels only future due occurrences', async () => {
     const { service, occurrenceRepo } = setup();
     await service.cancelFuture('r1', new Date('2026-08-23T12:00:00Z'));
@@ -214,9 +253,10 @@ describe('ReminderOccurrenceService', () => {
     );
 
     // The claim token written by the UPDATE is the same one used to read back.
-    const claimToken = query.mock.calls[0][1][2];
+    const calls = query.mock.calls as unknown as Array<[string, unknown[]]>;
+    const claimToken = calls[0][1][2];
     expect(typeof claimToken).toBe('string');
-    expect(claimToken.length).toBeGreaterThan(0);
+    expect(String(claimToken).length).toBeGreaterThan(0);
     expect(getRepository).toHaveBeenCalledWith(ReminderOccurrence);
     expect(find).toHaveBeenCalledWith({ where: { claim_token: claimToken } });
   });

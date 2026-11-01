@@ -6,7 +6,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { DateTime } from 'luxon';
-import { Between, DataSource, MoreThan, Repository } from 'typeorm';
+import { Between, DataSource, In, MoreThan, Repository } from 'typeorm';
 import { ReminderOccurrence } from '../../../entities/reminder/reminder-occurrence.entity';
 import { Reminder } from '../../../entities/reminder/reminder.entity';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
@@ -86,23 +86,51 @@ export class ReminderOccurrenceService {
     );
 
     // Client Wins ONLY IF state is still pending/due.
-    if (occurrence.status !== ReminderOccurrenceStatus.DUE && occurrence.status !== ('pending' as ReminderOccurrenceStatus)) {
+    if (
+      occurrence.status !== ReminderOccurrenceStatus.DUE &&
+      occurrence.status !== ('pending' as ReminderOccurrenceStatus)
+    ) {
       throw new ConflictException(
         'Cannot update occurrence: it is already ' + occurrence.status,
       );
     }
 
+    const changes: Partial<
+      Pick<ReminderOccurrence, 'override_time' | 'override_dose' | 'note'>
+    > = {};
     if (dto.override_time !== undefined) {
-      occurrence.override_time = dto.override_time ? new Date(dto.override_time) : null;
+      changes.override_time = dto.override_time
+        ? new Date(dto.override_time)
+        : null;
     }
-    if (dto.override_dose !== undefined) {
-      occurrence.override_dose = dto.override_dose || null;
-    }
-    if (dto.note !== undefined) {
-      occurrence.note = dto.note || null;
-    }
+    if (dto.override_dose !== undefined)
+      changes.override_dose = dto.override_dose || null;
+    if (dto.note !== undefined) changes.note = dto.note || null;
+    if (Object.keys(changes).length === 0) return occurrence;
 
-    return this.occurrenceRepo.save(occurrence);
+    // A terminal action may commit after the initial read. Never save a stale
+    // entity over it: update only while the occurrence is still actionable.
+    const updated = await this.occurrenceRepo.update(
+      {
+        occurrence_id: occurrenceId,
+        patient_id: occurrence.patient_id,
+        status: In([
+          ReminderOccurrenceStatus.DUE,
+          'pending' as ReminderOccurrenceStatus,
+        ]),
+      },
+      changes,
+    );
+    if (!updated.affected)
+      throw new ConflictException(
+        'Cannot update occurrence: its state changed',
+      );
+    const fresh = await this.occurrenceRepo.findOne({
+      where: { occurrence_id: occurrenceId },
+      relations: ['reminder'],
+    });
+    if (!fresh) throw new NotFoundException('Occurrence not found');
+    return fresh;
   }
 
   async getPerformanceForActor(
@@ -130,26 +158,55 @@ export class ReminderOccurrenceService {
 
     const occurrences = await qb.getMany();
 
-    const summary = occurrences.reduce((acc, curr) => {
-      const dateKey = curr.due_at.toISOString().split('T')[0];
-      if (!acc[dateKey]) {
-        acc[dateKey] = { date: dateKey, total: 0, completed: 0, skipped: 0, missed: 0, pending: 0 };
-      }
-      acc[dateKey].total++;
-      if (curr.status === ReminderOccurrenceStatus.COMPLETED) acc[dateKey].completed++;
-      else if (curr.status === ReminderOccurrenceStatus.SKIPPED) acc[dateKey].skipped++;
-      else if (curr.status === ReminderOccurrenceStatus.MISSED) acc[dateKey].missed++;
-      else acc[dateKey].pending++;
-      return acc;
-    }, {} as Record<string, any>);
+    const summary = occurrences.reduce(
+      (acc, curr) => {
+        const dateKey = curr.due_at.toISOString().split('T')[0];
+        if (!acc[dateKey]) {
+          acc[dateKey] = {
+            date: dateKey,
+            total: 0,
+            completed: 0,
+            skipped: 0,
+            missed: 0,
+            pending: 0,
+          };
+        }
+        acc[dateKey].total++;
+        if (curr.status === ReminderOccurrenceStatus.COMPLETED)
+          acc[dateKey].completed++;
+        else if (curr.status === ReminderOccurrenceStatus.SKIPPED)
+          acc[dateKey].skipped++;
+        else if (curr.status === ReminderOccurrenceStatus.MISSED)
+          acc[dateKey].missed++;
+        else acc[dateKey].pending++;
+        return acc;
+      },
+      {} as Record<
+        string,
+        {
+          date: string;
+          total: number;
+          completed: number;
+          skipped: number;
+          missed: number;
+          pending: number;
+        }
+      >,
+    );
 
-    return Object.values(summary).map((item: any) => ({
-      ...item,
-      completionRate: item.total > 0 ? (item.completed / item.total) * 100 : 0,
-    })).sort((a, b) => a.date.localeCompare(b.date));
+    return Object.values(summary)
+      .map((item) => ({
+        ...item,
+        completionRate:
+          item.total > 0 ? (item.completed / item.total) * 100 : 0,
+      }))
+      .sort((a, b) => a.date.localeCompare(b.date));
   }
 
-  async getStreakForActor(actor: AuthenticatedUser, requestedPatientId?: string) {
+  async getStreakForActor(
+    actor: AuthenticatedUser,
+    requestedPatientId?: string,
+  ) {
     const patient = await this.patientAccess.resolvePatientForActor(
       actor,
       requestedPatientId,
@@ -158,7 +215,7 @@ export class ReminderOccurrenceService {
 
     // Simple streak calculation: count consecutive past days where at least 1 was completed and 0 missed
     const today = new Date();
-    today.setHours(0,0,0,0);
+    today.setHours(0, 0, 0, 0);
 
     const pastOccurrences = await this.occurrenceRepo
       .createQueryBuilder('o')
@@ -167,20 +224,30 @@ export class ReminderOccurrenceService {
       .orderBy('o.due_at', 'DESC')
       .getMany();
 
-    const dailyStatus = pastOccurrences.reduce((acc, curr) => {
-      const dateKey = curr.due_at.toISOString().split('T')[0];
-      if (!acc[dateKey]) {
-        acc[dateKey] = { completed: 0, missed: 0, total: 0 };
-      }
-      acc[dateKey].total++;
-      if (curr.status === ReminderOccurrenceStatus.COMPLETED) acc[dateKey].completed++;
-      if (curr.status === ReminderOccurrenceStatus.MISSED) acc[dateKey].missed++;
-      return acc;
-    }, {} as Record<string, { completed: number; missed: number; total: number }>);
+    const dailyStatus = pastOccurrences.reduce(
+      (acc, curr) => {
+        const dateKey = curr.due_at.toISOString().split('T')[0];
+        if (!acc[dateKey]) {
+          acc[dateKey] = { completed: 0, missed: 0, total: 0 };
+        }
+        acc[dateKey].total++;
+        if (curr.status === ReminderOccurrenceStatus.COMPLETED)
+          acc[dateKey].completed++;
+        if (curr.status === ReminderOccurrenceStatus.MISSED)
+          acc[dateKey].missed++;
+        return acc;
+      },
+      {} as Record<
+        string,
+        { completed: number; missed: number; total: number }
+      >,
+    );
 
     let currentStreak = 0;
-    const sortedDates = Object.keys(dailyStatus).sort((a, b) => b.localeCompare(a));
-    
+    const sortedDates = Object.keys(dailyStatus).sort((a, b) =>
+      b.localeCompare(a),
+    );
+
     // Calculate current streak
     for (const date of sortedDates) {
       const day = dailyStatus[date];
@@ -243,7 +310,7 @@ export class ReminderOccurrenceService {
       requestedPatientId,
       CaregiverPermission.MANAGE_REMINDERS,
     );
-    
+
     // We should make sure occurrences for this range are generated if it's future
     await this.generatePatientRange(patient.patient_id, from, to);
 
@@ -273,7 +340,10 @@ export class ReminderOccurrenceService {
     );
 
     if (occurrence.status === targetStatus) return occurrence;
-    if (occurrence.status !== ReminderOccurrenceStatus.DUE && occurrence.status !== ('pending' as ReminderOccurrenceStatus)) {
+    if (
+      occurrence.status !== ReminderOccurrenceStatus.DUE &&
+      occurrence.status !== ('pending' as ReminderOccurrenceStatus)
+    ) {
       throw new ConflictException(
         'Cannot apply action: occurrence is already ' + occurrence.status,
       );
@@ -288,13 +358,37 @@ export class ReminderOccurrenceService {
       throw new ConflictException('Invalid reminder occurrence action');
     }
 
-    occurrence.status = targetStatus;
-    occurrence.actioned_at = new Date();
-    occurrence.actioned_by_user_id = actor.user_id;
-    occurrence.action_reason = reason ?? null;
-    occurrence.claim_token = null;
-    occurrence.claimed_at = null;
-    return this.occurrenceRepo.save(occurrence);
+    // Compare-and-set prevents two different actions from both winning after
+    // they read the same due state. The patient is included in the predicate.
+    const updated = await this.occurrenceRepo.update(
+      {
+        occurrence_id: occurrenceId,
+        patient_id: occurrence.patient_id,
+        status: In([
+          ReminderOccurrenceStatus.DUE,
+          'pending' as ReminderOccurrenceStatus,
+        ]),
+      },
+      {
+        status: targetStatus,
+        actioned_at: new Date(),
+        actioned_by_user_id: actor.user_id,
+        action_reason: reason ?? null,
+        claim_token: null,
+        claimed_at: null,
+      },
+    );
+    const fresh = await this.occurrenceRepo.findOne({
+      where: { occurrence_id: occurrenceId },
+      relations: ['reminder'],
+    });
+    if (!fresh) throw new NotFoundException('Reminder occurrence not found');
+    if (!updated.affected && fresh.status !== targetStatus) {
+      throw new ConflictException(
+        'Cannot apply action: occurrence is already ' + fresh.status,
+      );
+    }
+    return fresh;
   }
 
   async createImmediate(reminder: Reminder) {
@@ -344,7 +438,7 @@ export class ReminderOccurrenceService {
   async claimDue(limit = 50): Promise<ReminderOccurrence[]> {
     const claimToken = randomUUID();
     return this.dataSource.transaction(async (manager) => {
-      const rawResults = await manager.query(
+      const rawResults: unknown = await manager.query(
         `
         WITH candidates AS (
           SELECT occurrence_id
@@ -369,15 +463,18 @@ export class ReminderOccurrenceService {
 
       // In Postgres, RETURNING might be wrapped in an array depending on pg driver.
       // Normalize raw extraction safely.
-      const rows = Array.isArray(rawResults) && Array.isArray(rawResults[0]) 
-        ? rawResults[0] 
-        : rawResults;
-
-      const ids = rows?.map((r: any) => r.occurrence_id).filter(Boolean);
-
-      if (!ids || ids.length === 0) {
-        return [];
-      }
+      const wrapped: unknown[] = Array.isArray(rawResults) ? rawResults : [];
+      const rows: unknown[] = Array.isArray(wrapped[0])
+        ? (wrapped[0] as unknown[])
+        : wrapped;
+      const hasIds = rows.some(
+        (row: unknown) =>
+          typeof row === 'object' &&
+          row !== null &&
+          typeof (row as { occurrence_id?: unknown }).occurrence_id ===
+            'string',
+      );
+      if (!hasIds) return [];
 
       // Fetch the actual TypeORM entities to ensure all properties are properly mapped
       // and instantiated securely instead of relying on raw JSON outputs.

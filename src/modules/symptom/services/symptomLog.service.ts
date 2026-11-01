@@ -348,7 +348,7 @@ export class SymptomLogService {
       patient_id: patient.patient_id,
       plan_id: planId,
       profile_id: dto.profile_id ?? null,
-      logged_at: loggedAt.toISOString(),
+      logged_at: dto.logged_at == null ? null : loggedAt.toISOString(),
       mood_score: dto.mood_score ?? null,
       note,
       items: [...items].sort((a, b) =>
@@ -386,7 +386,8 @@ export class SymptomLogService {
     if (existing.endpoint !== endpoint) {
       throw new ConflictException({
         error_code: 'SYMPTOM_LOG_IDEMPOTENCY_CONFLICT',
-        message: 'This Idempotency-Key was already used with a different request',
+        message:
+          'This Idempotency-Key was already used with a different request',
       });
     }
 
@@ -395,7 +396,8 @@ export class SymptomLogService {
     if (typeof logId !== 'string' || !logId) {
       throw new ConflictException({
         error_code: 'SYMPTOM_LOG_IDEMPOTENCY_CONFLICT',
-        message: 'The original symptom log for this Idempotency-Key is unavailable',
+        message:
+          'The original symptom log for this Idempotency-Key is unavailable',
       });
     }
 
@@ -403,7 +405,8 @@ export class SymptomLogService {
     if (!log || log.patient_id !== patientId) {
       throw new ConflictException({
         error_code: 'SYMPTOM_LOG_IDEMPOTENCY_CONFLICT',
-        message: 'This Idempotency-Key was already used with a different request',
+        message:
+          'This Idempotency-Key was already used with a different request',
       });
     }
     return log;
@@ -412,8 +415,7 @@ export class SymptomLogService {
   private isIdempotencyKeyRace(error: unknown): boolean {
     if (!(error instanceof QueryFailedError)) return false;
     const driver = error.driverError as
-      | { code?: string; table?: string }
-      | undefined;
+      { code?: string; table?: string } | undefined;
     return driver?.code === '23505' && driver.table === 'api_idempotency_keys';
   }
 

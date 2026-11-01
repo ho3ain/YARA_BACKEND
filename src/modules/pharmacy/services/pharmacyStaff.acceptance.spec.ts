@@ -1,5 +1,6 @@
 import { DataSource } from 'typeorm';
 import { randomBytes } from 'crypto';
+import { dataSourceOptions } from '../../../data-source';
 
 import { Organization } from '../../../entities/organization/organization.entity';
 import { OrganizationMember } from '../../../entities/organization/organization-member.entity';
@@ -49,13 +50,9 @@ suite('PharmacyStaffService — REAL-DB acceptance A+B+C (OPS-062)', () => {
       username: process.env.DB_USERNAME ?? 'migrator',
       password: process.env.DB_PASSWORD ?? 'migrator',
       database: process.env.DB_NAME ?? 'salamat_preflight',
-      entities: [
-        Organization,
-        OrganizationMember,
-        OrganizationStaffInvite,
-        User,
-        Pharmacist,
-      ],
+      // Use the canonical registry: Pharmacist and Organization relations
+      // require metadata for their referenced entities too.
+      entities: dataSourceOptions.entities,
       synchronize: false,
       logging: false,
     });
@@ -131,7 +128,7 @@ suite('PharmacyStaffService — REAL-DB acceptance A+B+C (OPS-062)', () => {
       }
       await dataSource.getRepository(User).delete({ email: acceptorEmail });
     } finally {
-      await dataSource.destroy();
+      if (dataSource?.isInitialized) await dataSource.destroy();
     }
   });
 

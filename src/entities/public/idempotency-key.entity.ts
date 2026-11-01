@@ -5,12 +5,8 @@ export class ApiIdempotencyKey {
   @PrimaryColumn()
   key: string;
 
-  /**
-   * Nullable on purpose: the IdempotencyMiddleware runs BEFORE the JWT
-   * guard, so it cannot always know the acting user. Anonymous/system
-   * requests store NULL. (Storing a placeholder such as 'anonymous'
-   * failed with an invalid-uuid error and silently disabled the whole
-   * idempotency cache.)
+  /** Nullable for historical rows. New transactional domain entries carry
+   * an authenticated owner; ownerless legacy entries must never be replayed.
    */
   @Column({ type: 'uuid', nullable: true })
   user_id: string | null;

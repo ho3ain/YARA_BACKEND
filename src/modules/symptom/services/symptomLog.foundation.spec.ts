@@ -316,6 +316,33 @@ describe('SymptomLogService — Mood & Symptoms entry contract', () => {
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
+  it('replays a request without logged_at even when server time advances', async () => {
+    jest.useFakeTimers();
+    try {
+      jest.setSystemTime(new Date('2026-10-29T08:30:00Z'));
+      const harness = makeHarness();
+      const patient = makePatient();
+      const input = { mood_score: 5, items: [] };
+      const first = await harness.service.createLog(
+        actor,
+        patient,
+        input,
+        'no-time-key',
+      );
+      jest.setSystemTime(new Date('2026-10-29T08:35:00Z'));
+      const replay = await harness.service.createLog(
+        actor,
+        patient,
+        input,
+        'no-time-key',
+      );
+      expect(replay.log_id).toBe(first.log_id);
+      expect(harness.queryRunner.manager.insert).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('rejects log creation when the plan belongs to another patient', async () => {
     const harness = makeHarness({ planPatientId: 'someone-else' });
 

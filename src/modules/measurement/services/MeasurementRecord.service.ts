@@ -5,7 +5,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { createHash } from 'crypto';
+import { DataSource, QueryFailedError, Repository } from 'typeorm';
+import { ApiIdempotencyKey } from '../../../entities/public/idempotency-key.entity';
 import { MeasurementDefinition } from '../../../entities/measurement/measurement-definition.entity';
 import { MeasurementPlan } from '../../../entities/measurement/measurement-plan.entity';
 import { MeasurementRecordComponent } from '../../../entities/measurement/measurement-record-component.entity';
@@ -35,6 +37,7 @@ export class MeasurementRecordService {
     actorUserId: string,
     patient: Patient,
     dto: CreateMeasurementRecordDto,
+    rawIdempotencyKey?: string,
   ) {
     await this.subjectService.validateLegacyRecipient(
       actorUserId,
@@ -69,6 +72,62 @@ export class MeasurementRecordService {
       dto.components,
     );
 
+    const key = rawIdempotencyKey?.trim();
+    if (key && Array.from(key).length > 255)
+      throw new BadRequestException('Idempotency-Key is too long');
+    const endpoint = 'POST /measurement/records';
+    const keyHash = key
+      ? createHash('sha256')
+          .update(JSON.stringify([actorUserId, endpoint, key]))
+          .digest('hex')
+      : null;
+    const payloadHash = createHash('sha256')
+      .update(
+        JSON.stringify({
+          patient_id: patient.patient_id,
+          recipient_id: dto.recipient_id ?? null,
+          measurement_definition_id: dto.measurement_definition_id,
+          measurement_plan_id: dto.measurement_plan_id ?? null,
+          source: dto.source,
+          entered_unit_code: dto.entered_unit_code,
+          note: dto.note ?? null,
+          components: dto.components
+            .map(({ component_key, value }) => ({ component_key, value }))
+            .sort((a, b) => a.component_key.localeCompare(b.component_key)),
+        }),
+      )
+      .digest('hex');
+    const fingerprint = `${endpoint}#${payloadHash}`;
+    const replay = async () => {
+      if (!keyHash) return null;
+      const existing = await this.dataSource
+        .getRepository(ApiIdempotencyKey)
+        .findOne({ where: { key: keyHash } });
+      if (!existing) return null;
+      const id = (existing.response as { record_id?: unknown } | undefined)
+        ?.record_id;
+      if (
+        existing.user_id !== actorUserId ||
+        existing.endpoint !== fingerprint ||
+        typeof id !== 'string'
+      ) {
+        throw new ConflictException(
+          'Idempotency-Key was already used with a different request',
+        );
+      }
+      const record = await this.recordRepo.findOne({
+        where: { id, patient_id: patient.patient_id },
+        relations: ['components'],
+      });
+      if (!record)
+        throw new ConflictException(
+          'Original measurement record is unavailable',
+        );
+      return record;
+    };
+    const prior = await replay();
+    if (prior) return prior;
+
     let savedRecord: MeasurementRecord;
     let savedComponents: MeasurementRecordComponent[];
     try {
@@ -102,11 +161,31 @@ export class MeasurementRecordService {
           MeasurementRecordComponent,
           components,
         );
+        if (keyHash) {
+          await manager.insert(ApiIdempotencyKey, {
+            key: keyHash,
+            user_id: actorUserId,
+            endpoint: fingerprint,
+            response: { record_id: record.id } as never,
+          });
+        }
         return { record, components: persisted };
       });
       savedRecord = result.record;
       savedComponents = result.components;
     } catch (error: unknown) {
+      const driver =
+        error instanceof QueryFailedError
+          ? (error.driverError as { code?: string; table?: string })
+          : undefined;
+      if (
+        keyHash &&
+        driver?.code === '23505' &&
+        driver.table === 'api_idempotency_keys'
+      ) {
+        const winner = await replay();
+        if (winner) return winner;
+      }
       if (
         typeof error === 'object' &&
         error !== null &&

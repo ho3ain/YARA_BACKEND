@@ -1,5 +1,5 @@
-import { Body, Controller, Post, UseGuards } from '@nestjs/common';
-import {ApiTags, ApiBearerAuth} from '@nestjs/swagger';
+import { Body, Controller, Headers, Post, UseGuards } from '@nestjs/common';
+import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
@@ -22,12 +22,16 @@ export class ActivityLogController {
 
   @ApiBearerAuth('bearer')
   @Post()
-  async log(@AuthUser() actor: AuthenticatedUser, @Body() dto: LogActivityDto) {
+  async log(
+    @AuthUser() actor: AuthenticatedUser,
+    @Body() dto: LogActivityDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
     const patient = await this.access.resolvePatientForActor(
       actor,
       dto.patient_id,
       CaregiverPermission.EDIT_ACTIVITIES,
     );
-    return this.logs.logActivity(actor, patient, dto);
+    return this.logs.logActivity(actor, patient, dto, idempotencyKey);
   }
 }

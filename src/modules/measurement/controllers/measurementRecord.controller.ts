@@ -1,14 +1,16 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
+  Headers,
   Param,
   ParseUUIDPipe,
   Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
-import {ApiTags, ApiBearerAuth} from '@nestjs/swagger';
+import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
@@ -36,13 +38,22 @@ export class MeasurementRecordController {
   async create(
     @AuthUser() actor: AuthenticatedUser,
     @Body() dto: CreateMeasurementRecordDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+    @Query() query: PatientContextQueryDto = {},
   ) {
+    if (
+      dto.patient_id &&
+      query.patient_id &&
+      dto.patient_id !== query.patient_id
+    ) {
+      throw new BadRequestException('Conflicting patient identifiers');
+    }
     const patient = await this.patientAccess.resolvePatientForActor(
       actor,
-      dto.patient_id,
+      dto.patient_id ?? query.patient_id,
       CaregiverPermission.EDIT_MEASUREMENTS,
     );
-    return this.service.create(actor.user_id, patient, dto);
+    return this.service.create(actor.user_id, patient, dto, idempotencyKey);
   }
 
   @Get()

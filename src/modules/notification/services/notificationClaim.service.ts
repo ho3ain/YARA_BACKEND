@@ -15,7 +15,8 @@ import { NotificationAttempt } from '../../../entities/notification/notification
  *   SET status = 'CLAIMED', claim_token = $1, claimed_at = NOW(),
  *       claim_expires_at = NOW() + interval
  *   WHERE attempt_id = $2
- *     AND (status = 'PROCESSING' OR claim_expires_at IS NULL OR claim_expires_at < NOW())
+ *     AND ((status = 'PROCESSING' AND claim_token IS NULL) OR
+ *          (status IN ('CLAIMED','PROCESSING') AND claim_expires_at < NOW()))
  *
  * If the UPDATE affects 0 rows, another worker already holds the claim.
  *
@@ -37,7 +38,9 @@ export class NotificationClaimService {
    */
   async tryClaim(attemptId: string): Promise<string | null> {
     const token = randomUUID();
-    const expiresAt = new Date(Date.now() + NotificationClaimService.CLAIM_TTL_MS);
+    const expiresAt = new Date(
+      Date.now() + NotificationClaimService.CLAIM_TTL_MS,
+    );
 
     const result = await this.attemptRepo
       .createQueryBuilder()
@@ -50,8 +53,8 @@ export class NotificationClaimService {
       })
       .where('attempt_id = :id', { id: attemptId })
       .andWhere(
-        '(status = :ready OR (claim_expires_at IS NOT NULL AND claim_expires_at < NOW()))',
-        { ready: 'PROCESSING' },
+        '((status = :ready AND claim_token IS NULL) OR (status IN (:...claimable) AND claim_expires_at IS NOT NULL AND claim_expires_at < NOW()))',
+        { ready: 'PROCESSING', claimable: ['CLAIMED', 'PROCESSING'] },
       )
       .execute();
 
@@ -88,10 +91,7 @@ export class NotificationClaimService {
    * Releases a claim without changing status (e.g. on transient error).
    * Returns true on success.
    */
-  async releaseClaim(
-    attemptId: string,
-    claimToken: string,
-  ): Promise<boolean> {
+  async releaseClaim(attemptId: string, claimToken: string): Promise<boolean> {
     const result = await this.attemptRepo
       .createQueryBuilder()
       .update(NotificationAttempt)
@@ -137,8 +137,8 @@ export class NotificationClaimService {
         error_message: payload.error_message ?? null,
         error_code: payload.error_code ?? null,
         provider_response: payload.provider_response
-          ? payload.provider_response
-          : (null as any),
+          ? (payload.provider_response as never)
+          : null,
         claim_token: null,
         claim_expires_at: null,
       })
