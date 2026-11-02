@@ -11,7 +11,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import {ApiTags, ApiBearerAuth, ApiOkResponse} from '@nestjs/swagger';
+import { ApiTags, ApiBearerAuth, ApiOkResponse } from '@nestjs/swagger';
 import { MedicationPlanService } from '../services/medicationPlan.service';
 import { MedicationPlanPreviewService } from '../services/medicationPlanPreview.service';
 import { PreviewMedicationPlanScheduleDto } from '../dto/preview-medication-plan-schedule.dto';
@@ -68,6 +68,22 @@ export class MedicationPlanController {
       context.patient_id,
       permission,
     );
+  }
+
+  /** Resolve the actual scheduling zone only for actors who may edit this
+   * patient's medications. The app uses this before moving a local draft. */
+  @Get('effective-timezone')
+  @Roles('patient', 'caregiver', 'pharmacist')
+  async effectiveTimezone(
+    @AuthUser() actor: AuthenticatedUser,
+    @Query() context: PatientContextQueryDto,
+  ): Promise<{ timezone: string }> {
+    const patientId = await this.resolvePatientId(
+      actor,
+      context,
+      CaregiverPermission.EDIT_MEDICATIONS,
+    );
+    return { timezone: await this.previewService.resolveTimezone(patientId) };
   }
 
   @ApiBearerAuth('bearer')

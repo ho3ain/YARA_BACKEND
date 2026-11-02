@@ -1,20 +1,15 @@
-import { Repository } from 'typeorm';
-import { Patient } from '../../../entities/user-profiles/patient.entity';
-import {
-  buildMedicationReminderSchedule,
-} from '../contracts/medication-plan-reminder.mapper';
+import { buildMedicationReminderSchedule } from '../contracts/medication-plan-reminder.mapper';
 import { MedicationPlanType } from '../contracts/medication-plan-schedule.contract';
 import { ReminderScheduleUtil } from '../../reminder-core/utils/reminderSchedule.util';
 import { MedicationPlanPreviewService } from './medicationPlanPreview.service';
+import { ReminderCoreService } from '../../reminder-core/services/reminderCore.service';
 
 describe('MedicationPlanPreviewService (authoritative next-5 preview)', () => {
-  const patientRepo = {
-    findOne: jest
-      .fn()
-      .mockResolvedValue({ patient_id: 'p1', timezone: 'Asia/Tehran' }),
+  const reminderCore = {
+    resolvePatientTimezone: jest.fn().mockResolvedValue('Asia/Tehran'),
   };
   const service = new MedicationPlanPreviewService(
-    patientRepo as unknown as Repository<Patient>,
+    reminderCore as unknown as ReminderCoreService,
   );
 
   // A fixed future start date keeps the preview independent of "now".
@@ -125,7 +120,9 @@ describe('MedicationPlanPreviewService (authoritative next-5 preview)', () => {
   });
 
   it('preview honors an inclusive end_date exactly like real generation', async () => {
-    const end = new Date(new Date(`${futureStart}T00:00:00Z`).getTime() + 86400000)
+    const end = new Date(
+      new Date(`${futureStart}T00:00:00Z`).getTime() + 86400000,
+    )
       .toISOString()
       .slice(0, 10);
     const res = await service.preview(
@@ -145,10 +142,9 @@ describe('MedicationPlanPreviewService (authoritative next-5 preview)', () => {
   });
 
   it('uses the patient timezone (no UTC fallback)', async () => {
-    patientRepo.findOne.mockResolvedValueOnce({
-      patient_id: 'p1',
-      timezone: 'America/New_York',
-    });
+    reminderCore.resolvePatientTimezone.mockResolvedValueOnce(
+      'America/New_York',
+    );
     const res = await service.preview(
       'p1',
       {
@@ -159,6 +155,7 @@ describe('MedicationPlanPreviewService (authoritative next-5 preview)', () => {
       1,
     );
     expect(res.timezone).toBe('America/New_York');
+    expect(reminderCore.resolvePatientTimezone).toHaveBeenCalledWith('p1');
     expect(res.doses[0].local_time).toBe('08:30:00');
   });
 });

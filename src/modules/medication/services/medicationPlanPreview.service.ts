@@ -1,18 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
 import { DateTime } from 'luxon';
-import { Repository } from 'typeorm';
-import { Patient } from '../../../entities/user-profiles/patient.entity';
-import {
-  ReminderScheduleUtil,
-} from '../../reminder-core/utils/reminderSchedule.util';
+import { ReminderCoreService } from '../../reminder-core/services/reminderCore.service';
+import { ReminderScheduleUtil } from '../../reminder-core/utils/reminderSchedule.util';
 import {
   PreviewMedicationPlanScheduleDto,
   assertValidDose,
 } from '../dto/preview-medication-plan-schedule.dto';
-import {
-  buildMedicationReminderSchedule,
-} from '../contracts/medication-plan-reminder.mapper';
+import { buildMedicationReminderSchedule } from '../contracts/medication-plan-reminder.mapper';
 
 export interface ScheduledDosePreview {
   /** 1-based position in the returned list. */
@@ -42,10 +36,12 @@ export interface ScheduledDosePreview {
  */
 @Injectable()
 export class MedicationPlanPreviewService {
-  constructor(
-    @InjectRepository(Patient)
-    private readonly patientRepo: Repository<Patient>,
-  ) {}
+  constructor(private readonly reminderCore: ReminderCoreService) {}
+
+  /** The same effective zone used to generate real medication reminders. */
+  resolveTimezone(patientId: string): Promise<string> {
+    return this.reminderCore.resolvePatientTimezone(patientId);
+  }
 
   async preview(
     patientId: string,
@@ -54,12 +50,7 @@ export class MedicationPlanPreviewService {
   ): Promise<{ timezone: string; doses: ScheduledDosePreview[] }> {
     assertValidDose(dto);
 
-    const patient = await this.patientRepo.findOne({
-      where: { patient_id: patientId },
-      select: ['patient_id', 'timezone'],
-    });
-    const timezone =
-      patient?.timezone?.trim() || 'Asia/Tehran';
+    const timezone = await this.resolveTimezone(patientId);
 
     const schedule = buildMedicationReminderSchedule({
       plan_type: dto.plan_type,
@@ -87,8 +78,9 @@ export class MedicationPlanPreviewService {
       horizon.toJSDate(),
     );
 
-    const doses: ScheduledDosePreview[] = times.slice(0, count).map(
-      (due, index) => {
+    const doses: ScheduledDosePreview[] = times
+      .slice(0, count)
+      .map((due, index) => {
         const local = DateTime.fromJSDate(due).setZone(timezone);
         return {
           sequence: index + 1,
@@ -100,8 +92,7 @@ export class MedicationPlanPreviewService {
           timezone,
           dose: dto.quantity_per_dose ?? null,
         };
-      },
-    );
+      });
 
     return { timezone, doses };
   }

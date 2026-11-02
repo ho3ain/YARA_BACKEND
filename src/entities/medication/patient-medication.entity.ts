@@ -7,6 +7,7 @@ import {
   ManyToOne,
   JoinColumn,
   Index,
+  Check,
 } from 'typeorm';
 
 import { Patient } from '../user-profiles/patient.entity';
@@ -15,6 +16,14 @@ import { Medication } from './medication.entity';
 import { MedicalCondition } from './medical-condition.entity';
 
 @Entity({ schema: 'medication', name: 'patient_medications' })
+@Check(
+  'CHK_medication_appearance_icon',
+  `"appearance_icon" IS NULL OR "appearance_icon" IN ('Pill', 'Syringe', 'TubeLotion', 'Droplet', 'SprayCan', 'FlaskConical', 'Package')`,
+)
+@Check(
+  'CHK_medication_appearance_color',
+  `"appearance_color" IS NULL OR "appearance_color" IN ('mint', 'sky', 'peach', 'lavender', 'sand', 'face')`,
+)
 @Index(['patient_id'])
 @Index(['medication_id'])
 @Index(['patient_id', 'is_active'])
@@ -50,13 +59,23 @@ export class PatientMedication {
   @Column({ type: 'varchar', length: 255, nullable: true, name: 'custom_name' })
   custom_name: string | null;
 
-  @Column({ type: 'varchar', length: 50, default: 'CATALOG', name: 'condition_state' })
+  @Column({
+    type: 'varchar',
+    length: 50,
+    default: 'CATALOG',
+    name: 'condition_state',
+  })
   condition_state: 'CATALOG' | 'PREFER_NOT_TO_SAY' | 'OTHER';
 
   @Column({ type: 'uuid', nullable: true, name: 'condition_id' })
   condition_id: string | null;
 
-  @Column({ type: 'varchar', length: 255, nullable: true, name: 'condition_custom' })
+  @Column({
+    type: 'varchar',
+    length: 255,
+    nullable: true,
+    name: 'condition_custom',
+  })
   condition_custom: string | null;
 
   @Column({ type: 'boolean', default: true, name: 'is_active' })
@@ -69,6 +88,23 @@ export class PatientMedication {
    */
   @Column({ type: 'text', nullable: true, name: 'intake_advice' })
   intake_advice: string | null;
+
+  /** Optional patient-specific visual identification; null uses the catalog default. */
+  @Column({
+    type: 'varchar',
+    length: 32,
+    nullable: true,
+    name: 'appearance_icon',
+  })
+  appearance_icon: string | null;
+
+  @Column({
+    type: 'varchar',
+    length: 32,
+    nullable: true,
+    name: 'appearance_color',
+  })
+  appearance_color: string | null;
 
   /** Per-medication opt-in to the high-importance reminder presentation. */
   @Column({

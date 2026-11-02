@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 
 import type { ExecutionContext, INestApplication } from '@nestjs/common';
-import { ValidationPipe } from '@nestjs/common';
+import { ForbiddenException, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import type { Server } from 'http';
@@ -11,6 +11,7 @@ import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { UserRole } from '../../auth/enums/user-role.enum';
 import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
+import { CaregiverPermission } from '../../userProfile/enums/caregiver-permission.enum';
 import { MedicationModule } from '../medication.module';
 import { MedicationPlanPreviewService } from '../services/medicationPlanPreview.service';
 import { MedicationPlanService } from '../services/medicationPlan.service';
@@ -30,6 +31,11 @@ const ACTOR: AuthenticatedUser = {
 
 const patientAccess = {
   resolvePatientIdForActor: jest.fn(() => Promise.resolve(PATIENT_ID)),
+};
+
+const previewService = {
+  preview: jest.fn(),
+  resolveTimezone: jest.fn(() => Promise.resolve('Europe/Berlin')),
 };
 
 const planService = {
@@ -72,7 +78,7 @@ describe('Medication HTTP route precedence', () => {
         { provide: MedicationPlanService, useValue: planService },
         {
           provide: MedicationPlanPreviewService,
-          useValue: { preview: jest.fn() },
+          useValue: previewService,
         },
         {
           provide: PatientMedicationService,
@@ -118,6 +124,31 @@ describe('Medication HTTP route precedence', () => {
     expect(
       patientMedicationService.getPatientMedicationOrFail,
     ).not.toHaveBeenCalled();
+  });
+
+  it('exposes the effective scheduling timezone only after resolving edit permission', async () => {
+    const response = await request(app.getHttpServer() as Server).get(
+      `/medication/my/plans/effective-timezone?patient_id=${PATIENT_ID}`,
+    );
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ timezone: 'Europe/Berlin' });
+    expect(patientAccess.resolvePatientIdForActor).toHaveBeenCalledWith(
+      ACTOR,
+      PATIENT_ID,
+      CaregiverPermission.EDIT_MEDICATIONS,
+    );
+    expect(previewService.resolveTimezone).toHaveBeenCalledWith(PATIENT_ID);
+  });
+
+  it('does not reveal the effective zone without edit permission', async () => {
+    patientAccess.resolvePatientIdForActor.mockRejectedValueOnce(
+      new ForbiddenException(),
+    );
+    const response = await request(app.getHttpServer() as Server).get(
+      `/medication/my/plans/effective-timezone?patient_id=${PATIENT_ID}`,
+    );
+    expect(response.status).toBe(403);
+    expect(previewService.resolveTimezone).not.toHaveBeenCalled();
   });
 
   it('still routes a UUID segment to the patient-medication detail', async () => {

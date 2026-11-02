@@ -1,5 +1,19 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsBoolean, IsDateString, IsIn, IsOptional, IsString, IsUUID, Length, ValidateIf } from 'class-validator';
+import {
+  IsBoolean,
+  IsDateString,
+  IsIn,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Length,
+  ValidateIf,
+} from 'class-validator';
+
+import {
+  MEDICATION_APPEARANCE_ICONS,
+  MEDICATION_APPEARANCE_COLORS,
+} from '../contracts/medication-appearance.contract';
 
 export class UpdatePatientMedicationDto {
   @ApiProperty({
@@ -31,7 +45,8 @@ export class UpdatePatientMedicationDto {
   medication_id?: string;
 
   @ApiProperty({
-    description: 'The state of the condition (CATALOG, PREFER_NOT_TO_SAY, OTHER)',
+    description:
+      'The state of the condition (CATALOG, PREFER_NOT_TO_SAY, OTHER)',
     example: 'CATALOG',
     required: false,
     enum: ['CATALOG', 'PREFER_NOT_TO_SAY', 'OTHER'],
@@ -64,10 +79,28 @@ export class UpdatePatientMedicationDto {
     maxLength: 2000,
   })
   @IsOptional()
-  @ValidateIf((o) => o.intake_advice !== null)
+  @ValidateIf((o: UpdatePatientMedicationDto) => o.intake_advice !== null)
   @IsString()
   @Length(0, 2000)
   intake_advice?: string | null;
+
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    enum: MEDICATION_APPEARANCE_ICONS,
+  })
+  @IsOptional()
+  @IsIn(MEDICATION_APPEARANCE_ICONS)
+  appearance_icon?: string | null;
+
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    enum: MEDICATION_APPEARANCE_COLORS,
+  })
+  @IsOptional()
+  @IsIn(MEDICATION_APPEARANCE_COLORS)
+  appearance_color?: string | null;
 
   @ApiProperty({
     description:
@@ -88,4 +121,3 @@ export class UpdatePatientMedicationDto {
   @IsDateString()
   expected_updated_at?: string;
 }
-

@@ -1,5 +1,18 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsBoolean, IsIn, IsOptional, IsString, IsUUID, Length, ValidateIf } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Length,
+  ValidateIf,
+} from 'class-validator';
+
+import {
+  MEDICATION_APPEARANCE_ICONS,
+  MEDICATION_APPEARANCE_COLORS,
+} from '../contracts/medication-appearance.contract';
 
 export class CreatePatientMedicationDto {
   @ApiProperty({
@@ -19,16 +32,17 @@ export class CreatePatientMedicationDto {
     format: 'uuid',
     required: false,
   })
-  @ValidateIf(o => !o.custom_name)
+  @ValidateIf((o: CreatePatientMedicationDto) => !o.custom_name)
   @IsUUID()
   medication_id?: string;
 
   @ApiProperty({
-    description: 'Custom name for this patient-specific medication (overrides catalog name)',
+    description:
+      'Custom name for this patient-specific medication (overrides catalog name)',
     example: 'My morning pill',
     required: false,
   })
-  @ValidateIf(o => !o.medication_id)
+  @ValidateIf((o: CreatePatientMedicationDto) => !o.medication_id)
   @IsString()
   custom_name?: string;
 
@@ -43,7 +57,8 @@ export class CreatePatientMedicationDto {
   is_active?: boolean = true;
 
   @ApiProperty({
-    description: 'The state of the condition (CATALOG, PREFER_NOT_TO_SAY, OTHER)',
+    description:
+      'The state of the condition (CATALOG, PREFER_NOT_TO_SAY, OTHER)',
     example: 'CATALOG',
     required: false,
     enum: ['CATALOG', 'PREFER_NOT_TO_SAY', 'OTHER'],
@@ -56,7 +71,9 @@ export class CreatePatientMedicationDto {
     description: 'Condition ID if state is CATALOG',
     required: false,
   })
-  @ValidateIf(o => o.condition_state === 'CATALOG')
+  @ValidateIf(
+    (o: CreatePatientMedicationDto) => o.condition_state === 'CATALOG',
+  )
   @IsUUID()
   condition_id?: string;
 
@@ -64,7 +81,7 @@ export class CreatePatientMedicationDto {
     description: 'Custom condition description if state is OTHER',
     required: false,
   })
-  @ValidateIf(o => o.condition_state === 'OTHER')
+  @ValidateIf((o: CreatePatientMedicationDto) => o.condition_state === 'OTHER')
   @IsString()
   condition_custom?: string;
 
@@ -76,10 +93,28 @@ export class CreatePatientMedicationDto {
     maxLength: 2000,
   })
   @IsOptional()
-  @ValidateIf((o) => o.intake_advice !== null)
+  @ValidateIf((o: CreatePatientMedicationDto) => o.intake_advice !== null)
   @IsString()
   @Length(0, 2000)
   intake_advice?: string | null;
+
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    enum: MEDICATION_APPEARANCE_ICONS,
+  })
+  @IsOptional()
+  @IsIn(MEDICATION_APPEARANCE_ICONS)
+  appearance_icon?: string | null;
+
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    enum: MEDICATION_APPEARANCE_COLORS,
+  })
+  @IsOptional()
+  @IsIn(MEDICATION_APPEARANCE_COLORS)
+  appearance_color?: string | null;
 
   @ApiProperty({
     description:
@@ -91,4 +126,3 @@ export class CreatePatientMedicationDto {
   @IsBoolean()
   critical_reminder_enabled?: boolean;
 }
-

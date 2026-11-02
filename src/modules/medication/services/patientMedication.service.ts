@@ -258,14 +258,20 @@ export class PatientMedicationService {
         .where('pm.patient_id = :patientId', { patientId })
         .andWhere('pm.is_active = true')
         .andWhere('pm.medication_id IS NULL')
-        .andWhere('LOWER(pm.custom_name) = LOWER(:custom_name)', { custom_name: dto.custom_name })
+        .andWhere('LOWER(pm.custom_name) = LOWER(:custom_name)', {
+          custom_name: dto.custom_name,
+        })
         .getOne();
 
       if (existing) {
-        throw new ConflictException('Patient already has an active custom medication with this name');
+        throw new ConflictException(
+          'Patient already has an active custom medication with this name',
+        );
       }
     } else {
-      throw new ConflictException('Either medication_id or custom_name must be provided');
+      throw new ConflictException(
+        'Either medication_id or custom_name must be provided',
+      );
     }
 
     const entity = this.patientMedicationRepo.create({
@@ -278,6 +284,8 @@ export class PatientMedicationService {
       condition_id: dto.condition_id || null,
       condition_custom: dto.condition_custom || null,
       intake_advice: this.normalizeIntakeAdvice(dto.intake_advice),
+      appearance_icon: dto.appearance_icon ?? null,
+      appearance_color: dto.appearance_color ?? null,
       critical_reminder_enabled: dto.critical_reminder_enabled ?? false,
     });
 
@@ -370,6 +378,12 @@ export class PatientMedicationService {
     if (dto.intake_advice !== undefined) {
       entity.intake_advice = this.normalizeIntakeAdvice(dto.intake_advice);
     }
+    if (dto.appearance_icon !== undefined) {
+      entity.appearance_icon = dto.appearance_icon;
+    }
+    if (dto.appearance_color !== undefined) {
+      entity.appearance_color = dto.appearance_color;
+    }
     if (dto.critical_reminder_enabled !== undefined) {
       entity.critical_reminder_enabled = dto.critical_reminder_enabled;
     }
@@ -388,12 +402,18 @@ export class PatientMedicationService {
             .where('pm.patient_id = :patientId', { patientId })
             .andWhere('pm.is_active = true')
             .andWhere('pm.medication_id IS NULL')
-            .andWhere('LOWER(pm.custom_name) = LOWER(:custom_name)', { custom_name: entity.custom_name })
-            .andWhere('pm.patient_medication_id != :id', { id: patientMedicationId })
+            .andWhere('LOWER(pm.custom_name) = LOWER(:custom_name)', {
+              custom_name: entity.custom_name,
+            })
+            .andWhere('pm.patient_medication_id != :id', {
+              id: patientMedicationId,
+            })
             .getOne();
 
           if (existing) {
-            throw new ConflictException('Patient already has an active custom medication with this name');
+            throw new ConflictException(
+              'Patient already has an active custom medication with this name',
+            );
           }
         }
       }
@@ -403,7 +423,61 @@ export class PatientMedicationService {
 
     let saved: PatientMedication;
     try {
-      saved = await this.patientMedicationRepo.save(entity);
+      if (dto.expected_updated_at) {
+        // The preceding read is not a concurrency guard by itself: another
+        // device can save between that read and repo.save(). Use a single
+        // patient-scoped compare-and-swap and write only requested fields.
+        // Postgres timestamps have microseconds but JS Dates carry milliseconds;
+        // compare at JS precision, and advance by at least 1ms so even two
+        // writes inside one millisecond get distinct version tokens.
+        const changes: Record<string, unknown> = {};
+        for (const field of [
+          'medication_id',
+          'custom_name',
+          'condition_state',
+          'condition_id',
+          'condition_custom',
+          'intake_advice',
+          'appearance_icon',
+          'appearance_color',
+          'critical_reminder_enabled',
+          'is_active',
+        ] as const) {
+          if (dto[field] !== undefined) changes[field] = entity[field];
+        }
+        const result = await this.patientMedicationRepo
+          .createQueryBuilder()
+          .update(PatientMedication)
+          .set({
+            ...changes,
+            updated_at: () =>
+              `GREATEST(date_trunc('milliseconds', clock_timestamp()), date_trunc('milliseconds', "updated_at") + interval '1 millisecond')`,
+          })
+          .where('patient_medication_id = :id AND patient_id = :patientId', {
+            id: patientMedicationId,
+            patientId,
+          })
+          .andWhere(
+            `date_trunc('milliseconds', "updated_at") = date_trunc('milliseconds', CAST(:expected AS timestamptz))`,
+            {
+              expected: dto.expected_updated_at,
+            },
+          )
+          .returning('*')
+          .execute();
+        const rows: Partial<PatientMedication>[] = Array.isArray(result.raw)
+          ? (result.raw as Partial<PatientMedication>[])
+          : [];
+        if (result.affected !== 1 || !rows[0]) {
+          throw new ConflictException(
+            'Patient medication changed on the server since it was last read',
+          );
+        }
+        saved = Object.assign(entity, rows[0]);
+      } else {
+        // Legacy clients without a version retain their established behaviour.
+        saved = await this.patientMedicationRepo.save(entity);
+      }
     } catch (error: unknown) {
       if (this.isActiveMedicationUniqueViolation(error)) {
         throw this.duplicateActiveMedicationError();
