@@ -25,6 +25,7 @@ import { PatientMedicationService } from './patientMedication.service';
 import { MedicationStreakService } from './medicationStreak.service';
 import { MedicationDepletionService } from './medicationDepletion.service';
 import { MedicationAdherenceSyncService } from '../../medication-adherence/services/medicationAdherence.service';
+import { AuditService } from '../../audit/services/audit.service';
 
 @Injectable()
 export class MedicationIntakeService {
@@ -41,9 +42,15 @@ export class MedicationIntakeService {
     private readonly depletionService: MedicationDepletionService,
 
     private readonly adherenceSyncService: MedicationAdherenceSyncService,
+
+    private readonly audit: AuditService,
   ) {}
 
-  async recordIntake(patientId: string, dto: RecordIntakeDto) {
+  async recordIntake(
+    patientId: string,
+    recordedByUserId: string,
+    dto: RecordIntakeDto,
+  ) {
     const pm = await this.patientMedicationService.getPatientMedicationOrFail(
       patientId,
       dto.patient_medication_id,
@@ -94,6 +101,7 @@ export class MedicationIntakeService {
         const createdLog = manager.create(MedicationIntakeLog, {
           patient_medication_id: pm.patient_medication_id,
           medication_plan_id: dto.medication_plan_id ?? null,
+          recorded_by_user_id: recordedByUserId,
           taken_at: takenAt,
           expected_at: expectedAt,
           scheduled_time: scheduledTime,
@@ -103,6 +111,22 @@ export class MedicationIntakeService {
         });
 
         await manager.save(createdLog);
+
+        await this.audit.log({
+          entityType: 'medication_intake_log',
+          entityId: createdLog.log_id,
+          action: 'medication.intake_logged',
+          userId: recordedByUserId,
+          entityManager: manager,
+          payload: {
+            patient_medication_id: pm.patient_medication_id,
+            patient_id,
+            recorded_by_user_id: recordedByUserId,
+            status: mappedStatus,
+            taken_at: takenAt,
+            expected_at: expectedAt,
+          },
+        });
 
         if (mappedStatus === MedicationIntakeStatus.TAKEN) {
           const inventory = await manager.findOne(MedicationInventory, {

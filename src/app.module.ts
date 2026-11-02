@@ -31,6 +31,7 @@ import { MeasurementModule } from './modules/measurement/mesurement.module';
 import { ActivityModule } from './modules/activities/activity.module';
 import { SymptomModule } from './modules/symptom/symptom.module';
 import { RoutineModule } from './modules/routine/routine.module';
+import { CareTaskModule } from './modules/care-task/care-task.module';
 
 import {
   SecurityModule,
@@ -185,6 +186,8 @@ import { LoggingModule } from './utils/logging.module';
     // codes. Registered last because it reads across the domains above; it
     // imports their modules itself and adds no new coupling back into them.
     ProgressModule,
+
+    CareTaskModule,
   ],
 
   providers: [

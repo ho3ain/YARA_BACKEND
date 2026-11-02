@@ -1,25 +1,180 @@
 export enum CaregiverPermission {
+  // Profile
   VIEW_PROFILE = 'view_profile',
   EDIT_PROFILE = 'edit_profile',
 
+  // Medication — separate View / Log / Manage tiers
   VIEW_MEDICATIONS = 'view_medications',
-  EDIT_MEDICATIONS = 'edit_medications',
+  LOG_MEDICATIONS = 'log_medications',
+  MANAGE_MEDICATION_PLAN = 'manage_medication_plan',
 
+  // Measurement — separate View / Log / Manage tiers
   VIEW_MEASUREMENTS = 'view_measurements',
-  EDIT_MEASUREMENTS = 'edit_measurements',
+  LOG_MEASUREMENTS = 'log_measurements',
+  MANAGE_MEASUREMENT_PLAN = 'manage_measurement_plan',
 
+  // Activity — separate View / Log / Manage tiers
   VIEW_ACTIVITIES = 'view_activities',
-  EDIT_ACTIVITIES = 'edit_activities',
+  LOG_ACTIVITIES = 'log_activities',
+  MANAGE_ACTIVITY_PLAN = 'manage_activity_plan',
 
+  // Mood — separate from Symptoms (default OFF)
+  VIEW_MOOD = 'view_mood',
+  LOG_MOOD = 'log_mood',
+
+  // Symptoms — separate from Mood (default OFF)
   VIEW_SYMPTOMS = 'view_symptoms',
-  EDIT_SYMPTOMS = 'edit_symptoms',
+  LOG_SYMPTOMS = 'log_symptoms',
 
+  // Routines
   VIEW_ROUTINES = 'view_routines',
-  EDIT_ROUTINES = 'edit_routines',
+  MANAGE_ROUTINES = 'manage_routines',
 
+  // Care Tasks
+  MANAGE_CARE_TASKS = 'manage_care_tasks',
+
+  // Reports & Adherence (default OFF)
+  VIEW_REPORTS = 'view_reports',
+  VIEW_ADHERENCE = 'view_adherence',
+
+  // Notifications (default OFF)
+  RECEIVE_REMINDERS = 'receive_reminders',
+  RECEIVE_FOLLOWUPS = 'receive_followups',
+  RECEIVE_ALERTS = 'receive_alerts',
+
+  // Caregiver management (owner only, with policy)
   MANAGE_REMINDERS = 'manage_reminders',
   MANAGE_CAREGIVERS = 'manage_caregivers',
 }
+
+/** Permission tiers for validation and documentation. */
+export const PERMISSION_TIERS: Record<
+  CaregiverPermission,
+  'view' | 'log' | 'manage' | 'receive' | 'profile' | 'other'
+> = {
+  view_profile: 'profile',
+  edit_profile: 'profile',
+
+  view_medications: 'view',
+  log_medications: 'log',
+  manage_medication_plan: 'manage',
+
+  view_measurements: 'view',
+  log_measurements: 'log',
+  manage_measurement_plan: 'manage',
+
+  view_activities: 'view',
+  log_activities: 'log',
+  manage_activity_plan: 'manage',
+
+  view_mood: 'view',
+  log_mood: 'log',
+
+  view_symptoms: 'view',
+  log_symptoms: 'log',
+
+  view_routines: 'view',
+  manage_routines: 'manage',
+
+  manage_care_tasks: 'manage',
+
+  view_reports: 'view',
+  view_adherence: 'view',
+
+  receive_reminders: 'receive',
+  receive_followups: 'receive',
+  receive_alerts: 'receive',
+
+  manage_reminders: 'manage',
+  manage_caregivers: 'manage',
+};
+
+/**
+ * Permissions that default to OFF for new caregiver relationships.
+ * The patient must explicitly grant these.
+ */
+export const DEFAULT_OFF_PERMISSIONS: CaregiverPermission[] = [
+  CaregiverPermission.VIEW_MOOD,
+  CaregiverPermission.LOG_MOOD,
+  CaregiverPermission.VIEW_SYMPTOMS,
+  CaregiverPermission.LOG_SYMPTOMS,
+  CaregiverPermission.VIEW_REPORTS,
+  CaregiverPermission.VIEW_ADHERENCE,
+  CaregiverPermission.RECEIVE_REMINDERS,
+  CaregiverPermission.RECEIVE_FOLLOWUPS,
+  CaregiverPermission.RECEIVE_ALERTS,
+];
+
+/**
+ * Permissions that imply viewing (a higher tier grants the lower tier's read).
+ * Used for authorization fallback when a caller requests VIEW but the
+ * relationship only grants MANAGE (which is a superset).
+ */
+export const PERMISSION_IMPLIES_VIEW: Record<
+  CaregiverPermission,
+  CaregiverPermission[]
+> = {
+  [CaregiverPermission.LOG_MEDICATIONS]: [
+    CaregiverPermission.VIEW_MEDICATIONS,
+  ],
+  [CaregiverPermission.MANAGE_MEDICATION_PLAN]: [
+    CaregiverPermission.VIEW_MEDICATIONS,
+    CaregiverPermission.LOG_MEDICATIONS,
+  ],
+  [CaregiverPermission.LOG_MEASUREMENTS]: [
+    CaregiverPermission.VIEW_MEASUREMENTS,
+  ],
+  [CaregiverPermission.MANAGE_MEASUREMENT_PLAN]: [
+    CaregiverPermission.VIEW_MEASUREMENTS,
+    CaregiverPermission.LOG_MEASUREMENTS,
+  ],
+  [CaregiverPermission.LOG_ACTIVITIES]: [CaregiverPermission.VIEW_ACTIVITIES],
+  [CaregiverPermission.MANAGE_ACTIVITY_PLAN]: [
+    CaregiverPermission.VIEW_ACTIVITIES,
+    CaregiverPermission.LOG_ACTIVITIES,
+  ],
+  [CaregiverPermission.LOG_MOOD]: [CaregiverPermission.VIEW_MOOD],
+  [CaregiverPermission.LOG_SYMPTOMS]: [CaregiverPermission.VIEW_SYMPTOMS],
+  [CaregiverPermission.MANAGE_ROUTINES]: [CaregiverPermission.VIEW_ROUTINES],
+};
+
+/**
+ * Legacy permission mapping for backward compatibility.
+ * Maps old-style VIEW_*/EDIT_* permissions to the new granular model.
+ * Conservative: EDIT_* maps to the closest LOG/MANAGE equivalent without
+ * granting more than before.
+ */
+export const LEGACY_PERMISSION_MAP: Record<string, CaregiverPermission[]> = {
+  view_profile: [CaregiverPermission.VIEW_PROFILE],
+  edit_profile: [CaregiverPermission.EDIT_PROFILE],
+
+  view_medications: [CaregiverPermission.VIEW_MEDICATIONS],
+  edit_medications: [
+    CaregiverPermission.LOG_MEDICATIONS,
+    CaregiverPermission.VIEW_MEDICATIONS,
+  ],
+
+  view_measurements: [CaregiverPermission.VIEW_MEASUREMENTS],
+  edit_measurements: [
+    CaregiverPermission.LOG_MEASUREMENTS,
+    CaregiverPermission.VIEW_MEASUREMENTS,
+  ],
+
+  view_activities: [CaregiverPermission.VIEW_ACTIVITIES],
+  edit_activities: [
+    CaregiverPermission.LOG_ACTIVITIES,
+    CaregiverPermission.VIEW_ACTIVITIES,
+  ],
+
+  view_symptoms: [], // default OFF — must be explicitly granted
+  edit_symptoms: [], // default OFF — must be explicitly granted
+
+  view_routines: [CaregiverPermission.VIEW_ROUTINES],
+  edit_routines: [CaregiverPermission.MANAGE_ROUTINES],
+
+  manage_reminders: [CaregiverPermission.MANAGE_REMINDERS],
+  manage_caregivers: [CaregiverPermission.MANAGE_CAREGIVERS],
+};
 
 /** Normalize legacy casing without accepting unknown permission names. */
 export function normalizeCaregiverPermission(
@@ -41,4 +196,45 @@ export function normalizeCaregiverPermissionInput(value: unknown): unknown {
   return permissions.map((permission) => {
     return normalizeCaregiverPermission(permission) ?? permission;
   });
+}
+
+/**
+ * Expand legacy permissions into the new granular model.
+ * Conservative: does NOT grant default-off permissions unless explicitly
+ * present in the legacy set.
+ */
+export function expandLegacyPermissions(
+  legacyPermissions: readonly string[],
+): CaregiverPermission[] {
+  const expanded = new Set<CaregiverPermission>();
+
+  for (const legacy of legacyPermissions) {
+    const mapped = LEGACY_PERMISSION_MAP[legacy.trim().toLowerCase()];
+    if (mapped) {
+      for (const p of mapped) {
+        expanded.add(p);
+      }
+    }
+  }
+
+  return [...expanded];
+}
+
+/**
+ * Check if a permission is in the default-off set (requires explicit grant).
+ */
+export function isDefaultOffPermission(
+  permission: CaregiverPermission,
+): boolean {
+  return DEFAULT_OFF_PERMISSIONS.includes(permission);
+}
+
+/**
+ * Get the implied view permissions for a given permission (for authorization
+ * fallback when a caller requests VIEW but holds MANAGE).
+ */
+export function impliedViewPermissions(
+  permission: CaregiverPermission,
+): CaregiverPermission[] {
+  return PERMISSION_IMPLIES_VIEW[permission] ?? [];
 }

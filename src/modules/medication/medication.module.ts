@@ -49,9 +49,11 @@ import { MedicationIndication } from '../../entities/medication/medication-indic
 import { ReminderCoreModule } from '../reminder-core/reminder-core.module';
 import { UserProfileModule } from '../userProfile/userProfile.module';
 import { MedicationAdherenceModule } from '../medication-adherence/medicationAdherence.module';
+import { AuditModule } from '../audit/audit.module';
 
 @Module({
   imports: [
+    AuditModule,
     TypeOrmModule.forFeature([
       Medication,
       MedicationCategory,

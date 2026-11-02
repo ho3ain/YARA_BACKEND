@@ -88,6 +88,16 @@ export class AuthorizationPolicyService {
       return { allowed: false, reasonCode: 'NO_ACTIVE_CONNECTION' };
     }
 
+    // G-01/G-06: Check relationship is truly active (not revoked, not expired)
+    if (!connection.isActive()) {
+      const reason = connection.revoked_at
+        ? 'CONNECTION_REVOKED'
+        : connection.expires_at && connection.expires_at < new Date()
+          ? 'CONNECTION_EXPIRED'
+          : 'CONNECTION_INACTIVE';
+      return { allowed: false, reasonCode: reason };
+    }
+
     if (
       params.requiredPermission &&
       !connection.permissions.includes(params.requiredPermission)
@@ -152,5 +162,13 @@ export class AuthorizationPolicyService {
           { ...base, requester_person_id: targetPatientId },
         ];
     return this.connections.findOne({ where });
+  }
+
+  /**
+   * Returns true if a connection row represents a currently active relationship.
+   * Checks status, revoked_at, and expires_at (relationship expiration).
+   */
+  private isConnectionActive(conn: Connection): boolean {
+    return conn.isActive();
   }
 }

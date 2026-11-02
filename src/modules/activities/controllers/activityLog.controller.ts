@@ -30,7 +30,7 @@ export class ActivityLogController {
     const patient = await this.access.resolvePatientForActor(
       actor,
       dto.patient_id,
-      CaregiverPermission.EDIT_ACTIVITIES,
+      CaregiverPermission.LOG_ACTIVITIES,
     );
     return this.logs.logActivity(actor, patient, dto, idempotencyKey);
   }

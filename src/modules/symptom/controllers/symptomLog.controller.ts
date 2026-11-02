@@ -71,7 +71,7 @@ export class SymptomLogController {
     const patient = await this.patientAccess.resolvePatientForActor(
       actor,
       requestedPatientId,
-      CaregiverPermission.EDIT_SYMPTOMS,
+      CaregiverPermission.LOG_SYMPTOMS,
     );
     return this.logService.createLog(
       actor,

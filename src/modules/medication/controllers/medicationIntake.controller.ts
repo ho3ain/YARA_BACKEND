@@ -58,8 +58,8 @@ export class MedicationIntakeController {
     const patientId = await this.patientAccess.resolvePatientIdForActor(
       actor,
       context.patient_id,
-      CaregiverPermission.EDIT_MEDICATIONS,
+      CaregiverPermission.LOG_MEDICATIONS,
     );
-    return this.service.recordIntake(patientId, dto);
+    return this.service.recordIntake(patientId, actor.user_id, dto);
   }
 }

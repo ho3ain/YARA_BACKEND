@@ -81,7 +81,7 @@ export class MedicationPlanController {
     const patientId = await this.resolvePatientId(
       actor,
       context,
-      CaregiverPermission.EDIT_MEDICATIONS,
+      CaregiverPermission.MANAGE_MEDICATION_PLAN,
     );
     return { timezone: await this.previewService.resolveTimezone(patientId) };
   }
@@ -113,7 +113,7 @@ export class MedicationPlanController {
       await this.resolvePatientId(
         actor,
         context,
-        CaregiverPermission.EDIT_MEDICATIONS,
+        CaregiverPermission.MANAGE_MEDICATION_PLAN,
       ),
       dto,
     );
@@ -131,7 +131,7 @@ export class MedicationPlanController {
       await this.resolvePatientId(
         actor,
         context,
-        CaregiverPermission.EDIT_MEDICATIONS,
+        CaregiverPermission.MANAGE_MEDICATION_PLAN,
       ),
       planId,
       dto,
@@ -149,7 +149,7 @@ export class MedicationPlanController {
       await this.resolvePatientId(
         actor,
         context,
-        CaregiverPermission.EDIT_MEDICATIONS,
+        CaregiverPermission.MANAGE_MEDICATION_PLAN,
       ),
       planId,
     );

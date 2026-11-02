@@ -5,13 +5,17 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
-import { PatientCaregiver } from '../../../entities/user-profiles/patient-caregiver.entity';
+import { Connection } from '../../../modules/connection/entities/connection.entity';
+import { ConnectionStatus } from '../../../modules/connection/enums/connection-status.enum';
+import { ConnectionType } from '../../../modules/connection/enums/connection-type.enum';
 import { Patient } from '../../../entities/user-profiles/patient.entity';
 import { Caregiver } from '../../../entities/user-profiles/caregiver.entity';
+import { PatientCaregiver } from '../../../entities/user-profiles/patient-caregiver.entity';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import {
   CaregiverPermission,
   normalizeCaregiverPermission,
+  impliedViewPermissions,
 } from '../enums/caregiver-permission.enum';
 import { UserRole } from '../../auth/enums/user-role.enum';
 import {
@@ -20,11 +24,25 @@ import {
 } from '../../authorization/services/authorization-policy.service';
 import { HealthAccessLevel } from '../../authorization/health-access-level';
 
+/**
+ * PatientAccessService — resolves the Health Subject (patient) for an
+ * authenticated Actor and enforces caregiver/relationship authorization.
+ *
+ * Source of Truth: `Connection` (connection_type = 'caregiver').
+ * Legacy `PatientCaregiver` is used as fallback for V1.0.0-frozen clients.
+ *
+ * Actor/Subject:
+ *   - Actor = authenticated user making the request
+ *   • Subject = patient whose data is being accessed (resolved via
+ *     patient_id or self-patient)
+ */
 @Injectable()
 export class PatientAccessService {
   constructor(
+    @InjectRepository(Connection)
+    private readonly connectionRepo: Repository<Connection>,
     @InjectRepository(PatientCaregiver)
-    private readonly relationRepo: Repository<PatientCaregiver>,
+    private readonly legacyRelationRepo: Repository<PatientCaregiver>,
     @InjectRepository(Patient)
     private readonly patientRepo: Repository<Patient>,
     @InjectRepository(Caregiver)
@@ -32,10 +50,19 @@ export class PatientAccessService {
     private readonly healthPolicy: AuthorizationPolicyService,
   ) {}
 
+  /* ═════════════════════════════════════════════════════════════════════
+   * Resolve patient for actor — the central Actor→Subject boundary
+   * ═════════════════════════════════════════════════════════════════════ */
+
   /**
    * Resolves the Patient/Health Subject independently from the authenticated
    * actor. Without an explicit patient ID, the actor's linked self Patient is
    * selected. A different Patient requires an active caregiver relationship.
+   *
+   * @param actor — the authenticated user (Actor)
+   * @param requestedPatientId — optional explicit patient ID (Subject)
+   * @param requiredPermission — optional caregiver permission to check
+   * @param health — optional health view request (for L2+ sensitive access)
    */
   async resolvePatientForActor(
     actor: AuthenticatedUser,
@@ -48,10 +75,6 @@ export class PatientAccessService {
         where: { user_id: actor.user_id },
       });
       if (!selfPatient) {
-        // A distinct, stable code lets clients distinguish this recoverable
-        // onboarding precondition from a deleted/foreign resource while
-        // preserving the established 404 status. Explicit-patient lookups
-        // below intentionally keep the generic NOT_FOUND response.
         throw new NotFoundException({
           error_code: 'PATIENT_PROFILE_REQUIRED',
           message: 'Self patient profile not found',
@@ -67,11 +90,7 @@ export class PatientAccessService {
 
     if (patient.user_id === actor.user_id) return patient;
 
-    // OPS-015 — the doctor branch: roles let a doctor into this surface,
-    // the RELATIONSHIP decides what is visible. The decision (and its view
-    // audit) lives in the one AuthorizationPolicyService — there is no
-    // "see everything" fallback for any role. Patient/caregiver behaviour
-    // below is untouched (backward compatible).
+    // OPS-015 — doctor branch: roles grant entry surface, relationship decides visibility.
     if (actor.role === UserRole.DOCTOR) {
       await this.healthPolicy.requireView({
         actor,
@@ -84,6 +103,7 @@ export class PatientAccessService {
       return patient;
     }
 
+    // Caregiver (or any non-doctor, non-self actor) accessing another patient
     const caregiver = await this.caregiverRepo.findOne({
       where: { user_id: actor.user_id },
     });
@@ -97,7 +117,7 @@ export class PatientAccessService {
     );
 
     if (requiredPermission) {
-      this.assertPermission(relationship, requiredPermission);
+      await this.assertPermission(relationship, requiredPermission);
     }
 
     return patient;
@@ -118,17 +138,34 @@ export class PatientAccessService {
     return patient.patient_id;
   }
 
+  /* ═════════════════════════════════════════════════════════════════════
+   * Permission assertion on a caregiver→patient relationship
+   * ═════════════════════════════════════════════════════════════════════ */
+
   private assertPermission(
-    relationship: PatientCaregiver,
+    relationship: { permissions: string[] | null },
     permission: CaregiverPermission,
   ): void {
-    const permissions = (relationship.permissions ?? [])
+    const held = (relationship.permissions ?? [])
       .map(normalizeCaregiverPermission)
       .filter((value): value is CaregiverPermission => value !== null);
 
-    if (!permissions.includes(permission)) {
-      throw new ForbiddenException(`Missing permission: ${permission}`);
+    // Direct match
+    if (held.includes(permission)) return;
+
+    // Implied: MANAGE implies LOG implies VIEW
+    const implied = impliedViewPermissions(permission);
+    for (const p of implied) {
+      if (held.includes(p)) {
+        // Check if any held permission implies this one
+        for (const heldPerm of held) {
+          const heldImplies = impliedViewPermissions(heldPerm);
+          if (heldImplies.includes(permission)) return;
+        }
+      }
     }
+
+    throw new ForbiddenException(`Missing permission: ${permission}`);
   }
 
   async ensureCaregiverPermission(
@@ -136,14 +173,7 @@ export class PatientAccessService {
     caregiver_id: string,
     permission: CaregiverPermission,
   ) {
-    const relation = await this.relationRepo.findOne({
-      where: {
-        patient_id,
-        caregiver_id,
-        deleted_at: IsNull(),
-      },
-    });
-
+    const relation = await this.getActiveRelationship(patient_id, caregiver_id);
     if (!relation) {
       throw new ForbiddenException('Caregiver does not have access');
     }
@@ -153,18 +183,47 @@ export class PatientAccessService {
   }
 
   async ensureCaregiverLinked(patient_id: string, caregiver_id: string) {
-    const relation = await this.relationRepo.findOne({
+    const relation = await this.getActiveRelationship(patient_id, caregiver_id);
+    if (!relation) {
+      throw new ForbiddenException('Caregiver not linked to patient');
+    }
+    return relation;
+  }
+
+  /* ═════════════════════════════════════════════════════════════════════
+   * Active relationship resolution — Connection Source of Truth
+   * ═════════════════════════════════════════════════════════════════════ */
+
+  private async getActiveRelationship(
+    patient_id: string,
+    caregiver_id: string,
+  ): Promise<{ permissions: string[] | null } | null> {
+    // Primary: Connection system
+    const conn = await this.connectionRepo.findOne({
+      where: {
+        requester_person_id: patient_id,
+        acceptor_person_id: caregiver_id,
+        connection_type: ConnectionType.CAREGIVER,
+        status: ConnectionStatus.ACTIVE,
+      },
+    });
+
+    if (conn && conn.isActive()) {
+      return { permissions: conn.permissions };
+    }
+
+    // Fallback: legacy PatientCaregiver (V1 frozen clients)
+    const legacy = await this.legacyRelationRepo.findOne({
       where: {
         patient_id,
         caregiver_id,
         deleted_at: IsNull(),
       },
     });
-
-    if (!relation) {
-      throw new ForbiddenException('Caregiver not linked to patient');
+    if (legacy) {
+      return { permissions: legacy.permissions };
     }
 
-    return relation;
+    return null;
   }
 }

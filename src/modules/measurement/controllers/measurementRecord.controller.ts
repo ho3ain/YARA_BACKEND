@@ -51,7 +51,7 @@ export class MeasurementRecordController {
     const patient = await this.patientAccess.resolvePatientForActor(
       actor,
       dto.patient_id ?? query.patient_id,
-      CaregiverPermission.EDIT_MEASUREMENTS,
+      CaregiverPermission.LOG_MEASUREMENTS,
     );
     return this.service.create(actor.user_id, patient, dto, idempotencyKey);
   }

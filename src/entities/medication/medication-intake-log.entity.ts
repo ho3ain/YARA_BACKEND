@@ -7,6 +7,7 @@ import {
   ManyToOne,
   PrimaryColumn,
 } from 'typeorm';
+import { User } from '../../auth/user.entity';
 import { MedicationIntakeStatus } from '../../modules/medication/utils/medicationIntakeStatus.enum';
 import { MedicationPlan } from './medication-plan.entity';
 import { PatientMedication } from './patient-medication.entity';
@@ -14,12 +15,16 @@ import { PatientMedication } from './patient-medication.entity';
 /**
  * Operational source of truth for recorded medication actions.
  * Adherence is a rebuildable projection and must not replace this log.
+ *
+ * G-02: `recorded_by_user_id` distinguishes self-logged (Patient) from
+ * caregiver-logged intake. Always populated from the authenticated actor.
  */
 @Entity({ schema: 'medication', name: 'medication_intake_logs' })
 @Index(['patient_medication_id'])
 @Index(['medication_plan_id'])
 @Index(['taken_at'])
 @Index(['expected_at'])
+@Index(['recorded_by_user_id'])
 @Index(
   'UQ_medication_intake_patient_expected',
   ['patient_medication_id', 'expected_at'],
@@ -34,6 +39,13 @@ export class MedicationIntakeLog {
 
   @Column({ type: 'uuid', nullable: true, name: 'medication_plan_id' })
   medication_plan_id: string | null;
+
+  /**
+   * G-02: Authenticated user who recorded this intake.
+   * Nullable for legacy backfill; new writes always set this.
+   */
+  @Column({ type: 'uuid', nullable: true, name: 'recorded_by_user_id' })
+  recorded_by_user_id: string | null;
 
   /** Actual intake time; null for operational MISSED/SKIPPED actions. */
   @Column({ type: 'timestamptz', name: 'taken_at', nullable: true })
@@ -73,4 +85,8 @@ export class MedicationIntakeLog {
   @ManyToOne(() => MedicationPlan, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'medication_plan_id' })
   medication_plan: MedicationPlan | null;
+
+  @ManyToOne(() => User, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'recorded_by_user_id' })
+  recorded_by: User | null;
 }
