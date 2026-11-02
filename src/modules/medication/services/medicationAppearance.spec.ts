@@ -8,6 +8,10 @@ import { Medication } from '../../../entities/medication/medication.entity';
 import { MedicationAdherenceAnalyticsService } from '../../medication-adherence/services/medicationAdherenceAnalytics.service';
 import { DrugInteractionService } from './drugInteraction.service';
 import { PatientMedicationService } from './patientMedication.service';
+import {
+  MEDICATION_APPEARANCE_COLORS,
+  MEDICATION_APPEARANCE_ICONS,
+} from '../contracts/medication-appearance.contract';
 
 describe('patient medication appearance', () => {
   it('validates stable tokens on create/update and permits null to reset', async () => {
@@ -36,6 +40,45 @@ describe('patient medication appearance', () => {
       condition_state: 'PREFER_NOT_TO_SAY',
     });
     expect(await validate(create)).toHaveLength(0);
+  });
+
+  it('accepts every stable old and new choice on both create and update', async () => {
+    expect(MEDICATION_APPEARANCE_ICONS).toHaveLength(63);
+    expect(MEDICATION_APPEARANCE_COLORS).toHaveLength(28);
+    expect(new Set(MEDICATION_APPEARANCE_ICONS).size).toBe(63);
+    expect(new Set(MEDICATION_APPEARANCE_COLORS).size).toBe(28);
+    for (const token of MEDICATION_APPEARANCE_ICONS) {
+      expect(token.length).toBeLessThanOrEqual(32);
+      expect(
+        await validate(
+          Object.assign(new UpdatePatientMedicationDto(), {
+            appearance_icon: token,
+          }),
+        ),
+      ).toHaveLength(0);
+      const create = Object.assign(new CreatePatientMedicationDto(), {
+        custom_name: 'test',
+        condition_state: 'PREFER_NOT_TO_SAY',
+        appearance_icon: token,
+      });
+      expect(await validate(create)).toHaveLength(0);
+    }
+    for (const token of MEDICATION_APPEARANCE_COLORS) {
+      expect(token.length).toBeLessThanOrEqual(32);
+      expect(
+        await validate(
+          Object.assign(new UpdatePatientMedicationDto(), {
+            appearance_color: token,
+          }),
+        ),
+      ).toHaveLength(0);
+      const create = Object.assign(new CreatePatientMedicationDto(), {
+        custom_name: 'test',
+        condition_state: 'PREFER_NOT_TO_SAY',
+        appearance_color: token,
+      });
+      expect(await validate(create)).toHaveLength(0);
+    }
   });
 
   it('stores and clears both preferences without changing medication ownership', async () => {

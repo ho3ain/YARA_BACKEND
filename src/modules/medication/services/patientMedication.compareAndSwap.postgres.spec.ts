@@ -6,6 +6,8 @@ import { Medication } from '../../../entities/medication/medication.entity';
 import { PatientMedicationService } from './patientMedication.service';
 import { DrugInteractionService } from './drugInteraction.service';
 import { MedicationAdherenceAnalyticsService } from '../../medication-adherence/services/medicationAdherenceAnalytics.service';
+import { AddMedicationAppearance1799000000000 } from '../../../migrations/1799000000000-AddMedicationAppearance';
+import { ExpandMedicationAppearanceChoices1799100000000 } from '../../../migrations/1799100000000-ExpandMedicationAppearanceChoices';
 
 const database = process.env.YARA_APPEARANCE_TEST_DB;
 const describeDb =
@@ -64,12 +66,52 @@ describeDb('patient medication atomic version guard (PostgreSQL)', () => {
       intake_advice text, appearance_icon varchar, appearance_color varchar,
       critical_reminder_enabled boolean NOT NULL, updated_at timestamptz NOT NULL
     )`);
+    const runner = db.createQueryRunner();
+    await new AddMedicationAppearance1799000000000().up(runner);
+    await new ExpandMedicationAppearanceChoices1799100000000().up(runner);
+    await runner.release();
   });
   afterAll(async () => {
     if (db.isInitialized) {
       if (createdSchema) await db.query('DROP SCHEMA medication CASCADE');
       await db.destroy();
     }
+  });
+
+  it('persists a new shape and explicit no-color through the real versioned service and a fresh read', async () => {
+    const id = '00000000-0000-4000-8000-000000000013';
+    await db.query(
+      `INSERT INTO medication.patient_medications
+      (patient_medication_id, patient_id, condition_state, is_active, critical_reminder_enabled, updated_at)
+      VALUES ($1,$2,'PREFER_NOT_TO_SAY',true,false,'2026-09-01T00:00:00.000Z')`,
+      [id, PATIENT],
+    );
+    const repo = db.getRepository(PatientMedication);
+    const adapter = {
+      findOne: async () =>
+        repo.findOneBy({ patient_medication_id: id, patient_id: PATIENT }),
+      createQueryBuilder: () => repo.createQueryBuilder(),
+    } as unknown as Repository<PatientMedication>;
+    const service = new PatientMedicationService(
+      adapter,
+      {} as Repository<Medication>,
+      {} as DrugInteractionService,
+      {} as MedicationAdherenceAnalyticsService,
+    );
+    await service.updatePatientMedication(PATIENT, id, {
+      appearance_icon: 'tablet_heart',
+      appearance_color: 'no_color',
+      expected_updated_at: '2026-09-01T00:00:00.000Z',
+    });
+    // A new read models the response used by a second installation.
+    const fetched = await repo.findOneByOrFail({
+      patient_medication_id: id,
+      patient_id: PATIENT,
+    });
+    expect(fetched).toMatchObject({
+      appearance_icon: 'tablet_heart',
+      appearance_color: 'no_color',
+    });
   });
 
   it('allows exactly one of two simultaneous writes with the same millisecond token', async () => {

@@ -14,15 +14,23 @@ import { Patient } from '../user-profiles/patient.entity';
 import { Medication } from './medication.entity';
 
 import { MedicalCondition } from './medical-condition.entity';
+import {
+  MEDICATION_APPEARANCE_COLORS,
+  MEDICATION_APPEARANCE_ICONS,
+} from '../../modules/medication/contracts/medication-appearance.contract';
+
+// Values are source-controlled tokens (not arbitrary user input).
+const sqlTokens = (values: readonly string[]) =>
+  values.map((value) => `'${value}'`).join(', ');
 
 @Entity({ schema: 'medication', name: 'patient_medications' })
 @Check(
   'CHK_medication_appearance_icon',
-  `"appearance_icon" IS NULL OR "appearance_icon" IN ('Pill', 'Syringe', 'TubeLotion', 'Droplet', 'SprayCan', 'FlaskConical', 'Package')`,
+  `"appearance_icon" IS NULL OR "appearance_icon" IN (${sqlTokens(MEDICATION_APPEARANCE_ICONS)})`,
 )
 @Check(
   'CHK_medication_appearance_color',
-  `"appearance_color" IS NULL OR "appearance_color" IN ('mint', 'sky', 'peach', 'lavender', 'sand', 'face')`,
+  `"appearance_color" IS NULL OR "appearance_color" IN (${sqlTokens(MEDICATION_APPEARANCE_COLORS)})`,
 )
 @Index(['patient_id'])
 @Index(['medication_id'])
