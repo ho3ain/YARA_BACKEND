@@ -1,4 +1,4 @@
-import { ArrayMinSize, IsArray, IsEnum, IsIn, IsString } from 'class-validator';
+import { ArrayMinSize, IsArray, IsEnum, IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 import {
   ConnectionTargetType,
   ConnectionType,
@@ -26,4 +26,15 @@ export class CreateConnectionRequestDto {
   @ArrayMinSize(1, { message: 'At least one permission is required' })
   @IsString({ each: true })
   requested_permissions!: string[];
+
+  /**
+   * Optional relationship validity in days (1..365). When present, the
+   * Connection created on acceptance gets `expires_at = accepted_at +
+   * duration_days`; when absent the relationship does not expire.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(365)
+  duration_days?: number;
 }

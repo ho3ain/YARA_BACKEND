@@ -5806,6 +5806,51 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /connections/{id}/activity:
+    get:
+      tags: [connection]
+      summary: Relationship activity history (lifecycle events; parties only)
+      description: >-
+        Spec 10.1 — paginated connection lifecycle events (invite, accept,
+        permission changes, revocation, consent withdrawal) from the
+        connection audit log. Visible only to a party of the relationship;
+        metadata is whitelisted to non-sensitive keys (no codes, no PHI).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Activity page
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        event: { type: string }
+                        actor_account_id: { type: string, format: uuid }
+                        timestamp: { type: string, format: date-time }
+                        metadata:
+                          type: object
+                          nullable: true
+                          additionalProperties: true
+                  page: { type: integer }
+                  limit: { type: integer }
+                  total: { type: integer }
+                  total_pages: { type: integer }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /connections/{id}/permissions:
     patch:
       tags: [connection]
@@ -10830,6 +10875,15 @@ components:
             CONNECTION_PERMISSION_NOT_ALLOWED — the pharmacy workspace is not
             a CRM and never receives identity permissions).
           items: { type: string }
+        duration_days:
+          type: integer
+          minimum: 1
+          maximum: 365
+          description: >-
+            Optional relationship validity in days (spec 10.3). On
+            acceptance the Connection's expires_at is set to
+            accepted_at + duration_days; omit for a non-expiring
+            relationship.
 
     ConnectionRequestResponse:
       type: object

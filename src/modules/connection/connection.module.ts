@@ -10,6 +10,7 @@ import { ConnectionAuditService } from './services/connectionAudit.service';
 import { ConnectionCodeService } from './services/connectionCode.service';
 import { ConnectionRequestService } from './services/connectionRequest.service';
 import { ConnectionService } from './services/connection.service';
+import { NotificationModule } from '../notification/notification.module';
 import { ConnectionController } from './controllers/connection.controller';
 import { ConnectionRequestController } from './controllers/connectionRequest.controller';
 import { AuthModule } from '../auth/auth.module';
@@ -49,6 +50,9 @@ import { PharmacyConnectionQueryModule } from './pharmacy-connection-query.modul
     // to gate + anchor PHARMACY connection accepts. PrescriptionModule does
     // NOT import ConnectionModule, so this is acyclic.
     PrescriptionModule,
+    // Spec §10.2 lifecycle notifications (in-app; acyclic — NotificationModule
+    // does not import ConnectionModule).
+    NotificationModule,
     // Phase-2: the dependency-free read layer used for the patient_id bridge
     // in the pharmacy connections projection (no cycle — it imports nothing).
     PharmacyConnectionQueryModule,

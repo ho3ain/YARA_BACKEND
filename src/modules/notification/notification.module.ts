@@ -10,6 +10,7 @@ import { NotificationPreferencesController } from './controllers/notificationPre
 // Core Services
 import { NotificationPreferencesService } from './services/notificationPreferences.service';
 import { NotificationCreatorService } from './services/notificationCreator.service';
+import { CareCircleLifecycleNotifier } from './services/care-circle-lifecycle-notifier.service';
 import { NotificationChannelStatusService } from './services/notificationChannelStatus.service';
 import { NotificationQueryService } from './services/notificationQuery.service';
 import { NotificationStatusService } from './services/notificationStatus.service';
@@ -91,6 +92,7 @@ import { NOTIFICATION_QUEUE } from './queues/notification.queue';
     NotificationAuthorizationService,
     NotificationPreferencesService,
     NotificationCreatorService,
+    CareCircleLifecycleNotifier,
     NotificationChannelStatusService,
     NotificationQueryService,
     NotificationStatusService,
@@ -120,6 +122,7 @@ import { NOTIFICATION_QUEUE } from './queues/notification.queue';
 
   exports: [
     NotificationCreatorService,
+    CareCircleLifecycleNotifier,
     NotificationChannelStatusService,
     NotificationDispatcherService,
     NotificationAuthorizationService,

@@ -75,6 +75,10 @@ export class ConnectionRequest {
   @Column('timestamptz', { name: 'consumed_at', nullable: true })
   consumed_at!: Date | null;
 
+  /** Optional relationship validity requested at invite time (days). */
+  @Column('int', { name: 'relationship_duration_days', nullable: true })
+  relationship_duration_days!: number | null;
+
   @Column('varchar', { length: 20, default: 'pending' })
   status!: ConnectionRequestStatus;
 

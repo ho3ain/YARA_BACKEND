@@ -73,6 +73,7 @@ export class ConnectionRequestController {
       dto.connection_type,
       dto.target_type,
       dto.requested_permissions,
+      dto.duration_days,
     );
   }
 

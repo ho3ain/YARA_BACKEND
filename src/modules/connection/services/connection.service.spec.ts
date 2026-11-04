@@ -93,6 +93,7 @@ function buildService(opts: {
     auditService as never,
     dataSource as never,
     connectionQuery as never,
+    { notify: jest.fn(() => Promise.resolve()) } as never,
   );
 
   return {

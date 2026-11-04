@@ -31,6 +31,7 @@ import { PatientAccessService } from '../../userProfile/services/patientAccess.s
 import { CaregiverPermission } from '../../userProfile/enums/caregiver-permission.enum';
 import { AuditService } from '../../audit/services/audit.service';
 import { EncryptionService } from '../../security/services/encryption.service';
+import { CareCircleLifecycleNotifier } from '../../notification/services/care-circle-lifecycle-notifier.service';
 import { createHash } from 'crypto';
 
 type SerializedTaskResponse = Omit<
@@ -115,6 +116,7 @@ export class CareTaskService {
     private readonly patientAccess: PatientAccessService,
     private readonly audit: AuditService,
     private readonly encryption: EncryptionService,
+    private readonly notifier: CareCircleLifecycleNotifier,
   ) {}
 
   /** Retry only transactions PostgreSQL has rolled back for serialization or
@@ -705,6 +707,17 @@ export class CareTaskService {
           return this.toResponse(saved);
         },
       );
+    }).then(async (response) => {
+      if (response.assigned_to_user_id !== actor.user_id) {
+        await this.notifier.notify({
+          userId: response.assigned_to_user_id,
+          event: 'care_task.assigned',
+          subject: 'وظیفهٔ مراقبتی جدید',
+          body: 'یک وظیفهٔ مراقبتی به شما محول شد.',
+          entityId: response.id ?? taskId,
+        });
+      }
+      return response;
     });
   }
 
@@ -790,6 +803,17 @@ export class CareTaskService {
           return this.toResponse(saved);
         },
       );
+    }).then(async (response) => {
+      if (response.created_by_user_id !== actor.user_id) {
+        await this.notifier.notify({
+          userId: response.created_by_user_id,
+          event: 'care_task.completed',
+          subject: 'وظیفهٔ مراقبتی انجام شد',
+          body: 'یک وظیفهٔ مراقبتی که ساخته بودید انجام شد.',
+          entityId: response.id ?? taskId,
+        });
+      }
+      return response;
     });
   }
 
@@ -852,6 +876,21 @@ export class CareTaskService {
           return this.toResponse(saved);
         },
       );
+    }).then(async (response) => {
+      const otherParty =
+        actor.user_id === response.created_by_user_id
+          ? response.assigned_to_user_id
+          : response.created_by_user_id;
+      if (otherParty !== actor.user_id) {
+        await this.notifier.notify({
+          userId: otherParty,
+          event: 'care_task.cancelled',
+          subject: 'وظیفهٔ مراقبتی لغو شد',
+          body: 'یک وظیفهٔ مراقبتی لغو شد.',
+          entityId: response.id ?? taskId,
+        });
+      }
+      return response;
     });
   }
 
@@ -938,6 +977,17 @@ export class CareTaskService {
           return this.toResponse(saved);
         },
       );
+    }).then(async (response) => {
+      if (response.created_by_user_id !== actor.user_id) {
+        await this.notifier.notify({
+          userId: response.created_by_user_id,
+          event: 'care_task.confirmed',
+          subject: 'وظیفهٔ مراقبتی تأیید شد',
+          body: 'بیمار انجام یک وظیفهٔ مراقبتی را تأیید کرد.',
+          entityId: response.id ?? taskId,
+        });
+      }
+      return response;
     });
   }
 

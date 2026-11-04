@@ -78,6 +78,34 @@ export class ConnectionController {
   }
 
   /**
+   * Relationship activity history (spec §10.1) — lifecycle events of this
+   * connection, visible only to a party of the relationship.
+   */
+  @Get(':id/activity')
+  async getActivity(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('page') page: string | undefined,
+    @Query('limit') limit: string | undefined,
+    @AuthUser() user: AuthenticatedUser,
+  ) {
+    const result = await this.connectionService.getActivity(
+      id,
+      await this.actorIdentity(user, id),
+      {
+        page: page ? Number(page) : undefined,
+        limit: limit ? Number(limit) : undefined,
+      },
+    );
+    return {
+      items: result.items,
+      page: result.page,
+      limit: result.limit,
+      total: result.total,
+      total_pages: Math.ceil(result.total / result.limit),
+    };
+  }
+
+  /**
    * Get a single connection.
    */
   @Get(':id')

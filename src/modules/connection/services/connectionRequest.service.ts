@@ -18,6 +18,7 @@ import {
   PHARMACY_CONNECTION_PERMISSIONS,
 } from '../enums/connection-type.enum';
 import { ConnectionAuditService } from './connectionAudit.service';
+import { CareCircleLifecycleNotifier } from '../../notification/services/care-circle-lifecycle-notifier.service';
 import { ConnectionCodeService } from './connectionCode.service';
 import { assertConnectionPermissions } from '../connection-permissions.policy';
 
@@ -90,6 +91,7 @@ export class ConnectionRequestService {
     private readonly dataSource: DataSource,
     private readonly codeService: ConnectionCodeService,
     private readonly auditService: ConnectionAuditService,
+    private readonly notifier: CareCircleLifecycleNotifier,
     configService: ConfigService,
   ) {
     this.TTL_MINUTES = Number(
@@ -109,6 +111,7 @@ export class ConnectionRequestService {
     connectionType: ConnectionType,
     targetType: ConnectionTargetType,
     requestedPermissions: string[],
+    durationDays?: number | null,
   ): Promise<CreatedConnectionRequest> {
     assertConnectionPermissions(connectionType, requestedPermissions);
 
@@ -139,6 +142,7 @@ export class ConnectionRequestService {
       connection_type: connectionType,
       target_type: targetType,
       requested_permissions: requestedPermissions,
+      relationship_duration_days: durationDays ?? null,
       code_hash: codeHash,
       qr_ref_hash: qrRefHash,
       expires_at: expiresAt,
@@ -350,6 +354,16 @@ export class ConnectionRequestService {
     await this.auditService.record('CONNECTION_REJECTED', actorAccountId, {
       connectionRequestId: requestId,
     });
+    // Spec §10.2: tell the requester the invitation was declined (no PHI).
+    if (request.requester_account_id !== actorAccountId) {
+      await this.notifier.notify({
+        userId: request.requester_account_id,
+        event: 'connection.rejected',
+        subject: 'دعوت همراهی رد شد',
+        body: 'دعوت همراهی شما توسط گیرنده رد شد.',
+        entityId: requestId,
+      });
+    }
   }
 
   async revoke(requestId: string, actorAccountId: string): Promise<void> {

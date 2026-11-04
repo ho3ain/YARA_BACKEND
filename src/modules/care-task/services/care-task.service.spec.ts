@@ -5,6 +5,7 @@ import { UserRole } from '../../auth/enums/user-role.enum';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { CareTaskService } from './care-task.service';
+import { CareCircleLifecycleNotifier } from '../../notification/services/care-circle-lifecycle-notifier.service';
 import { CareTask } from '../entities/care-task.entity';
 import {
   CareTaskStatus,
@@ -40,6 +41,10 @@ describe('CareTaskService', () => {
         {
           provide: EncryptionService,
           useValue: { encrypt: jest.fn(), decrypt: jest.fn() },
+        },
+        {
+          provide: CareCircleLifecycleNotifier,
+          useValue: { notify: jest.fn(() => Promise.resolve()) },
         },
         {
           provide: getRepositoryToken(CareTask),

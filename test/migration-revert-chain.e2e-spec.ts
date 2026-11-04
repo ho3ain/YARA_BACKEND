@@ -15,7 +15,7 @@ import dataSource from '../src/data-source';
  * order end-to-end on an empty database:
  *
  *   1. the whole chain runs;
- *   2. the six newest migrations revert one by one, in that exact order,
+ *   2. the newest migrations revert one by one, in that exact order,
  *      and the consent table disappears only after every policy that
  *      references it is gone;
  *   3. the chain re-runs to the head and every RLS policy is back.
@@ -69,7 +69,7 @@ describeDb('MIG-01 migration revert chain (empty database)', () => {
     await dataSource.runMigrations();
     const atHead = await recorded();
     expect(atHead.length).toBe(EXPECTED_COUNT);
-    expect(atHead[0]).toContain('RlsLeastPrivilegeContexts');
+    expect(atHead[0]).toContain('ConnectionRequestDuration');
 
     const phase2Policies = await dataSource.query<Array<{ n: number }>>(
       `SELECT count(*)::int AS n FROM pg_policies WHERE policyname LIKE '%_caregiver_read_v1'`,
@@ -80,6 +80,7 @@ describeDb('MIG-01 migration revert chain (empty database)', () => {
     // policy that references the consent table must be gone before the
     // consent migration's `down` drops it.
     const expectedOrder = [
+      'ConnectionRequestDuration',
       'RlsLeastPrivilegeContexts',
       'PatientRecordRlsPhase2',
       'PatientMedicationRls',

@@ -59,6 +59,7 @@ function buildService() {
     dataSource as never,
     codeService as never,
     auditService as never,
+    { notify: jest.fn(() => Promise.resolve()) } as never,
     { get: jest.fn().mockReturnValue('10') } as never,
   );
 

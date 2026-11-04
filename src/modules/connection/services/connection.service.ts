@@ -9,11 +9,13 @@ import { Connection } from '../entities/connection.entity';
 import { ConnectionStatus } from '../enums/connection-status.enum';
 import { ConnectionType } from '../enums/connection-type.enum';
 import { ConnectionRequestService } from './connectionRequest.service';
+import { ConnectionAudit } from '../entities/connectionAudit.entity';
 import { ConnectionAuditService } from './connectionAudit.service';
 import { PharmacyConnectionQueryService } from './pharmacyConnectionQuery.service';
 import { derivePatientRef } from '../utils/patient-ref.util';
 import { assertConnectionPermissions } from '../connection-permissions.policy';
 import { RelationshipConsent } from '../../consents/entities/relationship-consent.entity';
+import { CareCircleLifecycleNotifier } from '../../notification/services/care-circle-lifecycle-notifier.service';
 
 export interface CreateConnectionInput {
   requestId: string;
@@ -38,6 +40,7 @@ export class ConnectionService {
     private readonly auditService: ConnectionAuditService,
     private readonly dataSource: DataSource,
     private readonly connectionQuery: PharmacyConnectionQueryService,
+    private readonly notifier: CareCircleLifecycleNotifier,
   ) {}
 
   /**
@@ -45,7 +48,8 @@ export class ConnectionService {
    * Atomic operation: validates request, marks consumed, creates connection.
    */
   async acceptRequest(input: CreateConnectionInput): Promise<Connection> {
-    return this.dataSource.transaction(async (manager) => {
+    let requesterAccountId: string | null = null;
+    const savedConnection = await this.dataSource.transaction(async (manager) => {
       // 1. Mark the request as accepted (locks row)
       const accepted =
         await this.requestService.acceptInTransaction(
@@ -96,6 +100,14 @@ export class ConnectionService {
             : null,
         permissions: accepted.requested_permissions,
         status: ConnectionStatus.ACTIVE,
+        // Invite-time relationship validity (spec §10.3): when the request
+        // carried duration_days, the relationship expires that many days
+        // after acceptance; otherwise it does not expire.
+        expires_at: accepted.relationship_duration_days
+          ? new Date(
+              Date.now() + accepted.relationship_duration_days * 86_400_000,
+            )
+          : null,
         revoked_at: null,
       });
       const saved = await manager.save(connection);
@@ -114,9 +126,22 @@ export class ConnectionService {
         },
         manager,
       );
+      requesterAccountId = accepted.requester_account_id;
 
       return saved;
     });
+    // Spec §10.2: tell the requester their invitation was accepted. The
+    // notification carries no health data and never blocks the accept.
+    if (requesterAccountId && requesterAccountId !== input.acceptorAccountId) {
+      await this.notifier.notify({
+        userId: requesterAccountId,
+        event: 'connection.accepted',
+        subject: 'دعوت همراهی پذیرفته شد',
+        body: 'دعوت همراهی شما پذیرفته شد و رابطهٔ مراقبتی فعال است.',
+        entityId: savedConnection.id,
+      });
+    }
+    return savedConnection;
   }
 
   /**
@@ -187,6 +212,78 @@ export class ConnectionService {
     return connection;
   }
 
+  /**
+   * Spec §10.1 — relationship activity history for a party of the
+   * connection (patient-side owner or the acceptor). Reads the existing
+   * connection_audits rows: request-phase events are included by resolving
+   * the originating request from the CONNECTION_ACCEPTED audit row.
+   * Metadata is whitelisted to non-sensitive keys (no codes, no PHI).
+   */
+  async getActivity(
+    id: string,
+    actor: { accountId: string; personId: string | null },
+    options: { page?: number; limit?: number } = {},
+  ): Promise<{
+    items: Array<{
+      event: string;
+      actor_account_id: string;
+      timestamp: Date;
+      metadata: Record<string, unknown> | null;
+    }>;
+    total: number;
+    page: number;
+    limit: number;
+  }> {
+    await this.getById(id, actor); // party check (403/404 semantics preserved)
+    const page = options.page ?? 1;
+    const limit = Math.min(options.limit ?? 20, 100);
+
+    const auditRepo = this.dataSource.getRepository(ConnectionAudit);
+    const acceptedRow = await auditRepo.findOne({
+      where: { connection_id: id, event: 'CONNECTION_ACCEPTED' },
+    });
+    const requestId = acceptedRow?.connection_request_id ?? null;
+
+    const where = requestId
+      ? [
+          { connection_id: id },
+          { connection_request_id: requestId },
+        ]
+      : [{ connection_id: id }];
+    const [rows, total] = await auditRepo.findAndCount({
+      where,
+      order: { timestamp: 'DESC' },
+      skip: (page - 1) * limit,
+      take: limit,
+    });
+
+    const ALLOWED_METADATA = new Set([
+      'connection_type',
+      'permissions_count',
+      'permissions',
+      'old_permissions',
+      'new_permissions',
+      'target_type',
+    ]);
+    return {
+      items: rows.map((row) => ({
+        event: row.event,
+        actor_account_id: row.actor_account_id,
+        timestamp: row.timestamp,
+        metadata: row.metadata
+          ? Object.fromEntries(
+              Object.entries(row.metadata).filter(([k]) =>
+                ALLOWED_METADATA.has(k),
+              ),
+            )
+          : null,
+      })),
+      total,
+      page,
+      limit,
+    };
+  }
+
   async updatePermissions(
     id: string,
     actorAccountId: string,
@@ -209,6 +306,15 @@ export class ConnectionService {
       await this.auditService.record('CONNECTION_PERMISSIONS_UPDATED', actorAccountId, {
         connectionId: id, metadata: { old_permissions: oldPermissions, new_permissions: saved.permissions },
       }, manager);
+      return saved;
+    }).then(async (saved) => {
+      await this.notifier.notify({
+        userId: saved.acceptor_account_id,
+        event: 'connection.permissions_updated',
+        subject: 'مجوزهای دسترسی شما تغییر کرد',
+        body: 'مجوزهای دسترسی شما در یک رابطهٔ مراقبتی توسط صاحب اطلاعات به‌روزرسانی شد.',
+        entityId: saved.id,
+      });
       return saved;
     });
   }
@@ -246,6 +352,15 @@ export class ConnectionService {
       await this.auditService.record('CONNECTION_REVOKED', actorAccountId, {
         connectionId: id, metadata: { reason: 'owner_revoked' },
       }, manager);
+      return connection;
+    }).then(async (connection) => {
+      await this.notifier.notify({
+        userId: connection.acceptor_account_id,
+        event: 'connection.revoked',
+        subject: 'یک رابطهٔ مراقبتی پایان یافت',
+        body: 'دسترسی شما در یک رابطهٔ مراقبتی توسط صاحب اطلاعات پایان یافت.',
+        entityId: connection.id,
+      });
     });
   }
 
