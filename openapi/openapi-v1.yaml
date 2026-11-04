@@ -5736,6 +5736,113 @@ paths:
         '410':
           $ref: '#/components/responses/Gone'
 
+  /care-handovers:
+    post:
+      tags: [care-handover]
+      summary: Create a care handover (patient or companion with manage_care_tasks)
+      description: >-
+        Structured transfer of care responsibility to another active
+        companion of the same patient. Responsibility moves only when the
+        receiver acknowledges; the patient always sees the record.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [patient_id, to_user_id, summary]
+              properties:
+                patient_id: { type: string, format: uuid }
+                to_user_id: { type: string, format: uuid }
+                summary: { type: string, maxLength: 2000 }
+                open_items: { type: string, maxLength: 2000 }
+      responses:
+        '201':
+          description: Handover created (pending receiver response)
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    get:
+      tags: [care-handover]
+      summary: List handovers for a patient (patient or managing companion)
+      parameters:
+        - name: patient_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Handovers, newest first
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /care-handovers/team:
+    get:
+      tags: [care-handover]
+      summary: Active care team of a patient (handover receiver picker)
+      parameters:
+        - name: patient_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Team members (companion user ids + display names)
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /care-handovers/{id}:
+    get:
+      tags: [care-handover]
+      summary: Get one handover
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Handover
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /care-handovers/{id}/acknowledge:
+    post:
+      tags: [care-handover]
+      summary: Receiver acknowledges — responsibility transfers
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Acknowledged
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /care-handovers/{id}/decline:
+    post:
+      tags: [care-handover]
+      summary: Receiver declines — responsibility stays with the giver
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Declined
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /connections:
     get:
       tags: [connection]
@@ -5801,6 +5908,38 @@ paths:
       responses:
         '200':
           description: Revoked
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /connections/{id}/notification-mute:
+    put:
+      tags: [connection]
+      summary: Mute/unmute this relationship's lifecycle notifications (caller only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [muted]
+              properties:
+                muted: { type: boolean }
+      responses:
+        '200':
+          description: Current mute state for the caller
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  muted: { type: boolean }
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':

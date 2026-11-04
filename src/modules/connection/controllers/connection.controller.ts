@@ -8,6 +8,7 @@ import {
   Param,
   ParseUUIDPipe,
   Patch,
+  Put,
   Query,
   Req,
   UseGuards,
@@ -18,6 +19,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Patient } from '../../../entities/user-profiles/patient.entity';
 import { Connection } from '../entities/connection.entity';
+import { NotificationMuteDto } from '../dto/notification-mute.dto';
 import { ConnectionType } from '../enums/connection-type.enum';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 import { AuthUser } from '../../auth/decorators/user.decorator';
@@ -108,6 +110,24 @@ export class ConnectionController {
   /**
    * Get a single connection.
    */
+  /**
+   * Silence/reactivate this relationship's lifecycle notifications for the
+   * caller only (per-relationship level of the two-level settings).
+   */
+  @Put(':id/notification-mute')
+  @HttpCode(HttpStatus.OK)
+  async setNotificationMute(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: NotificationMuteDto,
+    @AuthUser() user: AuthenticatedUser,
+  ) {
+    return this.connectionService.setNotificationMute(
+      id,
+      await this.actorIdentity(user, id),
+      dto.muted,
+    );
+  }
+
   @Get(':id')
   async getById(
     @Param('id', ParseUUIDPipe) id: string,

@@ -715,6 +715,8 @@ export class CareTaskService {
           subject: 'وظیفهٔ مراقبتی جدید',
           body: 'یک وظیفهٔ مراقبتی به شما محول شد.',
           entityId: response.id ?? taskId,
+          patientId: response.patient_id,
+          counterpartUserId: actor.user_id,
         });
       }
       return response;
@@ -811,6 +813,8 @@ export class CareTaskService {
           subject: 'وظیفهٔ مراقبتی انجام شد',
           body: 'یک وظیفهٔ مراقبتی که ساخته بودید انجام شد.',
           entityId: response.id ?? taskId,
+          patientId: response.patient_id,
+          counterpartUserId: actor.user_id,
         });
       }
       return response;
@@ -888,6 +892,8 @@ export class CareTaskService {
           subject: 'وظیفهٔ مراقبتی لغو شد',
           body: 'یک وظیفهٔ مراقبتی لغو شد.',
           entityId: response.id ?? taskId,
+          patientId: response.patient_id,
+          counterpartUserId: actor.user_id,
         });
       }
       return response;
@@ -985,6 +991,8 @@ export class CareTaskService {
           subject: 'وظیفهٔ مراقبتی تأیید شد',
           body: 'بیمار انجام یک وظیفهٔ مراقبتی را تأیید کرد.',
           entityId: response.id ?? taskId,
+          patientId: response.patient_id,
+          counterpartUserId: actor.user_id,
         });
       }
       return response;

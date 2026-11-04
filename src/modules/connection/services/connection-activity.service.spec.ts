@@ -24,7 +24,10 @@ describe('ConnectionService.getActivity (spec §10.1)', () => {
       { findOne: jest.fn(() => Promise.resolve(connection)) } as never,
       {} as never,
       {} as never,
-      { getRepository: jest.fn(() => auditRepo) } as never,
+      {
+        getRepository: jest.fn(() => auditRepo),
+        query: jest.fn(() => Promise.resolve([])),
+      } as never,
       {} as never,
       { notify: jest.fn(() => Promise.resolve()) } as never,
     );

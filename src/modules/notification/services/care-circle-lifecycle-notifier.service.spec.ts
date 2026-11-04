@@ -18,7 +18,10 @@ describe('CareCircleLifecycleNotifier (spec §10.2)', () => {
 
     // Account-level lifecycle events must not bind a patient_id (clinical
     // delivery authorization would fail closed for non-self recipients).
-    const dto = (create.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
+    const dto = (create.mock.calls[0] as unknown[])[0] as Record<
+      string,
+      unknown
+    >;
     expect(dto.patient_id).toBeUndefined();
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({

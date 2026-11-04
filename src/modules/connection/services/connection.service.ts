@@ -31,6 +31,15 @@ export interface CreateConnectionInput {
   pharmacyId?: string | null;
 }
 
+export interface ConnectionWithCounterparty extends Connection {
+  counterparty_display_name: string | null;
+  notification_muted?: boolean;
+}
+
+export type ConnectionDetailView = ConnectionWithCounterparty & {
+  notification_muted: boolean;
+};
+
 @Injectable()
 export class ConnectionService {
   constructor(
@@ -139,6 +148,7 @@ export class ConnectionService {
         subject: 'دعوت همراهی پذیرفته شد',
         body: 'دعوت همراهی شما پذیرفته شد و رابطهٔ مراقبتی فعال است.',
         entityId: savedConnection.id,
+        connectionId: savedConnection.id,
       });
     }
     return savedConnection;
@@ -195,10 +205,105 @@ export class ConnectionService {
       .take(limit)
       .getManyAndCount();
 
-    return { items, total, page, limit };
+    return { items: await this.withCounterpartyNames(items, actor), total, page, limit };
   }
 
-  async getById(id: string, actor: { accountId: string; personId: string | null }): Promise<Connection> {
+  /**
+   * Party-only identity projection: the two parties of a relationship
+   * already exchanged identity when the invitation was created/accepted
+   * (the lookup flow shows the requester identity), so each party may see
+   * the OTHER party's display name. Never exposed to non-parties — this
+   * only runs on rows the actor is already authorized to see.
+   */
+  private async withCounterpartyNames(
+    items: Connection[],
+    actor: { accountId: string; personId: string | null },
+  ): Promise<ConnectionWithCounterparty[]> {
+    if (items.length === 0) return [];
+    const patientIds = new Set<string>();
+    const caregiverIds = new Set<string>();
+    const doctorIds = new Set<string>();
+    for (const c of items) {
+      if (c.acceptor_account_id === actor.accountId) {
+        patientIds.add(c.target_person_id);
+      } else if (c.connection_type === ConnectionType.CAREGIVER) {
+        caregiverIds.add(c.acceptor_person_id);
+      } else if (c.connection_type === ConnectionType.DOCTOR) {
+        doctorIds.add(c.acceptor_person_id);
+      }
+    }
+    const nameOf = (
+      rows: Array<{ id: string; first_name: string | null; last_name: string | null }>,
+      id: string,
+    ): string | null => {
+      const row = rows.find((r) => r.id === id);
+      const name = `${row?.first_name ?? ''} ${row?.last_name ?? ''}`.trim();
+      return name || null;
+    };
+    const pick = async (
+      table: string,
+      idCol: string,
+      ids: Set<string>,
+    ): Promise<Array<{ id: string; first_name: string | null; last_name: string | null }>> => {
+      if (ids.size === 0) return [];
+      const rows = (await this.dataSource.query(
+        `SELECT ${idCol} AS id, first_name, last_name FROM ${table} WHERE ${idCol} = ANY($1::uuid[])`,
+        [[...ids]],
+      )) as Array<{ id: string; first_name: string | null; last_name: string | null }>;
+      return rows;
+    };
+    const [patients, caregivers, doctors] = await Promise.all([
+      pick('user_profiles.patients', 'patient_id', patientIds),
+      pick('user_profiles.caregivers', 'caregiver_id', caregiverIds),
+      pick('user_profiles.doctors', 'doctor_id', doctorIds),
+    ]);
+    return items.map((c) => {
+      const view = c as ConnectionWithCounterparty;
+      view.counterparty_display_name =
+        c.acceptor_account_id === actor.accountId
+          ? nameOf(patients, c.target_person_id)
+          : c.connection_type === ConnectionType.CAREGIVER
+            ? nameOf(caregivers, c.acceptor_person_id)
+            : c.connection_type === ConnectionType.DOCTOR
+              ? nameOf(doctors, c.acceptor_person_id)
+              : null;
+      return view;
+    });
+  }
+
+  /** Per-relationship notification mute (party-only; spec page 8). */
+  async setNotificationMute(
+    id: string,
+    actor: { accountId: string; personId: string | null },
+    muted: boolean,
+  ): Promise<{ muted: boolean }> {
+    await this.getById(id, actor);
+    await this.dataSource.query(
+      `INSERT INTO public.care_circle_notification_mutes (user_id, connection_id, muted, updated_at)
+       VALUES ($1, $2, $3, now())
+       ON CONFLICT (user_id, connection_id)
+       DO UPDATE SET muted = EXCLUDED.muted, updated_at = now()`,
+      [actor.accountId, id, muted],
+    );
+    return { muted };
+  }
+
+  private async notificationMutedFor(
+    connectionId: string,
+    accountId: string,
+  ): Promise<boolean> {
+    const rows = (await this.dataSource.query(
+      `SELECT muted FROM public.care_circle_notification_mutes
+       WHERE user_id = $1 AND connection_id = $2`,
+      [accountId, connectionId],
+    )) as Array<{ muted: boolean }>;
+    return rows[0]?.muted === true;
+  }
+
+  async getById(
+    id: string,
+    actor: { accountId: string; personId: string | null },
+  ): Promise<ConnectionDetailView> {
     const connection = await this.connectionRepo.findOne({ where: { id } });
     if (!connection) {
       throw new NotFoundException('Connection not found');
@@ -209,7 +314,10 @@ export class ConnectionService {
     ) {
       throw new ForbiddenException('You do not have access to this connection');
     }
-    return connection;
+    const [named] = await this.withCounterpartyNames([connection], actor);
+    const muted = await this.notificationMutedFor(connection.id, actor.accountId);
+    named.notification_muted = muted;
+    return named as ConnectionDetailView;
   }
 
   /**
@@ -314,6 +422,7 @@ export class ConnectionService {
         subject: 'مجوزهای دسترسی شما تغییر کرد',
         body: 'مجوزهای دسترسی شما در یک رابطهٔ مراقبتی توسط صاحب اطلاعات به‌روزرسانی شد.',
         entityId: saved.id,
+        connectionId: saved.id,
       });
       return saved;
     });
@@ -360,6 +469,7 @@ export class ConnectionService {
         subject: 'یک رابطهٔ مراقبتی پایان یافت',
         body: 'دسترسی شما در یک رابطهٔ مراقبتی توسط صاحب اطلاعات پایان یافت.',
         entityId: connection.id,
+        connectionId: connection.id,
       });
     });
   }

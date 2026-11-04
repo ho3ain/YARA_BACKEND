@@ -69,7 +69,7 @@ describeDb('MIG-01 migration revert chain (empty database)', () => {
     await dataSource.runMigrations();
     const atHead = await recorded();
     expect(atHead.length).toBe(EXPECTED_COUNT);
-    expect(atHead[0]).toContain('ConnectionRequestDuration');
+    expect(atHead[0]).toContain('CareCircleLaunch');
 
     const phase2Policies = await dataSource.query<Array<{ n: number }>>(
       `SELECT count(*)::int AS n FROM pg_policies WHERE policyname LIKE '%_caregiver_read_v1'`,
@@ -80,6 +80,7 @@ describeDb('MIG-01 migration revert chain (empty database)', () => {
     // policy that references the consent table must be gone before the
     // consent migration's `down` drops it.
     const expectedOrder = [
+      'CareCircleLaunch',
       'ConnectionRequestDuration',
       'RlsLeastPrivilegeContexts',
       'PatientRecordRlsPhase2',
