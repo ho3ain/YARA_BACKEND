@@ -7,11 +7,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
-import {
-  ApiBearerAuth,
-  ApiOperation,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 
 import { AuthUser } from '../../auth/decorators/user.decorator';
@@ -48,7 +44,8 @@ export class AppLockController {
   @HttpCode(200)
   @ApiOperation({
     summary: 'Record that a PIN was enrolled on this device',
-    description: 'The PIN itself is hashed and stored in the device keystore only.',
+    description:
+      'The PIN itself is hashed and stored in the device keystore only.',
   })
   async enable(@AuthUser() actor: AuthenticatedUser): Promise<AppLockState> {
     return this.lock.enable(actor.user_id);
@@ -56,14 +53,18 @@ export class AppLockController {
 
   @Post('disable')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Turn the app lock off (the client must have verified the PIN)' })
+  @ApiOperation({
+    summary: 'Turn the app lock off (the client must have verified the PIN)',
+  })
   async disable(@AuthUser() actor: AuthenticatedUser): Promise<AppLockState> {
     return this.lock.disable(actor.user_id);
   }
 
   @Patch('biometric')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Remember whether this account allows biometric unlock' })
+  @ApiOperation({
+    summary: 'Remember whether this account allows biometric unlock',
+  })
   async biometric(
     @AuthUser() actor: AuthenticatedUser,
     @Body() body: { enabled: boolean },
@@ -74,14 +75,18 @@ export class AppLockController {
   @Post('failure')
   @HttpCode(200)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  @ApiOperation({ summary: 'Report a wrong PIN; the returned cooldown must be obeyed' })
+  @ApiOperation({
+    summary: 'Report a wrong PIN; the returned cooldown must be obeyed',
+  })
   async failure(@AuthUser() actor: AuthenticatedUser) {
     return this.lock.reportFailure(actor.user_id);
   }
 
   @Post('verified')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Report a successful unlock so the failure counter resets' })
+  @ApiOperation({
+    summary: 'Report a successful unlock so the failure counter resets',
+  })
   async verified(@AuthUser() actor: AuthenticatedUser): Promise<AppLockState> {
     return this.lock.reportSuccess(actor.user_id);
   }
@@ -104,19 +109,26 @@ export class AppLockController {
     @AuthUser() actor: AuthenticatedUser,
     @Body() body: { code: string },
   ) {
-    return this.lock.verifyRecoveryCode(actor.user_id, String(body?.code ?? ''));
+    return this.lock.verifyRecoveryCode(
+      actor.user_id,
+      String(body?.code ?? ''),
+    );
   }
 
   @Post('recovery/reset')
   @HttpCode(200)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @ApiOperation({
-    summary: 'Spend the verifier: destroy the lost PIN, require a new enrolment',
+    summary:
+      'Spend the verifier: destroy the lost PIN, require a new enrolment',
   })
   async recoveryReset(
     @AuthUser() actor: AuthenticatedUser,
     @Body() body: { verifier: string },
   ) {
-    return this.lock.finishRecovery(actor.user_id, String(body?.verifier ?? ''));
+    return this.lock.finishRecovery(
+      actor.user_id,
+      String(body?.verifier ?? ''),
+    );
   }
 }

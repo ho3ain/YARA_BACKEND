@@ -1024,13 +1024,14 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
       const create = await send(admin.token, 'post', '/admin/users', {
         email,
         phone_number: `+3296${String(Date.now()).slice(-8)}`,
+        first_name: 'Integration',
+        last_name: 'Staff',
         password: 'Staff!pass1A',
+        password_confirmation: 'Staff!pass1A',
         role: 'support',
       });
-      if (create.status !== 201 && create.status !== 409) {
-      }
-      expect([201, 409]).toContain(create.status);
-      if (create.status === 201) {
+      expect(create.status).toBe(201);
+      {
         const newId = (create.body as { user_id?: string; id?: string }).user_id ??
           (create.body as { id?: string }).id;
         if (newId) created.staffUsers.push(newId);

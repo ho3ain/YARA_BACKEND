@@ -21,6 +21,10 @@ import {
 import { SymptomSubjectService } from './symptomSubject.service';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { Patient } from '../../../entities/user-profiles/patient.entity';
+import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
+import { CaregiverPermission } from '../../userProfile/enums/caregiver-permission.enum';
+import { AuditService } from '../../audit/services/audit.service';
+import { EntityManager } from 'typeorm';
 
 const SEVERITY_MIN = 0;
 const SEVERITY_MAX = 10;
@@ -44,6 +48,8 @@ export class SymptomLogService {
     private readonly symptomRepo: Repository<Symptom>,
     private readonly dataSource: DataSource,
     private readonly subjectService: SymptomSubjectService,
+    private readonly patientAccess: PatientAccessService,
+    private readonly audit: AuditService,
   ) {}
 
   /**
@@ -91,15 +97,47 @@ export class SymptomLogService {
       items,
       idempotencyKey,
     );
-    if (idempotency) {
-      const existing = await this.findIdempotencyRecord(idempotency.keyHash);
-      if (existing) {
-        return this.resolveIdempotencyReplay(
-          existing,
-          idempotency.endpoint,
+    // Q18 (Phase-2 decision register): Mood and Symptoms are independently
+    // permissioned. A mood-only entry (no symptom items) requires LOG_MOOD
+    // alone — it must not silently demand LOG_SYMPTOMS, and LOG_MOOD must
+    // never unlock symptom items. An entry carrying both still requires
+    // both. An entry with neither keeps the historical LOG_SYMPTOMS gate.
+    const hasMood = dto.mood_score !== undefined && dto.mood_score !== null;
+    const hasSymptoms = items.length > 0;
+    const lockAccess = async (manager: EntityManager) => {
+      if (hasSymptoms || !hasMood) {
+        await this.patientAccess.lockCurrentCaregiverAccess(
+          manager,
           patient.patient_id,
+          actor.user_id,
+          CaregiverPermission.LOG_SYMPTOMS,
         );
       }
+      if (hasMood) {
+        await this.patientAccess.lockCurrentCaregiverAccess(
+          manager,
+          patient.patient_id,
+          actor.user_id,
+          CaregiverPermission.LOG_MOOD,
+        );
+      }
+    };
+    const replayAuthorized = () =>
+      this.dataSource.transaction(async (manager) => {
+        await lockAccess(manager);
+        if (!idempotency) return null;
+        const existing = await this.findIdempotencyRecord(idempotency.keyHash);
+        return existing
+          ? this.resolveIdempotencyReplay(
+              existing,
+              idempotency.endpoint,
+              patient.patient_id,
+            )
+          : null;
+      });
+    if (idempotency) {
+      const existing = await replayAuthorized();
+      if (existing) return existing;
     }
 
     if (planId) {
@@ -126,6 +164,7 @@ export class SymptomLogService {
     await queryRunner.startTransaction();
     let savedLogId: string | null = null;
     try {
+      await lockAccess(queryRunner.manager);
       const savedLog = await queryRunner.manager.save(
         queryRunner.manager.create(SymptomLog, {
           plan_id: planId,
@@ -168,19 +207,25 @@ export class SymptomLogService {
         });
       }
 
+      await this.audit.log({
+        entityType: 'symptom_log',
+        entityId: savedLog.log_id,
+        action: 'symptom.logged',
+        userId: actor.user_id,
+        entityManager: queryRunner.manager,
+        payload: {
+          patient_id: patient.patient_id,
+          has_mood: dto.mood_score != null,
+          item_count: items.length,
+        },
+      });
       await queryRunner.commitTransaction();
     } catch (err) {
       await queryRunner.rollbackTransaction();
 
       if (idempotency && this.isIdempotencyKeyRace(err)) {
-        const winner = await this.findIdempotencyRecord(idempotency.keyHash);
-        if (winner) {
-          return this.resolveIdempotencyReplay(
-            winner,
-            idempotency.endpoint,
-            patient.patient_id,
-          );
-        }
+        const winner = await replayAuthorized();
+        if (winner) return winner;
       }
       throw err;
     } finally {

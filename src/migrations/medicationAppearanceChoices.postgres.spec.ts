@@ -14,9 +14,9 @@ const describeDb =
 describeDb('expanded medication appearance on PostgreSQL', () => {
   const db = new DataSource({
     type: 'postgres',
-    host: '/var/run/postgresql',
+    host: process.env.YARA_TEST_PG_HOST || '/var/run/postgresql',
     port: Number(process.env.YARA_TEST_PG_PORT || 55432),
-    username: process.env.USER || 'user',
+    username: process.env.YARA_TEST_PG_USER || process.env.USER || 'user',
     database: database || 'unused_test',
   });
   let createdSchema = false;

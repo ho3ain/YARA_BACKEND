@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Repository } from 'typeorm';
 
@@ -10,6 +10,7 @@ import { MedicationPlan } from '../../../entities/medication/medication-plan.ent
 import { MedicationAdherence } from '../../../entities/medication/medication-adherence.entity';
 import { SupportTicketEvent } from '../../../entities/communication/support-taxonomy.entity';
 import { AuditService } from '../../audit/services/audit.service';
+import { RlsContextService } from '../../security/services/rls-context.service';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { SupportTicketsService } from './support-tickets.service';
 import { SupportAccessPolicyService } from './support-access-policy.service';
@@ -72,7 +73,24 @@ export class SupportCustomerContextService {
     private readonly supportTickets: SupportTicketsService,
     private readonly policy: SupportAccessPolicyService,
     private readonly audit: AuditService,
+    /**
+     * A support agent is not the patient and never becomes one: the context read
+     * runs in the named `support-customer` system context, which the policies
+     * accept for SELECT only. The agent's own authority was already decided by
+     * `SupportAccessPolicyService`; this only lets the read cross the RLS wall.
+     */
+    @Optional()
+    private readonly rls?: RlsContextService,
   ) {}
+
+  private async readMedications<T>(
+    work: (repo: Repository<PatientMedication>) => Promise<T>,
+  ): Promise<T> {
+    if (!this.rls) return work(this.patientMedications);
+    return this.rls.withService('support-customer', (manager) =>
+      work(manager.getRepository(PatientMedication)),
+    );
+  }
 
   async getCustomerContext(
     actor: AuthenticatedUser,
@@ -154,11 +172,13 @@ export class SupportCustomerContextService {
     let recentTechnicalEvents: Array<Record<string, unknown>> = [];
 
     if (patient) {
-      const activeMeds = await this.patientMedications.find({
-        where: { patient_id: patient.patient_id, is_active: true },
-        select: ['patient_medication_id', 'custom_name', 'medication_id'],
-        take: 100,
-      });
+      const activeMeds = await this.readMedications((repo) =>
+        repo.find({
+          where: { patient_id: patient.patient_id, is_active: true },
+          select: ['patient_medication_id', 'custom_name', 'medication_id'],
+          take: 100,
+        }),
+      );
       activeMedicationCount = activeMeds.length;
       const medIds = activeMeds
         .map((m) => m.patient_medication_id)

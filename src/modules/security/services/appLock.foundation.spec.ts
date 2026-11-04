@@ -10,7 +10,10 @@ import { AppLockService } from './appLock.service';
  * storage (here, on the account) and that recovery can only ever destroy the PIN,
  * never read it. These three tests are exactly those promises.
  */
-function makeService(row: Record<string, unknown> = {}, user: Record<string, unknown> = {}) {
+function makeService(
+  row: Record<string, unknown> = {},
+  user: Record<string, unknown> = {},
+) {
   const stored: Record<string, unknown> = {
     user_id: 'u1',
     pin_enabled: false,
@@ -37,7 +40,11 @@ function makeService(row: Record<string, unknown> = {}, user: Record<string, unk
     clear: jest.fn(async () => undefined),
   };
 
-  const service = new AppLockService(settings as never, users as never, challenges as never);
+  const service = new AppLockService(
+    settings as never,
+    users as never,
+    challenges as never,
+  );
   return { service, stored, settings, challenges };
 }
 
@@ -51,7 +58,9 @@ describe('AppLockService', () => {
         expect(state.locked_until).toBeNull();
         expect(state.attempts_left).toBe(5 - attempt);
       } else {
-        expect(new Date(String(state.locked_until)).getTime()).toBeGreaterThan(Date.now());
+        expect(new Date(String(state.locked_until)).getTime()).toBeGreaterThan(
+          Date.now(),
+        );
       }
     }
 
@@ -87,7 +96,11 @@ describe('AppLockService', () => {
 
     const result = await service.finishRecovery('u1', 'verifier-token');
 
-    expect(challenges.consumeVerifier).toHaveBeenCalledWith('u1', 'pin_recovery', 'verifier-token');
+    expect(challenges.consumeVerifier).toHaveBeenCalledWith(
+      'u1',
+      'pin_recovery',
+      'verifier-token',
+    );
     expect(result).toEqual({ reset: true, must_set_new_pin: true });
     expect(stored.pin_enabled).toBe(true); // still protected — recovery is not removal
     expect(stored.pin_set_at).toBeNull();
@@ -100,7 +113,9 @@ describe('AppLockService', () => {
   it('refuses biometric without a PIN, and refuses recovery when no PIN exists', async () => {
     const { service, challenges } = makeService({ pin_enabled: false });
 
-    await expect(service.setBiometric('u1', true)).rejects.toBeInstanceOf(HttpException);
+    await expect(service.setBiometric('u1', true)).rejects.toBeInstanceOf(
+      HttpException,
+    );
 
     await expect(service.startRecovery('u1')).rejects.toMatchObject({
       response: { code: 'NO_PIN_SET' },
@@ -195,19 +210,23 @@ describe('AppLockService — cold account with no stored security row', () => {
   it('locks a cold account after the free attempts, exactly like a warm one', async () => {
     const { service } = makeColdService();
 
-    let last: { locked_until: string | null; attempts_left: number | null } | undefined;
+    let last:
+      { locked_until: string | null; attempts_left: number | null } | undefined;
     for (let attempt = 1; attempt <= 5; attempt += 1) {
       last = await service.reportFailure('u1');
     }
 
     expect(last?.attempts_left).toBeNull();
-    expect(new Date(String(last?.locked_until)).getTime()).toBeGreaterThan(Date.now());
+    expect(new Date(String(last?.locked_until)).getTime()).toBeGreaterThan(
+      Date.now(),
+    );
   });
 
   it('the cooldown keeps growing for a cold account too', async () => {
     const { service } = makeColdService();
 
-    for (let attempt = 0; attempt < 5; attempt += 1) await service.reportFailure('u1');
+    for (let attempt = 0; attempt < 5; attempt += 1)
+      await service.reportFailure('u1');
     const fifth = await service.get('u1');
     const fifthUntil = new Date(String(fifth.locked_until)).getTime();
     await service.reportFailure('u1');
@@ -235,7 +254,8 @@ describe('AppLockService — cold account with no stored security row', () => {
   it('a verified unlock clears a lock that was built from a cold start', async () => {
     const { service } = makeColdService();
 
-    for (let attempt = 0; attempt < 6; attempt += 1) await service.reportFailure('u1');
+    for (let attempt = 0; attempt < 6; attempt += 1)
+      await service.reportFailure('u1');
     const cleared = await service.reportSuccess('u1');
 
     expect(cleared.consecutive_failures).toBe(0);

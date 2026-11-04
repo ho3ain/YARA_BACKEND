@@ -26,17 +26,15 @@ export class InstallOrJwtGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = context
-      .switchToHttp()
-      .getRequest<{
-        headers: Record<string, string | undefined>;
-        user?: unknown;
-        accountActor?: AccountActor;
-        ip?: string;
-      }>();
+    const request = context.switchToHttp().getRequest<{
+      headers: Record<string, string | undefined>;
+      user?: unknown;
+      accountActor?: AccountActor;
+      ip?: string;
+    }>();
 
     if (request.headers['authorization']) {
-      const ok = await this.jwt.canActivate(context as never);
+      const ok = await this.jwt.canActivate(context);
       if (!ok) throw new UnauthorizedException({ code: 'TOKEN_INVALID' });
       return true;
     }
@@ -49,7 +47,10 @@ export class InstallOrJwtGuard implements CanActivate {
       throw new UnauthorizedException({ code: 'AUTH_OR_INSTALL_REQUIRED' });
     }
 
-    request.accountActor = { kind: 'device', principal_id: principal.principal_id };
+    request.accountActor = {
+      kind: 'device',
+      principal_id: principal.principal_id,
+    };
     return true;
   }
 }

@@ -8,7 +8,10 @@ import { ConfigService } from '@nestjs/config';
 
 import { Notification } from '../../../entities/notification/notification.entity';
 import { NotificationAttempt } from '../../../entities/notification/notification-attempt.entity';
-import { NOTIFICATION_QUEUE, NotificationJobs } from '../queues/notification.queue';
+import {
+  NOTIFICATION_QUEUE,
+  NotificationJobs,
+} from '../queues/notification.queue';
 import { NotificationChannel } from '../enums/notification-channel.enum';
 
 /**
@@ -16,16 +19,17 @@ import { NotificationChannel } from '../enums/notification-channel.enum';
  *
  * Recovery sweep for stuck notifications:
  *   - Notifications in PENDING for too long are re-enqueued. The
- *     Notification.idempotency_key (set by the Creator) prevents
- *     duplicate processing on the worker side. The `in_app` channel is
+ *     Notification.idempotency_key and claims reduce ordinary duplicate
+ *     processing, but do not prevent duplicate provider calls across crashes
+ *     or lease expiry. The `in_app` channel is
  *     excluded: it has no provider and stays PENDING until it is read,
  *     so it is never "stuck".
  *   - Stale CLAIMED attempts (claim_expires_at < NOW) are released.
  *
- * The cron MUST NOT race with the Worker. The atomic claim
- * guarantees that only one worker can transition PROCESSING; this
- * sweep simply ensures that forgotten PENDING rows eventually
- * re-enter the pipeline.
+ * The cron and Worker can race. An atomic claim permits one owner while the
+ * lease remains valid, not a guarantee against overlapping provider calls
+ * after expiry. This sweep re-enqueues old PENDING rows; it is not proof of
+ * end-to-end recovery or exactly-once delivery.
  *
  * Redis is optional: if BullModule was not configured (no
  * REDIS_HOST), the cron logs and returns. The rest of the recovery
@@ -50,9 +54,7 @@ export class NotificationCronService {
 
   @Cron(CronExpression.EVERY_5_MINUTES)
   async recoverStuck(): Promise<void> {
-    const stuckBefore = new Date(
-      Date.now() - this.STUCK_AFTER_MIN * 60 * 1000,
-    );
+    const stuckBefore = new Date(Date.now() - this.STUCK_AFTER_MIN * 60 * 1000);
 
     // 1. Find stuck PENDING notifications.
     //
@@ -136,9 +138,7 @@ export class NotificationCronService {
       .execute();
 
     if (released.affected) {
-      this.logger.log(
-        `Released ${released.affected} stale claim(s) for retry`,
-      );
+      this.logger.log(`Released ${released.affected} stale claim(s) for retry`);
     }
   }
 }

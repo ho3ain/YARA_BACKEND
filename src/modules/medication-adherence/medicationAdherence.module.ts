@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { SecurityModule } from '../security/security.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { MedicationAdherence } from '../../entities/medication/medication-adherence.entity';
 import { MedicationPlan } from '../../entities/medication/medication-plan.entity';
@@ -17,6 +18,7 @@ import { MedicationAdherenceController } from './controllers/medicationAdherence
 
 @Module({
   imports: [
+    SecurityModule,
     TypeOrmModule.forFeature([
       MedicationAdherence,
       MedicationPlan,

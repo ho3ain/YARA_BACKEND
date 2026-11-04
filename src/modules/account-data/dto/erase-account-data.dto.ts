@@ -21,14 +21,17 @@ export class EraseAccountDataDto {
   @MaxLength(120)
   confirm_text!: string;
 
-  @ApiPropertyOptional({ description: 'Account password, when the account has one.' })
+  @ApiPropertyOptional({
+    description: 'Account password, when the account has one.',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(200)
   password?: string;
 
   @ApiPropertyOptional({
-    description: 'One-time verifier from the email challenge, for password-less accounts.',
+    description:
+      'One-time verifier from the email challenge, for password-less accounts.',
   })
   @IsOptional()
   @IsString()

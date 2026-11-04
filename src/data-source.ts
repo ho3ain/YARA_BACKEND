@@ -57,6 +57,7 @@ import { ReminderInteraction } from './entities/activity/reminder-interaction.en
 import { MedicalAuditLog } from './entities/audit/medical-audit-log.entity';
 import { UserSecuritySettings } from './entities/auth/user-security-settings.entity';
 import { ConsentGrant } from './modules/consents/entities/consent-grant.entity';
+import { RelationshipConsent } from './modules/consents/entities/relationship-consent.entity';
 import { DevicePrincipal } from './modules/account-data/entities/device-principal.entity';
 import { DataExportJob } from './modules/account-data/entities/data-export-job.entity';
 import { HealthConnector } from './modules/health-connection/entities/health-connector.entity';
@@ -70,6 +71,7 @@ import { ConversationParticipant } from './entities/communication/conversation-p
 import { SupportCategory } from './entities/communication/support-taxonomy.entity';
 import { SupportTicketEvent } from './entities/communication/support-taxonomy.entity';
 import { Connection } from './modules/connection/entities/connection.entity';
+import { CareTask } from './modules/care-task/entities/care-task.entity';
 import { ConnectionAudit } from './modules/connection/entities/connectionAudit.entity';
 import { ConnectionRequest } from './modules/connection/entities/connectionRequest.entity';
 import { MeasurementDefinition } from './entities/measurement/measurement-definition.entity';
@@ -272,6 +274,7 @@ export const ENTITIES = [
   SupportCategory,
   SupportTicketEvent,
   Connection,
+  CareTask,
   ConnectionAudit,
   ConnectionRequest,
   MeasurementDefinition,
@@ -324,6 +327,7 @@ export const ENTITIES = [
   CaregiverInvite,
   Caregiver,
   ConsentGrant,
+  RelationshipConsent,
   DevicePrincipal,
   DataExportJob,
   UserSecuritySettings,

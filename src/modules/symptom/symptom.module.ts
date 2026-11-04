@@ -36,6 +36,7 @@ import { SymptomAnalyticsController } from './controllers/symptomAnalytics.contr
 
 import { ReminderCoreModule } from '../reminder-core/reminder-core.module';
 import { UserProfileModule } from '../userProfile/userProfile.module';
+import { AuditModule } from '../audit/audit.module';
 
 @Module({
   imports: [
@@ -55,6 +56,7 @@ import { UserProfileModule } from '../userProfile/userProfile.module';
 
     ReminderCoreModule,
     UserProfileModule,
+    AuditModule,
   ],
 
   controllers: [SymptomController, SymptomLogController, SymptomAnalyticsController],

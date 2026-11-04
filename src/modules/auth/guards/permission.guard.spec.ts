@@ -1,4 +1,8 @@
-import { ExecutionContext, ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import {
+  ExecutionContext,
+  ForbiddenException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
 import { PERMISSION_DENIED_CODE, PermissionGuard } from './permission.guard';
@@ -13,7 +17,10 @@ import { UserRole } from '../enums/user-role.enum';
 describe('PermissionGuard (OPS-011)', () => {
   type ReflectorMap = Record<string, unknown>;
 
-  const makeContext = (metadata: ReflectorMap, user?: Record<string, unknown>) => {
+  const makeContext = (
+    metadata: ReflectorMap,
+    user?: Record<string, unknown>,
+  ) => {
     const request: { user?: Record<string, unknown> } = {};
     if (user) request.user = user;
     const context = {
@@ -22,14 +29,18 @@ describe('PermissionGuard (OPS-011)', () => {
       getClass: () => 'class',
     } as unknown as ExecutionContext;
     const reflector = new Reflector();
-    jest.spyOn(reflector, 'getAllAndOverride').mockImplementation((key: string) => {
-      const fromClass = metadata[`class:${key}`];
-      const fromHandler = metadata[`handler:${key}`];
-      return (fromHandler ?? fromClass) as never;
-    });
+    jest
+      .spyOn(reflector, 'getAllAndOverride')
+      .mockImplementation((key: string) => {
+        const fromClass = metadata[`class:${key}`];
+        const fromHandler = metadata[`handler:${key}`];
+        return (fromHandler ?? fromClass) as never;
+      });
     jest
       .spyOn(reflector, 'get')
-      .mockImplementation((key: string) => metadata[`handler:${String(key)}`] as never);
+      .mockImplementation(
+        (key: string) => metadata[`handler:${String(key)}`] as never,
+      );
     return { context, request, reflector };
   };
 
@@ -40,7 +51,10 @@ describe('PermissionGuard (OPS-011)', () => {
         return granted;
       }),
     };
-    return { guard: new PermissionGuard(reflector, permissions as never), permissions };
+    return {
+      guard: new PermissionGuard(reflector, permissions as never),
+      permissions,
+    };
   };
 
   it('passes a route with no permission metadata (gate presence is OPS-016 arch-test territory)', async () => {
@@ -51,10 +65,14 @@ describe('PermissionGuard (OPS-011)', () => {
   });
 
   it('refuses an unauthenticated request to a permission-gated route with 401', async () => {
-    const { context, reflector } = makeContext({ [`handler:${PERMISSIONS_KEY}`]: ['users.manage'] });
+    const { context, reflector } = makeContext({
+      [`handler:${PERMISSIONS_KEY}`]: ['users.manage'],
+    });
     const { guard } = makeGuard([], reflector);
 
-    await expect(guard.canActivate(context)).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(guard.canActivate(context)).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
   });
 
   it('denies a missing permission with the stable PERMISSION_DENIED code', async () => {
@@ -64,7 +82,9 @@ describe('PermissionGuard (OPS-011)', () => {
     );
     const { guard } = makeGuard([], reflector);
 
-    const error = await guard.canActivate(context).catch((e: ForbiddenException) => e);
+    const error = await guard
+      .canActivate(context)
+      .catch((e: ForbiddenException) => e);
     expect(error).toBeInstanceOf(ForbiddenException);
     expect((error as ForbiddenException).getResponse()).toMatchObject({
       error_code: PERMISSION_DENIED_CODE,
@@ -77,10 +97,16 @@ describe('PermissionGuard (OPS-011)', () => {
       { [`handler:${PERMISSIONS_KEY}`]: ['users.manage'] },
       { user_id: 'u-1', role: UserRole.ADMIN },
     );
-    const { guard } = makeGuard(['users.manage', 'org.member.manage'], reflector);
+    const { guard } = makeGuard(
+      ['users.manage', 'org.member.manage'],
+      reflector,
+    );
 
     await expect(guard.canActivate(context)).resolves.toBe(true);
-    expect(request.user?.permissions).toEqual(['users.manage', 'org.member.manage']);
+    expect(request.user?.permissions).toEqual([
+      'users.manage',
+      'org.member.manage',
+    ]);
   });
 
   it('denies an inactive account (resolver returns empty) — suspension is immediate', async () => {
@@ -90,7 +116,9 @@ describe('PermissionGuard (OPS-011)', () => {
     );
     const { guard } = makeGuard([], reflector);
 
-    await expect(guard.canActivate(context)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(guard.canActivate(context)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
   });
 
   it('requires ALL listed permissions (fail closed on partial grants)', async () => {
@@ -100,7 +128,9 @@ describe('PermissionGuard (OPS-011)', () => {
     );
     const { guard } = makeGuard(['users.manage'], reflector);
 
-    await expect(guard.canActivate(context)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(guard.canActivate(context)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
   });
 
   it('honours the legacy connectionRoles metadata it absorbed', async () => {
@@ -120,6 +150,8 @@ describe('PermissionGuard (OPS-011)', () => {
     );
     const { guard } = makeGuard([], reflector);
 
-    await expect(guard.canActivate(context)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(guard.canActivate(context)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
   });
 });

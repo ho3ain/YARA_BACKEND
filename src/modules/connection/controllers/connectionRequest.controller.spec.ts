@@ -1,3 +1,12 @@
+import { Repository } from 'typeorm';
+import { Patient } from '../../../entities/user-profiles/patient.entity';
+import { Caregiver } from '../../../entities/user-profiles/caregiver.entity';
+import { Doctor } from '../../../entities/user-profiles/doctor.entity';
+import { ConnectionRequestService } from '../services/connectionRequest.service';
+import { ConnectionService } from '../services/connection.service';
+import { PharmacistContextService } from '../../prescription/services/pharmacistContext.service';
+import { UserRole } from '../../auth/enums/user-role.enum';
+import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { ForbiddenException } from '@nestjs/common';
 import { ConnectionRequestController } from './connectionRequest.controller';
 import { ConnectionType } from '../enums/connection-type.enum';
@@ -13,15 +22,20 @@ import { ConnectionType } from '../enums/connection-type.enum';
  *   - every other type keeps the exact V1 behavior
  */
 
-function buildController(opts: {
-  requestType?: ConnectionType;
-  membershipError?: Error;
-} = {}) {
+function buildController(
+  opts: {
+    requestType?: ConnectionType;
+    membershipError?: Error;
+  } = {},
+) {
   const requestService = {
     getById: jest.fn().mockResolvedValue({
       id: 'req-1',
       connection_type: opts.requestType ?? ConnectionType.PHARMACY,
-      requested_permissions: ['view_prescriptions', 'manage_refills'],
+      requested_permissions:
+        opts.requestType === ConnectionType.CAREGIVER
+          ? ['view_medications']
+          : ['view_prescriptions', 'manage_refills'],
     }),
   };
 
@@ -34,20 +48,42 @@ function buildController(opts: {
       ? jest.fn().mockRejectedValue(opts.membershipError)
       : jest
           .fn()
-          .mockResolvedValue({ pharmacist: {}, pharmacyId: 'pharmacy-a' }),
+          .mockResolvedValue({
+            pharmacist: { pharmacist_id: 'pharmacist-profile' },
+            pharmacyId: 'pharmacy-a',
+          }),
   };
 
   const controller = new ConnectionRequestController(
-    requestService as never,
-    connectionService as never,
-    pharmacistContext as never,
+    requestService as unknown as ConnectionRequestService,
+    connectionService as unknown as ConnectionService,
+    pharmacistContext as unknown as PharmacistContextService,
+    {
+      findOne: jest.fn().mockResolvedValue({ patient_id: 'patient-profile' }),
+    } as unknown as Repository<Patient>,
+    {
+      findOne: jest
+        .fn()
+        .mockResolvedValue({ caregiver_id: 'caregiver-profile' }),
+    } as unknown as Repository<Caregiver>,
+    {
+      findOne: jest.fn().mockResolvedValue({ doctor_id: 'doctor-profile' }),
+    } as unknown as Repository<Doctor>,
   );
 
   return { controller, requestService, connectionService, pharmacistContext };
 }
 
-const PHARMACIST = { user_id: 'user-p', role: 'pharmacist' } as never;
-const PATIENT = { user_id: 'user-x', role: 'patient' } as never;
+const PHARMACIST: AuthenticatedUser = {
+  sub: 'user-p',
+  user_id: 'user-p',
+  role: UserRole.PHARMACIST,
+};
+const PATIENT: AuthenticatedUser = {
+  sub: 'user-x',
+  user_id: 'user-x',
+  role: UserRole.PATIENT,
+};
 
 describe('ConnectionRequestController.accept — pharmacy gate', () => {
   it('1. refuses a PHARMACY accept from a non-pharmacist role (403, stable code, nothing created)', async () => {
@@ -73,7 +109,7 @@ describe('ConnectionRequestController.accept — pharmacy gate', () => {
     expect(connectionService.acceptRequest).toHaveBeenCalledWith({
       requestId: 'req-1',
       acceptorAccountId: 'user-p',
-      acceptorPersonId: 'user-p',
+      acceptorPersonId: 'pharmacist-profile',
       acceptorPersonType: 'pharmacist',
       permissions: ['view_prescriptions', 'manage_refills'],
       pharmacyId: 'pharmacy-a',
@@ -92,17 +128,21 @@ describe('ConnectionRequestController.accept — pharmacy gate', () => {
     expect(connectionService.acceptRequest).not.toHaveBeenCalled();
   });
 
-  it('4. non-PHARMACY types keep the exact V1 accept path (caregiver unchanged) — and now persist the requested permissions', async () => {
+  it('4. caregiver accepts resolve the server-owned profile and retain requested permissions', async () => {
     const { controller, connectionService, pharmacistContext } =
       buildController({ requestType: ConnectionType.CAREGIVER });
-    await controller.accept('req-1', { user_id: 'user-c', role: 'caregiver' } as never);
+    await controller.accept('req-1', {
+      sub: 'user-c',
+      user_id: 'user-c',
+      role: UserRole.CAREGIVER,
+    });
     expect(pharmacistContext.getPharmacistWithPharmacy).not.toHaveBeenCalled();
     expect(connectionService.acceptRequest).toHaveBeenCalledWith({
       requestId: 'req-1',
       acceptorAccountId: 'user-c',
-      acceptorPersonId: 'user-c',
+      acceptorPersonId: 'caregiver-profile',
       acceptorPersonType: 'caregiver',
-      permissions: ['view_prescriptions', 'manage_refills'],
+      permissions: ['view_medications'],
     });
   });
 });

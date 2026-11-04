@@ -1,4 +1,8 @@
-import { BadRequestException, ForbiddenException, HttpException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  HttpException,
+} from '@nestjs/common';
 
 import { DataExportService } from './dataExport.service';
 import { DataExportStatus } from '../data-export-status.enum';
@@ -21,7 +25,13 @@ function makeService(opts: {
 
   const builder = () => {
     const qb: Record<string, unknown> = {};
-    for (const method of ['where', 'andWhere', 'select', 'addSelect', 'orderBy']) {
+    for (const method of [
+      'where',
+      'andWhere',
+      'select',
+      'addSelect',
+      'orderBy',
+    ]) {
       qb[method] = jest.fn(() => qb);
     }
     qb.getCount = jest.fn(async () => jobs.length);
@@ -33,7 +43,10 @@ function makeService(opts: {
 
   const jobRepo = {
     createQueryBuilder: jest.fn(builder),
-    create: jest.fn((input: Record<string, unknown>) => ({ job_id: 'job-1', ...input })),
+    create: jest.fn((input: Record<string, unknown>) => ({
+      job_id: 'job-1',
+      ...input,
+    })),
     save: jest.fn(async (entity: Record<string, unknown>) => {
       if (!entity.job_id) entity.job_id = 'job-1';
       return entity;
@@ -76,29 +89,42 @@ describe('DataExportService', () => {
   it('reports the same limits the config declares, so the UI copy cannot drift', async () => {
     const { service } = makeService({ jobs: [] });
 
-    const device = await service.status({ kind: 'device', principal_id: 'p1' } as never);
+    const device = await service.status({
+      kind: 'device',
+      principal_id: 'p1',
+    } as never);
     expect(device.limit).toBe(EXPORT_DEFAULTS.guestLimit);
     expect(device.used).toBe(0);
     expect(device.allowed).toBe(true);
     expect(device.requires_registration).toBe(false);
 
-    const account = await service.status({ kind: 'user', user_id: 'u1' } as never);
+    const account = await service.status({
+      kind: 'user',
+      user_id: 'u1',
+    } as never);
     expect(account.identity).toBe('account');
     expect(account.limit).toBe(EXPORT_DEFAULTS.accountLimit);
   });
 
   it('blocks a device that used its guest allowance and says registration is required', async () => {
-    const jobs = Array.from({ length: EXPORT_DEFAULTS.guestLimit }, (_unused, index) => ({
-      user_id: null,
-      principal_id: 'p1',
-      status: DataExportStatus.SENT,
-      created_at: hoursAgo(index + 2),
-    }));
+    const jobs = Array.from(
+      { length: EXPORT_DEFAULTS.guestLimit },
+      (_unused, index) => ({
+        user_id: null,
+        principal_id: 'p1',
+        status: DataExportStatus.SENT,
+        created_at: hoursAgo(index + 2),
+      }),
+    );
 
     const { service } = makeService({ jobs });
 
     await expect(
-      service.request({ kind: 'device', principal_id: 'p1' } as never, 'a@b.c', null),
+      service.request(
+        { kind: 'device', principal_id: 'p1' } as never,
+        'a@b.c',
+        null,
+      ),
     ).rejects.toMatchObject({
       status: 429,
       response: { code: 'EXPORT_LIMIT_REACHED', requires_registration: true },
@@ -159,7 +185,8 @@ describe('DataExportService', () => {
       .map(([entity]) => entity as Record<string, unknown>)
       .some(
         (entity) =>
-          entity.status === DataExportStatus.FAILED && entity.error_code === 'MAIL_REFUSED',
+          entity.status === DataExportStatus.FAILED &&
+          entity.error_code === 'MAIL_REFUSED',
       );
     expect(savedFailed).toBe(true);
   });
@@ -180,9 +207,17 @@ describe('DataExportService', () => {
     // The fake builder counts every row, so emulate the service's own filter by
     // reporting only the non-failed ones — that is precisely the assertion.
     jobRepo.createQueryBuilder.mockImplementation(() => {
-      const spendable = jobs.filter((job) => job.status !== DataExportStatus.FAILED);
+      const spendable = jobs.filter(
+        (job) => job.status !== DataExportStatus.FAILED,
+      );
       const qb: Record<string, unknown> = {};
-      for (const method of ['where', 'andWhere', 'select', 'addSelect', 'orderBy']) {
+      for (const method of [
+        'where',
+        'andWhere',
+        'select',
+        'addSelect',
+        'orderBy',
+      ]) {
         qb[method] = jest.fn(() => qb);
       }
       qb.getCount = jest.fn(async () => spendable.length);
@@ -190,13 +225,20 @@ describe('DataExportService', () => {
       return qb;
     });
 
-    const status = await service.status({ kind: 'device', principal_id: 'p1' } as never);
+    const status = await service.status({
+      kind: 'device',
+      principal_id: 'p1',
+    } as never);
     expect(status.used).toBe(0);
     expect(status.allowed).toBe(true);
     expect(status.requires_registration).toBe(false);
 
     await expect(
-      service.request({ kind: 'device', principal_id: 'p1' } as never, 'a@b.c', null),
+      service.request(
+        { kind: 'device', principal_id: 'p1' } as never,
+        'a@b.c',
+        null,
+      ),
     ).resolves.toMatchObject({ row_count: 1 });
   });
 });

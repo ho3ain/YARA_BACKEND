@@ -4,11 +4,15 @@ import { User } from '../../../entities/auth/user.entity';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { createHash } from 'crypto';
+import { ApiIdempotencyKey } from '../../../entities/public/idempotency-key.entity';
+import { MedicationPlan } from '../../../entities/medication/medication-plan.entity';
 
 import { MedicationInventory } from '../../../entities/medication/medication-inventory.entity';
 import {
@@ -26,6 +30,8 @@ import { MedicationStreakService } from './medicationStreak.service';
 import { MedicationDepletionService } from './medicationDepletion.service';
 import { MedicationAdherenceSyncService } from '../../medication-adherence/services/medicationAdherence.service';
 import { AuditService } from '../../audit/services/audit.service';
+import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
+import { CaregiverPermission } from '../../userProfile/enums/caregiver-permission.enum';
 
 @Injectable()
 export class MedicationIntakeService {
@@ -44,12 +50,14 @@ export class MedicationIntakeService {
     private readonly adherenceSyncService: MedicationAdherenceSyncService,
 
     private readonly audit: AuditService,
+    private readonly patientAccess: PatientAccessService,
   ) {}
 
   async recordIntake(
     patientId: string,
     recordedByUserId: string,
     dto: RecordIntakeDto,
+    rawIdempotencyKey?: string,
   ) {
     const pm = await this.patientMedicationService.getPatientMedicationOrFail(
       patientId,
@@ -81,10 +89,109 @@ export class MedicationIntakeService {
       ? new Date(dto.scheduled_time)
       : null;
 
+    const key = rawIdempotencyKey?.trim();
+    if (rawIdempotencyKey !== undefined && (!key || key.length > 255)) {
+      throw new BadRequestException('Invalid Idempotency-Key');
+    }
+    const keyHash = key
+      ? createHash('sha256')
+          .update(`${recordedByUserId}:intake:${key}`)
+          .digest('hex')
+      : null;
+    const fingerprint = createHash('sha256')
+      .update(
+        JSON.stringify({
+          patient_id: patientId,
+          patient_medication_id: dto.patient_medication_id,
+          medication_plan_id: dto.medication_plan_id ?? null,
+          scheduled_time: dto.scheduled_time ?? null,
+          taken_at: dto.taken_at ?? null,
+          expected_at: dto.expected_at ?? null,
+          status: mappedStatus,
+          dose_taken: dto.dose_taken ?? null,
+          note: dto.note ?? null,
+        }),
+      )
+      .digest('hex');
+    let replayed = false;
+    let adherenceStatus: string | null = null;
+    let mayViewAdherence = false;
     let log: MedicationIntakeLog;
     try {
-      log = await this.intakeLogRepo.manager.transaction(
-        async (manager) => {
+      log = await this.intakeLogRepo.manager.transaction(async (manager) => {
+        const sourceType = await this.patientAccess.lockCurrentCaregiverAccess(
+          manager,
+          patientId,
+          recordedByUserId,
+          CaregiverPermission.LOG_MEDICATIONS,
+        );
+        mayViewAdherence = sourceType === 'patient';
+        if (!mayViewAdherence) {
+          try {
+            await this.patientAccess.lockCurrentCaregiverAccess(
+              manager,
+              patientId,
+              recordedByUserId,
+              CaregiverPermission.VIEW_ADHERENCE,
+            );
+            mayViewAdherence = true;
+          } catch (error) {
+            if (!(error instanceof ForbiddenException)) throw error;
+          }
+        }
+        if (dto.medication_plan_id) {
+          const plan = await manager.getRepository(MedicationPlan).findOne({
+            where: {
+              plan_id: dto.medication_plan_id,
+              patient_medication_id: pm.patient_medication_id,
+            },
+          });
+          if (!plan)
+            throw new BadRequestException(
+              'Medication plan does not match patient medication',
+            );
+        }
+        if (keyHash) {
+          await manager.query(
+            'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+            [keyHash],
+          );
+          const existing = await manager
+            .getRepository(ApiIdempotencyKey)
+            .findOne({ where: { key: keyHash } });
+          if (existing) {
+            const response = existing.response as {
+              log_id?: string;
+              fingerprint?: string;
+              adherence_status?: string | null;
+            } | null;
+            if (
+              existing.user_id !== recordedByUserId ||
+              existing.endpoint !== `POST /medication/my/intake#${patientId}` ||
+              response?.fingerprint !== fingerprint ||
+              !response.log_id
+            ) {
+              throw new ConflictException(
+                'Idempotency-Key was already used with a different request',
+              );
+            }
+            const original = await manager
+              .getRepository(MedicationIntakeLog)
+              .findOne({
+                where: {
+                  log_id: response.log_id,
+                  patient_medication_id: pm.patient_medication_id,
+                },
+              });
+            if (!original)
+              throw new ConflictException(
+                'Original intake is no longer available',
+              );
+            adherenceStatus = response.adherence_status ?? null;
+            replayed = true;
+            return original;
+          }
+        }
         const duplicateExists = await manager.exists(MedicationIntakeLog, {
           where: {
             patient_medication_id: pm.patient_medication_id,
@@ -102,6 +209,8 @@ export class MedicationIntakeService {
           patient_medication_id: pm.patient_medication_id,
           medication_plan_id: dto.medication_plan_id ?? null,
           recorded_by_user_id: recordedByUserId,
+          source_type: sourceType,
+          synced_at: null,
           taken_at: takenAt,
           expected_at: expectedAt,
           scheduled_time: scheduledTime,
@@ -111,7 +220,6 @@ export class MedicationIntakeService {
         });
 
         await manager.save(createdLog);
-
         await this.audit.log({
           entityType: 'medication_intake_log',
           entityId: createdLog.log_id,
@@ -120,7 +228,7 @@ export class MedicationIntakeService {
           entityManager: manager,
           payload: {
             patient_medication_id: pm.patient_medication_id,
-            patient_id,
+            patient_id: patientId,
             recorded_by_user_id: recordedByUserId,
             status: mappedStatus,
             taken_at: takenAt,
@@ -131,6 +239,7 @@ export class MedicationIntakeService {
         if (mappedStatus === MedicationIntakeStatus.TAKEN) {
           const inventory = await manager.findOne(MedicationInventory, {
             where: { patient_medication_id: pm.patient_medication_id },
+            lock: { mode: 'pessimistic_write' },
           });
 
           if (inventory) {
@@ -154,8 +263,7 @@ export class MedicationIntakeService {
             // Ledger the already-performed deduction; this adds history,
             // never a second deduction. The inventory model is whole-unit,
             // so only an integral actual delta can be represented faithfully.
-            const actualDelta =
-              inventory.remaining_count - previousRemaining;
+            const actualDelta = inventory.remaining_count - previousRemaining;
             if (
               Number.isInteger(actualDelta) &&
               actualDelta < 0 &&
@@ -175,10 +283,49 @@ export class MedicationIntakeService {
           }
         }
 
-          return createdLog;
-        },
-      );
+        // Keep the projection and replay evidence in the same transaction as
+        // the authorized intake; failures cannot leave a false replay result.
+        const projection = await this.adherenceSyncService.syncFromIntake(
+          createdLog,
+          manager,
+        );
+        adherenceStatus =
+          projection.synced && 'status' in projection
+            ? (projection.status ?? null)
+            : null;
+        if (keyHash) {
+          await manager.getRepository(ApiIdempotencyKey).save({
+            key: keyHash,
+            user_id: recordedByUserId,
+            endpoint: `POST /medication/my/intake#${patientId}`,
+            response: {
+              log_id: createdLog.log_id,
+              fingerprint,
+              adherence_status: adherenceStatus,
+            },
+          });
+        }
+        return createdLog;
+      });
     } catch (error) {
+      if (error instanceof ForbiddenException) {
+        const response = error.getResponse();
+        const code =
+          typeof response === 'object' && 'error_code' in response
+            ? String(response.error_code)
+            : 'SUBJECT_ACCESS_DENIED';
+        // The clinical transaction rolled back; persist the denial separately.
+        await this.audit.log({
+          entityType: 'patient',
+          entityId: patientId,
+          action: 'sync.access_denied',
+          userId: recordedByUserId,
+          payload: {
+            reason: code,
+            permission: CaregiverPermission.LOG_MEDICATIONS,
+          },
+        });
+      }
       // The exists-check above handles the common duplicate; two truly
       // concurrent retries can both pass it and race the INSERT. The
       // unique index UQ_medication_intake_patient_expected is the final
@@ -204,19 +351,11 @@ export class MedicationIntakeService {
       throw error;
     }
 
-    let adherenceStatus: string | null = null;
-    try {
-      const projection = await this.adherenceSyncService.syncFromIntake(log);
-      adherenceStatus =
-        projection.synced && 'status' in projection
-          ? (projection.status ?? null)
-          : null;
-    } catch (error) {
-      this.logger.error(
-        `Adherence projection sync failed for intake ${log.log_id}`,
-        error instanceof Error ? error.stack : String(error),
-      );
-    }
+    if (replayed)
+      return {
+        ...log,
+        adherence_status: mayViewAdherence ? adherenceStatus : null,
+      };
 
     if (mappedStatus === MedicationIntakeStatus.TAKEN && log.taken_at) {
       try {
@@ -247,7 +386,10 @@ export class MedicationIntakeService {
       );
     }
 
-    return { ...log, adherence_status: adherenceStatus };
+    return {
+      ...log,
+      adherence_status: mayViewAdherence ? adherenceStatus : null,
+    };
   }
 
   /**

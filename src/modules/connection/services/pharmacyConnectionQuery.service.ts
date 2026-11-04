@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, IsNull, MoreThan, Repository } from 'typeorm';
 
 import { Patient } from '../../../entities/user-profiles/patient.entity';
 import { Connection } from '../entities/connection.entity';
@@ -62,12 +62,14 @@ export class PharmacyConnectionQueryService {
     patientUserId: string,
   ): Promise<boolean> {
     const count = await this.connectionRepo.count({
-      where: {
-        pharmacy_id: pharmacyId,
-        target_person_id: patientUserId,
-        connection_type: ConnectionType.PHARMACY,
-        status: ConnectionStatus.ACTIVE,
-      },
+      where: [
+        { pharmacy_id: pharmacyId, target_person_id: patientUserId,
+          connection_type: ConnectionType.PHARMACY, status: ConnectionStatus.ACTIVE,
+          revoked_at: IsNull(), expires_at: IsNull() },
+        { pharmacy_id: pharmacyId, target_person_id: patientUserId,
+          connection_type: ConnectionType.PHARMACY, status: ConnectionStatus.ACTIVE,
+          revoked_at: IsNull(), expires_at: MoreThan(new Date()) },
+      ],
     });
     return count > 0;
   }

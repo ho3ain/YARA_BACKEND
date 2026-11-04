@@ -1,5 +1,15 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
-import { DataSource, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  Optional,
+} from '@nestjs/common';
+import {
+  DataSource,
+  EntityManager,
+  ObjectLiteral,
+  SelectQueryBuilder,
+} from 'typeorm';
 
 import {
   assertRuleValid,
@@ -12,6 +22,7 @@ import {
 } from '../rules/rule-sql-compiler';
 import type { ContentAudienceRule } from '../entities/content-audience-rule.entity';
 import type { CompiledRule } from '../rules/rule-sql-compiler';
+import { RlsContextService } from '../../security/services/rls-context.service';
 
 /**
  * How many readers a rule would reach, counted by the database.
@@ -42,7 +53,34 @@ const SMALL_AUDIENCE_WARNING_AT = 25;
 export class ContentAudienceEstimateService {
   private readonly logger = new Logger(ContentAudienceEstimateService.name);
 
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    /**
+     * The estimate is a background read of the whole population (RLS-BG-01), so
+     * it runs in the named `content-targeting` system context. Without it the
+     * medication/measurement joins would be filtered to nothing under a
+     * least-privilege role and an empty audience would look like a real answer.
+     */
+    @Optional()
+    private readonly rls?: RlsContextService,
+  ) {}
+
+  /**
+   * Runs a read as the targeting engine: the only context this class needs.
+   *
+   * The query builder is taken from the MANAGER, never from the DataSource:
+   * `dataSource.createQueryBuilder()` checks out a fresh pooled connection and
+   * would run outside the transaction that carries `app.rls_service`, which is
+   * exactly the silent-empty-result failure this guards against.
+   */
+  private async asTargeting<T>(
+    work: (source: EntityManager) => Promise<T>,
+  ): Promise<T> {
+    if (!this.rls) return work(this.dataSource.manager);
+    return this.rls.withService('content-targeting', (manager) =>
+      work(manager),
+    );
+  }
 
   async estimateRule(rule: unknown): Promise<AudienceEstimate> {
     const validation = validateAudienceRule(rule);
@@ -55,30 +93,34 @@ export class ContentAudienceEstimateService {
     const node = assertRuleValid(validation);
     const compiled = compileRuleToSql(node);
 
-    const population = await this.dataSource
-      .createQueryBuilder()
-      .select('COUNT(*)', 'count')
-      .from('auth.users', 'u')
-      .where("LOWER(u.status) = 'active'")
-      .getRawOne<{ count: string }>();
+    const population = await this.asTargeting((source) =>
+      source
+        .createQueryBuilder()
+        .select('COUNT(*)', 'count')
+        .from('auth.users', 'u')
+        .where("LOWER(u.status) = 'active'")
+        .getRawOne<{ count: string }>(),
+    );
     const populationSize = Number(population?.count ?? 0);
 
     // The count is DISTINCT over the user id on purpose: a rule that reads through
     // the patient profile joins it, and a reader must still be counted once, not
     // once per profile row. Same tree, same parameters, same joins as the feed.
-    const rows = await this.applyJoins(
-      this.dataSource
-        .createQueryBuilder()
-        .select('LOWER(u.role)', 'role')
-        .addSelect('COUNT(DISTINCT u.user_id)', 'count')
-        .from('auth.users', 'u')
-        .where("LOWER(u.status) = 'active'")
-        .andWhere(compiled.sql, compiled.params),
-      compiled,
-    )
-      .groupBy('LOWER(u.role)')
-      .orderBy('COUNT(*)', 'DESC')
-      .getRawMany<{ role: string; count: string }>();
+    const rows = await this.asTargeting((source) =>
+      this.applyJoins(
+        source
+          .createQueryBuilder()
+          .select('LOWER(u.role)', 'role')
+          .addSelect('COUNT(DISTINCT u.user_id)', 'count')
+          .from('auth.users', 'u')
+          .where("LOWER(u.status) = 'active'")
+          .andWhere(compiled.sql, compiled.params),
+        compiled,
+      )
+        .groupBy('LOWER(u.role)')
+        .orderBy('COUNT(*)', 'DESC')
+        .getRawMany<{ role: string; count: string }>(),
+    );
 
     const breakdown = rows.map((row) => ({
       role: String(row.role),

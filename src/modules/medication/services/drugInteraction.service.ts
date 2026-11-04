@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { EntityManager, In, Repository } from 'typeorm';
 import {
   DrugInteraction,
   DrugInteractionSeverity,
@@ -50,8 +50,16 @@ export class DrugInteractionService {
   async checkInteractionsForNewMedication(
     patientId: string,
     newMedicationId: string,
+    /**
+     * Optional transaction from the caller. `patient_medications` is protected by
+     * row-level security, so when the caller already opened an actor-bound
+     * transaction this read must use the same connection instead of the pool.
+     */
+    manager?: EntityManager,
   ): Promise<DrugInteraction[]> {
-    const meds = await this.patientMedicationRepo.find({
+    const repo =
+      manager?.getRepository(PatientMedication) ?? this.patientMedicationRepo;
+    const meds = await repo.find({
       where: { patient_id: patientId, is_active: true },
       select: ['medication_id'],
     });

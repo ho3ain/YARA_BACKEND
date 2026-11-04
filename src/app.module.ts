@@ -32,6 +32,7 @@ import { ActivityModule } from './modules/activities/activity.module';
 import { SymptomModule } from './modules/symptom/symptom.module';
 import { RoutineModule } from './modules/routine/routine.module';
 import { CareTaskModule } from './modules/care-task/care-task.module';
+import { ReportModule } from './modules/report/report.module';
 
 import {
   SecurityModule,
@@ -188,6 +189,7 @@ import { LoggingModule } from './utils/logging.module';
     ProgressModule,
 
     CareTaskModule,
+    ReportModule,
   ],
 
   providers: [

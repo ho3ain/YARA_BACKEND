@@ -4,6 +4,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { ConnectionSyncValidationService, SYNC_ERROR_CODES } from './connection-sync-validation.service';
 import { Connection } from '../entities/connection.entity';
 import { ConnectionStatus } from '../enums/connection-status.enum';
+import { ConnectionType } from '../enums/connection-type.enum';
 import { AuditService } from '../../audit/services/audit.service';
 
 describe('ConnectionSyncValidationService', () => {
@@ -45,13 +46,15 @@ describe('ConnectionSyncValidationService', () => {
     acceptor_account_id: caregiverUserId,
     acceptor_person_id: caregiverId,
     target_person_id: patientId,
-    connection_type: 'caregiver',
+    connection_type: ConnectionType.CAREGIVER,
     permissions: ['view_medications', 'log_medications'],
     status: ConnectionStatus.ACTIVE,
     revoked_at: null,
     expires_at: null,
     created_at: new Date('2026-11-01T00:00:00Z'),
     updated_at: new Date('2026-11-01T00:00:00Z'),
+    relationship_type: null, pharmacy_id: null,
+    isActive: () => true,
     ...overrides,
   });
 

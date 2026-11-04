@@ -1,4 +1,10 @@
-import { Controller, Get, Param, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 
 import { GetRoutineService } from '../services/get-routine.service';
@@ -21,7 +27,8 @@ export class GetRoutineController {
   @Roles(UserRole.PATIENT, UserRole.CAREGIVER, UserRole.ADMIN)
   async get(
     @AuthUser() actor: AuthenticatedUser,
-    @Param('id') id: string,
+    // A non-UUID id must be a 400, not a Postgres cast error surfacing as 500.
+    @Param('id', new ParseUUIDPipe()) id: string,
   ) {
     return this.service.execute(actor, id);
   }

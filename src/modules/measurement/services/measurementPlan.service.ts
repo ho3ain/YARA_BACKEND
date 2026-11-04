@@ -1,10 +1,17 @@
 import {
   BadRequestException,
+  ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { createHash } from 'crypto';
+import { DataSource, Repository } from 'typeorm';
+import { ApiIdempotencyKey } from '../../../entities/public/idempotency-key.entity';
+import { AuditService } from '../../audit/services/audit.service';
+import { CaregiverPermission } from '../../userProfile/enums/caregiver-permission.enum';
+import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
 import { MeasurementDefinition } from '../../../entities/measurement/measurement-definition.entity';
 import { MeasurementPlan } from '../../../entities/measurement/measurement-plan.entity';
 import { Patient } from '../../../entities/user-profiles/patient.entity';
@@ -32,12 +39,16 @@ export class MeasurementPlanService {
     private readonly unitConversion: MeasurementUnitConversionService,
     private readonly subjectService: MeasurementSubjectService,
     private readonly reminderCore: ReminderCoreService,
+    private readonly dataSource: DataSource,
+    private readonly patientAccess: PatientAccessService,
+    private readonly audit: AuditService,
   ) {}
 
   async create(
     actorUserId: string,
     patient: Patient,
     dto: CreateMeasurementPlanDto,
+    rawIdempotencyKey?: string,
   ) {
     this.validation.validateFrequency(dto);
     await this.subjectService.validateLegacyRecipient(
@@ -97,25 +108,141 @@ export class MeasurementPlanService {
           : planStartAt(candidate.start_date),
     };
     if (candidate.reminder_enabled) ReminderScheduleUtil.normalize(schedule);
-    const saved = await this.planRepo.save(candidate);
-
-    if (saved.reminder_enabled) {
-      await this.reminderCore.createReminder({
-        patient_id: patient.patient_id,
-        created_by_user_id: actorUserId,
-        entity_type: 'measurement_plan',
-        entity_id: saved.id,
-        schedule_config: schedule,
-        timezone: patient.timezone,
-        metadata: {
-          title: definition.display_name,
-          value_type: definition.value_type,
-          definition_id: definition.id,
-          unit_code: dto.selected_unit_code,
-        },
-      });
+    const key = rawIdempotencyKey?.trim();
+    if (key && Array.from(key).length > 255) {
+      throw new BadRequestException('Idempotency-Key is too long');
     }
-    return saved;
+    const endpoint = 'POST /measurement/plans';
+    const keyHash = key
+      ? createHash('sha256')
+          .update(JSON.stringify([actorUserId, endpoint, key]))
+          .digest('hex')
+      : null;
+    const fingerprint = `${endpoint}#${createHash('sha256')
+      .update(
+        JSON.stringify({
+          patient_id: patient.patient_id,
+          recipient_id: dto.recipient_id ?? null,
+          measurement_definition_id: dto.measurement_definition_id,
+          frequency_type: dto.frequency_type,
+          every_x_days: dto.every_x_days ?? null,
+          week_days: dto.week_days ?? null,
+          times_of_day: dto.times_of_day ?? null,
+          selected_unit_code: dto.selected_unit_code,
+          target_config: dto.target_config ?? null,
+          reminder_enabled: reminderEnabled,
+          start_date: startDate,
+        }),
+      )
+      .digest('hex')}`;
+    try {
+      return await this.dataSource.transaction(async (manager) => {
+        // Lock order: live Connection and consent, idempotency key, domain rows.
+        // The same transaction writes plan, reminder, occurrences and audit.
+        await this.patientAccess.lockCurrentCaregiverAccess(
+          manager,
+          patient.patient_id,
+          actorUserId,
+          CaregiverPermission.MANAGE_MEASUREMENT_PLAN,
+        );
+        if (keyHash) {
+          await manager.query(
+            'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+            [keyHash],
+          );
+          const prior = await manager
+            .getRepository(ApiIdempotencyKey)
+            .findOne({ where: { key: keyHash } });
+          if (prior) {
+            const response: unknown = prior.response;
+            const planId =
+              response && typeof response === 'object' && 'plan_id' in response
+                ? response.plan_id
+                : undefined;
+            if (
+              prior.user_id !== actorUserId ||
+              prior.endpoint !== fingerprint ||
+              typeof planId !== 'string'
+            ) {
+              throw new ConflictException(
+                'Idempotency-Key was already used with a different request',
+              );
+            }
+            const original = await manager
+              .getRepository(MeasurementPlan)
+              .findOne({
+                where: { id: planId, patient_id: patient.patient_id },
+              });
+            if (!original)
+              throw new ConflictException(
+                'Original measurement plan is unavailable',
+              );
+            return original;
+          }
+        }
+        const saved = await manager
+          .getRepository(MeasurementPlan)
+          .save(candidate);
+        if (saved.reminder_enabled) {
+          await this.reminderCore.createReminder(
+            {
+              patient_id: patient.patient_id,
+              created_by_user_id: actorUserId,
+              entity_type: 'measurement_plan',
+              entity_id: saved.id,
+              schedule_config: schedule,
+              timezone: patient.timezone,
+              metadata: {
+                title: definition.display_name,
+                value_type: definition.value_type,
+                definition_id: definition.id,
+                unit_code: dto.selected_unit_code,
+              },
+            },
+            manager,
+          );
+        }
+        if (keyHash) {
+          await manager.getRepository(ApiIdempotencyKey).save({
+            key: keyHash,
+            user_id: actorUserId,
+            endpoint: fingerprint,
+            response: { plan_id: saved.id },
+          });
+        }
+        await this.audit.log({
+          entityType: 'measurement_plan',
+          entityId: saved.id,
+          action: 'measurement_plan.created',
+          userId: actorUserId,
+          entityManager: manager,
+          payload: {
+            patient_id: patient.patient_id,
+            measurement_definition_id: definition.id,
+          },
+        });
+        return saved;
+      });
+    } catch (error) {
+      if (error instanceof ForbiddenException) {
+        const response = error.getResponse();
+        const reason =
+          typeof response === 'object' && 'error_code' in response
+            ? String(response.error_code)
+            : 'SUBJECT_ACCESS_DENIED';
+        await this.audit.log({
+          entityType: 'patient',
+          entityId: patient.patient_id,
+          action: 'caregiver.access_denied',
+          userId: actorUserId,
+          payload: {
+            reason,
+            permission: CaregiverPermission.MANAGE_MEASUREMENT_PLAN,
+          },
+        });
+      }
+      throw error;
+    }
   }
 
   async list(patientId: string) {

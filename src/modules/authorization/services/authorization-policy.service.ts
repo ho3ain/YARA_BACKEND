@@ -8,7 +8,10 @@ import { ConnectionType } from '../../connection/enums/connection-type.enum';
 import { AuditService } from '../../audit/services/audit.service';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { CaregiverPermission } from '../../userProfile/enums/caregiver-permission.enum';
-import { HealthAccessLevel, SENSITIVE_LEVEL_FLOOR } from '../health-access-level';
+import {
+  HealthAccessLevel,
+  SENSITIVE_LEVEL_FLOOR,
+} from '../health-access-level';
 
 /** The stable machine-readable code carried in the 403 envelope. */
 export const HEALTH_ACCESS_DENIED_CODE = 'HEALTH_ACCESS_DENIED';
@@ -72,21 +75,27 @@ export class AuthorizationPolicyService {
       return { allowed: false, reasonCode: 'MISSING_TARGET' };
     }
 
-    if (
-      params.level >= SENSITIVE_LEVEL_FLOOR &&
-      !params.reason?.trim()
-    ) {
+    if (params.level >= SENSITIVE_LEVEL_FLOOR && !params.reason?.trim()) {
       return { allowed: false, reasonCode: 'MISSING_ACCESS_REASON' };
     }
 
-    const connection = await this.findActiveConnection(
+    const matches = await this.findActiveConnections(
       params.actor.user_id,
       params.targetPatientId,
       params.connectionType,
     );
-    if (!connection) {
+    if (matches.length === 0) {
       return { allowed: false, reasonCode: 'NO_ACTIVE_CONNECTION' };
     }
+    // Q15 (report-first reconciliation): duplicate ACTIVE relationships for
+    // the same actor↔subject pair are a data-integrity ambiguity. Access is
+    // BLOCKED — never resolved by silently picking one row — until the
+    // duplication is reconciled through an auditable correction. The denial
+    // is view-audited by requireView like every other decision.
+    if (matches.length > 1) {
+      return { allowed: false, reasonCode: 'AMBIGUOUS_RELATIONSHIP' };
+    }
+    const connection = matches[0];
 
     // G-01/G-06: Check relationship is truly active (not revoked, not expired)
     if (!connection.isActive()) {
@@ -129,7 +138,7 @@ export class AuthorizationPolicyService {
     if (!decision.allowed) {
       throw new ForbiddenException({
         error_code: HEALTH_ACCESS_DENIED_CODE,
-        message: 'You do not have access to this patient\'s health data',
+        message: "You do not have access to this patient's health data",
         details: { reason_code: decision.reasonCode },
       });
     }
@@ -143,25 +152,33 @@ export class AuthorizationPolicyService {
    * the patient is the request/target person. Revocation flips `status` —
    * this query only ever matches live relationships.
    */
-  private findActiveConnection(
+  private findActiveConnections(
     actorUserId: string,
     targetPatientId: string,
     connectionType?: ConnectionType,
-  ): Promise<Connection | null> {
+  ): Promise<Connection[]> {
     const base = {
       acceptor_account_id: actorUserId,
       status: ConnectionStatus.ACTIVE,
     } as const;
     const where = connectionType
       ? [
-          { ...base, target_person_id: targetPatientId, connection_type: connectionType },
-          { ...base, requester_person_id: targetPatientId, connection_type: connectionType },
+          {
+            ...base,
+            target_person_id: targetPatientId,
+            connection_type: connectionType,
+          },
+          {
+            ...base,
+            requester_person_id: targetPatientId,
+            connection_type: connectionType,
+          },
         ]
       : [
           { ...base, target_person_id: targetPatientId },
           { ...base, requester_person_id: targetPatientId },
         ];
-    return this.connections.findOne({ where });
+    return this.connections.find({ where });
   }
 
   /**

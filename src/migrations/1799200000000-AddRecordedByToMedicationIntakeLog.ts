@@ -7,7 +7,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * medication intake entry was self-logged by the Patient or recorded by
  * a Caregiver acting on the Patient's behalf.
  *
- * - `recorded_by_user_id`: FK → auth.users(id), nullable (backfill for
+ * - `recorded_by_user_id`: FK → auth.users(user_id), nullable (backfill for
  *   legacy rows where the actor is unknown).
  * - Index on `recorded_by_user_id` for caregiver-scoped queries.
  *
@@ -29,7 +29,7 @@ export class AddRecordedByToMedicationIntakeLog1799200000000
       ALTER TABLE "medication"."medication_intake_logs"
         ADD CONSTRAINT "FK_medication_intake_logs_recorded_by_user_id"
         FOREIGN KEY ("recorded_by_user_id")
-        REFERENCES "auth"."users"("id")
+        REFERENCES "auth"."users"("user_id")
         ON DELETE SET NULL
     `);
 

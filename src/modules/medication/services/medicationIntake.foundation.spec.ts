@@ -1,3 +1,5 @@
+import { AuditService } from '../../audit/services/audit.service';
+import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
 import { ConflictException } from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { MedicationIntakeLog } from '../../../entities/medication/medication-intake-log.entity';
@@ -16,6 +18,16 @@ function setup(duplicate = false) {
     ),
     save: jest.fn((value: unknown) => Promise.resolve(value)),
     findOne: jest.fn().mockResolvedValue(null),
+    getRepository: jest
+      .fn()
+      .mockReturnValue({
+        findOne: jest
+          .fn()
+          .mockResolvedValue({
+            plan_id: 'plan1',
+            patient_medication_id: 'pm1',
+          }),
+      }),
   };
   const intakeRepo = {
     manager: {
@@ -42,14 +54,18 @@ function setup(duplicate = false) {
     { recordDose: jest.fn() } as unknown as MedicationStreakService,
     { updatePrediction: jest.fn() } as unknown as MedicationDepletionService,
     adherenceSync as unknown as MedicationAdherenceSyncService,
+    { log: jest.fn().mockResolvedValue(undefined) } as unknown as AuditService,
+    {
+      lockCurrentCaregiverAccess: jest.fn().mockResolvedValue('patient'),
+    } as unknown as PatientAccessService,
   );
-  return { service, adherenceSync };
+  return { service, adherenceSync, manager };
 }
 
 describe('MedicationIntakeService operational source contract', () => {
   it('persists Intake before synchronizing the Adherence projection', async () => {
-    const { service, adherenceSync } = setup();
-    const result = await service.recordIntake('p1', {
+    const { service, adherenceSync, manager } = setup();
+    const result = await service.recordIntake('p1', 'actor-1', {
       patient_medication_id: 'pm1',
       medication_plan_id: 'plan1',
       expected_at: '2026-08-23T08:00:00Z',
@@ -61,6 +77,7 @@ describe('MedicationIntakeService operational source contract', () => {
         patient_medication_id: 'pm1',
         medication_plan_id: 'plan1',
       }),
+      manager,
     );
     expect(result).toEqual(
       expect.objectContaining({ adherence_status: AdherenceStatus.TAKEN }),
@@ -70,7 +87,7 @@ describe('MedicationIntakeService operational source contract', () => {
   it('does not create a second operational Intake for the same occurrence', async () => {
     const { service, adherenceSync } = setup(true);
     await expect(
-      service.recordIntake('p1', {
+      service.recordIntake('p1', 'actor-1', {
         patient_medication_id: 'pm1',
         medication_plan_id: 'plan1',
         expected_at: '2026-08-23T08:00:00Z',

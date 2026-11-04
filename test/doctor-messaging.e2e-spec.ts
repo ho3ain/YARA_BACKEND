@@ -24,7 +24,7 @@ import { AllExceptionsFilter } from '../src/common/filters/all-exceptions.filter
  *   7.  ADMIN has no inherited doctor capability (403 open / 404 read)
  *   8.  PHARMACIST + unrelated DOCTOR get the non-disclosing 404/403
  *   9.  connection REVOKED ⇒ next doctor read/send denied immediately
- *   10. SUSPENDED doctor (live check) denied; every denial audit-audited
+ *   10. SUSPENDED doctor rejected at the guard (401, Q5 Option A); the denial is audited at the guard boundary
  *
  * Run (requires PostgreSQL + Redis):
  *   DB_HOST=… DB_NAME=… DB_USERNAME=… DB_PASSWORD=… \
@@ -42,8 +42,7 @@ if (!DB_READY) {
 
 const PASSWORD = 'Verify!2026-pass';
 const SALT = '13'.repeat(16);
-const http = (app: INestApplication): HttpServerType =>
-  app.getHttpServer() as unknown as HttpServerType;
+const http = (app: INestApplication): HttpServerType => app.getHttpServer();
 
 describeDb('OPS-082 doctor messaging matrix (real HTTP)', () => {
   let app: INestApplication;
@@ -157,7 +156,7 @@ describeDb('OPS-082 doctor messaging matrix (real HTTP)', () => {
        VALUES ($1, 'Ops082', $2, $3) RETURNING doctor_id`,
       [d.user_id, `Dr-${label}-${seq}`, `MD-OPS082-${RUN}-${seq}`],
     )) as Array<{ doctor_id: string }>;
-    created.doctors.push(doctorRow[0]!.doctor_id);
+    created.doctors.push(doctorRow[0].doctor_id);
     return d;
   }
 
@@ -480,7 +479,7 @@ describeDb('OPS-082 doctor messaging matrix (real HTTP)', () => {
     ).toBe(403);
   });
 
-  it('10 — SUSPENDED doctor is denied live; every denial writes ONE audit row', async () => {
+  it('10 — SUSPENDED doctor is rejected at the guard (401); each denial is audited at the guard boundary (Q5)', async () => {
     const D3 = await mkDoctor('D3');
     const P3 = await mkPatient('P3');
     await connect(D3.user_id, P3.patient_id);
@@ -490,34 +489,43 @@ describeDb('OPS-082 doctor messaging matrix (real HTTP)', () => {
     const conversationId = thread.conversation_id as string;
     expect((await getMessages(D3.token, conversationId)).status).toBe(200);
 
-    const deniesBefore = (
-      (await sql(
-        `SELECT COUNT(*)::int AS c FROM audit.medical_audit_log
-          WHERE action = 'doctor.conversation.access_denied' AND performed_by = $1`,
-        [D3.user_id],
-      )) as Array<{ c: number }>
-    )[0].c;
+    // Q5 Option A: the suspended account never reaches the messaging handler.
+    // The JWT strategy rejects the (signature-valid) token with 401 because
+    // the LIVE account status is suspended, and each rejection writes ONE
+    // guard-boundary audit row — with no token and no message content in it.
+    const guardDenies = async () =>
+      (
+        (await sql(
+          `SELECT COUNT(*)::int AS c FROM audit.medical_audit_log
+            WHERE action = 'auth.suspended_access_denied' AND performed_by = $1`,
+          [D3.user_id],
+        )) as Array<{ c: number }>
+      )[0].c;
+    const handlerDenies = async () =>
+      (
+        (await sql(
+          `SELECT COUNT(*)::int AS c FROM audit.medical_audit_log
+            WHERE action = 'doctor.conversation.access_denied' AND performed_by = $1`,
+          [D3.user_id],
+        )) as Array<{ c: number }>
+      )[0].c;
+    const guardBefore = await guardDenies();
+    const handlerBefore = await handlerDenies();
 
     await sql(`UPDATE auth.users SET status = 'suspended' WHERE user_id = $1`, [
       D3.user_id,
     ]);
-    // the OLD token still verifies — the LIVE status check is what denies
-    expect((await getMessages(D3.token, conversationId)).status).toBe(404);
+    expect((await getMessages(D3.token, conversationId)).status).toBe(401);
     expect(
       (
         await postMessage(D3.token, conversationId, `ops082-susp-${RUN}`, {
           content: '؟',
         })
       ).status,
-    ).toBe(404);
+    ).toBe(401);
 
-    const deniesAfter = (
-      (await sql(
-        `SELECT COUNT(*)::int AS c FROM audit.medical_audit_log
-          WHERE action = 'doctor.conversation.access_denied' AND performed_by = $1`,
-        [D3.user_id],
-      )) as Array<{ c: number }>
-    )[0].c;
-    expect(deniesAfter).toBe(deniesBefore + 2); // one row per denied call
+    expect(await guardDenies()).toBe(guardBefore + 2); // one row per denied call
+    // The handler never ran, so it wrote no denial of its own.
+    expect(await handlerDenies()).toBe(handlerBefore);
   });
 });

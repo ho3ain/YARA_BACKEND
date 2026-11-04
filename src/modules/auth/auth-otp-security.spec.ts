@@ -93,8 +93,12 @@ describe('AuthService.requestOtp — OTP security contract (SEC-01/02/03, TRUTH-
     };
 
     // Capture everything the service emits so SEC-02 can assert on it.
-    logSpy = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
-    warnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    logSpy = jest
+      .spyOn(Logger.prototype, 'log')
+      .mockImplementation(() => undefined);
+    warnSpy = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
     // SEC-03: if the implementation ever falls back to Math.random for the
     // code, this spy records it.
     randomSpy = jest.spyOn(Math, 'random');
@@ -118,7 +122,9 @@ describe('AuthService.requestOtp — OTP security contract (SEC-01/02/03, TRUTH-
       // This is the whole vulnerability: before the fix the stored hash was
       // bcrypt('123456') for every caller, so any phone number could be taken
       // over with a code published in the source tree.
-      await expect(storedCodeMatches(AuthService.DEV_FIXED_OTP)).resolves.toBe(false);
+      await expect(storedCodeMatches(AuthService.DEV_FIXED_OTP)).resolves.toBe(
+        false,
+      );
     });
 
     it('still produces a well-formed 6-digit code in production with the bypass flag set', async () => {
@@ -133,7 +139,9 @@ describe('AuthService.requestOtp — OTP security contract (SEC-01/02/03, TRUTH-
       // not just the helper in isolation.
       const generated: string[] = [];
       const original = (AuthService.prototype as any).generateOtpCode;
-      (AuthService.prototype as any).generateOtpCode = function (this: AuthService) {
+      (AuthService.prototype as any).generateOtpCode = function (
+        this: AuthService,
+      ) {
         const code = original.call(this) as string;
         generated.push(code);
         return code;
@@ -159,7 +167,9 @@ describe('AuthService.requestOtp — OTP security contract (SEC-01/02/03, TRUTH-
 
       // Required so a QA environment can drive the login flow without an SMS
       // provider — see docs/release/TEMP-QA-ACCESS.md.
-      await expect(storedCodeMatches(AuthService.DEV_FIXED_OTP)).resolves.toBe(true);
+      await expect(storedCodeMatches(AuthService.DEV_FIXED_OTP)).resolves.toBe(
+        true,
+      );
     });
 
     it('does not arm the bypass outside production when the flag is absent', async () => {
@@ -168,7 +178,9 @@ describe('AuthService.requestOtp — OTP security contract (SEC-01/02/03, TRUTH-
 
       await makeService().requestOtp(PHONE);
 
-      await expect(storedCodeMatches(AuthService.DEV_FIXED_OTP)).resolves.toBe(false);
+      await expect(storedCodeMatches(AuthService.DEV_FIXED_OTP)).resolves.toBe(
+        false,
+      );
     });
   });
 
@@ -191,7 +203,9 @@ describe('AuthService.requestOtp — OTP security contract (SEC-01/02/03, TRUTH-
       // is the value whose entropy actually matters.
       const plaintext: string[] = [];
       const original = (AuthService.prototype as any).generateOtpCode;
-      (AuthService.prototype as any).generateOtpCode = function (this: AuthService) {
+      (AuthService.prototype as any).generateOtpCode = function (
+        this: AuthService,
+      ) {
         const code = original.call(this) as string;
         plaintext.push(code);
         return code;

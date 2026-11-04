@@ -11,7 +11,12 @@ import { UserRole } from './enums/user-role.enum';
  * PharmacistContextService which fail closed without an ACTIVE membership).
  * A client can never widen this list by asking for a workspace.
  */
-export const STAFF_WORKSPACES = ['admin', 'support', 'pharmacy', 'doctor'] as const;
+export const STAFF_WORKSPACES = [
+  'admin',
+  'support',
+  'pharmacy',
+  'doctor',
+] as const;
 
 export type StaffWorkspace = (typeof STAFF_WORKSPACES)[number];
 

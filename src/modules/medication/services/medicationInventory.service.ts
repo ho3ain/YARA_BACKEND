@@ -1,15 +1,20 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   Logger,
   Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
 
 import { MedicationInventory } from '../../../entities/medication/medication-inventory.entity';
+import { PatientMedication } from '../../../entities/medication/patient-medication.entity';
+import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
+import { CaregiverPermission } from '../../userProfile/enums/caregiver-permission.enum';
+import { AuditService } from '../../audit/services/audit.service';
 import {
   MedicationInventoryEvent,
   MedicationInventoryEventType,
@@ -36,6 +41,8 @@ export class MedicationInventoryService {
     private readonly reminderCore: ReminderCoreService,
 
     private readonly dataSource: DataSource,
+    private readonly patientAccess: PatientAccessService,
+    private readonly audit: AuditService,
 
     // Optional only for older direct unit-test construction. Production
     // registers the ledger entity in MedicationModule.
@@ -281,10 +288,7 @@ export class MedicationInventoryService {
       // A warning level may legitimately exceed the stock registered so
       // far; only wholeness/non-negativity is enforced (see
       // assertValidInventoryPayload for the rationale).
-      if (
-        !Number.isInteger(dto.refill_threshold) ||
-        dto.refill_threshold < 0
-      ) {
+      if (!Number.isInteger(dto.refill_threshold) || dto.refill_threshold < 0) {
         throw new BadRequestException(
           'refill_threshold must be a non-negative integer',
         );
@@ -388,7 +392,25 @@ export class MedicationInventoryService {
       }
     }
 
+    if (!actorUserId)
+      throw new ForbiddenException('Authenticated inventory actor is required');
     const result = await this.dataSource.transaction(async (manager) => {
+      await this.patientAccess.lockCurrentCaregiverAccess(
+        manager,
+        patientId,
+        actorUserId,
+        CaregiverPermission.EDIT_MEDICATIONS,
+      );
+      const ownedMedication = await manager
+        .getRepository(PatientMedication)
+        .findOne({
+          where: {
+            patient_medication_id: patientMedicationId,
+            patient_id: patientId,
+          },
+        });
+      if (!ownedMedication)
+        throw new NotFoundException('Patient medication not found');
       const inventory = await manager
         .createQueryBuilder(MedicationInventory, 'inv')
         .setLock('pessimistic_write')
@@ -412,11 +434,16 @@ export class MedicationInventoryService {
             : MedicationInventoryEventType.MANUAL_ADJUSTMENT;
         const samePayload =
           existing.event_type === expectedEventType &&
-          (dto.event_type ===
-          MedicationInventoryClientEventType.PACKAGE_ADDED
+          existing.created_by_user_id === actorUserId &&
+          (existing.note ?? null) === (dto.note?.trim() || null) &&
+          (dto.event_type === MedicationInventoryClientEventType.PACKAGE_ADDED
             ? existing.quantity_delta === packageDelta
             : existing.resulting_remaining_count ===
-              dto.target_remaining_count);
+                dto.target_remaining_count &&
+              (dto.expected_remaining_count === undefined ||
+                dto.expected_remaining_count ===
+                  existing.resulting_remaining_count -
+                    existing.quantity_delta));
         if (!samePayload) {
           throw new ConflictException(
             'client_event_id already belongs to a different inventory event',
@@ -460,8 +487,7 @@ export class MedicationInventoryService {
           patient_medication_id: pm.patient_medication_id,
           client_event_id: dto.client_event_id,
           event_type:
-            dto.event_type ===
-            MedicationInventoryClientEventType.PACKAGE_ADDED
+            dto.event_type === MedicationInventoryClientEventType.PACKAGE_ADDED
               ? MedicationInventoryEventType.PACKAGE_ADDED
               : MedicationInventoryEventType.MANUAL_ADJUSTMENT,
           quantity_delta: quantityDelta,
@@ -470,23 +496,41 @@ export class MedicationInventoryService {
           created_by_user_id: actorUserId ?? null,
         }),
       );
+      await this.handleRefillState(savedInventory, patientId, manager);
+      await this.audit.log({
+        entityType: 'medication_inventory',
+        entityId: savedInventory.inventory_id,
+        action: 'medication_inventory.event_applied',
+        userId: actorUserId,
+        result: 'success',
+        payload: {
+          patient_id: patientId,
+          patient_medication_id: patientMedicationId,
+          event_id: event.event_id,
+          event_type: event.event_type,
+        },
+        entityManager: manager,
+      });
       return { inventory: savedInventory, event, replayed: false };
     });
-
-    // Idempotent even on replay: if a prior request committed the stock
-    // change but failed while reconciling the refill reminder, this repairs it.
-    await this.handleRefillState(result.inventory, pm.patient_id);
     return result;
   }
 
   private async handleRefillState(
     inventory: MedicationInventory,
     patientId: string,
+    manager?: EntityManager,
   ) {
-    const activeReminder = await this.reminderCore.findActiveReminder(
-      'medication_refill',
-      inventory.inventory_id,
-    );
+    const activeReminder = manager
+      ? await this.reminderCore.findActiveReminder(
+          'medication_refill',
+          inventory.inventory_id,
+          manager,
+        )
+      : await this.reminderCore.findActiveReminder(
+          'medication_refill',
+          inventory.inventory_id,
+        );
 
     const shouldTrigger =
       inventory.refill_reminder_enabled !== false &&
@@ -497,35 +541,46 @@ export class MedicationInventoryService {
         return;
       }
 
-      await this.createRefillReminder(inventory, patientId);
+      await this.createRefillReminder(inventory, patientId, manager);
       return;
     }
 
     if (activeReminder) {
-      await this.cancelExistingRefillReminder(inventory);
+      await this.cancelExistingRefillReminder(inventory, manager);
     }
   }
 
   private async createRefillReminder(
     inventory: MedicationInventory,
     patientId: string,
+    manager?: EntityManager,
   ) {
-    await this.reminderCore.createReminder({
+    const dto = {
       patient_id: patientId,
       entity_type: 'medication_refill',
       entity_id: inventory.inventory_id,
       timezone: 'UTC',
-      schedule_config: {
-        type: 'once',
-      },
-    });
+      schedule_config: { type: 'once' },
+    };
+    if (manager) await this.reminderCore.createReminder(dto, manager);
+    else await this.reminderCore.createReminder(dto);
   }
 
-  private async cancelExistingRefillReminder(inventory: MedicationInventory) {
-    await this.reminderCore.cancelReminderByEntity(
-      'medication_refill',
-      inventory.inventory_id,
-    );
+  private async cancelExistingRefillReminder(
+    inventory: MedicationInventory,
+    manager?: EntityManager,
+  ) {
+    if (manager)
+      await this.reminderCore.cancelReminderByEntity(
+        'medication_refill',
+        inventory.inventory_id,
+        manager,
+      );
+    else
+      await this.reminderCore.cancelReminderByEntity(
+        'medication_refill',
+        inventory.inventory_id,
+      );
   }
 
   private assertValidInventoryPayload(

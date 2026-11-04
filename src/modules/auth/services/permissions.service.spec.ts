@@ -13,7 +13,11 @@ describe('PermissionsService.loadForUser (OPS-011)', () => {
     rows?: { permission?: { code?: string } | null; role?: string }[];
   }) => {
     const users = {
-      findOne: jest.fn(async () => (params.user === undefined ? { user_id: 'u-1', role: 'admin', status: 'active' } : params.user)),
+      findOne: jest.fn(async () =>
+        params.user === undefined
+          ? { user_id: 'u-1', role: 'admin', status: 'active' }
+          : params.user,
+      ),
     };
     const rolePermissions = {
       find: jest.fn(async () => params.rows ?? []),
@@ -27,17 +31,25 @@ describe('PermissionsService.loadForUser (OPS-011)', () => {
 
   it('resolves the codes of the user role', async () => {
     const { service, rolePermissions } = makeService({
-      rows: [{ permission: { code: 'users.manage' } }, { permission: { code: 'org.member.manage' } }],
+      rows: [
+        { permission: { code: 'users.manage' } },
+        { permission: { code: 'org.member.manage' } },
+      ],
     });
 
-    await expect(service.loadForUser('u-1')).resolves.toEqual(['users.manage', 'org.member.manage']);
+    await expect(service.loadForUser('u-1')).resolves.toEqual([
+      'users.manage',
+      'org.member.manage',
+    ]);
     expect(rolePermissions.find).toHaveBeenCalledWith(
       expect.objectContaining({ where: { role: 'admin' } }),
     );
   });
 
   it('resolves an empty set for a suspended account (fail closed)', async () => {
-    const { service } = makeService({ user: { user_id: 'u-1', role: 'admin', status: 'suspended' } });
+    const { service } = makeService({
+      user: { user_id: 'u-1', role: 'admin', status: 'suspended' },
+    });
 
     await expect(service.loadForUser('u-1')).resolves.toEqual([]);
   });
@@ -49,7 +61,9 @@ describe('PermissionsService.loadForUser (OPS-011)', () => {
   });
 
   it('resolves an empty set for a role with no grants', async () => {
-    const { service } = makeService({ user: { user_id: 'u-1', role: UserRole.SUPPORT, status: 'active' } });
+    const { service } = makeService({
+      user: { user_id: 'u-1', role: UserRole.SUPPORT, status: 'active' },
+    });
 
     await expect(service.loadForUser('u-1')).resolves.toEqual([]);
   });
@@ -63,9 +77,13 @@ describe('PermissionsService.loadForUser (OPS-011)', () => {
   });
 
   it('hasPermissions requires every listed code', async () => {
-    const { service } = makeService({ rows: [{ permission: { code: 'users.manage' } }] });
+    const { service } = makeService({
+      rows: [{ permission: { code: 'users.manage' } }],
+    });
 
-    await expect(service.hasPermissions('u-1', ['users.manage'])).resolves.toBe(true);
+    await expect(service.hasPermissions('u-1', ['users.manage'])).resolves.toBe(
+      true,
+    );
     await expect(
       service.hasPermissions('u-1', ['users.manage', 'org.member.manage']),
     ).resolves.toBe(false);

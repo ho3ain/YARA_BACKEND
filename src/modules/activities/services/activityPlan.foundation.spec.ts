@@ -18,7 +18,7 @@ describe('ActivityPlanService canonical reminder integration', () => {
     const planRepo = {
       create: jest.fn((value: ActivityPlan) => value),
       save: jest.fn((value: ActivityPlan) =>
-        Promise.resolve({ id: 'a1', ...value }),
+        Promise.resolve({ ...value, id: 'a1' }),
       ),
     };
     const linkRepo = {
@@ -83,7 +83,7 @@ describe('ActivityPlanService canonical reminder integration', () => {
   it('creates a named custom activity and stores presentation metadata outside the schedule', async () => {
     const plans = {
       create: jest.fn((v: ActivityPlan) => v),
-      save: jest.fn((v: ActivityPlan) => Promise.resolve({ id: 'a1', ...v })),
+      save: jest.fn((v: ActivityPlan) => Promise.resolve({ ...v, id: 'a1' })),
     };
     const links = {
       findOne: jest.fn().mockResolvedValue(null),
@@ -140,13 +140,13 @@ describe('ActivityPlanService canonical reminder integration', () => {
     expect(plans.save).not.toHaveBeenCalled();
   });
   it('rejects an invalid edit before saving while allowing a plan to be paused', async () => {
-    const base = {
+    const base = Object.assign(new ActivityPlan(), {
       id: 'a1',
       patient_id: 'p1',
       active: true,
       frequency_type: ActivityFrequencyType.DAILY,
       frequency_config: { reminder_times: ['08:00'] },
-    } as ActivityPlan;
+    });
     const plans = {
       findOne: jest.fn(() => Promise.resolve({ ...base })),
       save: jest.fn((v: ActivityPlan) => Promise.resolve(v)),

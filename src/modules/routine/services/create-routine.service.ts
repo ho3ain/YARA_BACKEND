@@ -17,7 +17,7 @@ import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user
  *   - `patient_id` (Subject) is resolved by `PatientAccessService`.
  *
  * Self access: `actor.user_id == patient.user_id`.
- * Managed access: `PatientCaregiver` + required `EDIT_*` permission.
+ * Managed access: canonical `Connection`, current consent and required permission.
  * The legacy `recipient_id` field is preserved as nullable and
  * mirrors `patient_id` for backfill.
  */

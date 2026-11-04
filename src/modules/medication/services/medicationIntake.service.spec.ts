@@ -15,6 +15,8 @@ import { PatientMedicationService } from './patientMedication.service';
 import { MedicationStreakService } from './medicationStreak.service';
 import { MedicationDepletionService } from './medicationDepletion.service';
 import { MedicationAdherenceSyncService } from '../../medication-adherence/services/medicationAdherence.service';
+import { AuditService } from '../../audit/services/audit.service';
+import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
 // RELEASE-VERIFICATION TEST-01: the service constructor gained four
 // collaborators after this spec was written, so the test module could not be
 // compiled by Nest ("can't resolve dependencies") and every case in this file
@@ -122,6 +124,8 @@ describe('MedicationIntakeService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         MedicationIntakeService,
+        { provide: AuditService, useValue: { log: jest.fn().mockResolvedValue(undefined) } },
+        { provide: PatientAccessService, useValue: { lockCurrentCaregiverAccess: jest.fn().mockResolvedValue('patient') } },
         {
           provide: getRepositoryToken(MedicationIntakeLog),
           useValue: intakeLogRepo,
@@ -182,6 +186,7 @@ describe('MedicationIntakeService', () => {
       await expect(
         service.recordIntake(
         patientId,
+        'actor-user-id',
         intakeDto({
 status: 'taken',
         }),
@@ -201,6 +206,7 @@ status: 'taken',
       await expect(
         service.recordIntake(
         patientId,
+        'actor-user-id',
         intakeDto({
           patient_medication_id: patientMedicationId,
           status: 'taken',
@@ -231,6 +237,7 @@ status: 'taken',
 
       const result = await service.recordIntake(
         patientId,
+        'actor-user-id',
         intakeDto({
           patient_medication_id: patientMedicationId,
           status: 'taken',
@@ -265,6 +272,7 @@ status: 'taken',
       await expect(
         service.recordIntake(
         patientId,
+        'actor-user-id',
         intakeDto({
           patient_medication_id: patientMedicationId,
           status: 'taken',
@@ -292,6 +300,7 @@ status: 'taken',
       await expect(
         service.recordIntake(
           patientId,
+          'actor-user-id',
           intakeDto({
             patient_medication_id: patientMedicationId,
             status: 'taken',
@@ -313,11 +322,13 @@ status: 'taken',
         inventory_id: 'inventory-id',
         patient_medication_id: patientMedicationId,
         remaining_count: 5,
+        last_taken_at: null as Date | null,
       };
       manager.findOne.mockResolvedValue(inventory);
 
       await service.recordIntake(
         patientId,
+        'actor-user-id',
         intakeDto({
           patient_medication_id: patientMedicationId,
           status: 'taken',
@@ -355,6 +366,7 @@ status: 'taken',
       await expect(
         service.recordIntake(
         patientId,
+        'actor-user-id',
         intakeDto({
           patient_medication_id: patientMedicationId,
           status: 'taken',
@@ -391,6 +403,7 @@ status: 'taken',
 
       const result = await service.recordIntake(
         patientId,
+        'actor-user-id',
         intakeDto({
           patient_medication_id: patientMedicationId,
           status: 'missed',
@@ -419,6 +432,7 @@ status: 'taken',
 
       const result = await service.recordIntake(
         patientId,
+        'actor-user-id',
         intakeDto({
           patient_medication_id: patientMedicationId,
           status: 'skipped',

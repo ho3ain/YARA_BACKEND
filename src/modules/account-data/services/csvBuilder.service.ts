@@ -39,7 +39,10 @@ export type CsvSection = {
   rows: Array<Record<string, unknown>>;
 };
 
-export function buildCsv(sections: CsvSection[], meta: Record<string, string>): string {
+export function buildCsv(
+  sections: CsvSection[],
+  meta: Record<string, string>,
+): string {
   const lines: string[] = [];
 
   for (const [key, value] of Object.entries(meta)) {

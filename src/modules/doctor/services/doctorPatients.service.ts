@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 
@@ -10,6 +10,7 @@ import { ConnectionStatus } from '../../connection/enums/connection-status.enum'
 import { AuthorizationPolicyService } from '../../authorization/services/authorization-policy.service';
 import { HealthAccessLevel } from '../../authorization/health-access-level';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
+import { RlsContextService } from '../../security/services/rls-context.service';
 
 /**
  * OPS-081 — «My Patients»: the ONLY doctor→patient list on the platform.
@@ -54,7 +55,88 @@ export class DoctorPatientsService {
     private readonly medicationPlans: Repository<MedicationPlan>,
     private readonly policy: AuthorizationPolicyService,
     private readonly audit: AuditService,
+    /**
+     * The L1 plan count joins `medication.patient_medications`, which is
+     * RLS-protected (1799600000000).
+     *
+     * A doctor is neither the patient nor a caregiver, and the medication
+     * policies model exactly those two subjects plus named background readers.
+     * There is no doctor branch, and none is invented here: an admin/doctor RLS
+     * read is a product/security decision (open decision DR-13). The consequence
+     * is that a `medication_plans_total` computed under enforcement would be a
+     * silent zero, i.e. a false clinical statement about a patient who may be on
+     * ten medications. So when RLS is actually enforced and the actor cannot see
+     * the patient's medication rows, the count is reported as `null` with
+     * `plan_count_policy: 'DENIED_BY_RLS'` instead of a number.
+     */
+    @Optional()
+    private readonly rls?: RlsContextService,
   ) {}
+
+  /**
+   * Counts medication plans through the RLS-protected medication record.
+   *
+   * `null` is not "zero": it means the connected role enforces RLS and the
+   * doctor's identity matches no policy on `medication.patient_medications`, so
+   * the true number is unknowable from this side of the wall. Returning 0 there
+   * would be a fabricated clinical fact.
+   */
+  private async countPlansVisibleToActor(
+    actor: AuthenticatedUser,
+    patientId: string,
+  ): Promise<{
+    total: number | null;
+    policy: 'VISIBLE' | 'DENIED_BY_RLS' | 'NOT_ENFORCED';
+  }> {
+    const planCountSql = `SELECT COUNT(*)::int AS count
+           FROM medication.medication_plans mp
+           JOIN medication.patient_medications pm
+             ON pm.patient_medication_id = mp.patient_medication_id
+          WHERE pm.patient_id = $1`;
+
+    const countWithoutContext = async () => {
+      const rows = await this.medicationPlans.query<Array<{ count: number }>>(
+        planCountSql,
+        [patientId],
+      );
+      return rows[0]?.count ?? 0;
+    };
+
+    if (!this.rls) {
+      return { total: await countWithoutContext(), policy: 'NOT_ENFORCED' };
+    }
+
+    const enforcement = await this.rls.enforcementStatus();
+    if (enforcement === 'bypassed') {
+      // A superuser/owner role does not apply the policies, so the plain count
+      // IS the real count — but the response says so instead of implying that
+      // isolation was proven.
+      return { total: await countWithoutContext(), policy: 'NOT_ENFORCED' };
+    }
+
+    // Enforced: only report a number when this actor can actually see the
+    // patient's medication rows. Otherwise the count is structurally 0.
+    const probe = await this.rls.withActor(
+      (manager) =>
+        manager.query<Array<{ visible: number }>>(
+          `SELECT COUNT(*)::int AS visible
+             FROM medication.patient_medications
+            WHERE patient_id = $1`,
+          [patientId],
+        ),
+      actor.user_id,
+    );
+    if ((probe[0]?.visible ?? 0) === 0) {
+      return { total: null, policy: 'DENIED_BY_RLS' };
+    }
+
+    const rows = await this.rls.withActor(
+      (manager) =>
+        manager.query<Array<{ count: number }>>(planCountSql, [patientId]),
+      actor.user_id,
+    );
+    return { total: rows[0]?.count ?? 0, policy: 'VISIBLE' };
+  }
 
   /** The live active doctor-connection rows of THIS actor (paginated). */
   async listMyPatients(
@@ -154,14 +236,7 @@ export class DoctorPatientsService {
     // medication.patient_medications). Total only — there is NO is_active
     // column to invent an "active" filter from. No per-row loads, no other
     // clinical domains, no L2+ data.
-    const planRows = await this.medicationPlans.query<Array<{ count: number }>>(
-      `SELECT COUNT(*)::int AS count
-         FROM medication.medication_plans mp
-         JOIN medication.patient_medications pm
-           ON pm.patient_medication_id = mp.patient_medication_id
-        WHERE pm.patient_id = $1`,
-      [patientId],
-    );
+    const planCount = await this.countPlansVisibleToActor(actor, patientId);
 
     const connection = await this.dataSource.query<
       Array<{ created_at: Date; permissions: string }>
@@ -194,7 +269,8 @@ export class DoctorPatientsService {
       payload: {
         patient_id: patientId,
         connected_at: connection[0]?.created_at ?? null,
-        medication_plans_total: planRows[0]?.count ?? 0,
+        medication_plans_total: planCount.total,
+        medication_plans_policy: planCount.policy,
       },
     });
 
@@ -214,7 +290,10 @@ export class DoctorPatientsService {
           : [],
       },
       care_summary: {
-        medication_plans: { total: planRows[0]?.count ?? 0 },
+        medication_plans: {
+          total: planCount.total,
+          policy: planCount.policy,
+        },
       },
     };
   }

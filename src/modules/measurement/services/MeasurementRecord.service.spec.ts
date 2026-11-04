@@ -1,3 +1,5 @@
+import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
+import { RlsContextService } from '../../security/services/rls-context.service';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { DataSource, Repository } from 'typeorm';
 import { MeasurementDefinition } from '../../../entities/measurement/measurement-definition.entity';
@@ -33,7 +35,6 @@ function setup(plan: MeasurementPlan, transaction?: jest.Mock) {
   return new MeasurementRecordService(
     dataSource,
     { log: jest.fn() } as unknown as AuditService,
-    {} as Repository<MeasurementRecord>,
     {
       findOne: jest.fn().mockResolvedValue(plan),
     } as unknown as Repository<MeasurementPlan>,
@@ -55,6 +56,16 @@ function setup(plan: MeasurementPlan, transaction?: jest.Mock) {
     {
       validateLegacyRecipient: jest.fn(),
     } as unknown as MeasurementSubjectService,
+    {
+      lockCurrentCaregiverAccess: jest.fn().mockResolvedValue('patient'),
+    } as unknown as PatientAccessService,
+    // The RLS actor context is proved against real PostgreSQL in
+    // test/rls-runtime-role.e2e-spec.ts; here it is only a pass-through so the
+    // service's own consistency rules can be exercised without a database.
+    {
+      applyActor: jest.fn().mockResolvedValue(undefined),
+      withActor: jest.fn(),
+    } as unknown as RlsContextService,
   );
 }
 

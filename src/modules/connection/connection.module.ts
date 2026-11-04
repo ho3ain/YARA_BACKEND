@@ -1,6 +1,9 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Connection } from './entities/connection.entity';
+import { Patient } from '../../entities/user-profiles/patient.entity';
+import { Caregiver } from '../../entities/user-profiles/caregiver.entity';
+import { Doctor } from '../../entities/user-profiles/doctor.entity';
 import { ConnectionAudit } from './entities/connectionAudit.entity';
 import { ConnectionRequest } from './entities/connectionRequest.entity';
 import { ConnectionAuditService } from './services/connectionAudit.service';
@@ -40,7 +43,7 @@ import { PharmacyConnectionQueryModule } from './pharmacy-connection-query.modul
  */
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Connection, ConnectionRequest, ConnectionAudit]),
+    TypeOrmModule.forFeature([Connection, ConnectionRequest, ConnectionAudit, Patient, Caregiver, Doctor]),
     AuthModule,
     // PharmacistContextService — the canonical OPS-012 membership scope used
     // to gate + anchor PHARMACY connection accepts. PrescriptionModule does

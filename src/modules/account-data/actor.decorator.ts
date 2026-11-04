@@ -12,8 +12,7 @@ import { createParamDecorator, ExecutionContext } from '@nestjs/common';
  * instead of a client-side guess.
  */
 export type AccountActor =
-  | { kind: 'user'; user_id: string }
-  | { kind: 'device'; principal_id: string };
+  { kind: 'user'; user_id: string } | { kind: 'device'; principal_id: string };
 
 export const ACCOUNT_ACTOR = createParamDecorator(
   (_data: unknown, ctx: ExecutionContext): AccountActor => {
@@ -22,7 +21,8 @@ export const ACCOUNT_ACTOR = createParamDecorator(
       accountActor?: AccountActor;
     }>();
 
-    if (request.user?.user_id) return { kind: 'user', user_id: request.user.user_id };
+    if (request.user?.user_id)
+      return { kind: 'user', user_id: request.user.user_id };
     if (request.accountActor) return request.accountActor;
 
     throw new Error('AccountActor missing — is the guard applied?');

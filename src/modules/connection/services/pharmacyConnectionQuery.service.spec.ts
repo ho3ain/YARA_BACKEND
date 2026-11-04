@@ -68,12 +68,12 @@ describe('PharmacyConnectionQueryService (Phase-2 connection gate)', () => {
       // The check is scoped by pharmacy + person + type + status — the
       // canonical Phase-1 columns, no re-implementation of their meaning.
       expect(connectionRepo.count).toHaveBeenCalledWith({
-        where: {
-          pharmacy_id: 'ph-1',
-          target_person_id: 'u-1',
-          connection_type: 'pharmacy',
-          status: 'active',
-        },
+        where: [
+          expect.objectContaining({ pharmacy_id: 'ph-1', target_person_id: 'u-1',
+            connection_type: 'pharmacy', status: 'active', revoked_at: expect.anything(), expires_at: expect.anything() }),
+          expect.objectContaining({ pharmacy_id: 'ph-1', target_person_id: 'u-1',
+            connection_type: 'pharmacy', status: 'active', revoked_at: expect.anything(), expires_at: expect.anything() }),
+        ],
       });
     });
 

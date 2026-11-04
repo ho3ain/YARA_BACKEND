@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { MedicationAdherence } from '../../../entities/medication/medication-adherence.entity';
 import { MedicationIntakeLog } from '../../../entities/medication/medication-intake-log.entity';
 import {
@@ -16,8 +16,9 @@ export class MedicationAdherenceSyncService {
   ) {}
 
   /** Rebuild/update projection from the authoritative operational Intake Log. */
-  async syncFromIntake(intake: MedicationIntakeLog) {
-    const existing = await this.adherenceRepo.findOne({
+  async syncFromIntake(intake: MedicationIntakeLog, manager?: EntityManager) {
+    const repo = manager ? manager.getRepository(MedicationAdherence) : this.adherenceRepo;
+    const existing = await repo.findOne({
       where: {
         patient_medication_id: intake.patient_medication_id,
         expected_at: intake.expected_at,
@@ -37,7 +38,7 @@ export class MedicationAdherenceSyncService {
       takenAt: intake.taken_at,
     });
 
-    await this.adherenceRepo
+    await repo
       .createQueryBuilder()
       .insert()
       .into(MedicationAdherence)

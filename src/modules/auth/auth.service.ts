@@ -77,6 +77,15 @@ export class AuthService {
     return new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
   }
 
+  /**
+   * Sessions store only this digest. Lookups, rotation and logout therefore
+   * never need the plaintext token to be readable — and a dumped table cannot
+   * be replayed as a login.
+   */
+  private hashRefreshToken(token: string): string {
+    return crypto.createHash('sha256').update(token, 'utf8').digest('hex');
+  }
+
   async getUserById(userId: string): Promise<User> {
     const user = await this.users.findOne({ where: { user_id: userId } });
     if (!user) throw new UnauthorizedException('User not found');
@@ -89,7 +98,7 @@ export class AuthService {
 
   async devLogin(ip: string, device: string) {
     const devPhone = process.env.AUTH_DEV_USER_PHONE || '+989999999999';
-    
+
     let user = await this.users.findOne({ where: { phone_number: devPhone } });
     if (!user) {
       user = this.users.create({
@@ -100,7 +109,7 @@ export class AuthService {
       });
       user = await this.users.save(user);
     }
-    
+
     return this.login(user, ip, device);
   }
 
@@ -180,7 +189,7 @@ export class AuthService {
 
   async requestOtp(phone: string): Promise<{ message: string }> {
     let user = await this.users.findOne({ where: { phone_number: phone } });
-    
+
     if (!user) {
       user = this.users.create({
         phone_number: phone,
@@ -194,16 +203,21 @@ export class AuthService {
     // Determine OTP code. SEC-01: the fixed dev code can never be produced
     // under NODE_ENV=production, regardless of AUTH_DEV_BYPASS.
     const isDevBypass = this.isDevOtpBypassEnabled();
-    const code = isDevBypass ? AuthService.DEV_FIXED_OTP : this.generateOtpCode();
+    const code = isDevBypass
+      ? AuthService.DEV_FIXED_OTP
+      : this.generateOtpCode();
 
     // Limit OTP requests for user (Rate limiting logic could be added here)
     const existingTokens = await this.verificationTokens.find({
       where: { user_id: user.user_id, purpose: 'OTP' },
     });
-    
+
     if (existingTokens.length > 5) {
       // Clean up old ones to avoid table bloat
-      await this.verificationTokens.delete({ user_id: user.user_id, purpose: 'OTP' });
+      await this.verificationTokens.delete({
+        user_id: user.user_id,
+        purpose: 'OTP',
+      });
     }
 
     const hashedCode = await bcrypt.hash(code, 10);
@@ -283,8 +297,8 @@ export class AuthService {
   private isSmsProviderConfigured(): boolean {
     return Boolean(
       process.env.SMS_PROVIDER &&
-        process.env.SMS_PROVIDER !== 'none' &&
-        process.env.SMS_API_KEY,
+      process.env.SMS_PROVIDER !== 'none' &&
+      process.env.SMS_API_KEY,
     );
   }
 
@@ -307,7 +321,7 @@ export class AuthService {
     let matchedToken: UserVerificationToken | null = null;
     for (const record of tokenRecords) {
       if (record.expires_at < new Date()) continue;
-      
+
       const isMatch = await bcrypt.compare(code, record.token);
       if (isMatch) {
         matchedToken = record;
@@ -320,7 +334,10 @@ export class AuthService {
     }
 
     // OTP used, delete it to prevent reuse
-    await this.verificationTokens.delete({ user_id: user.user_id, purpose: 'OTP' });
+    await this.verificationTokens.delete({
+      user_id: user.user_id,
+      purpose: 'OTP',
+    });
 
     // Perform actual login
     return this.login(user, ip, device);
@@ -499,14 +516,17 @@ export class AuthService {
       expiresIn: '15m',
     });
 
-    const refresh_token = this.jwt.sign(payload, {
-      secret: refreshSecret,
-      expiresIn: '30d',
-    });
+    const refresh_token = this.jwt.sign(
+      { ...payload, jti: crypto.randomUUID() },
+      {
+        secret: refreshSecret,
+        expiresIn: '30d',
+      },
+    );
 
     const session = this.sessions.create({
       user_id: user.user_id,
-      refresh_token,
+      refresh_token_hash: this.hashRefreshToken(refresh_token),
       ip_address: ip,
       device_info: device,
       expires_at: this.getSessionExpiration(),
@@ -546,8 +566,9 @@ export class AuthService {
     preferred_language: string | null;
     must_change_password: boolean;
   }> {
+    const tokenHash = this.hashRefreshToken(refresh_token);
     const session = await this.sessions.findOne({
-      where: { refresh_token },
+      where: { refresh_token_hash: tokenHash },
     });
 
     if (!session) {
@@ -564,7 +585,7 @@ export class AuthService {
         secret: refreshSecret,
       });
     } catch {
-      await this.sessions.delete({ refresh_token });
+      await this.sessions.delete({ refresh_token_hash: tokenHash });
       throw new UnauthorizedException('Invalid or expired refresh token');
     }
 
@@ -573,7 +594,7 @@ export class AuthService {
     });
 
     if (!user) {
-      await this.sessions.delete({ refresh_token });
+      await this.sessions.delete({ refresh_token_hash: tokenHash });
       throw new UnauthorizedException('Invalid refresh token (user not found)');
     }
 
@@ -593,17 +614,23 @@ export class AuthService {
       });
     }
 
-    await this.sessions.delete({ refresh_token });
+    // Rotation: the presented token dies with this session row, so a leaked
+    // copy cannot be reused after the legitimate client has refreshed.
+    await this.sessions.delete({ session_id: session.session_id });
 
     const new_refresh_token = this.jwt.sign(
-      { sub: user.user_id, role: this.getCanonicalRole(user.role) },
+      {
+        sub: user.user_id,
+        role: this.getCanonicalRole(user.role),
+        jti: crypto.randomUUID(),
+      },
       { secret: refreshSecret, expiresIn: '30d' },
     );
 
     await this.sessions.save(
       this.sessions.create({
         user_id: user.user_id,
-        refresh_token: new_refresh_token,
+        refresh_token_hash: this.hashRefreshToken(new_refresh_token),
         ip_address: session.ip_address ?? ip,
         device_info: session.device_info ?? device,
         expires_at: this.getSessionExpiration(),
@@ -634,7 +661,9 @@ export class AuthService {
       return { message: 'Already logged out' };
     }
 
-    const result = await this.sessions.delete({ refresh_token });
+    const result = await this.sessions.delete({
+      refresh_token_hash: this.hashRefreshToken(refresh_token),
+    });
 
     if (result.affected === 0) {
       return { message: 'Already logged out' };
@@ -691,7 +720,10 @@ export class AuthService {
   ): Promise<void> {
     const violation = passwordPolicyViolation(password);
     if (violation) {
-      throw new BadRequestException({ message: violation, error_code: violation });
+      throw new BadRequestException({
+        message: violation,
+        error_code: violation,
+      });
     }
     const salt = crypto.randomBytes(16).toString('hex');
     user.salt = salt;

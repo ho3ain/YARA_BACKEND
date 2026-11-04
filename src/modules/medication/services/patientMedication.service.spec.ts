@@ -302,9 +302,12 @@ describe('PatientMedicationService', () => {
       expect(medicationRepo.findOne).toHaveBeenCalledWith({
         where: { medication_id: medicationId },
       });
+      // The optional third argument is the caller's RLS transaction; a direct
+      // unit construction has none, so it is explicitly `undefined`.
       expect(drugInteractionService.checkInteractionsForNewMedication).toHaveBeenCalledWith(
         patientId,
         medicationId,
+        undefined,
       );
       // The persisted entity carries the documented defaults, notably
       // condition_state 'CATALOG' for a catalog-sourced medication.
@@ -420,21 +423,18 @@ describe('PatientMedicationService', () => {
       };
 
       patientMedicationRepo.findOne.mockResolvedValue(existing);
-      patientMedicationRepo.save.mockResolvedValue({
-        ...existing,
-        dosage: '1000mg',
-      });
+      patientMedicationRepo.save.mockImplementation(async (entity) => entity);
 
       const result = await service.updatePatientMedication(
         patientId,
         patientMedicationId,
-        {
-          dosage: '1000mg',
-        } as any,
+        { custom_name: 'Updated medication' },
       );
 
-      expect(patientMedicationRepo.save).toHaveBeenCalled();
-      expect(result.dosage).toBe('1000mg');
+      expect(patientMedicationRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ custom_name: 'Updated medication' }),
+      );
+      expect(result.custom_name).toBe('Updated medication');
     });
 
     it('should throw NotFoundException when patient medication does not exist', async () => {

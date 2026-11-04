@@ -1,5 +1,13 @@
-import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
-import {ApiTags, ApiBearerAuth} from '@nestjs/swagger';
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiTags, ApiBearerAuth, ApiHeader } from '@nestjs/swagger';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
@@ -24,16 +32,23 @@ export class MeasurementPlanController {
 
   @ApiBearerAuth('bearer')
   @Post()
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: false,
+    description:
+      'Optional authenticated retry key, maximum 255 characters; changing the request with the same key returns 409. Replays require current authorization.',
+  })
   async create(
     @AuthUser() actor: AuthenticatedUser,
     @Body() dto: CreateMeasurementPlanDto,
+    @Headers('Idempotency-Key') idempotencyKey?: string,
   ) {
     const patient = await this.patientAccess.resolvePatientForActor(
       actor,
       dto.patient_id,
       CaregiverPermission.EDIT_MEASUREMENTS,
     );
-    return this.service.create(actor.user_id, patient, dto);
+    return this.service.create(actor.user_id, patient, dto, idempotencyKey);
   }
 
   @Get()

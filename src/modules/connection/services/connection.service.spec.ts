@@ -130,12 +130,13 @@ describe('ConnectionService — pharmacy scoping + safe projection', () => {
       'CONNECTION_ACCEPTED',
       'pharmacist-user-1',
       expect.objectContaining({ connectionId: 'conn-1' }),
+      expect.anything(),
     );
   });
 
   it('2. a non-PHARMACY accept keeps pharmacy_id NULL (caregiver semantics untouched)', async () => {
     const { service, savedRows } = buildService({
-      accepted: acceptedRequest({ connection_type: ConnectionType.CAREGIVER }),
+      accepted: acceptedRequest({ connection_type: ConnectionType.CAREGIVER, requested_permissions: ['view_medications'] }),
     });
     await service.acceptRequest({
       requestId: 'req-1',

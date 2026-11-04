@@ -228,10 +228,10 @@ export class AdminUsersService {
 
     const q = dto.q?.trim();
     if (q) {
-      // Same wildcard escaping the list search already used. Do not "simplify"
-      // the backslashes: the SQL ESCAPE clause and the bound pattern must match.
+      // PostgreSQL standard_conforming_strings requires a single-character
+      // ESCAPE literal. Bound patterns still escape backslash, percent and underscore.
       const escaped = q.replace(/[\\%_]/g, (c) => `\\${c}`);
-      const like = "ILIKE :q ESCAPE '\\\\'";
+      const like = "ILIKE :q ESCAPE '\\'";
       qb.andWhere(
         `(u.email ${like}
           OR u.phone_number ${like}

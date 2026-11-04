@@ -1,4 +1,9 @@
-import { BadRequestException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  Optional,
+} from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
@@ -14,10 +19,7 @@ import {
   ProgressMonthInfo,
   ResolvedRange,
 } from '../utils/progress.types';
-import {
-  currentMonthKey,
-  resolveTimezone,
-} from '../utils/timezone.util';
+import { currentMonthKey, resolveTimezone } from '../utils/timezone.util';
 import { toMonthInfos } from '../utils/day-bucket.util';
 import {
   ProgressAccessService,
@@ -25,6 +27,7 @@ import {
   ProgressSubjectContext,
 } from './progress-access.service';
 import { ProgressShareCodeService } from './progress-share-code.service';
+import { RlsContextService } from '../../security/services/rls-context.service';
 import {
   MEDICATION_SECTION_IDS,
   ProgressMedicationAggregationService,
@@ -116,6 +119,13 @@ export class ProgressAggregationService {
     private readonly symptoms: ProgressSymptomAggregationService,
     private readonly dataSource: DataSource,
     private readonly share: ProgressShareCodeService,
+    /**
+     * The month UNION joins `medication.patient_medications`, which is
+     * RLS-protected; the actor is required or the medication months silently
+     * disappear from the export picker.
+     */
+    @Optional()
+    private readonly rls?: RlsContextService,
   ) {}
 
   async aggregate(
@@ -156,7 +166,7 @@ export class ProgressAggregationService {
           })
         : null);
     if (grant && !options.grant) {
-      await this.assertTabInGrant(input.tab, grant);
+      this.assertTabInGrant(input.tab, grant);
     }
 
     const { patient, context } = grant
@@ -173,7 +183,9 @@ export class ProgressAggregationService {
     const scope = options.scopeTabs
       ? options.scopeTabs.filter((tab) => allowedTabs.includes(tab))
       : allowedTabs;
-    const permittedTabs = input.tab ? scope.filter((tab) => tab === input.tab) : scope;
+    const permittedTabs = input.tab
+      ? scope.filter((tab) => tab === input.tab)
+      : scope;
 
     if (!permittedTabs.length) {
       throw new BadRequestException(
@@ -182,13 +194,19 @@ export class ProgressAggregationService {
     }
 
     const timezone = resolveTimezone(context.timezone);
-    const view = await this.viewConfig.get(actor.user_id, patient.patient_id, await this.knownSections(patient, permittedTabs, timezone, input));
+    const view = await this.viewConfig.get(
+      actor.user_id,
+      patient.patient_id,
+      await this.knownSections(patient, permittedTabs, timezone, input),
+    );
     const range = this.resolveRangeFor(input, view, timezone);
 
     const limit = input.limit ?? DEFAULT_LIMIT_PER_DAY;
     const notices: string[] = [];
     if (view.ignored_saved_ids.length) {
-      notices.push(`ignored_saved_section_ids:${view.ignored_saved_ids.join(',')}`);
+      notices.push(
+        `ignored_saved_section_ids:${view.ignored_saved_ids.join(',')}`,
+      );
     }
 
     const tabs: Record<string, ProgressAggregateResponse['tabs'][string]> = {};
@@ -201,7 +219,9 @@ export class ProgressAggregationService {
       const tabCharts = domain.charts;
       const visibleIds = view.visible_sections;
 
-      const charts = tabCharts.filter((chart) => !view.hidden_sections.includes(chart.section_id));
+      const charts = tabCharts.filter(
+        (chart) => !view.hidden_sections.includes(chart.section_id),
+      );
       for (const chart of tabCharts) {
         sections.push({
           id: chart.section_id,
@@ -222,7 +242,11 @@ export class ProgressAggregationService {
           ]
         : charts;
 
-      tabs[tab] = { event_count: domain.event_count, days: domain.days, charts: ordered };
+      tabs[tab] = {
+        event_count: domain.event_count,
+        days: domain.days,
+        charts: ordered,
+      };
     }
 
     const months = await this.availableMonths(patient, { tabs: permittedTabs });
@@ -246,7 +270,9 @@ export class ProgressAggregationService {
       },
       view: {
         view_mode: view.view_mode,
-        sections: sections.filter((section) => permittedTabs.includes(section.tab)),
+        sections: sections.filter((section) =>
+          permittedTabs.includes(section.tab),
+        ),
         hidden_sections: view.hidden_sections,
         section_settings: view.section_settings,
       },
@@ -270,8 +296,8 @@ export class ProgressAggregationService {
     const sql = this.monthsSubquery(options.tabs, patient.patient_id);
     if (!sql) return [];
 
-    try {
-      const rows = await this.dataSource.query<
+    const runQuery = (source: Pick<DataSource, 'query'>) =>
+      source.query<
         Array<{
           month_key: string;
           event_count: string | number;
@@ -294,22 +320,29 @@ export class ProgressAggregationService {
         [timezone, patient.patient_id],
       );
 
+    try {
+      const rows = this.rls
+        ? await this.rls.withActor((manager) => runQuery(manager))
+        : await runQuery(this.dataSource);
+
       const current = currentMonthKey(timezone);
-      return rows
-        .map((row) => ({
-          month_key: String(row.month_key),
-          event_count: Number(row.event_count),
-          by_tab: Object.fromEntries(
-            Object.entries(row.by_tab ?? {}).map(([key, value]) => [
-              key,
-              Number(value),
-            ]),
-          ),
-          has_data: Number(row.event_count) > 0,
-        }))
-        // Months in the future can legitimately hold scheduled doses; offering
-        // them for export would produce an empty report, so they are removed.
-        .filter((month) => month.month_key <= current);
+      return (
+        rows
+          .map((row) => ({
+            month_key: String(row.month_key),
+            event_count: Number(row.event_count),
+            by_tab: Object.fromEntries(
+              Object.entries(row.by_tab ?? {}).map(([key, value]) => [
+                key,
+                Number(value),
+              ]),
+            ),
+            has_data: Number(row.event_count) > 0,
+          }))
+          // Months in the future can legitimately hold scheduled doses; offering
+          // them for export would produce an empty report, so they are removed.
+          .filter((month) => month.month_key <= current)
+      );
     } catch (error) {
       this.logger.warn(
         `available months SQL unavailable, using in-memory grouping: ${(error as Error).message}`,
@@ -329,13 +362,18 @@ export class ProgressAggregationService {
     const timezone = resolveTimezone(patient.timezone);
     const range = {
       from: new Date(0),
-      to: new Date(`${monthEndDayKey(currentMonthKey(timezone))}T23:59:59.999Z`),
+      to: new Date(
+        `${monthEndDayKey(currentMonthKey(timezone))}T23:59:59.999Z`,
+      ),
     };
     const perTab: Array<{ tab: string; timestamps: Array<Date | string> }> = [];
 
     if (tabs.includes(ProgressTab.MEDICATIONS)) {
       const doses = await this.medications.fetchDoses(patient, range);
-      perTab.push({ tab: ProgressTab.MEDICATIONS, timestamps: doses.map((dose) => dose.expected_at) });
+      perTab.push({
+        tab: ProgressTab.MEDICATIONS,
+        timestamps: doses.map((dose) => dose.expected_at),
+      });
     }
     if (tabs.includes(ProgressTab.MEASUREMENTS)) {
       const rows = await this.measurements.fetchRows(patient, range);
@@ -343,13 +381,18 @@ export class ProgressAggregationService {
       perTab.push({
         tab: ProgressTab.MEASUREMENTS,
         timestamps: rows
-          .filter((row) => (seen.has(row.record_id) ? false : seen.add(row.record_id)))
+          .filter((row) =>
+            seen.has(row.record_id) ? false : seen.add(row.record_id),
+          )
           .map((row) => row.recorded_at),
       });
     }
     if (tabs.includes(ProgressTab.ACTIVITIES)) {
       const rows = await this.activities.fetchRows(patient, range);
-      perTab.push({ tab: ProgressTab.ACTIVITIES, timestamps: rows.map((row) => row.logged_at) });
+      perTab.push({
+        tab: ProgressTab.ACTIVITIES,
+        timestamps: rows.map((row) => row.logged_at),
+      });
     }
     if (tabs.includes(ProgressTab.SYMPTOMS)) {
       const rows = await this.symptoms.fetchRows(patient, range);
@@ -357,13 +400,17 @@ export class ProgressAggregationService {
       perTab.push({
         tab: ProgressTab.SYMPTOMS,
         timestamps: rows
-          .filter((row) => (seen.has(row.log_id) ? false : seen.add(row.log_id)))
+          .filter((row) =>
+            seen.has(row.log_id) ? false : seen.add(row.log_id),
+          )
           .map((row) => row.logged_at),
       });
     }
 
     const current = currentMonthKey(timezone);
-    return toMonthInfos(perTab, timezone).filter((month) => month.month_key <= current);
+    return toMonthInfos(perTab, timezone).filter(
+      (month) => month.month_key <= current,
+    );
   }
 
   /** Layout snapshot for the app (used on cold start, before the first aggregate). */
@@ -375,7 +422,12 @@ export class ProgressAggregationService {
     return this.viewConfig.get(
       actor.user_id,
       patient.patient_id,
-      await this.knownSections(patient, PROGRESS_TABS, resolveTimezone(patient.timezone), {}),
+      await this.knownSections(
+        patient,
+        PROGRESS_TABS,
+        resolveTimezone(patient.timezone),
+        {},
+      ),
     );
   }
 
@@ -390,7 +442,12 @@ export class ProgressAggregationService {
       resolveTimezone(patient.timezone),
       {},
     );
-    return this.viewConfig.update(actor.user_id, patient.patient_id, dto, known);
+    return this.viewConfig.update(
+      actor.user_id,
+      patient.patient_id,
+      dto,
+      known,
+    );
   }
 
   async patchSection(
@@ -404,7 +461,10 @@ export class ProgressAggregationService {
       to?: string;
     },
   ): Promise<ResolvedProgressView> {
-    const { patient } = await this.access.resolveSubject(actor, input.patient_id);
+    const { patient } = await this.access.resolveSubject(
+      actor,
+      input.patient_id,
+    );
     const known = await this.knownSections(
       patient,
       PROGRESS_TABS,
@@ -415,16 +475,21 @@ export class ProgressAggregationService {
       actor.user_id,
       patient.patient_id,
       input.section_id,
-      { hidden: input.hidden, range: input.range, from: input.from, to: input.to },
+      {
+        hidden: input.hidden,
+        range: input.range,
+        from: input.from,
+        to: input.to,
+      },
       known,
     );
   }
 
   /** Scope check for a single-tab read, done against the grant's tab list. */
-  private async assertTabInGrant(
+  private assertTabInGrant(
     tab: ProgressTab | undefined,
     grant: ProgressShareGrant,
-  ): Promise<void> {
+  ): void {
     if (!tab) return;
     this.access.assertScope(grant.permittedTabs, tab);
   }
@@ -496,7 +561,9 @@ export class ProgressAggregationService {
         });
         known.push(...this.measurements.sectionsFor(rows));
       } catch (error) {
-        this.logger.debug(`measurement sections skipped: ${(error as Error).message}`);
+        this.logger.debug(
+          `measurement sections skipped: ${(error as Error).message}`,
+        );
       }
     }
     return [...new Set(known)];

@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { DataSource, IndexMetadata } from 'typeorm';
+import { DataSource } from 'typeorm';
 
 import { ENTITIES, dataSourceOptions } from './data-source';
 
@@ -45,25 +45,30 @@ import { ENTITIES, dataSourceOptions } from './data-source';
  * generated again.
  */
 describe('data-source CLI entity registry (DB-01 regression)', () => {
-  /** A throwaway DataSource built purely to resolve entity metadata. */
-  const buildMetadata = () => {
-    const ds = new DataSource({
-      ...(dataSourceOptions as object),
-      // Never touch a database: metadata resolution is offline.
+  class MetadataDataSource extends DataSource {
+    async prepareMetadata(): Promise<void> {
+      await this.buildMetadatas();
+    }
+  }
+  let ds: MetadataDataSource;
+  beforeAll(async () => {
+    // Metadata resolution is offline; no DB connection is opened.
+    if (dataSourceOptions.type !== 'postgres') {
+      throw new Error('CLI entity registry must use PostgreSQL');
+    }
+    ds = new MetadataDataSource({
+      ...dataSourceOptions,
       type: 'postgres',
       entities: ENTITIES,
       migrations: [],
       synchronize: false,
-    } as never);
-    ds.buildMetadatas();
-    return ds;
-  };
-
-  const ds = buildMetadata();
+    });
+    await ds.prepareMetadata();
+  });
 
   const metadataFor = (table: string) => {
     const md = ds.entityMetadatas.find(
-      (m) => m.tableName === table && (!m.schema || true),
+      (m) => m.tableName === table,
     );
     if (!md) {
       throw new Error(
@@ -75,12 +80,12 @@ describe('data-source CLI entity registry (DB-01 regression)', () => {
 
   const indexNames = (table: string): string[] =>
     metadataFor(table)
-      .indices.map((i: IndexMetadata) => i.name)
+      .indices.map((i) => i.name)
       .filter((n): n is string => Boolean(n));
 
   afterAll(async () => {
     // No connection was ever opened; this only releases the metadata graph.
-    (ds as unknown as { entityMetadatas: unknown[] }).entityMetadatas = [];
+    ds.entityMetadatas.length = 0;
   });
 
   it('registers every entity module that owns an operations-platform table', () => {
@@ -133,7 +138,7 @@ describe('data-source CLI entity registry (DB-01 regression)', () => {
     it('marks each of them UNIQUE — a non-unique declaration would not stop duplicates', () => {
       for (const [table, index] of cases) {
         const md = metadataFor(table);
-        const im = md.indices.find((i: IndexMetadata) => i.name === index);
+        const im = md.indices.find((i) => i.name === index);
         expect(im).toBeDefined();
         // TypeORM exposes uniqueness as `isUnique` on IndexMetadata (there is
         // no `unique` property — asserting on one silently reads `undefined`).
@@ -150,7 +155,7 @@ describe('data-source CLI entity registry (DB-01 regression)', () => {
       ];
       for (const [table, index, mustMention] of partials) {
         const md = metadataFor(table);
-        const im = md.indices.find((i: IndexMetadata) => i.name === index);
+        const im = md.indices.find((i) => i.name === index);
         expect(im?.where).toBeTruthy();
         expect(im!.where).toContain(mustMention);
       }

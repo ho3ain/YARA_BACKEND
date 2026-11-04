@@ -1,0 +1,3797 @@
+[
+  {
+    "index": 3,
+    "method": "ACL",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "BIND",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "CHECKOUT",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "CONNECT",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "COPY",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "DELETE",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "GET",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "HEAD",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "LINK",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "LOCK",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "M-SEARCH",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "MERGE",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "MKACTIVITY",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "MKCALENDAR",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "MKCOL",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "MOVE",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "NOTIFY",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "OPTIONS",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "PATCH",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "POST",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "PROPFIND",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "PROPPATCH",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "PURGE",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "PUT",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "QUERY",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "REBIND",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "REPORT",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "SEARCH",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "SOURCE",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "SUBSCRIBE",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "TRACE",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "UNBIND",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "UNLINK",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "UNLOCK",
+    "path": "/{*path}"
+  },
+  {
+    "index": 3,
+    "method": "UNSUBSCRIBE",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "ACL",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "BIND",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "CHECKOUT",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "CONNECT",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "COPY",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "DELETE",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "GET",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "HEAD",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "LINK",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "LOCK",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "M-SEARCH",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "MERGE",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "MKACTIVITY",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "MKCALENDAR",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "MKCOL",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "MOVE",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "NOTIFY",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "OPTIONS",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "PATCH",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "POST",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "PROPFIND",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "PROPPATCH",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "PURGE",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "PUT",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "QUERY",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "REBIND",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "REPORT",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "SEARCH",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "SOURCE",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "SUBSCRIBE",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "TRACE",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "UNBIND",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "UNLINK",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "UNLOCK",
+    "path": "/{*path}"
+  },
+  {
+    "index": 4,
+    "method": "UNSUBSCRIBE",
+    "path": "/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "ACL",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "BIND",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "CHECKOUT",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "CONNECT",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "COPY",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "DELETE",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "GET",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "HEAD",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "LINK",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "LOCK",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "M-SEARCH",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "MERGE",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "MKACTIVITY",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "MKCALENDAR",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "MKCOL",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "MOVE",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "NOTIFY",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "OPTIONS",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "PATCH",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "POST",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "PROPFIND",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "PROPPATCH",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "PURGE",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "PUT",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "QUERY",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "REBIND",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "REPORT",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "SEARCH",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "SOURCE",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "SUBSCRIBE",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "TRACE",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "UNBIND",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "UNLINK",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "UNLOCK",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 7,
+    "method": "UNSUBSCRIBE",
+    "path": "/prescriptions/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "ACL",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "BIND",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "CHECKOUT",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "CONNECT",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "COPY",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "DELETE",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "GET",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "HEAD",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "LINK",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "LOCK",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "M-SEARCH",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "MERGE",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "MKACTIVITY",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "MKCALENDAR",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "MKCOL",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "MOVE",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "NOTIFY",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "OPTIONS",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "PATCH",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "POST",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "PROPFIND",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "PROPPATCH",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "PURGE",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "PUT",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "QUERY",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "REBIND",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "REPORT",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "SEARCH",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "SOURCE",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "SUBSCRIBE",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "TRACE",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "UNBIND",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "UNLINK",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "UNLOCK",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 8,
+    "method": "UNSUBSCRIBE",
+    "path": "/pharmacy/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "ACL",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "BIND",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "CHECKOUT",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "CONNECT",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "COPY",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "DELETE",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "GET",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "HEAD",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "LINK",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "LOCK",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "M-SEARCH",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "MERGE",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "MKACTIVITY",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "MKCALENDAR",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "MKCOL",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "MOVE",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "NOTIFY",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "OPTIONS",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "PATCH",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "POST",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "PROPFIND",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "PROPPATCH",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "PURGE",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "PUT",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "QUERY",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "REBIND",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "REPORT",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "SEARCH",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "SOURCE",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "SUBSCRIBE",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "TRACE",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "UNBIND",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "UNLINK",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "UNLOCK",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 9,
+    "method": "UNSUBSCRIBE",
+    "path": "/symptoms/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "ACL",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "BIND",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "CHECKOUT",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "CONNECT",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "COPY",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "DELETE",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "GET",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "HEAD",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "LINK",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "LOCK",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "M-SEARCH",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "MERGE",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "MKACTIVITY",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "MKCALENDAR",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "MKCOL",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "MOVE",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "NOTIFY",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "OPTIONS",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "PATCH",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "POST",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "PROPFIND",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "PROPPATCH",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "PURGE",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "PUT",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "QUERY",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "REBIND",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "REPORT",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "SEARCH",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "SOURCE",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "SUBSCRIBE",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "TRACE",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "UNBIND",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "UNLINK",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "UNLOCK",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 10,
+    "method": "UNSUBSCRIBE",
+    "path": "/routines/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "ACL",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "BIND",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "CHECKOUT",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "CONNECT",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "COPY",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "DELETE",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "GET",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "HEAD",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "LINK",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "LOCK",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "M-SEARCH",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "MERGE",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "MKACTIVITY",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "MKCALENDAR",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "MKCOL",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "MOVE",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "NOTIFY",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "OPTIONS",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "PATCH",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "POST",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "PROPFIND",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "PROPPATCH",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "PURGE",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "PUT",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "QUERY",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "REBIND",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "REPORT",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "SEARCH",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "SOURCE",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "SUBSCRIBE",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "TRACE",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "UNBIND",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "UNLINK",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "UNLOCK",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 11,
+    "method": "UNSUBSCRIBE",
+    "path": "/notifications/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "ACL",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "BIND",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "CHECKOUT",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "CONNECT",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "COPY",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "DELETE",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "GET",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "HEAD",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "LINK",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "LOCK",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "M-SEARCH",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "MERGE",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "MKACTIVITY",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "MKCALENDAR",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "MKCOL",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "MOVE",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "NOTIFY",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "OPTIONS",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "PATCH",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "POST",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "PROPFIND",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "PROPPATCH",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "PURGE",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "PUT",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "QUERY",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "REBIND",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "REPORT",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "SEARCH",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "SOURCE",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "SUBSCRIBE",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "TRACE",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "UNBIND",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "UNLINK",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "UNLOCK",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 12,
+    "method": "UNSUBSCRIBE",
+    "path": "/medication/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "ACL",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "BIND",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "CHECKOUT",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "CONNECT",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "COPY",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "DELETE",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "GET",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "HEAD",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "LINK",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "LOCK",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "M-SEARCH",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "MERGE",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "MKACTIVITY",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "MKCALENDAR",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "MKCOL",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "MOVE",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "NOTIFY",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "OPTIONS",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "PATCH",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "POST",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "PROPFIND",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "PROPPATCH",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "PURGE",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "PUT",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "QUERY",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "REBIND",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "REPORT",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "SEARCH",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "SOURCE",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "SUBSCRIBE",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "TRACE",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "UNBIND",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "UNLINK",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "UNLOCK",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 13,
+    "method": "UNSUBSCRIBE",
+    "path": "/measurement/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "ACL",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "BIND",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "CHECKOUT",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "CONNECT",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "COPY",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "DELETE",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "GET",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "HEAD",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "LINK",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "LOCK",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "M-SEARCH",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "MERGE",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "MKACTIVITY",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "MKCALENDAR",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "MKCOL",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "MOVE",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "NOTIFY",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "OPTIONS",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "PATCH",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "POST",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "PROPFIND",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "PROPPATCH",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "PURGE",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "PUT",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "QUERY",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "REBIND",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "REPORT",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "SEARCH",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "SOURCE",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "SUBSCRIBE",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "TRACE",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "UNBIND",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "UNLINK",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "UNLOCK",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 14,
+    "method": "UNSUBSCRIBE",
+    "path": "/content/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "ACL",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "BIND",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "CHECKOUT",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "CONNECT",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "COPY",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "DELETE",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "GET",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "HEAD",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "LINK",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "LOCK",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "M-SEARCH",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "MERGE",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "MKACTIVITY",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "MKCALENDAR",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "MKCOL",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "MOVE",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "NOTIFY",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "OPTIONS",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "PATCH",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "POST",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "PROPFIND",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "PROPPATCH",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "PURGE",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "PUT",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "QUERY",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "REBIND",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "REPORT",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "SEARCH",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "SOURCE",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "SUBSCRIBE",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "TRACE",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "UNBIND",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "UNLINK",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "UNLOCK",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 15,
+    "method": "UNSUBSCRIBE",
+    "path": "/support/{*path}"
+  },
+  {
+    "index": 16,
+    "method": "GET",
+    "path": "/account/app-lock"
+  },
+  {
+    "index": 17,
+    "method": "POST",
+    "path": "/account/app-lock/enable"
+  },
+  {
+    "index": 18,
+    "method": "POST",
+    "path": "/account/app-lock/disable"
+  },
+  {
+    "index": 19,
+    "method": "PATCH",
+    "path": "/account/app-lock/biometric"
+  },
+  {
+    "index": 20,
+    "method": "POST",
+    "path": "/account/app-lock/failure"
+  },
+  {
+    "index": 21,
+    "method": "POST",
+    "path": "/account/app-lock/verified"
+  },
+  {
+    "index": 22,
+    "method": "POST",
+    "path": "/account/app-lock/recovery/request"
+  },
+  {
+    "index": 23,
+    "method": "POST",
+    "path": "/account/app-lock/recovery/verify"
+  },
+  {
+    "index": 24,
+    "method": "POST",
+    "path": "/account/app-lock/recovery/reset"
+  },
+  {
+    "index": 25,
+    "method": "GET",
+    "path": "/admin/users"
+  },
+  {
+    "index": 26,
+    "method": "POST",
+    "path": "/admin/users"
+  },
+  {
+    "index": 27,
+    "method": "PATCH",
+    "path": "/admin/users/:user_id/role"
+  },
+  {
+    "index": 28,
+    "method": "PATCH",
+    "path": "/admin/users/:user_id/status"
+  },
+  {
+    "index": 29,
+    "method": "POST",
+    "path": "/admin/users/:user_id/password-reset"
+  },
+  {
+    "index": 30,
+    "method": "POST",
+    "path": "/admin/users/:user_id/temporary-password"
+  },
+  {
+    "index": 31,
+    "method": "GET",
+    "path": "/admin/users/:user_id"
+  },
+  {
+    "index": 32,
+    "method": "GET",
+    "path": "/admin/users/:user_id/health"
+  },
+  {
+    "index": 33,
+    "method": "POST",
+    "path": "/auth/password/change"
+  },
+  {
+    "index": 34,
+    "method": "POST",
+    "path": "/auth/password/reset"
+  },
+  {
+    "index": 35,
+    "method": "GET",
+    "path": "/admin/audit"
+  },
+  {
+    "index": 36,
+    "method": "POST",
+    "path": "/admin/audit/export"
+  },
+  {
+    "index": 37,
+    "method": "POST",
+    "path": "/auth/dev-login"
+  },
+  {
+    "index": 38,
+    "method": "POST",
+    "path": "/auth/phone/request-otp"
+  },
+  {
+    "index": 39,
+    "method": "POST",
+    "path": "/auth/phone/verify-otp"
+  },
+  {
+    "index": 40,
+    "method": "POST",
+    "path": "/auth/register/patient"
+  },
+  {
+    "index": 41,
+    "method": "POST",
+    "path": "/auth/register/pharmacist"
+  },
+  {
+    "index": 42,
+    "method": "POST",
+    "path": "/auth/login"
+  },
+  {
+    "index": 43,
+    "method": "POST",
+    "path": "/auth/refresh"
+  },
+  {
+    "index": 44,
+    "method": "GET",
+    "path": "/auth/me"
+  },
+  {
+    "index": 45,
+    "method": "POST",
+    "path": "/auth/accept-terms"
+  },
+  {
+    "index": 46,
+    "method": "PATCH",
+    "path": "/auth/profile"
+  },
+  {
+    "index": 47,
+    "method": "PATCH",
+    "path": "/auth/onboarding-status"
+  },
+  {
+    "index": 48,
+    "method": "POST",
+    "path": "/auth/logout"
+  },
+  {
+    "index": 49,
+    "method": "POST",
+    "path": "/user/devices"
+  },
+  {
+    "index": 50,
+    "method": "POST",
+    "path": "/user/devices/unregister"
+  },
+  {
+    "index": 51,
+    "method": "GET",
+    "path": "/auth/settings"
+  },
+  {
+    "index": 52,
+    "method": "PATCH",
+    "path": "/auth/settings"
+  },
+  {
+    "index": 53,
+    "method": "GET",
+    "path": "/notifications/unread-count"
+  },
+  {
+    "index": 54,
+    "method": "GET",
+    "path": "/notifications"
+  },
+  {
+    "index": 55,
+    "method": "GET",
+    "path": "/notifications/:id"
+  },
+  {
+    "index": 56,
+    "method": "PUT",
+    "path": "/notifications/:id/status"
+  },
+  {
+    "index": 57,
+    "method": "PUT",
+    "path": "/notifications/:id/read"
+  },
+  {
+    "index": 58,
+    "method": "GET",
+    "path": "/admin/notifications/channel-status"
+  },
+  {
+    "index": 59,
+    "method": "POST",
+    "path": "/admin/notifications"
+  },
+  {
+    "index": 60,
+    "method": "GET",
+    "path": "/notifications/preferences/me"
+  },
+  {
+    "index": 61,
+    "method": "PUT",
+    "path": "/notifications/preferences/me"
+  },
+  {
+    "index": 62,
+    "method": "GET",
+    "path": "/admin/analytics/summary"
+  },
+  {
+    "index": 63,
+    "method": "GET",
+    "path": "/admin/overview"
+  },
+  {
+    "index": 64,
+    "method": "GET",
+    "path": "/admin/overview/trend"
+  },
+  {
+    "index": 65,
+    "method": "GET",
+    "path": "/admin/overview/health"
+  },
+  {
+    "index": 66,
+    "method": "POST",
+    "path": "/admin/organizations"
+  },
+  {
+    "index": 67,
+    "method": "GET",
+    "path": "/admin/organizations"
+  },
+  {
+    "index": 68,
+    "method": "GET",
+    "path": "/admin/organizations/:org_id/members"
+  },
+  {
+    "index": 69,
+    "method": "POST",
+    "path": "/admin/organizations/:org_id/members"
+  },
+  {
+    "index": 70,
+    "method": "PATCH",
+    "path": "/admin/organizations/:org_id/members/:member_id/status"
+  },
+  {
+    "index": 71,
+    "method": "DELETE",
+    "path": "/admin/organizations/:org_id/members/:member_id"
+  },
+  {
+    "index": 72,
+    "method": "GET",
+    "path": "/admin/verifications"
+  },
+  {
+    "index": 73,
+    "method": "POST",
+    "path": "/admin/verifications/:entity_type/:entity_id/approve"
+  },
+  {
+    "index": 74,
+    "method": "POST",
+    "path": "/admin/verifications/:entity_type/:entity_id/reject"
+  },
+  {
+    "index": 75,
+    "method": "GET",
+    "path": "/account/consents"
+  },
+  {
+    "index": 76,
+    "method": "PUT",
+    "path": "/account/consents"
+  },
+  {
+    "index": 77,
+    "method": "GET",
+    "path": "/relationship-consents/:id"
+  },
+  {
+    "index": 78,
+    "method": "PUT",
+    "path": "/relationship-consents/:id"
+  },
+  {
+    "index": 79,
+    "method": "DELETE",
+    "path": "/relationship-consents/:id"
+  },
+  {
+    "index": 80,
+    "method": "GET",
+    "path": "/content/for-me"
+  },
+  {
+    "index": 81,
+    "method": "GET",
+    "path": "/content/articles"
+  },
+  {
+    "index": 82,
+    "method": "GET",
+    "path": "/content/articles/:id"
+  },
+  {
+    "index": 83,
+    "method": "POST",
+    "path": "/content/articles/:id/impression"
+  },
+  {
+    "index": 84,
+    "method": "POST",
+    "path": "/content/articles/:id/interaction"
+  },
+  {
+    "index": 85,
+    "method": "POST",
+    "path": "/content/articles/:id/save"
+  },
+  {
+    "index": 86,
+    "method": "POST",
+    "path": "/content/articles/:id/unsave"
+  },
+  {
+    "index": 87,
+    "method": "POST",
+    "path": "/content/articles/:id/hide"
+  },
+  {
+    "index": 88,
+    "method": "POST",
+    "path": "/content/articles/:id/less-like-this"
+  },
+  {
+    "index": 89,
+    "method": "POST",
+    "path": "/content/articles/:id/feedback"
+  },
+  {
+    "index": 90,
+    "method": "GET",
+    "path": "/content/saved"
+  },
+  {
+    "index": 91,
+    "method": "GET",
+    "path": "/content/preferences"
+  },
+  {
+    "index": 92,
+    "method": "PUT",
+    "path": "/content/preferences"
+  },
+  {
+    "index": 93,
+    "method": "GET",
+    "path": "/content/settings"
+  },
+  {
+    "index": 94,
+    "method": "POST",
+    "path": "/content/settings"
+  },
+  {
+    "index": 95,
+    "method": "GET",
+    "path": "/content/journeys"
+  },
+  {
+    "index": 96,
+    "method": "GET",
+    "path": "/content/journeys/active"
+  },
+  {
+    "index": 97,
+    "method": "GET",
+    "path": "/content/journeys/:id"
+  },
+  {
+    "index": 98,
+    "method": "POST",
+    "path": "/content/journeys/:id/start"
+  },
+  {
+    "index": 99,
+    "method": "POST",
+    "path": "/content/journeys/progress"
+  },
+  {
+    "index": 100,
+    "method": "GET",
+    "path": "/content/admin/articles"
+  },
+  {
+    "index": 101,
+    "method": "POST",
+    "path": "/content/admin/articles"
+  },
+  {
+    "index": 102,
+    "method": "GET",
+    "path": "/content/admin/articles/:id"
+  },
+  {
+    "index": 103,
+    "method": "POST",
+    "path": "/content/admin/articles/:id"
+  },
+  {
+    "index": 104,
+    "method": "POST",
+    "path": "/content/admin/articles/:id/status"
+  },
+  {
+    "index": 105,
+    "method": "POST",
+    "path": "/content/admin/articles/:id/schedule"
+  },
+  {
+    "index": 106,
+    "method": "POST",
+    "path": "/content/admin/articles/:id/quality-gate"
+  },
+  {
+    "index": 107,
+    "method": "POST",
+    "path": "/content/admin/publications/run"
+  },
+  {
+    "index": 108,
+    "method": "GET",
+    "path": "/content/admin/articles/:id/audience-rules"
+  },
+  {
+    "index": 109,
+    "method": "POST",
+    "path": "/content/admin/articles/:id/audience-rules"
+  },
+  {
+    "index": 110,
+    "method": "POST",
+    "path": "/content/admin/audience-rules/validate"
+  },
+  {
+    "index": 111,
+    "method": "GET",
+    "path": "/content/admin/ranking-config"
+  },
+  {
+    "index": 112,
+    "method": "POST",
+    "path": "/content/admin/ranking-config"
+  },
+  {
+    "index": 113,
+    "method": "DELETE",
+    "path": "/content/admin/audience-rules/:rule_id"
+  },
+  {
+    "index": 114,
+    "method": "POST",
+    "path": "/content/admin/audience-rules/estimate"
+  },
+  {
+    "index": 115,
+    "method": "GET",
+    "path": "/content/admin/articles/:id/audience-estimate"
+  },
+  {
+    "index": 116,
+    "method": "POST",
+    "path": "/content/admin/articles/:id/preview-as-user"
+  },
+  {
+    "index": 117,
+    "method": "GET",
+    "path": "/content/admin/articles/:id/slots"
+  },
+  {
+    "index": 118,
+    "method": "POST",
+    "path": "/content/admin/articles/:id/slots"
+  },
+  {
+    "index": 119,
+    "method": "DELETE",
+    "path": "/content/admin/slots/:slot_id"
+  },
+  {
+    "index": 120,
+    "method": "GET",
+    "path": "/content/admin/actions"
+  },
+  {
+    "index": 121,
+    "method": "POST",
+    "path": "/content/admin/actions"
+  },
+  {
+    "index": 122,
+    "method": "GET",
+    "path": "/content/admin/articles/:id/products"
+  },
+  {
+    "index": 123,
+    "method": "POST",
+    "path": "/content/admin/articles/:id/products"
+  },
+  {
+    "index": 124,
+    "method": "DELETE",
+    "path": "/content/admin/products/:product_id"
+  },
+  {
+    "index": 125,
+    "method": "GET",
+    "path": "/content/admin/taxonomy/limits"
+  },
+  {
+    "index": 126,
+    "method": "GET",
+    "path": "/content/admin/topics"
+  },
+  {
+    "index": 127,
+    "method": "POST",
+    "path": "/content/admin/topics"
+  },
+  {
+    "index": 128,
+    "method": "POST",
+    "path": "/content/admin/topics/:id"
+  },
+  {
+    "index": 129,
+    "method": "DELETE",
+    "path": "/content/admin/topics/:id"
+  },
+  {
+    "index": 130,
+    "method": "GET",
+    "path": "/content/admin/tags"
+  },
+  {
+    "index": 131,
+    "method": "POST",
+    "path": "/content/admin/tags"
+  },
+  {
+    "index": 132,
+    "method": "GET",
+    "path": "/content/admin/health-goals"
+  },
+  {
+    "index": 133,
+    "method": "POST",
+    "path": "/content/admin/health-goals"
+  },
+  {
+    "index": 134,
+    "method": "GET",
+    "path": "/content/admin/treatment-stages"
+  },
+  {
+    "index": 135,
+    "method": "POST",
+    "path": "/content/admin/treatment-stages"
+  },
+  {
+    "index": 136,
+    "method": "GET",
+    "path": "/content/admin/journeys"
+  },
+  {
+    "index": 137,
+    "method": "POST",
+    "path": "/content/admin/journeys"
+  },
+  {
+    "index": 138,
+    "method": "GET",
+    "path": "/content/admin/journeys/:id"
+  },
+  {
+    "index": 139,
+    "method": "POST",
+    "path": "/content/admin/journeys/:id/steps"
+  },
+  {
+    "index": 140,
+    "method": "POST",
+    "path": "/content/admin/journeys/:id/publish"
+  },
+  {
+    "index": 141,
+    "method": "GET",
+    "path": "/content/admin/articles/:id/audit"
+  },
+  {
+    "index": 142,
+    "method": "GET",
+    "path": "/content/admin/articles/:id/analytics"
+  },
+  {
+    "index": 143,
+    "method": "GET",
+    "path": "/content/campaigns/for-me"
+  },
+  {
+    "index": 144,
+    "method": "POST",
+    "path": "/content/campaigns/:id/impression"
+  },
+  {
+    "index": 145,
+    "method": "POST",
+    "path": "/content/campaigns/:id/interaction"
+  },
+  {
+    "index": 146,
+    "method": "GET",
+    "path": "/content/admin/campaigns"
+  },
+  {
+    "index": 147,
+    "method": "POST",
+    "path": "/content/admin/campaigns"
+  },
+  {
+    "index": 148,
+    "method": "GET",
+    "path": "/content/admin/campaigns/:id"
+  },
+  {
+    "index": 149,
+    "method": "POST",
+    "path": "/content/admin/campaigns/:id"
+  },
+  {
+    "index": 150,
+    "method": "POST",
+    "path": "/content/admin/campaigns/:id/schedule"
+  },
+  {
+    "index": 151,
+    "method": "POST",
+    "path": "/content/admin/campaigns/:id/status"
+  },
+  {
+    "index": 152,
+    "method": "GET",
+    "path": "/content/admin/campaigns/:id/audience-rules"
+  },
+  {
+    "index": 153,
+    "method": "POST",
+    "path": "/content/admin/campaigns/:id/audience-rules"
+  },
+  {
+    "index": 154,
+    "method": "POST",
+    "path": "/content/admin/campaigns/:id/preview-as-user"
+  },
+  {
+    "index": 155,
+    "method": "GET",
+    "path": "/content/admin/campaigns/:id/analytics"
+  },
+  {
+    "index": 156,
+    "method": "POST",
+    "path": "/content/admin/campaigns/activation/run"
+  },
+  {
+    "index": 157,
+    "method": "POST",
+    "path": "/content/admin/campaigns/:id/audience-estimate"
+  },
+  {
+    "index": 158,
+    "method": "GET",
+    "path": "/content/admin/segments"
+  },
+  {
+    "index": 159,
+    "method": "POST",
+    "path": "/content/admin/segments"
+  },
+  {
+    "index": 160,
+    "method": "GET",
+    "path": "/content/admin/segments/:id"
+  },
+  {
+    "index": 161,
+    "method": "POST",
+    "path": "/content/admin/segments/:id/estimate"
+  },
+  {
+    "index": 162,
+    "method": "DELETE",
+    "path": "/content/admin/segments/:id"
+  },
+  {
+    "index": 163,
+    "method": "GET",
+    "path": "/caregiver/profile/me"
+  },
+  {
+    "index": 164,
+    "method": "PATCH",
+    "path": "/caregiver/profile/me"
+  },
+  {
+    "index": 165,
+    "method": "POST",
+    "path": "/caregiver/profile/invite/accept"
+  },
+  {
+    "index": 166,
+    "method": "GET",
+    "path": "/caregiver/profile/notifications"
+  },
+  {
+    "index": 167,
+    "method": "PATCH",
+    "path": "/caregiver/profile/notifications"
+  },
+  {
+    "index": 168,
+    "method": "POST",
+    "path": "/patient/profile/me"
+  },
+  {
+    "index": 169,
+    "method": "GET",
+    "path": "/patient/profile/me"
+  },
+  {
+    "index": 170,
+    "method": "GET",
+    "path": "/patient/profile/me/with-completion"
+  },
+  {
+    "index": 171,
+    "method": "PATCH",
+    "path": "/patient/profile/me"
+  },
+  {
+    "index": 172,
+    "method": "GET",
+    "path": "/patient/profile/caregivers"
+  },
+  {
+    "index": 173,
+    "method": "POST",
+    "path": "/patient/profile/caregivers"
+  },
+  {
+    "index": 174,
+    "method": "PATCH",
+    "path": "/patient/profile/caregivers/:caregiverId"
+  },
+  {
+    "index": 175,
+    "method": "DELETE",
+    "path": "/patient/profile/caregivers/:caregiverId"
+  },
+  {
+    "index": 176,
+    "method": "POST",
+    "path": "/patient/profile/invite"
+  },
+  {
+    "index": 177,
+    "method": "GET",
+    "path": "/patient/profile/notifications"
+  },
+  {
+    "index": 178,
+    "method": "PATCH",
+    "path": "/patient/profile/notifications"
+  },
+  {
+    "index": 179,
+    "method": "GET",
+    "path": "/pharmacist/profile/me"
+  },
+  {
+    "index": 180,
+    "method": "PATCH",
+    "path": "/pharmacist/profile/me"
+  },
+  {
+    "index": 181,
+    "method": "GET",
+    "path": "/pharmacist/profile/notifications"
+  },
+  {
+    "index": 182,
+    "method": "PATCH",
+    "path": "/pharmacist/profile/notifications"
+  },
+  {
+    "index": 183,
+    "method": "GET",
+    "path": "/doctor/profile/me"
+  },
+  {
+    "index": 184,
+    "method": "PATCH",
+    "path": "/doctor/profile/me"
+  },
+  {
+    "index": 185,
+    "method": "GET",
+    "path": "/doctor/profile/:user_id"
+  },
+  {
+    "index": 186,
+    "method": "PATCH",
+    "path": "/doctor/profile/:user_id"
+  },
+  {
+    "index": 187,
+    "method": "GET",
+    "path": "/admin/doctors"
+  },
+  {
+    "index": 188,
+    "method": "GET",
+    "path": "/account/export/status"
+  },
+  {
+    "index": 189,
+    "method": "POST",
+    "path": "/account/export/csv"
+  },
+  {
+    "index": 190,
+    "method": "GET",
+    "path": "/account/export/jobs/:exportId"
+  },
+  {
+    "index": 191,
+    "method": "GET",
+    "path": "/account/data/manifest"
+  },
+  {
+    "index": 192,
+    "method": "POST",
+    "path": "/account/data/erase/challenge"
+  },
+  {
+    "index": 193,
+    "method": "POST",
+    "path": "/account/data/erase/challenge/verify"
+  },
+  {
+    "index": 194,
+    "method": "POST",
+    "path": "/account/data/erase"
+  },
+  {
+    "index": 195,
+    "method": "POST",
+    "path": "/auth/device/register"
+  },
+  {
+    "index": 196,
+    "method": "POST",
+    "path": "/auth/device/link"
+  },
+  {
+    "index": 197,
+    "method": "GET",
+    "path": "/health/connector"
+  },
+  {
+    "index": 198,
+    "method": "PATCH",
+    "path": "/health/connector"
+  },
+  {
+    "index": 199,
+    "method": "POST",
+    "path": "/health/observations"
+  },
+  {
+    "index": 200,
+    "method": "GET",
+    "path": "/health/observations"
+  },
+  {
+    "index": 201,
+    "method": "DELETE",
+    "path": "/health/connector/:provider"
+  },
+  {
+    "index": 202,
+    "method": "GET",
+    "path": "/support/tickets"
+  },
+  {
+    "index": 203,
+    "method": "POST",
+    "path": "/support/tickets"
+  },
+  {
+    "index": 204,
+    "method": "POST",
+    "path": "/support/tickets/doctor-threads"
+  },
+  {
+    "index": 205,
+    "method": "GET",
+    "path": "/support/tickets/:ticket_id/messages"
+  },
+  {
+    "index": 206,
+    "method": "POST",
+    "path": "/support/tickets/:ticket_id/messages"
+  },
+  {
+    "index": 207,
+    "method": "PATCH",
+    "path": "/support/tickets/:ticket_id/messages/:message_id"
+  },
+  {
+    "index": 208,
+    "method": "DELETE",
+    "path": "/support/tickets/:ticket_id/messages/:message_id"
+  },
+  {
+    "index": 209,
+    "method": "PATCH",
+    "path": "/support/tickets/:ticket_id/read"
+  },
+  {
+    "index": 210,
+    "method": "PATCH",
+    "path": "/support/tickets/:ticket_id/priority"
+  },
+  {
+    "index": 211,
+    "method": "PATCH",
+    "path": "/support/tickets/:ticket_id/category"
+  },
+  {
+    "index": 212,
+    "method": "PATCH",
+    "path": "/support/tickets/:ticket_id/assignee"
+  },
+  {
+    "index": 213,
+    "method": "GET",
+    "path": "/support/tickets/:ticket_id/customer-context"
+  },
+  {
+    "index": 214,
+    "method": "GET",
+    "path": "/support/tickets/:ticket_id"
+  },
+  {
+    "index": 215,
+    "method": "PATCH",
+    "path": "/support/tickets/:ticket_id/status"
+  },
+  {
+    "index": 216,
+    "method": "GET",
+    "path": "/support/categories"
+  },
+  {
+    "index": 217,
+    "method": "GET",
+    "path": "/admin/support/categories"
+  },
+  {
+    "index": 218,
+    "method": "POST",
+    "path": "/admin/support/categories"
+  },
+  {
+    "index": 219,
+    "method": "PATCH",
+    "path": "/admin/support/categories/:category_id"
+  },
+  {
+    "index": 220,
+    "method": "GET",
+    "path": "/admin/support/teams/:org_id/workload"
+  },
+  {
+    "index": 221,
+    "method": "GET",
+    "path": "/connections"
+  },
+  {
+    "index": 222,
+    "method": "GET",
+    "path": "/connections/:id"
+  },
+  {
+    "index": 223,
+    "method": "PATCH",
+    "path": "/connections/:id/permissions"
+  },
+  {
+    "index": 224,
+    "method": "DELETE",
+    "path": "/connections/:id"
+  },
+  {
+    "index": 225,
+    "method": "POST",
+    "path": "/connection-requests"
+  },
+  {
+    "index": 226,
+    "method": "GET",
+    "path": "/connection-requests/lookup"
+  },
+  {
+    "index": 227,
+    "method": "GET",
+    "path": "/connection-requests/:id"
+  },
+  {
+    "index": 228,
+    "method": "POST",
+    "path": "/connection-requests/:id/regenerate"
+  },
+  {
+    "index": 229,
+    "method": "DELETE",
+    "path": "/connection-requests/:id"
+  },
+  {
+    "index": 230,
+    "method": "POST",
+    "path": "/connection-requests/:id/accept"
+  },
+  {
+    "index": 231,
+    "method": "POST",
+    "path": "/connection-requests/:id/reject"
+  },
+  {
+    "index": 232,
+    "method": "GET",
+    "path": "/patient/prescriptions/my"
+  },
+  {
+    "index": 233,
+    "method": "GET",
+    "path": "/patient/prescriptions/:id"
+  },
+  {
+    "index": 234,
+    "method": "POST",
+    "path": "/patient/prescriptions/:id/accept"
+  },
+  {
+    "index": 235,
+    "method": "POST",
+    "path": "/pharmacist/prescriptions"
+  },
+  {
+    "index": 236,
+    "method": "GET",
+    "path": "/pharmacist/prescriptions/search"
+  },
+  {
+    "index": 237,
+    "method": "GET",
+    "path": "/pharmacist/prescriptions/:id"
+  },
+  {
+    "index": 238,
+    "method": "POST",
+    "path": "/pharmacist/refills/detect"
+  },
+  {
+    "index": 239,
+    "method": "GET",
+    "path": "/pharmacist/refills"
+  },
+  {
+    "index": 240,
+    "method": "POST",
+    "path": "/pharmacist/refills/:id/approve"
+  },
+  {
+    "index": 241,
+    "method": "POST",
+    "path": "/pharmacist/refills/:id/reject"
+  },
+  {
+    "index": 242,
+    "method": "POST",
+    "path": "/pharmacist/refills/:id/fulfill"
+  },
+  {
+    "index": 243,
+    "method": "GET",
+    "path": "/medication/catalog"
+  },
+  {
+    "index": 244,
+    "method": "GET",
+    "path": "/medication/catalog/:medicationId/conditions"
+  },
+  {
+    "index": 245,
+    "method": "GET",
+    "path": "/medication/catalog/:medicationId"
+  },
+  {
+    "index": 246,
+    "method": "POST",
+    "path": "/medication/catalog"
+  },
+  {
+    "index": 247,
+    "method": "PATCH",
+    "path": "/medication/catalog/:medicationId"
+  },
+  {
+    "index": 248,
+    "method": "DELETE",
+    "path": "/medication/catalog/:medicationId"
+  },
+  {
+    "index": 249,
+    "method": "POST",
+    "path": "/medication/my/plans/schedule-preview"
+  },
+  {
+    "index": 250,
+    "method": "GET",
+    "path": "/medication/my/plans/effective-timezone"
+  },
+  {
+    "index": 251,
+    "method": "GET",
+    "path": "/medication/my/plans"
+  },
+  {
+    "index": 252,
+    "method": "POST",
+    "path": "/medication/my/plans"
+  },
+  {
+    "index": 253,
+    "method": "PATCH",
+    "path": "/medication/my/plans/:planId"
+  },
+  {
+    "index": 254,
+    "method": "DELETE",
+    "path": "/medication/my/plans/:planId"
+  },
+  {
+    "index": 255,
+    "method": "GET",
+    "path": "/medication/my"
+  },
+  {
+    "index": 256,
+    "method": "POST",
+    "path": "/medication/my"
+  },
+  {
+    "index": 257,
+    "method": "GET",
+    "path": "/medication/my/:patientMedicationId"
+  },
+  {
+    "index": 258,
+    "method": "GET",
+    "path": "/medication/my/:patientMedicationId/adherence"
+  },
+  {
+    "index": 259,
+    "method": "PATCH",
+    "path": "/medication/my/:patientMedicationId"
+  },
+  {
+    "index": 260,
+    "method": "DELETE",
+    "path": "/medication/my/:patientMedicationId"
+  },
+  {
+    "index": 261,
+    "method": "POST",
+    "path": "/medication/my/inventory"
+  },
+  {
+    "index": 262,
+    "method": "GET",
+    "path": "/medication/my/inventory/:patientMedicationId"
+  },
+  {
+    "index": 263,
+    "method": "PATCH",
+    "path": "/medication/my/inventory/:patientMedicationId/settings"
+  },
+  {
+    "index": 264,
+    "method": "POST",
+    "path": "/medication/my/inventory/:patientMedicationId/events"
+  },
+  {
+    "index": 265,
+    "method": "GET",
+    "path": "/medication/my/inventory/:patientMedicationId/events"
+  },
+  {
+    "index": 266,
+    "method": "GET",
+    "path": "/medication/my/intake-logs/:patientMedicationId"
+  },
+  {
+    "index": 267,
+    "method": "POST",
+    "path": "/medication/my/intake"
+  },
+  {
+    "index": 268,
+    "method": "GET",
+    "path": "/medication/my/interactions/:medicationId"
+  },
+  {
+    "index": 269,
+    "method": "POST",
+    "path": "/medication/my/refill-requests"
+  },
+  {
+    "index": 270,
+    "method": "GET",
+    "path": "/medication/stats"
+  },
+  {
+    "index": 271,
+    "method": "GET",
+    "path": "/medication/pharmacy/analytics"
+  },
+  {
+    "index": 272,
+    "method": "PATCH",
+    "path": "/medication/pharmacy/inventory/:id"
+  },
+  {
+    "index": 273,
+    "method": "GET",
+    "path": "/conditions"
+  },
+  {
+    "index": 274,
+    "method": "GET",
+    "path": "/reminders/performance"
+  },
+  {
+    "index": 275,
+    "method": "GET",
+    "path": "/reminders/streak"
+  },
+  {
+    "index": 276,
+    "method": "PATCH",
+    "path": "/reminders/occurrences/:id"
+  },
+  {
+    "index": 277,
+    "method": "POST",
+    "path": "/reminders"
+  },
+  {
+    "index": 278,
+    "method": "GET",
+    "path": "/reminders/today"
+  },
+  {
+    "index": 279,
+    "method": "GET",
+    "path": "/reminders/history"
+  },
+  {
+    "index": 280,
+    "method": "GET",
+    "path": "/reminders/:id"
+  },
+  {
+    "index": 281,
+    "method": "PATCH",
+    "path": "/reminders/:id"
+  },
+  {
+    "index": 282,
+    "method": "POST",
+    "path": "/reminders/:id/pause"
+  },
+  {
+    "index": 283,
+    "method": "POST",
+    "path": "/reminders/:id/resume"
+  },
+  {
+    "index": 284,
+    "method": "POST",
+    "path": "/reminders/:id/cancel"
+  },
+  {
+    "index": 285,
+    "method": "POST",
+    "path": "/reminders/occurrences/:id/complete"
+  },
+  {
+    "index": 286,
+    "method": "POST",
+    "path": "/reminders/occurrences/:id/skip"
+  },
+  {
+    "index": 287,
+    "method": "POST",
+    "path": "/reminders/occurrences/:id/miss"
+  },
+  {
+    "index": 288,
+    "method": "GET",
+    "path": "/admin/reminders"
+  },
+  {
+    "index": 289,
+    "method": "GET",
+    "path": "/admin/reminders/:id"
+  },
+  {
+    "index": 290,
+    "method": "POST",
+    "path": "/admin/reminders/:id/trigger"
+  },
+  {
+    "index": 291,
+    "method": "PUT",
+    "path": "/admin/reminders/:id/cancel"
+  },
+  {
+    "index": 292,
+    "method": "DELETE",
+    "path": "/admin/reminders/:id"
+  },
+  {
+    "index": 293,
+    "method": "POST",
+    "path": "/admin/reminders/scheduler/run-now"
+  },
+  {
+    "index": 294,
+    "method": "GET",
+    "path": "/medication-adherence/:patientMedicationId/summary"
+  },
+  {
+    "index": 295,
+    "method": "GET",
+    "path": "/medication-adherence/:patientMedicationId/timeline"
+  },
+  {
+    "index": 296,
+    "method": "GET",
+    "path": "/medication-adherence/:patientMedicationId/weekly-report"
+  },
+  {
+    "index": 297,
+    "method": "GET",
+    "path": "/medication-adherence/:patientMedicationId/monthly-report"
+  },
+  {
+    "index": 298,
+    "method": "GET",
+    "path": "/medication-adherence/:patientMedicationId/status-counts"
+  },
+  {
+    "index": 299,
+    "method": "POST",
+    "path": "/pharmacy"
+  },
+  {
+    "index": 300,
+    "method": "PATCH",
+    "path": "/pharmacy/:pharmacy_id"
+  },
+  {
+    "index": 301,
+    "method": "GET",
+    "path": "/pharmacy/me"
+  },
+  {
+    "index": 302,
+    "method": "GET",
+    "path": "/pharmacy"
+  },
+  {
+    "index": 303,
+    "method": "POST",
+    "path": "/pharmacy/branch"
+  },
+  {
+    "index": 304,
+    "method": "GET",
+    "path": "/pharmacy/branch/by-pharmacy/:pharmacy_id"
+  },
+  {
+    "index": 305,
+    "method": "POST",
+    "path": "/pharmacy/prescription"
+  },
+  {
+    "index": 306,
+    "method": "GET",
+    "path": "/pharmacy/prescription/:prescription_id"
+  },
+  {
+    "index": 307,
+    "method": "PATCH",
+    "path": "/pharmacy/prescription/:prescription_id/status"
+  },
+  {
+    "index": 308,
+    "method": "PATCH",
+    "path": "/pharmacy/prescription/:prescription_id/approve"
+  },
+  {
+    "index": 309,
+    "method": "PATCH",
+    "path": "/pharmacy/prescription/:prescription_id/reject"
+  },
+  {
+    "index": 310,
+    "method": "PATCH",
+    "path": "/pharmacy/prescription/:prescription_id/confirm"
+  },
+  {
+    "index": 311,
+    "method": "GET",
+    "path": "/admin/pharmacies"
+  },
+  {
+    "index": 312,
+    "method": "GET",
+    "path": "/pharmacy/customers"
+  },
+  {
+    "index": 313,
+    "method": "GET",
+    "path": "/pharmacy/customers/:patientId"
+  },
+  {
+    "index": 314,
+    "method": "GET",
+    "path": "/pharmacy/staff"
+  },
+  {
+    "index": 315,
+    "method": "POST",
+    "path": "/pharmacy/staff/invite"
+  },
+  {
+    "index": 316,
+    "method": "POST",
+    "path": "/pharmacy/staff/invites/:inviteId/revoke"
+  },
+  {
+    "index": 317,
+    "method": "POST",
+    "path": "/pharmacy/staff/invites/accept"
+  },
+  {
+    "index": 318,
+    "method": "PATCH",
+    "path": "/pharmacy/staff/:memberId/status"
+  },
+  {
+    "index": 319,
+    "method": "DELETE",
+    "path": "/pharmacy/staff/:memberId"
+  },
+  {
+    "index": 320,
+    "method": "GET",
+    "path": "/pharmacy/dashboard"
+  },
+  {
+    "index": 321,
+    "method": "GET",
+    "path": "/pharmacy/connections"
+  },
+  {
+    "index": 322,
+    "method": "GET",
+    "path": "/pharmacy/medication-interactions"
+  },
+  {
+    "index": 323,
+    "method": "GET",
+    "path": "/doctor/patients"
+  },
+  {
+    "index": 324,
+    "method": "GET",
+    "path": "/doctor/patients/:patientId/overview"
+  },
+  {
+    "index": 325,
+    "method": "GET",
+    "path": "/pharmacist/prescription-templates"
+  },
+  {
+    "index": 326,
+    "method": "POST",
+    "path": "/pharmacist/prescription-templates"
+  },
+  {
+    "index": 327,
+    "method": "PATCH",
+    "path": "/pharmacist/prescription-templates/:templateId"
+  },
+  {
+    "index": 328,
+    "method": "POST",
+    "path": "/pharmacist/prescription-templates/:templateId/duplicate"
+  },
+  {
+    "index": 329,
+    "method": "POST",
+    "path": "/pharmacist/prescription-templates/:templateId/archive"
+  },
+  {
+    "index": 330,
+    "method": "POST",
+    "path": "/pharmacist/prescription-templates/:templateId/favorite"
+  },
+  {
+    "index": 331,
+    "method": "POST",
+    "path": "/pharmacist/prescription-templates/:templateId/use"
+  },
+  {
+    "index": 332,
+    "method": "GET",
+    "path": "/pharmacist/favorite-medications"
+  },
+  {
+    "index": 333,
+    "method": "POST",
+    "path": "/pharmacist/favorite-medications"
+  },
+  {
+    "index": 334,
+    "method": "DELETE",
+    "path": "/pharmacist/favorite-medications/:medicationId"
+  },
+  {
+    "index": 335,
+    "method": "POST",
+    "path": "/measurement/records"
+  },
+  {
+    "index": 336,
+    "method": "GET",
+    "path": "/measurement/records"
+  },
+  {
+    "index": 337,
+    "method": "GET",
+    "path": "/measurement/records/:id"
+  },
+  {
+    "index": 338,
+    "method": "GET",
+    "path": "/measurement/catalog"
+  },
+  {
+    "index": 339,
+    "method": "GET",
+    "path": "/measurement/catalog/popular"
+  },
+  {
+    "index": 340,
+    "method": "GET",
+    "path": "/measurement/catalog/search"
+  },
+  {
+    "index": 341,
+    "method": "POST",
+    "path": "/measurement/plans"
+  },
+  {
+    "index": 342,
+    "method": "GET",
+    "path": "/measurement/plans"
+  },
+  {
+    "index": 343,
+    "method": "GET",
+    "path": "/measurement/analytics/trend"
+  },
+  {
+    "index": 344,
+    "method": "POST",
+    "path": "/activities/plans"
+  },
+  {
+    "index": 345,
+    "method": "PATCH",
+    "path": "/activities/plans/:id"
+  },
+  {
+    "index": 346,
+    "method": "GET",
+    "path": "/activities/plans/:id/stats"
+  },
+  {
+    "index": 347,
+    "method": "POST",
+    "path": "/activities/logs"
+  },
+  {
+    "index": 348,
+    "method": "GET",
+    "path": "/activities/catalog"
+  },
+  {
+    "index": 349,
+    "method": "GET",
+    "path": "/activities/analytics/stats"
+  },
+  {
+    "index": 350,
+    "method": "GET",
+    "path": "/symptoms/categories"
+  },
+  {
+    "index": 351,
+    "method": "GET",
+    "path": "/symptoms/catalog"
+  },
+  {
+    "index": 352,
+    "method": "GET",
+    "path": "/symptoms/catalog/search"
+  },
+  {
+    "index": 353,
+    "method": "POST",
+    "path": "/symptoms/plans"
+  },
+  {
+    "index": 354,
+    "method": "GET",
+    "path": "/symptoms/plans"
+  },
+  {
+    "index": 355,
+    "method": "GET",
+    "path": "/symptoms/plans/:id"
+  },
+  {
+    "index": 356,
+    "method": "PATCH",
+    "path": "/symptoms/plans/:id"
+  },
+  {
+    "index": 357,
+    "method": "PATCH",
+    "path": "/symptoms/plans/:id/deactivate"
+  },
+  {
+    "index": 358,
+    "method": "POST",
+    "path": "/symptom-logs"
+  },
+  {
+    "index": 359,
+    "method": "GET",
+    "path": "/symptom-logs/recent"
+  },
+  {
+    "index": 360,
+    "method": "GET",
+    "path": "/symptom-logs/:id"
+  },
+  {
+    "index": 361,
+    "method": "GET",
+    "path": "/symptoms/analytics/trend"
+  },
+  {
+    "index": 362,
+    "method": "POST",
+    "path": "/routines"
+  },
+  {
+    "index": 363,
+    "method": "POST",
+    "path": "/routines/:routineId/blocks"
+  },
+  {
+    "index": 364,
+    "method": "POST",
+    "path": "/blocks/:blockId/items"
+  },
+  {
+    "index": 365,
+    "method": "GET",
+    "path": "/routines/today"
+  },
+  {
+    "index": 366,
+    "method": "GET",
+    "path": "/routines/:id"
+  },
+  {
+    "index": 367,
+    "method": "GET",
+    "path": "/progress/persons"
+  },
+  {
+    "index": 368,
+    "method": "GET",
+    "path": "/progress/aggregate"
+  },
+  {
+    "index": 369,
+    "method": "GET",
+    "path": "/progress/months"
+  },
+  {
+    "index": 370,
+    "method": "GET",
+    "path": "/progress/view-config"
+  },
+  {
+    "index": 371,
+    "method": "PUT",
+    "path": "/progress/view-config"
+  },
+  {
+    "index": 372,
+    "method": "PUT",
+    "path": "/progress/view-config/sections/:sectionId"
+  },
+  {
+    "index": 373,
+    "method": "POST",
+    "path": "/progress/export/pdf"
+  },
+  {
+    "index": 374,
+    "method": "POST",
+    "path": "/progress/share-codes"
+  },
+  {
+    "index": 375,
+    "method": "GET",
+    "path": "/progress/share-codes"
+  },
+  {
+    "index": 376,
+    "method": "POST",
+    "path": "/progress/share-codes/:id/revoke"
+  },
+  {
+    "index": 377,
+    "method": "POST",
+    "path": "/progress/share-codes/redeem"
+  },
+  {
+    "index": 378,
+    "method": "GET",
+    "path": "/progress/share-view/granted"
+  },
+  {
+    "index": 379,
+    "method": "GET",
+    "path": "/progress/share-view/aggregate"
+  },
+  {
+    "index": 380,
+    "method": "POST",
+    "path": "/care-tasks"
+  },
+  {
+    "index": 381,
+    "method": "GET",
+    "path": "/care-tasks"
+  },
+  {
+    "index": 382,
+    "method": "GET",
+    "path": "/care-tasks/:id"
+  },
+  {
+    "index": 383,
+    "method": "PUT",
+    "path": "/care-tasks/:id"
+  },
+  {
+    "index": 384,
+    "method": "POST",
+    "path": "/care-tasks/:id/assign"
+  },
+  {
+    "index": 385,
+    "method": "POST",
+    "path": "/care-tasks/:id/complete"
+  },
+  {
+    "index": 386,
+    "method": "POST",
+    "path": "/care-tasks/:id/cancel"
+  },
+  {
+    "index": 387,
+    "method": "POST",
+    "path": "/care-tasks/:id/confirm"
+  },
+  {
+    "index": 388,
+    "method": "GET",
+    "path": "/care-reports/:patientId/intakes"
+  },
+  {
+    "index": 389,
+    "method": "GET",
+    "path": "/care-reports/:patientId/adherence"
+  }
+]

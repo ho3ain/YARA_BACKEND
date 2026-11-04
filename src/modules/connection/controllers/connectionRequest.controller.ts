@@ -6,6 +6,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  NotFoundException,
   Param,
   ParseUUIDPipe,
   Post,
@@ -15,6 +16,11 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { ApiBearerAuth } from '@nestjs/swagger';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Patient } from '../../../entities/user-profiles/patient.entity';
+import { Caregiver } from '../../../entities/user-profiles/caregiver.entity';
+import { Doctor } from '../../../entities/user-profiles/doctor.entity';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
@@ -44,6 +50,9 @@ export class ConnectionRequestController {
     private readonly requestService: ConnectionRequestService,
     private readonly connectionService: ConnectionService,
     private readonly pharmacistContext: PharmacistContextService,
+    @InjectRepository(Patient) private readonly patients: Repository<Patient>,
+    @InjectRepository(Caregiver) private readonly caregivers: Repository<Caregiver>,
+    @InjectRepository(Doctor) private readonly doctors: Repository<Doctor>,
   ) {}
 
   /**
@@ -58,7 +67,7 @@ export class ConnectionRequestController {
     dto: CreateConnectionRequestDto,
     @AuthUser() user: AuthenticatedUser,
   ) {
-    const actor = this.resolveActor(user, dto.connection_type, dto.target_type);
+    const actor = await this.resolveActor(user, dto.connection_type, dto.target_type);
     return this.requestService.create(
       actor,
       dto.connection_type,
@@ -96,11 +105,7 @@ export class ConnectionRequestController {
   ) {
     const request = await this.requestService.getById(id);
     if (request.requester_account_id !== user.user_id) {
-      // Do not leak existence
-      return {
-        id: request.id,
-        status: request.status,
-      };
+      throw new NotFoundException('Connection request not found');
     }
     return {
       id: request.id,
@@ -124,7 +129,7 @@ export class ConnectionRequestController {
     @AuthUser() user: AuthenticatedUser,
   ) {
     const existing = await this.requestService.getById(id);
-    const actor = this.resolveActor(
+    const actor = await this.resolveActor(
       user,
       existing.connection_type,
       existing.target_type,
@@ -173,13 +178,13 @@ export class ConnectionRequestController {
         });
       }
       // Throws 403 (fail closed) when the pharmacist has no active membership.
-      const { pharmacyId } =
+      const { pharmacist, pharmacyId } =
         await this.pharmacistContext.getPharmacistWithPharmacy(user.user_id);
 
       return this.connectionService.acceptRequest({
         requestId: id,
         acceptorAccountId: user.user_id,
-        acceptorPersonId: user.user_id, // V1 simplification (same as caregiver path)
+        acceptorPersonId: pharmacist.pharmacist_id,
         acceptorPersonType: 'pharmacist',
         // The permissions the patient actually requested (server-validated
         // against the PHARMACY vocabulary at create time).
@@ -188,20 +193,27 @@ export class ConnectionRequestController {
       });
     }
 
-    // For V1: acceptor is a Caregiver.
-    // person_id resolution: minimal — we need a caregiver person id.
-    // In V1 we accept without a separate Caregiver profile (use user_id as fallback).
-    // This is a V1 simplification; V1.1+ will require Caregiver profile.
-    return this.connectionService.acceptRequest({
-      requestId: id,
-      acceptorAccountId: user.user_id,
-      acceptorPersonId: user.user_id, // V1: simplified
-      acceptorPersonType: 'caregiver',
-      // Persist the permissions the requester asked for (the old `[]` ignored
-      // the request's own `requested_permissions` despite the comment saying
-      // "Populated from request" — the create DTO already requires ≥1).
-      permissions: request.requested_permissions,
-    });
+    if (request.connection_type === ConnectionType.CAREGIVER) {
+      if (user.role !== 'caregiver') throw new ForbiddenException('Caregiver role required');
+      const profile = await this.caregivers.findOne({ where: { user_id: user.user_id } });
+      if (!profile) throw new ForbiddenException('Caregiver profile required');
+      return this.connectionService.acceptRequest({
+        requestId: id, acceptorAccountId: user.user_id,
+        acceptorPersonId: profile.caregiver_id, acceptorPersonType: 'caregiver',
+        permissions: request.requested_permissions,
+      });
+    }
+    if (request.connection_type === ConnectionType.DOCTOR) {
+      if (user.role !== 'doctor') throw new ForbiddenException('Doctor role required');
+      const profile = await this.doctors.findOne({ where: { user_id: user.user_id } });
+      if (!profile) throw new ForbiddenException('Doctor profile required');
+      return this.connectionService.acceptRequest({
+        requestId: id, acceptorAccountId: user.user_id,
+        acceptorPersonId: profile.doctor_id, acceptorPersonType: 'doctor',
+        permissions: request.requested_permissions,
+      });
+    }
+    throw new ForbiddenException('Unsupported connection type');
   }
 
   /**
@@ -224,17 +236,18 @@ export class ConnectionRequestController {
    * For V1 we use a simplified model: the requester.person_id is derived
    * from the patient profile linked to the user.
    */
-  private resolveActor(
+  private async resolveActor(
     user: AuthenticatedUser,
-    _connectionType: ConnectionType,
+    connectionType: ConnectionType,
     _targetType: ConnectionTargetType,
-  ): ResolvedActor {
-    // V1 simplification: in V1, only patients create connection requests.
-    // The patient_id is resolved by the caller (service) when needed.
-    // For V1, we use user_id as a fallback for person_id.
+  ): Promise<ResolvedActor> {
+    const patient = await this.patients.findOne({ where: { user_id: user.user_id } });
+    if (!patient) throw new ForbiddenException('Patient profile required');
+    // Pharmacy's existing bridge intentionally uses patient user IDs; the
+    // caregiver/doctor paths use patient profile IDs. Do not mix ID spaces.
     return {
       account_id: user.user_id,
-      person_id: user.user_id, // V1: simplified
+      person_id: connectionType === ConnectionType.PHARMACY ? user.user_id : patient.patient_id,
       person_type: 'patient',
     };
   }

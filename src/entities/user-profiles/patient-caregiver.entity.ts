@@ -12,9 +12,8 @@ import { Caregiver } from './caregiver.entity';
 import { CaregiverPermission } from '../../modules/userProfile/enums/caregiver-permission.enum';
 
 /**
- * Canonical Patient–Caregiver authorization relationship.
- * Future consent, verification, and authorization evidence must attach to
- * this relationship boundary rather than creating a parallel access model.
+ * Legacy compatibility projection. Connection is the canonical relationship;
+ * this row must never grant authorization or replace per-Connection consent.
  */
 @Entity({ schema: 'user_profiles', name: 'patient_caregivers' })
 export class PatientCaregiver {

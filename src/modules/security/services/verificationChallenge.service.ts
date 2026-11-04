@@ -60,7 +60,10 @@ const ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
 @Injectable()
 export class VerificationChallengeService {
   private readonly logger = new Logger(VerificationChallengeService.name);
-  private readonly attempts = new Map<string, { count: number; resetAt: number }>();
+  private readonly attempts = new Map<
+    string,
+    { count: number; resetAt: number }
+  >();
 
   constructor(
     @InjectRepository(UserVerificationToken)
@@ -133,7 +136,11 @@ export class VerificationChallengeService {
   }
 
   /** Checks the code and mints the one-time verifier for the real mutation. */
-  async verify(userId: string, purpose: ChallengePurpose, code: string): Promise<{
+  async verify(
+    userId: string,
+    purpose: ChallengePurpose,
+    code: string,
+  ): Promise<{
     verifier: string;
     expires_in_sec: number;
   }> {
@@ -151,7 +158,8 @@ export class VerificationChallengeService {
       order: { created_at: 'DESC' },
       take: 3,
     });
-    if (live.length === 0) throw new UnauthorizedException({ code: 'NO_ACTIVE_CHALLENGE' });
+    if (live.length === 0)
+      throw new UnauthorizedException({ code: 'NO_ACTIVE_CHALLENGE' });
 
     let matched: UserVerificationToken | null = null;
     for (const record of live) {
@@ -183,7 +191,10 @@ export class VerificationChallengeService {
       }),
     );
 
-    return { verifier: raw, expires_in_sec: Math.floor(VERIFIER_TTL_MS / 1000) };
+    return {
+      verifier: raw,
+      expires_in_sec: Math.floor(VERIFIER_TTL_MS / 1000),
+    };
   }
 
   /**
@@ -222,7 +233,7 @@ export class VerificationChallengeService {
       order: { created_at: 'DESC' },
     });
     const alive = !!row && row.expires_at > new Date();
-    return { pending: alive, expires_at: alive ? row!.expires_at : null };
+    return { pending: alive, expires_at: alive ? row.expires_at : null };
   }
 
   /** Drops challenge + verifier rows (used when the flow is abandoned). */
@@ -240,9 +251,7 @@ export class VerificationChallengeService {
   private hashVerifier(raw: string, purpose: ChallengePurpose): string {
     // Bound to the purpose, so a verifier issued for PIN recovery can never be
     // spent on an erasure; the row it is looked up by is already user-scoped.
-    return createHash('sha256')
-      .update(`${purpose}:${raw}`)
-      .digest('hex');
+    return createHash('sha256').update(`${purpose}:${raw}`).digest('hex');
   }
 
   private challengeKey(purpose: ChallengePurpose): string {
@@ -261,7 +270,10 @@ export class VerificationChallengeService {
    * Purpose decides *which* message, `auth.users.preferred_language` decides
    * *which words* — so the language row in Settings changes what a user reads.
    */
-  private subjectFor(purpose: ChallengePurpose, language?: string | null): string {
+  private subjectFor(
+    purpose: ChallengePurpose,
+    language?: string | null,
+  ): string {
     return renderMessage(
       language,
       purpose === 'pin_recovery'

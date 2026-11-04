@@ -11,21 +11,23 @@ const dto = {
 };
 
 describe('PatientProfileService self Patient contract', () => {
-  let repository: Pick<
-    Repository<Patient>,
-    'findOne' | 'create' | 'save' | 'update'
-  >;
+  let repository: {
+    findOne: jest.Mock<Promise<Partial<Patient> | null>, [unknown]>;
+    create: jest.Mock<Partial<Patient>, [Partial<Patient>]>;
+    save: jest.Mock<Promise<Partial<Patient>>, [Partial<Patient>]>;
+    update: jest.Mock<Promise<void>, [unknown, unknown]>;
+  };
   let service: PatientProfileService;
 
   beforeEach(() => {
     repository = {
       findOne: jest.fn(),
-      create: jest.fn((value) => value),
-      save: jest.fn((value) => Promise.resolve(value)),
+      create: jest.fn((value: Partial<Patient>) => value),
+      save: jest.fn((value: Partial<Patient>) => Promise.resolve(value)),
       update: jest.fn(),
     };
     service = new PatientProfileService(
-      repository as Repository<Patient>,
+      repository as unknown as Repository<Patient>,
       {
         emitPatientProfileUpdated: jest.fn(),
       } as unknown as ProfileEventsService,

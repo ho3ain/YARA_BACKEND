@@ -1,0 +1,76 @@
+{
+ "@nestjs/platform-express": {
+  "severity": "high",
+  "direct": true,
+  "via": [
+   "multer"
+  ],
+  "fixAvailable": true
+ },
+ "body-parser": {
+  "severity": "high",
+  "direct": false,
+  "via": [
+   "body-parser vulnerable to Denial of Service via trailing bytes after a compressed request body"
+  ],
+  "fixAvailable": true
+ },
+ "brace-expansion": {
+  "severity": "high",
+  "direct": false,
+  "via": [
+   "brace-expansion: Quadratic-time expansion of the `{a},b}` rewrite causes CPU denial of service",
+   "brace-expansion: Quadratic-time expansion of the `{a},b}` rewrite causes CPU denial of service",
+   "brace-expansion: Quadratic-time expansion of the `{a},b}` rewrite causes CPU denial of service"
+  ],
+  "fixAvailable": true
+ },
+ "fast-uri": {
+  "severity": "high",
+  "direct": false,
+  "via": [
+   "fast-uri vulnerable to authority injection via an unvalidated port in serialize",
+   "fast-uri vulnerable to host confusion via an unclosed bracket in the URI authority",
+   "fast-uri vulnerable to inconsistent host case normalization via percent-encoded octets"
+  ],
+  "fixAvailable": true
+ },
+ "handlebars": {
+  "severity": "critical",
+  "direct": false,
+  "via": [
+   "Handlebars: JavaScript Injection via Unsafe Inline Embedding of Precompiled Templates",
+   "Handlebars: JavaScript Injection via AST Type Confusion in compile (bypass of CVE-2026-33937)",
+   "Handlebars: JavaScript Injection via Own Property Check Bypass"
+  ],
+  "fixAvailable": true
+ },
+ "multer": {
+  "severity": "high",
+  "direct": false,
+  "via": [
+   "multer vulnerable to Denial of Service via crafted multipart field names",
+   "multer vulnerable to Denial of Service via file descriptor leak on aborted uploads",
+   "multer vulnerable to file size limit bypass via async fileFilter race condition"
+  ],
+  "fixAvailable": true
+ },
+ "nodemailer": {
+  "severity": "high",
+  "direct": true,
+  "via": [
+   "Nodemailer: resolveContent() on a MailMessage bypasses disableFileAccess/disableUrlAccess when called with the legacy signature",
+   "Nodemailer: IDN/Punycode domain allow-list bypass leads to email delivery to an attacker-controlled domain",
+   "Nodemailer: Quadratic (O(n²)) time complexity in addressparser allows remote denial of service via a crafted address list"
+  ],
+  "fixAvailable": true
+ },
+ "proxy-addr": {
+  "severity": "critical",
+  "direct": false,
+  "via": [
+   "proxy-addr vulnerable to IP spoofing via IPv4-mapped IPv6 trust subnet"
+  ],
+  "fixAvailable": true
+ }
+}

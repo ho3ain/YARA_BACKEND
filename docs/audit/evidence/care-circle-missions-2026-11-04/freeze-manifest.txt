@@ -1,0 +1,270 @@
+# Freeze manifest — Care Circle master completion mission (2026-11-04)
+
+HEAD: f3ded39 (main)
+Working tree: 218 paths, uncommitted (no commit/push by design)
+Diff summary:  166 files changed, 8688 insertions(+), 4189 deletions(-)
+APP/PANEL/WEBSITE: 0 changed paths each
+
+## Migrations
+files: 64 ; applied on yara_care_test: 64 ; pending: 0
+
+## Artifact hashes
+package-lock.json sha256: 5c919e77ca316ecf9fed332a743ca18f9d43c8e2b529c8f0c93ae65c7cb81dba
+openapi/openapi-v1.yaml sha256: 9897bc78eaedd770b654d25d9c3e2a07a1880ea81b744af0b209081d3bddd161
+openapi paths: 305
+
+## Deliverables
+docs/audit/care-circle-final-definition-of-done.md
+docs/audit/care-circle-master-baseline.md
+docs/audit/care-circle-mission-1-rls-closure.md
+docs/audit/care-circle-mission-2-authorization-closure.md
+docs/audit/care-circle-mission-3-offline-revocation-closure.md
+docs/audit/care-circle-mission-4-reports-provenance-closure.md
+docs/audit/care-circle-mission-5-audit-outbox-notifications-closure.md
+docs/audit/care-circle-mission-6-legacy-caretask-consent-closure.md
+docs/audit/care-circle-mission-7-final-verification.md
+docs/audit/care-circle-operation-inventory.csv
+
+## Changed files
+ M docs/audit/CARE-CIRCLE-BACKEND-APP-INTEGRATION-CONTRACT-2026-11.md
+ M docs/audit/CARE-CIRCLE-BACKEND-FINAL-ARCHITECTURE-2026-11.md
+ M docs/audit/CARE-CIRCLE-BACKEND-IMPLEMENTATION-REPORT-2026-11.md
+ M docs/audit/CARE-CIRCLE-BACKEND-REMAINING-WORK-2026-11.md
+ M docs/audit/CARE-CIRCLE-BACKEND-SECURITY-TEST-REPORT-2026-11.md
+ M docs/audit/CARE-CIRCLE-IMPLEMENTATION-PLAN-2026-11.md
+ M openapi/openapi-v1.yaml
+ M package-lock.json
+ M package.json
+ M scripts/build-openapi-spec.ts
+ M src/app.module.ts
+ M src/data-source.registry.spec.ts
+ M src/data-source.ts
+ M src/entities/auth/user-session.entity.ts
+ M src/entities/medication/medication-intake-log.entity.ts
+ M src/entities/routine/routine-block.entity.ts
+ M src/entities/user-profiles/patient-caregiver.entity.ts
+ M src/main.ts
+ M src/migrations/1799200000000-AddRecordedByToMedicationIntakeLog.ts
+ M src/migrations/1799200000002-CreateCareTasks.ts
+ M src/migrations/medicationAppearance.postgres.spec.ts
+ M src/migrations/medicationAppearanceChoices.postgres.spec.ts
+ M src/modules/account-data/account-data.config.ts
+ M src/modules/account-data/actor.decorator.ts
+ M src/modules/account-data/controllers/accountData.controller.ts
+ M src/modules/account-data/controllers/deviceRegistration.controller.ts
+ M src/modules/account-data/dto/erase-account-data.dto.ts
+ M src/modules/account-data/guards/install-or-jwt.guard.ts
+ M src/modules/account-data/services/accountErase.foundation.spec.ts
+ M src/modules/account-data/services/accountErase.service.ts
+ M src/modules/account-data/services/csvBuilder.foundation.spec.ts
+ M src/modules/account-data/services/csvBuilder.service.ts
+ M src/modules/account-data/services/dataExport.foundation.spec.ts
+ M src/modules/account-data/services/dataExport.service.ts
+ M src/modules/account-data/services/dataInventory.service.ts
+ M src/modules/account-data/services/devicePrincipal.service.ts
+ M src/modules/activities/activity.module.ts
+ M src/modules/activities/controllers/activityAuthorization.spec.ts
+ M src/modules/activities/controllers/activityLog.controller.ts
+ M src/modules/activities/services/activityLog.foundation.spec.ts
+ M src/modules/activities/services/activityLog.service.ts
+ M src/modules/activities/services/activityPlan.foundation.spec.ts
+ M src/modules/admin-users/admin-users.module.ts
+ M src/modules/admin-users/services/admin-user-detail.service.ts
+ M src/modules/admin-users/services/admin-users.list.spec.ts
+ M src/modules/admin-users/services/admin-users.password.spec.ts
+ M src/modules/admin-users/services/admin-users.service.spec.ts
+ M src/modules/admin-users/services/admin-users.service.ts
+ M src/modules/auth/auth-otp-security.spec.ts
+ M src/modules/auth/auth.controller.spec.ts
+ M src/modules/auth/auth.controller.ts
+ M src/modules/auth/auth.module.ts
+ M src/modules/auth/auth.service.spec.ts
+ M src/modules/auth/auth.service.ts
+ M src/modules/auth/controllers/user-settings.controller.ts
+ M src/modules/auth/dtos/update-user-settings.dto.ts
+ M src/modules/auth/guards/permission.guard.spec.ts
+ M src/modules/auth/guards/permission.guard.ts
+ M src/modules/auth/interfaces/authenticated-user.interface.ts
+ M src/modules/auth/services/permissions.service.spec.ts
+ M src/modules/auth/services/userSettings.service.ts
+ M src/modules/auth/strategies/jwt-access.strategy.spec.ts
+ M src/modules/auth/workspaces.ts
+ M src/modules/authorization/services/authorization-policy.service.spec.ts
+ M src/modules/care-task/care-task.module.ts
+ M src/modules/care-task/controllers/care-task.controller.ts
+ M src/modules/care-task/dto/create-care-task.dto.ts
+ M src/modules/care-task/dto/update-care-task.dto.ts
+ M src/modules/care-task/entities/care-task.entity.ts
+ M src/modules/care-task/services/care-task.service.spec.ts
+ M src/modules/care-task/services/care-task.service.ts
+ M src/modules/connection/connection.module.ts
+ M src/modules/connection/controllers/connection.controller.ts
+ M src/modules/connection/controllers/connectionRequest.controller.spec.ts
+ M src/modules/connection/controllers/connectionRequest.controller.ts
+ M src/modules/connection/dto/create-connection-request.dto.ts
+ M src/modules/connection/entities/connection.entity.ts
+ M src/modules/connection/services/connection-sync-validation.service.spec.ts
+ M src/modules/connection/services/connection-sync-validation.service.ts
+ M src/modules/connection/services/connection.service.spec.ts
+ M src/modules/connection/services/connection.service.ts
+ M src/modules/connection/services/connectionAudit.service.ts
+ M src/modules/connection/services/connectionRequest.service.ts
+ M src/modules/connection/services/pharmacyConnectionQuery.service.spec.ts
+ M src/modules/connection/services/pharmacyConnectionQuery.service.ts
+ M src/modules/consents/consents.module.ts
+ M src/modules/content/content.module.ts
+ M src/modules/content/rules/rule-sql-compiler.ts
+ M src/modules/content/services/content-audience-subject.service.ts
+ M src/modules/measurement/analytics/measurementAnalytics.service.ts
+ M src/modules/measurement/analytics/measurementTrend.service.ts
+ M src/modules/measurement/controllers/measurementAuthorization.spec.ts
+ M src/modules/measurement/controllers/measurementPlan.controller.ts
+ M src/modules/measurement/controllers/measurementRecord.controller.ts
+ M src/modules/measurement/mesurement.module.ts
+ M src/modules/measurement/queries/doctorDashboard.query.ts
+ M src/modules/measurement/seeds/measurement-catalog-seed.spec.ts
+ M src/modules/measurement/services/MeasurementRecord.service.spec.ts
+ M src/modules/measurement/services/MeasurementRecord.service.ts
+ M src/modules/measurement/services/caregiverAccess.service.ts
+ M src/modules/measurement/services/measurementAlert.service.ts
+ M src/modules/measurement/services/measurementCatalog.service.spec.ts
+ M src/modules/measurement/services/measurementPlan.service.spec.ts
+ M src/modules/measurement/services/measurementPlan.service.ts
+ M src/modules/medication-adherence/services/medicationAdherence.service.ts
+ M src/modules/medication-adherence/services/medicationAdherenceAccess.service.ts
+ M src/modules/medication/controllers/medication-route-precedence-http.foundation.spec.ts
+ M src/modules/medication/controllers/medicationIntake.controller.ts
+ M src/modules/medication/controllers/patientMedication.controller.ts
+ M src/modules/medication/services/medicationIntake.foundation.spec.ts
+ M src/modules/medication/services/medicationIntake.service.spec.ts
+ M src/modules/medication/services/medicationIntake.service.ts
+ M src/modules/medication/services/medicationInventory.service.spec.ts
+ M src/modules/medication/services/medicationInventory.service.ts
+ M src/modules/medication/services/patientMedication.compareAndSwap.postgres.spec.ts
+ M src/modules/medication/services/patientMedication.service.spec.ts
+ M src/modules/notification/controllers/notification.controller.ts
+ M src/modules/notification/notification.module.ts
+ M src/modules/notification/services/notification-authorization.service.ts
+ M src/modules/notification/services/notificationCreator.service.ts
+ M src/modules/notification/services/notificationCron.service.ts
+ M src/modules/notification/services/notificationDispatcher.service.ts
+ M src/modules/notification/services/notificationPrivacy.foundation.spec.ts
+ M src/modules/notification/services/notificationQuery.service.ts
+ M src/modules/notification/workers/notification.worker.ts
+ M src/modules/progress/controllers/progress-http.foundation.spec.ts
+ M src/modules/progress/controllers/progress-wiring.foundation.spec.ts
+ M src/modules/progress/progress.module.ts
+ M src/modules/progress/services/progress-access.service.ts
+ M src/modules/progress/services/progress-activity-aggregation.service.spec.ts
+ M src/modules/progress/services/progress-measurement-aggregation.service.ts
+ M src/modules/reminder-core/services/reminderCore.foundation.spec.ts
+ M src/modules/reminder-core/services/reminderCore.service.ts
+ M src/modules/reminder-core/services/reminderOccurrence.service.ts
+ M src/modules/report/services/report-access.service.ts
+ M src/modules/routine/controllers/get-routine.controller.ts
+ M src/modules/routine/controllers/routine-route-precedence-http.foundation.spec.ts
+ M src/modules/routine/services/create-routine.service.ts
+ M src/modules/security/controllers/appLock.controller.ts
+ M src/modules/security/middleware/db-context.middleware.ts
+ M src/modules/security/security.module.ts
+ M src/modules/security/services/appLock.foundation.spec.ts
+ M src/modules/security/services/appLock.service.ts
+ M src/modules/security/services/rls-initializer.service.spec.ts
+ M src/modules/security/services/rls-initializer.service.ts
+ M src/modules/security/services/verificationChallenge.service.ts
+ M src/modules/symptom/controllers/symptomAnalytics.controller.ts
+ M src/modules/symptom/controllers/symptomLog.controller.spec.ts
+ M src/modules/symptom/controllers/symptomLog.controller.ts
+ M src/modules/symptom/services/symptomLog.foundation.spec.ts
+ M src/modules/symptom/services/symptomLog.service.ts
+ M src/modules/symptom/symptom.module.ts
+ M src/modules/userProfile/enums/caregiver-permission.enum.ts
+ M src/modules/userProfile/services/caregiver.service.spec.ts
+ M src/modules/userProfile/services/caregiver.service.ts
+ M src/modules/userProfile/services/patientAccess.service.spec.ts
+ M src/modules/userProfile/services/patientAccess.service.ts
+ M src/modules/userProfile/services/patientProfile.service.spec.ts
+ M src/modules/userProfile/services/userSettings.service.ts
+ M src/modules/userProfile/userProfile.module.ts
+ M src/openapi-contract.foundation.spec.ts
+ M test/account-lifecycle.e2e-spec.ts
+ M test/care-circle-revocation-sync.e2e-spec.ts
+ M test/content-platform.e2e-spec.ts
+ M test/operations-integration.e2e-spec.ts
+ M test/pharmacist-refills.e2e-spec.ts
+?? docs/audit/CARE-CIRCLE-AUDIT-COVERAGE.md
+?? docs/audit/CARE-CIRCLE-BACKEND-CLOSURE-VERIFICATION-2026-11.md
+?? docs/audit/CARE-CIRCLE-BACKEND-MODULE-COMPLETION-REPORT-2026-11-04.md
+?? docs/audit/CARE-CIRCLE-CARETASK-VERIFICATION.md
+?? docs/audit/CARE-CIRCLE-CONSENT-MIGRATION-READINESS.md
+?? docs/audit/CARE-CIRCLE-NOTIFICATION-OUTBOX-READINESS.md
+?? docs/audit/CARE-CIRCLE-OFFLINE-REVOCATION-VERIFICATION.md
+?? docs/audit/CARE-CIRCLE-REPORT-PROVENANCE-VERIFICATION.md
+?? docs/audit/CARE-CIRCLE-ROUTE-AUTHORIZATION-MATRIX.md
+?? docs/audit/CARE-CIRCLE-ROUTE-INVENTORY.csv
+?? docs/audit/care-circle-final-definition-of-done.md
+?? docs/audit/care-circle-master-baseline.md
+?? docs/audit/care-circle-mission-1-rls-closure.md
+?? docs/audit/care-circle-mission-2-authorization-closure.md
+?? docs/audit/care-circle-mission-3-offline-revocation-closure.md
+?? docs/audit/care-circle-mission-4-reports-provenance-closure.md
+?? docs/audit/care-circle-mission-5-audit-outbox-notifications-closure.md
+?? docs/audit/care-circle-mission-6-legacy-caretask-consent-closure.md
+?? docs/audit/care-circle-mission-7-final-verification.md
+?? docs/audit/care-circle-operation-inventory.csv
+?? docs/audit/evidence/
+?? docs/security/
+?? scripts/care-circle-controller-inventory.cjs
+?? scripts/care-circle-route-matrix.py
+?? src/migrations/1799300000000-AddConnectionRevision.ts
+?? src/migrations/1799300000001-AddIntakeProvenance.ts
+?? src/migrations/1799300000002-RelationshipConsentAndLegacyBridge.ts
+?? src/migrations/1799400000000-CanonicalMeasurementRls.ts
+?? src/migrations/1799500000000-HashRefreshTokens.ts
+?? src/modules/account-data/dto/link-install.dto.ts
+?? src/modules/admin-users/test-utils/
+?? src/modules/care-task/dto/care-task-action.dto.ts
+?? src/modules/connection/connection-permissions.policy.ts
+?? src/modules/consents/controllers/relationship-consent.controller.ts
+?? src/modules/consents/dto/relationship-consent.dto.ts
+?? src/modules/consents/entities/relationship-consent.entity.ts
+?? src/modules/consents/services/relationship-consent.service.ts
+?? src/modules/content/rules/active-caregiver-connections.sql.ts
+?? src/modules/measurement/services/caregiverAccess.service.spec.ts
+?? src/modules/report/controllers/
+?? src/modules/report/dto/
+?? src/modules/report/report.module.ts
+?? src/modules/security/interceptors/
+?? src/modules/security/rls/
+?? src/modules/security/services/rls-context.service.ts
+?? src/modules/userProfile/enums/caregiver-permission.policy.spec.ts
+?? src/modules/userProfile/patient-access.module.ts
+?? test/auth-session-security.e2e-spec.ts
+?? test/care-circle-legacy-migration.e2e-spec.ts
+?? test/care-circle-route-authorization.e2e-spec.ts
+?? test/idempotency-contract.e2e-spec.ts
+?? test/rls-runtime-role.e2e-spec.ts
+
+## Evidence
+build-final.log
+freeze-manifest.txt
+jest-shard-1.log
+jest-shard-2.log
+jest-shard-3.log
+jest-shard-4.log
+lint-changed-scope.log
+mission-1-care-circle-regression.log
+mission-1-rls-runtime-role.log
+mission-2-route-authorization-sweep.log
+mission-3-idempotency-contract.log
+npm-audit.json
+
+## Results
+- build: BUILD_EXIT=0
+- typecheck: 0 errors
+- jest: Tests:       10 skipped, 413 passed, 423 total|Tests:       1 skipped, 384 passed, 385 total|Tests:       2 skipped, 437 passed, 439 total|Tests:       3 skipped, 393 passed, 396 total|
+- suites: Test Suites: 3 skipped, 49 passed, 49 of 52 total|Test Suites: 1 skipped, 50 passed, 50 of 51 total|Test Suites: 1 skipped, 50 passed, 50 of 51 total|Test Suites: 51 passed, 51 total|
+- openapi:check: 305 paths, 0 undocumented, 0 mismatch
+- e2e: care-circle 43/43 · RLS 10/10 · sweep 6/6 · idempotency 4/4 · notification 6/6 · account 14/14 · auth 5/5
+
+Verification timestamp: 2026-11-04T09:36:05Z

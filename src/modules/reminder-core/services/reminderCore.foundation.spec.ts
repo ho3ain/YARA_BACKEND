@@ -19,7 +19,7 @@ function setup(accessError?: Error, patientTimezone = 'Asia/Tehran') {
   const reminderRepo = {
     create: jest.fn((value: Reminder) => value),
     save: jest.fn((value: Reminder) =>
-      Promise.resolve({ reminder_id: 'r1', ...value }),
+      Promise.resolve({ ...value, reminder_id: 'r1' }),
     ),
     findOne: jest.fn(),
   };
@@ -167,7 +167,7 @@ describe('ReminderCoreService ownership and lifecycle', () => {
       count: jest.fn().mockResolvedValue(0),
       create: jest.fn((value: ReminderExecution) => value),
       save: jest.fn((value: ReminderExecution) =>
-        Promise.resolve({ execution_id: 'e1', ...value }),
+        Promise.resolve({ ...value, execution_id: 'e1' }),
       ),
     };
     const occurrenceService = {

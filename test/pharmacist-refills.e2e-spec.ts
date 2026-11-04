@@ -301,7 +301,13 @@ describeDb(
         expect(['PENDING', 'APPROVED', 'REJECTED', 'FULFILLED']).toContain(
           row.status,
         );
-        expect(row.pharmacy_id).toBe(A.pharmacy_id);
+        // Phase-2 safe rows intentionally omit the redundant pharmacy id;
+        // verify ownership against the actual database, not a client projection.
+        expect(row).not.toHaveProperty('pharmacy_id');
+        expect(row).not.toHaveProperty('patient_id');
+        const owner = await sql(`SELECT pharmacy_id FROM pharmacy.refill_requests WHERE id=$1`, [row.id]);
+        expect(owner).toHaveLength(1);
+        expect(owner[0].pharmacy_id).toBe(A.pharmacy_id);
       }
       // no B rows in A's queue
       for (const row of bodyArray(res)) {

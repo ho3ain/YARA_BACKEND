@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { SecurityModule } from '../security/security.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { Patient } from '../../entities/user-profiles/patient.entity';
@@ -21,6 +22,7 @@ import { DoctorPatientsService } from './services/doctorPatients.service';
  */
 @Module({
   imports: [
+    SecurityModule,
     TypeOrmModule.forFeature([Patient, MedicationPlan]),
     AuthModule, // exports PermissionsService (the shared PermissionGuard)
     AuthorizationModule,

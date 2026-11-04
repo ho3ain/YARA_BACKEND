@@ -1,4 +1,4 @@
-import { ArrayMinSize, IsArray, IsEnum, IsString } from 'class-validator';
+import { ArrayMinSize, IsArray, IsEnum, IsIn, IsString } from 'class-validator';
 import {
   ConnectionTargetType,
   ConnectionType,
@@ -12,7 +12,7 @@ import {
  *       The target_type is fixed to PATIENT in V1.
  */
 export class CreateConnectionRequestDto {
-  @IsEnum(V1_ENABLED_CONNECTION_TYPES, {
+  @IsIn(V1_ENABLED_CONNECTION_TYPES, {
     message: `connection_type must be one of: ${V1_ENABLED_CONNECTION_TYPES.join(', ')}`,
   })
   connection_type!: ConnectionType;

@@ -1,8 +1,12 @@
 import { Module } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { EncryptionService } from './services/encryption.service';
 import { RlsInitializerService } from './services/rls-initializer.service';
+import { RlsContextService } from './services/rls-context.service';
+import { RequestActorContextInterceptor } from './interceptors/request-actor-context.interceptor';
 import { VerificationChallengeService } from './services/verificationChallenge.service';
+import { IdempotencyRetentionService } from './services/idempotency-retention.service';
 import { AppLockService } from './services/appLock.service';
 import { AppLockController } from './controllers/appLock.controller';
 import { IdempotencyMiddleware } from './security.middleware';
@@ -42,12 +46,21 @@ import { UserSecuritySettings } from '../../entities/auth/user-security-settings
   providers: [
     EncryptionService,
     RlsInitializerService,
+    RlsContextService,
+    // Binds the authenticated actor to the request's async execution so that
+    // transaction-scoped RLS context can be applied where the query runs
+    // (RLS-CTX-01). Registered globally: every HTTP handler benefits and
+    // handlers without a user simply have no actor bound.
+    { provide: APP_INTERCEPTOR, useClass: RequestActorContextInterceptor },
     IdempotencyMiddleware,
     VerificationChallengeService,
     AppLockService,
+    // Q14/DR-12: 90-day idempotency key retention purge (daily cron).
+    IdempotencyRetentionService,
   ],
   exports: [
     EncryptionService,
+    RlsContextService,
     IdempotencyMiddleware,
     VerificationChallengeService,
     AppLockService,

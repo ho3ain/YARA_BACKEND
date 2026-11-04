@@ -9,6 +9,7 @@ import { ReminderInteraction } from '../../entities/activity/reminder-interactio
 import { ReminderOccurrence } from '../../entities/reminder/reminder-occurrence.entity';
 import { ReminderCoreModule } from '../reminder-core/reminder-core.module';
 import { UserProfileModule } from '../userProfile/userProfile.module';
+import { AuditModule } from '../audit/audit.module';
 import { ActivityAggregationService } from './analytics/activityAggregation.service';
 import { ActivityStreakService } from './analytics/activityStreak.service';
 import { ActivityLogController } from './controllers/activityLog.controller';
@@ -34,6 +35,7 @@ import { ActivityAnalyticsController } from './controllers/activityAnalytics.con
       ReminderOccurrence,
     ]),
     UserProfileModule,
+    AuditModule,
     ReminderCoreModule,
   ],
   controllers: [ActivityPlanController, ActivityLogController, ActivityTemplateController, ActivityAnalyticsController],

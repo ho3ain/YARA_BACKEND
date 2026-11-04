@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 
 import { DrugInteractionService } from './drugInteraction.service';
 import { DrugInteractionSeverity } from '../../../entities/medication/drug-interaction.entity';
@@ -17,6 +17,7 @@ import { MedicationPlan } from '../../../entities/medication/medication-plan.ent
 import { PatientMedication } from '../../../entities/medication/patient-medication.entity';
 import { MedicationPlanReminderSyncService } from './medicationPlanReminderSync.service';
 import { MedicationAdherenceAnalyticsService } from '../../medication-adherence/services/medicationAdherenceAnalytics.service';
+import { RlsContextService } from '../../security/services/rls-context.service';
 
 import { CreatePatientMedicationDto } from '../dto/create-patient-medication.dto';
 import { UpdatePatientMedicationDto } from '../dto/update-patient-medication.dto';
@@ -43,7 +44,32 @@ export class PatientMedicationService {
 
     @Optional()
     private readonly reminderSync?: MedicationPlanReminderSyncService,
+
+    /**
+     * `medication.patient_medications` is protected by row-level security
+     * (1799600000000). Every read/write therefore runs inside a transaction that
+     * carries the authenticated actor, and uses that transaction's repository.
+     */
+    @Optional()
+    private readonly rls?: RlsContextService,
   ) {}
+
+  /**
+   * Runs `work` with the medication-record repository bound to the caller's RLS
+   * actor. When the context service is absent (older unit tests that construct
+   * this class directly) the legacy repository is used unchanged.
+   */
+  private async withActorRepo<T>(
+    work: (
+      repo: Repository<PatientMedication>,
+      manager?: EntityManager,
+    ) => Promise<T>,
+  ): Promise<T> {
+    if (!this.rls) return work(this.patientMedicationRepo, undefined);
+    return this.rls.withActor((manager: EntityManager) =>
+      work(manager.getRepository(PatientMedication), manager),
+    );
+  }
 
   private isActiveMedicationUniqueViolation(error: unknown): boolean {
     return (
@@ -148,10 +174,11 @@ export class PatientMedicationService {
    * patient is a conflict, never a cross-patient lookup result.
    */
   private async findByClientId(
+    repo: Repository<PatientMedication>,
     patientId: string,
     clientId: string,
   ): Promise<PatientMedication | null> {
-    const existing = await this.patientMedicationRepo.findOne({
+    const existing = await repo.findOne({
       where: { client_id: clientId },
       relations: ['medication'],
     });
@@ -168,7 +195,17 @@ export class PatientMedicationService {
     patientId: string,
     patientMedicationId: string,
   ): Promise<PatientMedication> {
-    const entity = await this.patientMedicationRepo.findOne({
+    return this.withActorRepo((repo) =>
+      this.getPatientMedicationOrFailWith(repo, patientId, patientMedicationId),
+    );
+  }
+
+  private async getPatientMedicationOrFailWith(
+    repo: Repository<PatientMedication>,
+    patientId: string,
+    patientMedicationId: string,
+  ): Promise<PatientMedication> {
+    const entity = await repo.findOne({
       where: {
         patient_id: patientId,
         patient_medication_id: patientMedicationId,
@@ -197,26 +234,45 @@ export class PatientMedicationService {
     const limit = Math.min(Math.max(Number(rawLimit) || 20, 1), 100);
     const offset = Math.max(Number(rawOffset) || 0, 0);
 
-    const qb = this.patientMedicationRepo
-      .createQueryBuilder('pm')
-      .leftJoinAndSelect('pm.medication', 'med')
-      .where('pm.patient_id = :patientId', { patientId });
+    return this.withActorRepo((repo) => buildQuery(repo));
 
-    if (query.is_active !== undefined) {
-      qb.andWhere('pm.is_active = :active', { active: query.is_active });
+    function buildQuery(repo: Repository<PatientMedication>) {
+      const qb = repo
+        .createQueryBuilder('pm')
+        .leftJoinAndSelect('pm.medication', 'med')
+        .where('pm.patient_id = :patientId', { patientId });
+
+      if (query.is_active !== undefined) {
+        qb.andWhere('pm.is_active = :active', { active: query.is_active });
+      }
+
+      qb.orderBy('pm.created_at', 'DESC').skip(offset).take(limit);
+
+      return qb.getMany();
     }
-
-    qb.orderBy('pm.created_at', 'DESC').skip(offset).take(limit);
-
-    return qb.getMany();
   }
 
   async addPatientMedication(
     patientId: string,
     dto: CreatePatientMedicationDto,
   ) {
+    return this.withActorRepo((repo, manager) =>
+      this.addPatientMedicationWith(repo, patientId, dto, manager),
+    );
+  }
+
+  private async addPatientMedicationWith(
+    repo: Repository<PatientMedication>,
+    patientId: string,
+    dto: CreatePatientMedicationDto,
+    manager?: EntityManager,
+  ) {
     if (dto.client_id) {
-      const existing = await this.findByClientId(patientId, dto.client_id);
+      const existing = await this.findByClientId(
+        repo,
+        patientId,
+        dto.client_id,
+      );
       if (existing) {
         return { medication: existing, interactionWarnings: [] };
       }
@@ -240,6 +296,7 @@ export class PatientMedicationService {
         await this.drugInteractionService.checkInteractionsForNewMedication(
           patientId,
           dto.medication_id,
+          manager,
         );
 
       const highSeverity = interactions.find(
@@ -253,7 +310,7 @@ export class PatientMedicationService {
       }
     } else if (dto.custom_name) {
       // Check duplicate custom medication
-      const existing = await this.patientMedicationRepo
+      const existing = await repo
         .createQueryBuilder('pm')
         .where('pm.patient_id = :patientId', { patientId })
         .andWhere('pm.is_active = true')
@@ -274,7 +331,7 @@ export class PatientMedicationService {
       );
     }
 
-    const entity = this.patientMedicationRepo.create({
+    const entity = repo.create({
       patient_id: patientId,
       client_id: dto.client_id || null,
       medication_id: dto.medication_id || null,
@@ -291,10 +348,14 @@ export class PatientMedicationService {
 
     let saved: PatientMedication;
     try {
-      saved = await this.patientMedicationRepo.save(entity);
+      saved = await repo.save(entity);
     } catch (error: unknown) {
       if (dto.client_id && this.isClientIdUniqueViolation(error)) {
-        const existing = await this.findByClientId(patientId, dto.client_id);
+        const existing = await this.findByClientId(
+          repo,
+          patientId,
+          dto.client_id,
+        );
         if (existing) {
           return { medication: existing, interactionWarnings: [] };
         }
@@ -316,7 +377,24 @@ export class PatientMedicationService {
     patientMedicationId: string,
     dto: UpdatePatientMedicationDto,
   ) {
-    const entity = await this.getPatientMedicationOrFail(
+    return this.withActorRepo((repo) =>
+      this.updatePatientMedicationWith(
+        repo,
+        patientId,
+        patientMedicationId,
+        dto,
+      ),
+    );
+  }
+
+  private async updatePatientMedicationWith(
+    repo: Repository<PatientMedication>,
+    patientId: string,
+    patientMedicationId: string,
+    dto: UpdatePatientMedicationDto,
+  ) {
+    const entity = await this.getPatientMedicationOrFailWith(
+      repo,
       patientId,
       patientMedicationId,
     );
@@ -337,7 +415,8 @@ export class PatientMedicationService {
           throw new NotFoundException('Medication not found');
         }
 
-        await this.ensureActiveMedicationIsNotDuplicate(
+        await this.ensureActiveMedicationIsNotDuplicateWith(
+          repo,
           patientId,
           dto.medication_id,
           patientMedicationId,
@@ -391,13 +470,14 @@ export class PatientMedicationService {
     if (dto.is_active !== undefined) {
       if (dto.is_active === true) {
         if (entity.medication_id) {
-          await this.ensureActiveMedicationIsNotDuplicate(
+          await this.ensureActiveMedicationIsNotDuplicateWith(
+            repo,
             patientId,
             entity.medication_id,
             patientMedicationId,
           );
         } else if (entity.custom_name) {
-          const existing = await this.patientMedicationRepo
+          const existing = await repo
             .createQueryBuilder('pm')
             .where('pm.patient_id = :patientId', { patientId })
             .andWhere('pm.is_active = true')
@@ -445,7 +525,7 @@ export class PatientMedicationService {
         ] as const) {
           if (dto[field] !== undefined) changes[field] = entity[field];
         }
-        const result = await this.patientMedicationRepo
+        const result = await repo
           .createQueryBuilder()
           .update(PatientMedication)
           .set({
@@ -476,7 +556,7 @@ export class PatientMedicationService {
         saved = Object.assign(entity, rows[0]);
       } else {
         // Legacy clients without a version retain their established behaviour.
-        saved = await this.patientMedicationRepo.save(entity);
+        saved = await repo.save(entity);
       }
     } catch (error: unknown) {
       if (this.isActiveMedicationUniqueViolation(error)) {
@@ -511,14 +591,25 @@ export class PatientMedicationService {
     patientId: string,
     patientMedicationId: string,
   ) {
-    const entity = await this.getPatientMedicationOrFail(
+    return this.withActorRepo((repo) =>
+      this.deletePatientMedicationWith(repo, patientId, patientMedicationId),
+    );
+  }
+
+  private async deletePatientMedicationWith(
+    repo: Repository<PatientMedication>,
+    patientId: string,
+    patientMedicationId: string,
+  ) {
+    const entity = await this.getPatientMedicationOrFailWith(
+      repo,
       patientId,
       patientMedicationId,
     );
 
     entity.is_active = false;
 
-    await this.patientMedicationRepo.save(entity);
+    await repo.save(entity);
     // Retry-safe: deleting an already inactive medication still re-runs
     // this idempotent sweep in case a previous cancellation attempt failed
     // after the soft-delete had already been persisted.
@@ -568,7 +659,23 @@ export class PatientMedicationService {
     medicationId: string,
     excludePatientMedicationId?: string,
   ): Promise<void> {
-    const qb = this.patientMedicationRepo
+    return this.withActorRepo((repo) =>
+      this.ensureActiveMedicationIsNotDuplicateWith(
+        repo,
+        patientId,
+        medicationId,
+        excludePatientMedicationId,
+      ),
+    );
+  }
+
+  private async ensureActiveMedicationIsNotDuplicateWith(
+    repo: Repository<PatientMedication>,
+    patientId: string,
+    medicationId: string,
+    excludePatientMedicationId?: string,
+  ): Promise<void> {
+    const qb = repo
       .createQueryBuilder('pm')
       .where('pm.patient_id = :patientId', { patientId })
       .andWhere('pm.medication_id = :medicationId', { medicationId })

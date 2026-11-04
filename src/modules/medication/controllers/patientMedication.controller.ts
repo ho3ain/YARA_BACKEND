@@ -91,7 +91,7 @@ export class PatientMedicationController {
     const patientId = await this.patientAccess.resolvePatientIdForActor(
       actor,
       context.patient_id,
-      CaregiverPermission.VIEW_MEDICATIONS,
+      CaregiverPermission.VIEW_ADHERENCE,
     );
     return this.service.getMedicationAdherence(patientId, id);
   }

@@ -72,12 +72,16 @@ export class UpdateUserSettingsDto {
 
   @ApiPropertyOptional({ example: 'IR' })
   @IsOptional()
-  @Matches(/^[A-Z]{2}$/, { message: 'country_code must be an ISO-3166 alpha-2 code' })
+  @Matches(/^[A-Z]{2}$/, {
+    message: 'country_code must be an ISO-3166 alpha-2 code',
+  })
   country_code?: string;
 
   @ApiPropertyOptional({ example: 'fa' })
   @IsOptional()
-  @Matches(/^[a-z]{2}(-[A-Z]{2})?$/, { message: 'preferred_language must be a BCP-47 tag' })
+  @Matches(/^[a-z]{2}(-[A-Z]{2})?$/, {
+    message: 'preferred_language must be a BCP-47 tag',
+  })
   preferred_language?: string | null;
 
   /**

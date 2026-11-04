@@ -1,11 +1,25 @@
-import { Body, Controller, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Headers,
+  HttpCode,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import type { Request } from 'express';
-import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
+import { LinkInstallDto } from '../dto/link-install.dto';
 import { RegisterInstallDto } from '../dto/register-install.dto';
 import { DevicePrincipalService } from '../services/devicePrincipal.service';
 
@@ -31,7 +45,15 @@ export class DeviceRegistrationController {
   @Post('register')
   @HttpCode(200)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  @ApiOkResponse({ schema: { type: 'object', properties: { principal_id: { type: 'string' }, created: { type: 'boolean' } } } })
+  @ApiOkResponse({
+    schema: {
+      type: 'object',
+      properties: {
+        principal_id: { type: 'string' },
+        created: { type: 'boolean' },
+      },
+    },
+  })
   @ApiOperation({ summary: 'Claim or refresh this installation’s identity' })
   async register(@Body() dto: RegisterInstallDto, @Req() request: Request) {
     return this.principals.register({
@@ -51,15 +73,22 @@ export class DeviceRegistrationController {
   @HttpCode(200)
   @ApiOperation({
     summary: 'Attach an installation principal to the account just created',
+    description:
+      'Requires proof of possession of the installation secret. A principal id alone is not a credential and is rejected with 401; a principal already linked to another account answers 409 INSTALL_ALREADY_LINKED and is never re-pointed.',
   })
   async link(
     @AuthUser() actor: AuthenticatedUser,
-    @Body() body: { principal_id?: string },
+    @Body() dto: LinkInstallDto,
+    @Headers('x-install-secret') headerSecret?: string,
   ) {
-    if (!body?.principal_id) {
-      return { linked: false, reason: 'NO_PRINCIPAL' as const };
-    }
-    const linked = await this.principals.linkToUser(body.principal_id, actor.user_id);
-    return { linked, reason: linked ? ('LINKED' as const) : ('NOT_LINKABLE' as const) };
+    const linked = await this.principals.linkToUser(
+      dto.principal_id,
+      dto.install_secret ?? headerSecret,
+      actor.user_id,
+    );
+    return {
+      linked: true,
+      reason: linked ? ('LINKED' as const) : ('ALREADY_LINKED' as const),
+    };
   }
 }

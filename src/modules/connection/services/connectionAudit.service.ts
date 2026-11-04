@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { ConnectionAudit } from '../entities/connectionAudit.entity';
 
 /**
@@ -24,14 +24,16 @@ export class ConnectionAuditService {
       connectionId?: string;
       metadata?: Record<string, unknown>;
     } = {},
+    manager?: EntityManager,
   ): Promise<void> {
-    const entry = this.repo.create({
+    const repo = manager ? manager.getRepository(ConnectionAudit) : this.repo;
+    const entry = repo.create({
       event,
       actor_account_id: actorAccountId,
       connection_request_id: options.connectionRequestId ?? null,
       connection_id: options.connectionId ?? null,
       metadata: options.metadata ?? null,
     });
-    await this.repo.save(entry);
+    await repo.save(entry);
   }
 }

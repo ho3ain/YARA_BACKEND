@@ -6,7 +6,14 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { DateTime } from 'luxon';
-import { Between, DataSource, In, MoreThan, Repository } from 'typeorm';
+import {
+  Between,
+  DataSource,
+  EntityManager,
+  In,
+  MoreThan,
+  Repository,
+} from 'typeorm';
 import { ReminderOccurrence } from '../../../entities/reminder/reminder-occurrence.entity';
 import { Reminder } from '../../../entities/reminder/reminder.entity';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
@@ -27,7 +34,12 @@ export class ReminderOccurrenceService {
     private readonly dataSource: DataSource,
   ) {}
 
-  async generateRange(reminder: Reminder, from: Date, to: Date) {
+  async generateRange(
+    reminder: Reminder,
+    from: Date,
+    to: Date,
+    manager?: EntityManager,
+  ) {
     if (!reminder.patient_id || reminder.status !== ReminderStatus.ACTIVE) {
       return 0;
     }
@@ -39,7 +51,9 @@ export class ReminderOccurrenceService {
     );
     if (!dueTimes.length) return 0;
 
-    const result = await this.occurrenceRepo
+    const repository =
+      manager?.getRepository(ReminderOccurrence) ?? this.occurrenceRepo;
+    const result = await repository
       .createQueryBuilder()
       .insert()
       .into(ReminderOccurrence)
@@ -412,8 +426,14 @@ export class ReminderOccurrenceService {
     );
   }
 
-  async cancelFuture(reminderId: string, from = new Date()) {
-    return this.occurrenceRepo.update(
+  async cancelFuture(
+    reminderId: string,
+    from = new Date(),
+    manager?: EntityManager,
+  ) {
+    const repository =
+      manager?.getRepository(ReminderOccurrence) ?? this.occurrenceRepo;
+    return repository.update(
       {
         reminder_id: reminderId,
         status: ReminderOccurrenceStatus.DUE,

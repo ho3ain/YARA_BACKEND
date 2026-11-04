@@ -29,12 +29,12 @@ function baseParams(
 }
 
 describe('AuthorizationPolicyService — minimum-necessary matrix (OPS-015)', () => {
-  let connections: Pick<Repository<Connection>, 'findOne'>;
+  let connections: Pick<Repository<Connection>, 'find'>;
   let audit: Pick<AuditService, 'log'>;
   let service: AuthorizationPolicyService;
 
   beforeEach(() => {
-    connections = { findOne: jest.fn() };
+    connections = { find: jest.fn() };
     audit = { log: jest.fn().mockResolvedValue(undefined) };
     service = new AuthorizationPolicyService(
       connections as unknown as Repository<Connection>,
@@ -43,13 +43,16 @@ describe('AuthorizationPolicyService — minimum-necessary matrix (OPS-015)', ()
   });
 
   it('ALLOWS an L2 view with a reason over an active connection and audits it as allowed', async () => {
-    (connections.findOne as jest.Mock).mockResolvedValue({
-      connection_id: 'c1',
-      acceptor_account_id: 'doc-1',
-      target_person_id: 'patient-9',
-      status: ConnectionStatus.ACTIVE,
-      permissions: [CaregiverPermission.VIEW_MEASUREMENTS],
-    });
+    (connections.find as jest.Mock).mockResolvedValue([
+      {
+        connection_id: 'c1',
+        acceptor_account_id: 'doc-1',
+        target_person_id: 'patient-9',
+        status: ConnectionStatus.ACTIVE,
+        isActive: () => true,
+        permissions: [CaregiverPermission.VIEW_MEASUREMENTS],
+      },
+    ]);
 
     const decision = await service.requireView(baseParams());
 
@@ -83,7 +86,7 @@ describe('AuthorizationPolicyService — minimum-necessary matrix (OPS-015)', ()
   });
 
   it('carries the stable HEALTH_ACCESS_DENIED envelope code on denial', async () => {
-    (connections.findOne as jest.Mock).mockResolvedValue(null);
+    (connections.find as jest.Mock).mockResolvedValue([]);
 
     const error = await service
       .requireView(baseParams())
@@ -100,7 +103,7 @@ describe('AuthorizationPolicyService — minimum-necessary matrix (OPS-015)', ()
   });
 
   it('DENIES when no connection exists (IDOR: another doctor patient id)', async () => {
-    (connections.findOne as jest.Mock).mockResolvedValue(null);
+    (connections.find as jest.Mock).mockResolvedValue([]);
 
     const decision = await service.canView(
       baseParams({ targetPatientId: 'patient-someone-else' }),
@@ -110,22 +113,26 @@ describe('AuthorizationPolicyService — minimum-necessary matrix (OPS-015)', ()
       reasonCode: 'NO_ACTIVE_CONNECTION',
     });
     await expect(
-      service.requireView(baseParams({ targetPatientId: 'patient-someone-else' })),
+      service.requireView(
+        baseParams({ targetPatientId: 'patient-someone-else' }),
+      ),
     ).rejects.toThrow(ForbiddenException);
   });
 
   it('DENIES a REVOKED connection — access dies with the relationship', async () => {
     // Emulate the DB: the stored row is REVOKED, so a query whose clauses
     // all require status=ACTIVE cannot match it.
-    (connections.findOne as jest.Mock).mockImplementation(
+    (connections.find as jest.Mock).mockImplementation(
       ({ where }: { where: Array<Record<string, unknown>> }) =>
         Promise.resolve(
           where.every((clause) => clause['status'] === ConnectionStatus.ACTIVE)
-            ? null
-            : ({
-                connection_id: 'c1',
-                status: ConnectionStatus.REVOKED,
-              } as unknown as Connection),
+            ? []
+            : ([
+                {
+                  connection_id: 'c1',
+                  status: ConnectionStatus.REVOKED,
+                },
+              ] as unknown as Connection[]),
         ),
     );
 
@@ -134,7 +141,7 @@ describe('AuthorizationPolicyService — minimum-necessary matrix (OPS-015)', ()
       reasonCode: 'NO_ACTIVE_CONNECTION',
     });
     // The relationship predicate must be part of the QUERY, not post-filtered.
-    const whereArg = (connections.findOne as jest.Mock).mock.calls[0][0]
+    const whereArg = (connections.find as jest.Mock).mock.calls[0][0]
       .where as Array<Record<string, unknown>>;
     expect(whereArg.length).toBeGreaterThan(0);
     for (const clause of whereArg) {
@@ -144,25 +151,36 @@ describe('AuthorizationPolicyService — minimum-necessary matrix (OPS-015)', ()
   });
 
   it('DENIES when the endpoint permission is not granted on the connection', async () => {
-    (connections.findOne as jest.Mock).mockResolvedValue({
-      connection_id: 'c1',
-      status: ConnectionStatus.ACTIVE,
-      permissions: [CaregiverPermission.VIEW_ACTIVITIES],
-    });
+    (connections.find as jest.Mock).mockResolvedValue([
+      {
+        connection_id: 'c1',
+        status: ConnectionStatus.ACTIVE,
+        isActive: () => true,
+        permissions: [CaregiverPermission.VIEW_ACTIVITIES],
+      },
+    ]);
 
     await expect(
       service.canView(
-        baseParams({ requiredPermission: CaregiverPermission.VIEW_MEASUREMENTS }),
+        baseParams({
+          requiredPermission: CaregiverPermission.VIEW_MEASUREMENTS,
+        }),
       ),
-    ).resolves.toEqual({ allowed: false, reasonCode: 'PERMISSION_NOT_GRANTED' });
+    ).resolves.toEqual({
+      allowed: false,
+      reasonCode: 'PERMISSION_NOT_GRANTED',
+    });
   });
 
   it('ALLOWS an L1 view without a reason over an active connection', async () => {
-    (connections.findOne as jest.Mock).mockResolvedValue({
-      connection_id: 'c1',
-      status: ConnectionStatus.ACTIVE,
-      permissions: [],
-    });
+    (connections.find as jest.Mock).mockResolvedValue([
+      {
+        connection_id: 'c1',
+        status: ConnectionStatus.ACTIVE,
+        isActive: () => true,
+        permissions: [],
+      },
+    ]);
 
     await expect(
       service.requireView(
@@ -175,11 +193,35 @@ describe('AuthorizationPolicyService — minimum-necessary matrix (OPS-015)', ()
     await expect(
       service.canView(baseParams({ targetPatientId: '' })),
     ).resolves.toEqual({ allowed: false, reasonCode: 'MISSING_TARGET' });
-    expect(connections.findOne).not.toHaveBeenCalled();
+    expect(connections.find).not.toHaveBeenCalled();
+  });
+
+  it('Q15: DENIES (never picks one) when duplicate ACTIVE relationships match — AMBIGUOUS_RELATIONSHIP, audited as denied', async () => {
+    const row = {
+      connection_id: 'c1',
+      status: ConnectionStatus.ACTIVE,
+      isActive: () => true,
+      permissions: [CaregiverPermission.VIEW_MEASUREMENTS],
+    };
+    (connections.find as jest.Mock).mockResolvedValue([
+      row,
+      { ...row, connection_id: 'c2' },
+    ]);
+
+    await expect(service.canView(baseParams())).resolves.toEqual({
+      allowed: false,
+      reasonCode: 'AMBIGUOUS_RELATIONSHIP',
+    });
+    await expect(service.requireView(baseParams())).rejects.toThrow(
+      ForbiddenException,
+    );
+    const call = (audit.log as jest.Mock).mock.calls[0][0];
+    expect(call.payload.result).toBe('denied');
+    expect(call.payload.reason_code).toBe('AMBIGUOUS_RELATIONSHIP');
   });
 
   it('AUDITS every denied view with the actor identity and no health data in the payload', async () => {
-    (connections.findOne as jest.Mock).mockResolvedValue(null);
+    (connections.find as jest.Mock).mockResolvedValue([]);
 
     await service.requireView(baseParams()).catch(() => undefined);
 

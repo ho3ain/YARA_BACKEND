@@ -1,10 +1,12 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, MoreThanOrEqual, Repository } from 'typeorm';
 
 import { User } from '../../../entities/auth/user.entity';
 import { Patient } from '../../../entities/user-profiles/patient.entity';
-import { PatientCaregiver } from '../../../entities/user-profiles/patient-caregiver.entity';
+import { Connection } from '../../connection/entities/connection.entity';
+import { CURRENT_POLICY_VERSION } from '../../consents/consent.policy';
+import { activeCaregiverConnectionsSql } from '../rules/active-caregiver-connections.sql';
 import { PatientMedication } from '../../../entities/medication/patient-medication.entity';
 import { MedicationPlan } from '../../../entities/medication/medication-plan.entity';
 import { MedicationAdherence } from '../../../entities/medication/medication-adherence.entity';
@@ -16,6 +18,7 @@ import { ContentUserPreference } from '../entities/content-preference.entity';
 import { ContentInteraction } from '../entities/content-interaction.entity';
 import { ContentJourneyEnrollment } from '../entities/content-journey.entity';
 import { ContentArticleTopic } from '../entities/content-article-link.entity';
+import { RlsContextService } from '../../security/services/rls-context.service';
 import { ProfileCompletionService } from '../../userProfile/services/profileCompletion.service';
 import type { AudienceSubject } from '../rules/audience-rule.types';
 import { deriveTreatmentStage as deriveStage } from '../rules/rule-evaluator';
@@ -53,12 +56,14 @@ export class ContentAudienceSubjectService {
     private readonly plans: Repository<MedicationPlan>,
     @InjectRepository(MedicationAdherence)
     private readonly adherence: Repository<MedicationAdherence>,
-    @InjectRepository(SymptomLog) private readonly symptomLogs: Repository<SymptomLog>,
+    @InjectRepository(SymptomLog)
+    private readonly symptomLogs: Repository<SymptomLog>,
     @InjectRepository(SymptomLogItem)
     private readonly symptomLogItems: Repository<SymptomLogItem>,
-    @InjectRepository(PatientCaregiver)
-    private readonly caregivers: Repository<PatientCaregiver>,
-    @InjectRepository(RefillRequest) private readonly refills: Repository<RefillRequest>,
+    @InjectRepository(Connection)
+    private readonly connections: Repository<Connection>,
+    @InjectRepository(RefillRequest)
+    private readonly refills: Repository<RefillRequest>,
     @InjectRepository(ContentUserPreference)
     private readonly preferences: Repository<ContentUserPreference>,
     @InjectRepository(ContentInteraction)
@@ -68,14 +73,39 @@ export class ContentAudienceSubjectService {
     @InjectRepository(ContentArticleTopic)
     private readonly articleTopics: Repository<ContentArticleTopic>,
     private readonly profileCompletion: ProfileCompletionService,
+    /**
+     * Content targeting is a BACKGROUND reader (RLS-BG-01): it evaluates every
+     * active account to decide who a published article reaches, and it has no
+     * authenticated actor. It therefore runs in the named `content-targeting`
+     * system context, which the medication/measurement policies accept for
+     * SELECT only.
+     */
+    @Optional()
+    private readonly rls?: RlsContextService,
   ) {}
+
+  /**
+   * Reads the RLS-protected medication record inside the `content-targeting`
+   * system context. Without the context (non-RLS deployments and unit tests that
+   * construct this class directly) the injected repository is used unchanged —
+   * the fallback is the pre-RLS behaviour, never a widened permission.
+   */
+  private async readMedications<T>(
+    work: (repo: Repository<PatientMedication>) => Promise<T>,
+  ): Promise<T> {
+    if (!this.rls) return work(this.patientMedications);
+    return this.rls.withService('content-targeting', (manager) =>
+      work(manager.getRepository(PatientMedication)),
+    );
+  }
 
   async build(
     userId: string,
     options: { adherence_window_days?: number; now?: Date } = {},
   ): Promise<AudienceSubject> {
     const now = options.now ?? new Date();
-    const windowDays = options.adherence_window_days ?? DEFAULT_ADHERENCE_WINDOW_DAYS;
+    const windowDays =
+      options.adherence_window_days ?? DEFAULT_ADHERENCE_WINDOW_DAYS;
 
     const user = await this.users.findOne({ where: { user_id: userId } });
     if (!user) {
@@ -96,7 +126,8 @@ export class ContentAudienceSubjectService {
             id: patient.patient_id,
             date_of_birth: patient.date_of_birth ?? null,
             gender: patient.gender ?? null,
-            completion_percentage: this.profileCompletion.calculate(patient).percentage,
+            completion_percentage:
+              this.profileCompletion.calculate(patient).percentage,
           }
         : null,
       medications: { active_ids: [], condition_ids: [], has_any_active: false },
@@ -129,7 +160,7 @@ export class ContentAudienceSubjectService {
       this.attachMedications(subject, patient.patient_id),
       this.attachSymptoms(subject, patient.patient_id, now),
       this.attachAdherence(subject, patient.patient_id, windowDays, now),
-      this.attachCaregiver(subject, patient.patient_id),
+      this.attachCaregiver(subject, patient.patient_id, now),
       this.attachRefills(subject, patient.patient_id, now),
       this.attachContentFacts(subject, userId, now),
     ]);
@@ -137,23 +168,45 @@ export class ContentAudienceSubjectService {
     return subject;
   }
 
-  private async attachMedications(subject: AudienceSubject, patientId: string): Promise<void> {
-    const rows = await this.patientMedications.find({
-      where: { patient_id: patientId, is_active: true },
-      select: ['patient_medication_id', 'medication_id', 'condition_id', 'created_at'],
-    });
+  private async attachMedications(
+    subject: AudienceSubject,
+    patientId: string,
+  ): Promise<void> {
+    const rows = await this.readMedications((repo) =>
+      repo.find({
+        where: { patient_id: patientId, is_active: true },
+        select: [
+          'patient_medication_id',
+          'medication_id',
+          'condition_id',
+          'created_at',
+        ],
+      }),
+    );
 
     subject.medications.has_any_active = rows.length > 0;
     subject.medications.active_ids = [
-      ...new Set(rows.map((row) => row.medication_id).filter((id): id is string => Boolean(id))),
+      ...new Set(
+        rows
+          .map((row) => row.medication_id)
+          .filter((id): id is string => Boolean(id)),
+      ),
     ];
     subject.medications.condition_ids = [
-      ...new Set(rows.map((row) => row.condition_id).filter((id): id is string => Boolean(id))),
+      ...new Set(
+        rows
+          .map((row) => row.condition_id)
+          .filter((id): id is string => Boolean(id)),
+      ),
     ];
 
     const planRows = rows.length
       ? await this.plans.find({
-          where: { patient_medication_id: In(rows.map((row) => row.patient_medication_id)) },
+          where: {
+            patient_medication_id: In(
+              rows.map((row) => row.patient_medication_id),
+            ),
+          },
         })
       : [];
 
@@ -186,7 +239,9 @@ export class ContentAudienceSubjectService {
     patientId: string,
     now: Date,
   ): Promise<void> {
-    const since = new Date(now.getTime() - DEFAULT_SYMPTOM_WINDOW_DAYS * 86_400_000);
+    const since = new Date(
+      now.getTime() - DEFAULT_SYMPTOM_WINDOW_DAYS * 86_400_000,
+    );
     const logs = await this.symptomLogs.find({
       where: { patient_id: patientId, logged_at: MoreThanOrEqual(since) },
       select: ['log_id'],
@@ -197,7 +252,9 @@ export class ContentAudienceSubjectService {
       where: { log_id: In(logs.map((log) => log.log_id)) },
       select: ['symptom_id'],
     });
-    subject.symptoms.recent_ids = [...new Set(items.map((item) => item.symptom_id))];
+    subject.symptoms.recent_ids = [
+      ...new Set(items.map((item) => item.symptom_id)),
+    ];
   }
 
   private async attachAdherence(
@@ -206,10 +263,12 @@ export class ContentAudienceSubjectService {
     windowDays: number,
     now: Date,
   ): Promise<void> {
-    const rows = await this.patientMedications.find({
-      where: { patient_id: patientId },
-      select: ['patient_medication_id'],
-    });
+    const rows = await this.readMedications((repo) =>
+      repo.find({
+        where: { patient_id: patientId },
+        select: ['patient_medication_id'],
+      }),
+    );
     if (!rows.length) return;
 
     const since = new Date(now.getTime() - windowDays * 86_400_000);
@@ -221,8 +280,12 @@ export class ContentAudienceSubjectService {
       select: ['status'],
     });
 
-    const counted = records.filter((record) => record.status !== AdherenceStatus.PENDING);
-    const taken = records.filter((record) => record.status === AdherenceStatus.TAKEN).length;
+    const counted = records.filter(
+      (record) => record.status !== AdherenceStatus.PENDING,
+    );
+    const taken = records.filter(
+      (record) => record.status === AdherenceStatus.TAKEN,
+    ).length;
 
     subject.adherence.total = counted.length;
     subject.adherence.taken = taken;
@@ -232,10 +295,17 @@ export class ContentAudienceSubjectService {
     subject.adherence.rate = counted.length ? taken / counted.length : null;
   }
 
-  private async attachCaregiver(subject: AudienceSubject, patientId: string): Promise<void> {
-    subject.caregiver.active_count = await this.caregivers.count({
-      where: { patient_id: patientId },
-    });
+  private async attachCaregiver(
+    subject: AudienceSubject,
+    patientId: string,
+    now: Date,
+  ): Promise<void> {
+    const predicate = activeCaregiverConnectionsSql('$1', '$2', '$3');
+    const rows: Array<{ count: number }> = await this.connections.query(
+      `SELECT COUNT(DISTINCT active.acceptor_account_id)::int AS count FROM (${predicate}) active`,
+      [patientId, now, CURRENT_POLICY_VERSION],
+    );
+    subject.caregiver.active_count = rows[0]?.count ?? 0;
   }
 
   private async attachRefills(
@@ -243,7 +313,9 @@ export class ContentAudienceSubjectService {
     patientId: string,
     now: Date,
   ): Promise<void> {
-    const since = new Date(now.getTime() - DEFAULT_REFILL_WINDOW_DAYS * 86_400_000);
+    const since = new Date(
+      now.getTime() - DEFAULT_REFILL_WINDOW_DAYS * 86_400_000,
+    );
     subject.refill.recent_count = await this.refills.count({
       where: { patient_id: patientId, created_at: MoreThanOrEqual(since) },
     });
@@ -261,7 +333,8 @@ export class ContentAudienceSubjectService {
 
     const savedArticleIds: string[] = [];
     for (const preference of preferences) {
-      if (preference.expires_at && new Date(preference.expires_at) < now) continue;
+      if (preference.expires_at && new Date(preference.expires_at) < now)
+        continue;
       if (preference.kind === 'SAVED' && preference.target_type === 'ARTICLE') {
         savedArticleIds.push(preference.target_id);
       }
@@ -283,7 +356,9 @@ export class ContentAudienceSubjectService {
         where: { article_id: In(savedArticleIds) },
         select: ['topic_id'],
       });
-      subject.content.saved_topic_ids = [...new Set(links.map((link) => link.topic_id))];
+      subject.content.saved_topic_ids = [
+        ...new Set(links.map((link) => link.topic_id)),
+      ];
     }
 
     const since = new Date(now.getTime() - 30 * 86_400_000);
@@ -291,7 +366,9 @@ export class ContentAudienceSubjectService {
       where: { user_id: userId, occurred_at: MoreThanOrEqual(since) },
       select: ['kind'],
     });
-    subject.content.engaged_kinds = [...new Set(interactions.map((row) => String(row.kind)))];
+    subject.content.engaged_kinds = [
+      ...new Set(interactions.map((row) => String(row.kind))),
+    ];
 
     const enrollments = await this.enrollments.find({
       where: { user_id: userId, status: 'ACTIVE' },

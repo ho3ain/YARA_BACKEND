@@ -17,6 +17,7 @@ import { UserSession } from '../../entities/auth/user-session.entity';
 import { UserDevice } from '../../entities/auth/user-device.entity';
 import { UserVerificationToken } from '../../entities/auth/user-verification-token.entity';
 import { JwtAccessStrategy } from './strategies/jwt-access.strategy';
+import { MedicalAuditLog } from '../../entities/audit/medical-audit-log.entity';
 import { JwtRefreshStrategy } from './strategies/jwt-refresh.strategy';
 import { RolesGuard } from './guards/roles.guard';
 import { PermissionsService } from './services/permissions.service';
@@ -24,7 +25,18 @@ import { PermissionGuard } from './guards/permission.guard';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([User, UserSession, UserVerificationToken, UserDevice, Permission, RolePermission]),
+    TypeOrmModule.forFeature([
+      User,
+      UserSession,
+      UserVerificationToken,
+      UserDevice,
+      Permission,
+      RolePermission,
+      // Q5: the access-token strategy records suspended-account denials at
+      // the guard boundary (AuditModule imports AuthModule, so the strategy
+      // uses the repository directly instead of AuditService).
+      MedicalAuditLog,
+    ]),
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],

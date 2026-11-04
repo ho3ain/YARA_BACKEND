@@ -62,10 +62,10 @@ describe('progress activity aggregation', () => {
     );
 
     expect(charts).toHaveLength(1);
-    expect(charts[0].series[0].points).toEqual([
+    expect(charts[0]?.series?.[0]?.points).toEqual([
       expect.objectContaining({ day_key: '2026-10-01', value: 150 }),
     ]);
-    expect(charts[0].series[1].points).toEqual([
+    expect(charts[0]?.series?.[1]?.points).toEqual([
       expect.objectContaining({ day_key: '2026-10-01', value: 3 }),
     ]);
   });
@@ -80,6 +80,6 @@ describe('progress activity aggregation', () => {
       'UTC',
     );
 
-    expect(charts[0].series[0].points[0].value).toBe(92);
+    expect(charts[0]?.series?.[0]?.points?.[0]?.value).toBe(92);
   });
 });

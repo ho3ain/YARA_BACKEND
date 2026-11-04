@@ -18,6 +18,9 @@ import { LogActivityDto } from '../dto/logActivity.dto';
 import { ActivityLogStatus } from '../enums/activity-log-status.enum';
 import { ActivityAggregationService } from '../analytics/activityAggregation.service';
 import { ActivitySubjectService } from './activitySubject.service';
+import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
+import { CaregiverPermission } from '../../userProfile/enums/caregiver-permission.enum';
+import { AuditService } from '../../audit/services/audit.service';
 
 @Injectable()
 export class ActivityLogService {
@@ -29,6 +32,8 @@ export class ActivityLogService {
     private readonly dataSource: DataSource,
     private readonly aggregation: ActivityAggregationService,
     private readonly subjectService: ActivitySubjectService,
+    private readonly patientAccess: PatientAccessService,
+    private readonly audit: AuditService,
   ) {}
 
   async logActivity(
@@ -104,10 +109,19 @@ export class ActivityLogService {
       return log;
     };
 
-    let saved = await replay();
+    const authorizedReplay = () => this.dataSource.transaction(async (manager) => {
+      await this.patientAccess.lockCurrentCaregiverAccess(
+        manager, patient.patient_id, actor.user_id, CaregiverPermission.LOG_ACTIVITIES,
+      );
+      return replay();
+    });
+    let saved = keyHash ? await authorizedReplay() : null;
     try {
       if (!saved)
         saved = await this.dataSource.transaction(async (manager) => {
+          await this.patientAccess.lockCurrentCaregiverAccess(
+            manager, patient.patient_id, actor.user_id, CaregiverPermission.LOG_ACTIVITIES,
+          );
           const log = await manager.save(
             manager.create(ActivityLog, {
               activity_plan_id: plan.id,
@@ -145,6 +159,9 @@ export class ActivityLogService {
               response: { log_id: log.id } as never,
             });
           }
+          await this.audit.log({ entityType: 'activity_log', entityId: log.id,
+            action: 'activity.logged', userId: actor.user_id, entityManager: manager,
+            payload: { patient_id: patient.patient_id, activity_plan_id: plan.id } });
           return log;
         });
     } catch (error) {
@@ -158,7 +175,7 @@ export class ActivityLogService {
         driver.table !== 'api_idempotency_keys'
       )
         throw error;
-      saved = await replay();
+      saved = await authorizedReplay();
       if (!saved) throw error;
     }
 

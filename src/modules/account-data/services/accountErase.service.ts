@@ -82,8 +82,15 @@ export class AccountEraseService {
 
   async erase(
     userId: string,
-    input: { confirm_text: string; password?: string; challenge_verifier?: string },
-  ): Promise<{ deleted: Array<{ table: string; row_count: number }>; total_rows: number }> {
+    input: {
+      confirm_text: string;
+      password?: string;
+      challenge_verifier?: string;
+    },
+  ): Promise<{
+    deleted: Array<{ table: string; row_count: number }>;
+    total_rows: number;
+  }> {
     if (input.confirm_text !== ERASE_CONFIRM_PHRASE) {
       throw new BadRequestException({ code: 'CONFIRMATION_TEXT_MISMATCH' });
     }
@@ -105,17 +112,24 @@ export class AccountEraseService {
         `DELETE FROM user_profiles.patients WHERE user_id = $1`,
         [userId],
       );
-      await manager.query(`DELETE FROM auth.users WHERE user_id = $1`, [userId]);
+      await manager.query(`DELETE FROM auth.users WHERE user_id = $1`, [
+        userId,
+      ]);
     });
 
     const residual = await this.inventory.counts(owners);
     if (residual.length > 0) {
-      const left = residual.map((row) => `${row.schema}.${row.table}=${row.row_count}`);
-      this.logger.error(`erasure left rows behind for ${userId}: ${left.join(', ')}`);
+      const left = residual.map(
+        (row) => `${row.schema}.${row.table}=${row.row_count}`,
+      );
+      this.logger.error(
+        `erasure left rows behind for ${userId}: ${left.join(', ')}`,
+      );
       throw new ForbiddenException({
         code: 'ERASE_INCOMPLETE',
         detail: left,
-        message: 'Some rows could not be removed; an administrator must finish the erasure',
+        message:
+          'Some rows could not be removed; an administrator must finish the erasure',
       });
     }
 
@@ -133,7 +147,9 @@ export class AccountEraseService {
         }),
       );
     } catch (error) {
-      this.logger.error(`erasure audit write failed: ${(error as Error).message}`);
+      this.logger.error(
+        `erasure audit write failed: ${(error as Error).message}`,
+      );
     }
 
     return {

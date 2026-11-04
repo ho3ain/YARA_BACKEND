@@ -135,7 +135,7 @@ describe('Medication HTTP route precedence', () => {
     expect(patientAccess.resolvePatientIdForActor).toHaveBeenCalledWith(
       ACTOR,
       PATIENT_ID,
-      CaregiverPermission.EDIT_MEDICATIONS,
+      CaregiverPermission.MANAGE_MEDICATION_PLAN,
     );
     expect(previewService.resolveTimezone).toHaveBeenCalledWith(PATIENT_ID);
   });

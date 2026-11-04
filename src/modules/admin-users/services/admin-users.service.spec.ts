@@ -8,6 +8,7 @@ import {
 import * as bcrypt from 'bcrypt';
 
 import { AdminUsersService } from './admin-users.service';
+import { transactionStub } from '../test-utils/transaction-stub';
 import { UserRole } from '../../auth/enums/user-role.enum';
 import {
   CreateStaffUserDto,
@@ -78,6 +79,7 @@ function makeService(
     permissions as never,
     mail as never,
     notifications as never,
+    transactionStub(users),
   );
 
   return { service, users, audit, permissions, mail, notifications };

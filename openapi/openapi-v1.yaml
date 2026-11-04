@@ -111,6 +111,272 @@ security:
 
 paths:
 
+  # ---------------------------------------------------------------------------
+  # YARA CARE CIRCLE (subject-scoped, consented relationships). Every route
+  # below also re-checks the live Connection, the per-relationship consent and
+  # the exact permission on the current request; the idempotency notes state the
+  # real guarantee (actor/operation scoped key, authorization rechecked on replay).
+  # ---------------------------------------------------------------------------
+
+  /relationship-consents/{id}:
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: string, format: uuid }, description: Caregiver Connection ID }
+    get:
+      tags: [relationship-consents]
+      summary: Read the subject's current relationship consent and policy version
+      responses:
+        '200': { description: Current policy version, Connection permissions and consent or null }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [relationship-consents]
+      summary: Subject grants the current policy for the exact current relationship permissions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [policy_version, permissions]
+              properties:
+                policy_version: { type: string, maxLength: 32, example: v1.1 }
+                permissions: { type: array, uniqueItems: true, items: { type: string } }
+      responses:
+        '200': { description: Current relationship consent revision }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: CONSENT_POLICY_CHANGED or CONSENT_SCOPE_CHANGED }
+    delete:
+      tags: [relationship-consents]
+      summary: Subject withdraws consent for this relationship
+      responses:
+        '200': { description: Withdrawal outcome, including already_withdrawn }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /care-tasks:
+    post:
+      tags: [care-tasks]
+      summary: Create a subject-scoped CareTask
+      description: >-
+        Caregiver needs an active consented Connection and manage_care_tasks.
+        The header and optional body idempotencyKey must match if both supplied.
+        Without a key there is no retry guarantee. See the Care Circle API contract.
+      parameters:
+        - { name: Idempotency-Key, in: header, required: false, schema: { type: string, minLength: 1, maxLength: 255 }, description: 'Actor/operation retry key; authorization is checked on replay, conflicting request is 409.' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCareTask' }
+      responses:
+        '201': { description: Created task or authorized keyed replay, content: { application/json: { schema: { $ref: '#/components/schemas/CareTask' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    get:
+      tags: [care-tasks]
+      summary: List tasks for the authenticated subject or an authorized caregiver
+      parameters:
+        - { in: query, name: patient_id, schema: { type: string, format: uuid } }
+        - { in: query, name: status, schema: { type: string, enum: [pending, accepted, in_progress, completed, cancelled, expired] } }
+        - { in: query, name: task_type, schema: { type: string, enum: [measurement, medication, activity, symptom, general] } }
+        - { in: query, name: assigned_to_user_id, schema: { type: string, format: uuid } }
+        - { in: query, name: due_before, schema: { type: string, format: date-time } }
+        - { in: query, name: due_after, schema: { type: string, format: date-time } }
+        - { $ref: '#/components/parameters/PageParam' }
+        - { $ref: '#/components/parameters/LimitParam' }
+      responses:
+        '200':
+          description: Subject-scoped page and total
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/CareTask' } }
+                  total: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /care-tasks/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [care-tasks]
+      summary: Read a subject-scoped task
+      responses:
+        '200': { description: Task, content: { application/json: { schema: { $ref: '#/components/schemas/CareTask' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [care-tasks]
+      summary: Update a nonterminal task
+      description: Completion uses the dedicated endpoint. Changing reviewed details invalidates patient confirmation.
+      parameters:
+        - { name: Idempotency-Key, in: header, required: false, schema: { type: string, minLength: 1, maxLength: 255 }, description: 'Actor/operation retry key; authorization is checked on replay, conflicting request is 409.' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateCareTask' }
+      responses:
+        '200': { description: Updated task or authorized keyed replay, content: { application/json: { schema: { $ref: '#/components/schemas/CareTask' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /care-tasks/{id}/assign:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [care-tasks]
+      summary: Assign to a currently authorized subject or caregiver account
+      parameters:
+        - { name: Idempotency-Key, in: header, required: false, schema: { type: string, minLength: 1, maxLength: 255 }, description: 'Actor/operation retry key; authorization is checked on replay, conflicting request is 409.' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [assigned_to_user_id]
+              properties:
+                assigned_to_user_id: { type: string, format: uuid }
+      responses:
+        '201': { description: Assigned task or authorized keyed replay, content: { application/json: { schema: { $ref: '#/components/schemas/CareTask' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /care-tasks/{id}/complete:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [care-tasks]
+      summary: Complete a task after any required patient confirmation
+      parameters:
+        - { name: Idempotency-Key, in: header, required: false, schema: { type: string, minLength: 1, maxLength: 255 }, description: 'Actor/operation retry key; authorization is checked on replay, conflicting request is 409.' }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                patient_confirmed: { type: boolean, deprecated: true, description: True is rejected; confirmation is patient-only }
+      responses:
+        '201': { description: Completed task or authorized keyed replay, content: { application/json: { schema: { $ref: '#/components/schemas/CareTask' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /care-tasks/{id}/cancel:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [care-tasks]
+      summary: Cancel a nonterminal task
+      parameters:
+        - { name: Idempotency-Key, in: header, required: false, schema: { type: string, minLength: 1, maxLength: 255 }, description: 'Actor/operation retry key; authorization is checked on replay, conflicting request is 409.' }
+      responses:
+        '201': { description: Cancelled task or authorized keyed replay, content: { application/json: { schema: { $ref: '#/components/schemas/CareTask' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /care-tasks/{id}/confirm:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [care-tasks]
+      summary: The actual patient confirms or rejects the task
+      parameters:
+        - { name: Idempotency-Key, in: header, required: false, schema: { type: string, minLength: 1, maxLength: 255 }, description: 'Actor/operation retry key; authorization is checked on replay, conflicting request is 409.' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirmed]
+              properties:
+                confirmed: { type: boolean }
+      responses:
+        '201': { description: Confirmation decision or authorized keyed replay, content: { application/json: { schema: { $ref: '#/components/schemas/CareTask' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /care-reports/{patientId}/intakes:
+    parameters:
+      - { name: patientId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [care-reports]
+      summary: Subject-scoped intake records with actual or unknown provenance
+      description: Requires view_reports for caregivers; view_adherence is independent.
+      parameters:
+        - { in: query, name: from, schema: { type: string, format: date-time } }
+        - { in: query, name: to, schema: { type: string, format: date-time } }
+        - { in: query, name: patient_medication_id, schema: { type: string, format: uuid } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 100 } }
+      responses:
+        '200': { description: Patient ID and intake items including source, recordedByUserId, recordedAt, eventTime and syncedAt }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /care-reports/{patientId}/adherence:
+    parameters:
+      - { name: patientId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [care-reports]
+      summary: Subject-scoped adherence status counts
+      description: Requires view_adherence for caregivers; view_reports does not imply it.
+      parameters:
+        - { in: query, name: from, schema: { type: string, format: date-time } }
+        - { in: query, name: to, schema: { type: string, format: date-time } }
+        - { in: query, name: patient_medication_id, schema: { type: string, format: uuid } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100 }, description: Accepted but not applied to grouped counts }
+      responses:
+        '200': { description: Patient ID and status/count rows }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  # Runtime-reachable routes that the curated spec was missing.
+  /medication/catalog/{medicationId}/conditions:
+    parameters:
+      - { name: medicationId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [medication]
+      summary: Indications linked to one catalog medication
+      responses:
+        '200': { description: Catalog conditions for the medication }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /medication/my/plans/effective-timezone:
+    get:
+      tags: [medication]
+      summary: Effective scheduling timezone of the resolved subject
+      description: >-
+        Requires manage_medication_plan for the resolved subject. The app calls
+        it before moving a draft between people; a different or unknown zone
+        must reject the move instead of silently shifting dose times.
+      parameters:
+        - { in: query, name: patient_id, schema: { type: string, format: uuid }, description: Required for a caregiver-managed subject }
+        - { in: query, name: access_reason, schema: { type: string, maxLength: 200 } }
+      responses:
+        '200': { description: '{ timezone }' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /admin/verifications:
     get:
       tags: [admin-verification]
@@ -5568,18 +5834,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-  # ======================================================================
-  # Communication (NOT IMPLEMENTED)
-  # ======================================================================
-  /communication:
-    get:
-      tags: [communication]
-      summary: '[STUB] Communication endpoints (not implemented in V1)'
-      description: '**The CommunicationController is an empty stub.** No endpoints are exposed in V1. This documentation is a placeholder.'
-      responses:
-        '501':
-          $ref: '#/components/responses/NotImplemented'
-
   # ---------------------------------------------------------------------------
   # V1.2.0 — SETTINGS SURFACES (SET-001..014). Additive; no existing path or
   # schema is modified except the notification-preference body, which only gains
@@ -7554,13 +7808,13 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
-  /progress/view-config/sections/{section_id}:
+  /progress/view-config/sections/{sectionId}:
     put:
       tags: [progress]
       summary: Per-card override from the three-dot menu (hide / time range)
       description: No idempotency middleware on this route.
       parameters:
-        - { name: section_id, in: path, required: true, schema: { type: string } }
+        - { name: sectionId, in: path, required: true, schema: { type: string } }
         - { name: patient_id, in: query, schema: { type: string, format: uuid } }
       requestBody:
         required: true
@@ -7828,6 +8082,28 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /user/devices/unregister:
+    post:
+      tags: [devices]
+      summary: Disable a push token owned by the authenticated account
+      description: >-
+        Owner-scoped and idempotent: disabling an unknown or already-disabled
+        token for this account is a no-op and never reveals another account's
+        device.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnregisterDeviceDto'
+      responses:
+        '201':
+          description: Unregister operation completed
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
 components:
   securitySchemes:
     bearer:
@@ -7942,6 +8218,52 @@ components:
             $ref: '#/components/schemas/ErrorResponse'
 
   schemas:
+    CreateCareTask:
+      type: object
+      required: [patient_id, title]
+      properties:
+        idempotencyKey: { type: string, minLength: 1, maxLength: 255 }
+        patient_id: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, maxLength: 2000 }
+        task_type: { type: string, enum: [measurement, medication, activity, symptom, general], default: general }
+        priority: { type: string, enum: [low, normal, high, urgent], default: normal }
+        due_at: { type: string, format: date-time }
+        patient_confirmation_required: { type: boolean, default: false }
+        related_occurrence_id: { type: string, format: uuid }
+    UpdateCareTask:
+      type: object
+      properties:
+        title: { type: string, maxLength: 200 }
+        description: { type: string, maxLength: 2000 }
+        task_type: { type: string, enum: [measurement, medication, activity, symptom, general] }
+        status: { type: string, enum: [pending, accepted, in_progress, completed, cancelled, expired], description: Completing through update is rejected }
+        priority: { type: string, enum: [low, normal, high, urgent] }
+        due_at: { type: string, format: date-time }
+        patient_confirmation_required: { type: boolean }
+        related_occurrence_id: { type: string, format: uuid }
+    CareTask:
+      type: object
+      required: [id, patient_id, created_by_user_id, assigned_to_user_id, title, task_type, status, priority, patient_confirmation_required, patient_confirmation_status, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        patient_id: { type: string, format: uuid }
+        created_by_user_id: { type: string, format: uuid }
+        assigned_to_user_id: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string, nullable: true }
+        task_type: { type: string, enum: [measurement, medication, activity, symptom, general] }
+        status: { type: string, enum: [pending, accepted, in_progress, completed, cancelled, expired] }
+        priority: { type: string, enum: [low, normal, high, urgent] }
+        due_at: { type: string, format: date-time, nullable: true }
+        completed_at: { type: string, format: date-time, nullable: true }
+        completed_by_user_id: { type: string, format: uuid, nullable: true }
+        related_treatment_id: { type: string, format: uuid, nullable: true }
+        related_occurrence_id: { type: string, format: uuid, nullable: true }
+        patient_confirmation_required: { type: boolean }
+        patient_confirmation_status: { type: string, enum: [none, requested, confirmed, rejected] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
     AdminAuditListResponse:
       type: object
       required: [total, page, limit, items]
@@ -8633,6 +8955,11 @@ components:
           maxLength: 6
           description: 6-digit verification code
 
+    UnregisterDeviceDto:
+      type: object
+      required: [device_token]
+      properties:
+        device_token: { type: string, minLength: 1, maxLength: 255 }
     RegisterDeviceDto:
       type: object
       required: [device_token, platform]

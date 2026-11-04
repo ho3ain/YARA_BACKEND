@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { SecurityModule } from '../security/security.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { PharmacyController } from './controllers/pharmacy.controller';
@@ -45,6 +46,7 @@ import { UserProfileModule } from '../userProfile/userProfile.module';
 
 @Module({
   imports: [
+    SecurityModule,
     TypeOrmModule.forFeature([
       Pharmacy,
       PharmacyBranch,

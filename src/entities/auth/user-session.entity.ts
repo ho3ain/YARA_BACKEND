@@ -18,8 +18,15 @@ export class UserSession {
   @Column({ type: 'uuid', name: 'user_id' })
   user_id: string;
 
-  @Column({ type: 'varchar', length: 255, name: 'refresh_token' })
-  refresh_token: string;
+  /**
+   * SHA-256 of the refresh token — never the token itself.
+   *
+   * A raw value here is a 30-day credential that survives a database dump and
+   * cannot be rotated by the user; the digest is also a fixed 64 characters, so
+   * a longer (future) token can no longer be silently truncated by the column.
+   */
+  @Column({ type: 'varchar', length: 64, name: 'refresh_token_hash' })
+  refresh_token_hash: string;
 
   @Column({ type: 'varchar', length: 45, nullable: true, name: 'ip_address' })
   ip_address: string | null;

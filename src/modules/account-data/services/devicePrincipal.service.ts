@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   UnauthorizedException,
@@ -71,10 +72,15 @@ export class DevicePrincipalService {
   }
 
   /** Resolves the caller from the two install headers. */
-  async resolve(secret: string | undefined, principalId: string | undefined): Promise<DevicePrincipal | null> {
+  async resolve(
+    secret: string | undefined,
+    principalId: string | undefined,
+  ): Promise<DevicePrincipal | null> {
     if (!secret || !principalId) return null;
 
-    const row = await this.principals.findOne({ where: { principal_id: principalId } });
+    const row = await this.principals.findOne({
+      where: { principal_id: principalId },
+    });
     if (!row) return null;
 
     if (!this.matches(this.hash(secret), row.secret_hash)) {
@@ -90,33 +96,67 @@ export class DevicePrincipalService {
   /**
    * Moves an installation's history under a freshly created account, so data
    * and quota follow the person instead of being dropped on registration.
-   * Called with the install headers on `POST /auth/register/patient`.
+   *
+   * Security contract (hardened after a reproduced IDOR):
+   *   - the caller must supply the installation secret; the account JWT alone
+   *     proves the account, not control of the install. Missing, unknown and
+   *     wrong-secret principals all answer the same 401 so the endpoint cannot
+   *     be used to enumerate installation ids;
+   *   - a principal already linked to a different account answers 409 and is
+   *     never re-pointed (no takeover of the previous account's history);
+   *   - the claim, the install link and the transfer of the install's unclaimed
+   *     export jobs happen in ONE transaction under a row lock, so two accounts
+   *     racing the same secret cannot both adopt it and quota cannot be
+   *     attributed to an account that did not win.
    */
-  async linkToUser(principalId: string, userId: string): Promise<boolean> {
-    const user = await this.users.findOne({ where: { user_id: userId } });
-    if (!user) return false;
-
-    const row = await this.principals.findOne({ where: { principal_id: principalId } });
-    if (!row) return false;
-
-    if (row.linked_user_id && row.linked_user_id !== userId) {
-      // Already merged into another account: refuse instead of stealing the
-      // other account's export history.
-      this.logger.warn(`principal ${principalId} already linked to another user`);
-      return false;
+  async linkToUser(
+    principalId: string,
+    installSecret: string | undefined,
+    userId: string,
+  ): Promise<boolean> {
+    if (!installSecret) {
+      throw new UnauthorizedException({ code: 'INSTALL_SECRET_REQUIRED' });
     }
 
-    row.linked_user_id = userId;
-    row.linked_at = new Date();
-    await this.principals.save(row);
+    const user = await this.users.findOne({ where: { user_id: userId } });
+    if (!user) throw new UnauthorizedException({ code: 'TOKEN_INVALID' });
 
-    await this.principals.manager.query(
-      `UPDATE auth.data_export_jobs SET user_id = $1
-        WHERE principal_id = $2 AND user_id IS NULL`,
-      [userId, principalId],
-    );
+    const presentedHash = this.hash(installSecret);
 
-    return true;
+    return this.principals.manager.transaction(async (manager) => {
+      const row = await manager.findOne(DevicePrincipal, {
+        where: { principal_id: principalId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      // Unknown id and wrong secret are reported identically on purpose.
+      if (!row || !this.matches(presentedHash, row.secret_hash)) {
+        this.logger.warn(
+          `install secret proof failed for principal ${principalId}`,
+        );
+        throw new UnauthorizedException({ code: 'BAD_INSTALL_SECRET' });
+      }
+
+      if (row.linked_user_id && row.linked_user_id !== userId) {
+        this.logger.warn(
+          `principal ${principalId} already linked to another user`,
+        );
+        throw new ConflictException({ code: 'INSTALL_ALREADY_LINKED' });
+      }
+
+      if (!row.linked_user_id) {
+        row.linked_user_id = userId;
+        row.linked_at = new Date();
+        await manager.save(row);
+      }
+
+      await manager.query(
+        `UPDATE auth.data_export_jobs SET user_id = $1
+          WHERE principal_id = $2 AND user_id IS NULL`,
+        [userId, principalId],
+      );
+
+      return !row.linked_user_id || row.linked_user_id === userId;
+    });
   }
 
   async get(principalId: string): Promise<DevicePrincipal | null> {
@@ -129,7 +169,9 @@ export class DevicePrincipalService {
   }
 
   private hash(secret: string): string {
-    return createHash('sha256').update((secret ?? '').trim()).digest('hex');
+    return createHash('sha256')
+      .update((secret ?? '').trim())
+      .digest('hex');
   }
 
   private matches(computed: string, stored: string): boolean {

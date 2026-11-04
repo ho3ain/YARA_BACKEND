@@ -93,7 +93,10 @@ export class UserSettingsService {
   }
 
   /** Concrete zone for server-side maths, never a silent UTC. */
-  effectiveTimezone(user: Pick<User, 'timezone'>, requestZone?: string): string {
+  effectiveTimezone(
+    user: Pick<User, 'timezone'>,
+    requestZone?: string,
+  ): string {
     if (user.timezone && this.isKnownZone(user.timezone)) return user.timezone;
     if (requestZone && this.isKnownZone(requestZone)) return requestZone;
     return DateTime.local().zoneName;

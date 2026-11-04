@@ -6,7 +6,12 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash } from 'crypto';
-import { DataSource, QueryFailedError, Repository } from 'typeorm';
+import {
+  DataSource,
+  EntityManager,
+  QueryFailedError,
+  Repository,
+} from 'typeorm';
 import { ApiIdempotencyKey } from '../../../entities/public/idempotency-key.entity';
 import { MeasurementDefinition } from '../../../entities/measurement/measurement-definition.entity';
 import { MeasurementPlan } from '../../../entities/measurement/measurement-plan.entity';
@@ -14,6 +19,9 @@ import { MeasurementRecordComponent } from '../../../entities/measurement/measur
 import { MeasurementRecord } from '../../../entities/measurement/measurement-record.entity';
 import { Patient } from '../../../entities/user-profiles/patient.entity';
 import { AuditService } from '../../audit/services/audit.service';
+import { RlsContextService } from '../../security/services/rls-context.service';
+import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
+import { CaregiverPermission } from '../../userProfile/enums/caregiver-permission.enum';
 import { CreateMeasurementRecordDto } from '../dto/create-record.dto';
 import { MeasurementSubjectService } from './measurementSubject.service';
 import { MeasurementUnitConversionService } from './measurementUnitConversion.service';
@@ -23,14 +31,14 @@ export class MeasurementRecordService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly auditService: AuditService,
-    @InjectRepository(MeasurementRecord)
-    private readonly recordRepo: Repository<MeasurementRecord>,
     @InjectRepository(MeasurementPlan)
     private readonly planRepo: Repository<MeasurementPlan>,
     @InjectRepository(MeasurementDefinition)
     private readonly definitionRepo: Repository<MeasurementDefinition>,
     private readonly unitConversion: MeasurementUnitConversionService,
     private readonly subjectService: MeasurementSubjectService,
+    private readonly patientAccess: PatientAccessService,
+    private readonly rls: RlsContextService,
   ) {}
 
   async create(
@@ -98,7 +106,7 @@ export class MeasurementRecordService {
       )
       .digest('hex');
     const fingerprint = `${endpoint}#${payloadHash}`;
-    const replay = async () => {
+    const replay = async (manager: EntityManager) => {
       if (!keyHash) return null;
       const existing = await this.dataSource
         .getRepository(ApiIdempotencyKey)
@@ -115,7 +123,9 @@ export class MeasurementRecordService {
           'Idempotency-Key was already used with a different request',
         );
       }
-      const record = await this.recordRepo.findOne({
+      // Must run on the caller's transaction: MeasurementRecord is protected by
+      // RLS, and the actor context only exists on that connection.
+      const record = await manager.getRepository(MeasurementRecord).findOne({
         where: { id, patient_id: patient.patient_id },
         relations: ['components'],
       });
@@ -125,13 +135,33 @@ export class MeasurementRecordService {
         );
       return record;
     };
-    const prior = await replay();
+    const authorizedReplay = () =>
+      this.dataSource.transaction(async (manager) => {
+        // Transaction-scoped RLS actor first: the lock, the read and every
+        // subsequent statement in this unit of work share one connection.
+        await this.rls.applyActor(manager, actorUserId);
+        await this.patientAccess.lockCurrentCaregiverAccess(
+          manager,
+          patient.patient_id,
+          actorUserId,
+          CaregiverPermission.LOG_MEASUREMENTS,
+        );
+        return replay(manager);
+      });
+    const prior = keyHash ? await authorizedReplay() : null;
     if (prior) return prior;
 
     let savedRecord: MeasurementRecord;
     let savedComponents: MeasurementRecordComponent[];
     try {
       const result = await this.dataSource.transaction(async (manager) => {
+        await this.rls.applyActor(manager, actorUserId);
+        await this.patientAccess.lockCurrentCaregiverAccess(
+          manager,
+          patient.patient_id,
+          actorUserId,
+          CaregiverPermission.LOG_MEASUREMENTS,
+        );
         const record = await manager.save(
           manager.create(MeasurementRecord, {
             measurement_plan_id: plan?.id ?? null,
@@ -169,6 +199,17 @@ export class MeasurementRecordService {
             response: { record_id: record.id } as never,
           });
         }
+        await this.auditService.log({
+          entityType: 'measurement_record',
+          entityId: record.id,
+          action: 'create',
+          userId: actorUserId,
+          entityManager: manager,
+          payload: {
+            patient_id: patient.patient_id,
+            measurement_definition_id: definition.id,
+          },
+        });
         return { record, components: persisted };
       });
       savedRecord = result.record;
@@ -183,7 +224,7 @@ export class MeasurementRecordService {
         driver?.code === '23505' &&
         driver.table === 'api_idempotency_keys'
       ) {
-        const winner = await replay();
+        const winner = await authorizedReplay();
         if (winner) return winner;
       }
       if (
@@ -197,32 +238,41 @@ export class MeasurementRecordService {
       throw error;
     }
 
-    await this.auditService.log({
-      entityType: 'measurement_record',
-      entityId: savedRecord.id,
-      action: 'create',
-      userId: actorUserId,
-      payload: {
-        patient_id: patient.patient_id,
-        measurement_definition_id: definition.id,
-      },
-    });
     return { ...savedRecord, components: savedComponents };
   }
 
-  async list(patientId: string) {
-    return this.recordRepo.find({
-      where: { patient_id: patientId },
-      relations: ['measurement_definition', 'components'],
-      order: { recorded_at: 'DESC' },
-    });
+  /**
+   * Reads are patient-scoped too: `measurement.records` and
+   * `measurement.record_components` are protected by row-level security, so the
+   * actor must be bound to the transaction that runs the query. Without it the
+   * policies match nothing and a legitimate read would be indistinguishable
+   * from an empty history.
+   */
+  async list(patientId: string, actorUserId: string) {
+    return this.rls.withActor(
+      (manager) =>
+        manager.getRepository(MeasurementRecord).find({
+          where: { patient_id: patientId },
+          relations: ['measurement_definition', 'components'],
+          order: { recorded_at: 'DESC' },
+        }),
+      actorUserId,
+    );
   }
 
-  async getForPatient(patientId: string, recordId: string) {
-    const record = await this.recordRepo.findOne({
-      where: { id: recordId, patient_id: patientId },
-      relations: ['measurement_definition', 'components'],
-    });
+  async getForPatient(
+    patientId: string,
+    recordId: string,
+    actorUserId: string,
+  ) {
+    const record = await this.rls.withActor(
+      (manager) =>
+        manager.getRepository(MeasurementRecord).findOne({
+          where: { id: recordId, patient_id: patientId },
+          relations: ['measurement_definition', 'components'],
+        }),
+      actorUserId,
+    );
     if (!record) throw new NotFoundException('Measurement record not found');
     return record;
   }

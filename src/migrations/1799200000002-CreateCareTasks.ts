@@ -37,27 +37,27 @@ export class CreateCareTasks1799200000002 implements MigrationInterface {
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`
-      CREATE TYPE IF NOT EXISTS care_task_status AS ENUM (
+      DO $$ BEGIN CREATE TYPE care_task_status AS ENUM (
         'pending', 'accepted', 'in_progress', 'completed', 'cancelled', 'expired'
-      )
+      ); EXCEPTION WHEN duplicate_object THEN NULL; END $$
     `);
 
     await queryRunner.query(`
-      CREATE TYPE IF NOT EXISTS care_task_priority AS ENUM (
+      DO $$ BEGIN CREATE TYPE care_task_priority AS ENUM (
         'low', 'normal', 'high', 'urgent'
-      )
+      ); EXCEPTION WHEN duplicate_object THEN NULL; END $$
     `);
 
     await queryRunner.query(`
-      CREATE TYPE IF NOT EXISTS care_task_type AS ENUM (
+      DO $$ BEGIN CREATE TYPE care_task_type AS ENUM (
         'measurement', 'medication', 'activity', 'symptom', 'general'
-      )
+      ); EXCEPTION WHEN duplicate_object THEN NULL; END $$
     `);
 
     await queryRunner.query(`
-      CREATE TYPE IF NOT EXISTS care_task_confirmation_status AS ENUM (
+      DO $$ BEGIN CREATE TYPE care_task_confirmation_status AS ENUM (
         'none', 'requested', 'confirmed', 'rejected'
-      )
+      ); EXCEPTION WHEN duplicate_object THEN NULL; END $$
     `);
 
     await queryRunner.query(`
@@ -83,13 +83,13 @@ export class CreateCareTasks1799200000002 implements MigrationInterface {
         CONSTRAINT "FK_care_tasks_patient" FOREIGN KEY ("patient_id")
           REFERENCES "user_profiles"."patients"("patient_id") ON DELETE CASCADE,
         CONSTRAINT "FK_care_tasks_created_by" FOREIGN KEY ("created_by_user_id")
-          REFERENCES "auth"."users"("id") ON DELETE CASCADE,
+          REFERENCES "auth"."users"("user_id") ON DELETE CASCADE,
         CONSTRAINT "FK_care_tasks_assigned_to" FOREIGN KEY ("assigned_to_user_id")
-          REFERENCES "auth"."users"("id") ON DELETE CASCADE,
+          REFERENCES "auth"."users"("user_id") ON DELETE CASCADE,
         CONSTRAINT "FK_care_tasks_completed_by" FOREIGN KEY ("completed_by_user_id")
-          REFERENCES "auth"."users"("id") ON DELETE SET NULL,
+          REFERENCES "auth"."users"("user_id") ON DELETE SET NULL,
         CONSTRAINT "FK_care_tasks_occurrence" FOREIGN KEY ("related_occurrence_id")
-          REFERENCES "reminder"."reminder_occurrences"("id") ON DELETE SET NULL
+          REFERENCES "reminder"."reminder_occurrences"("occurrence_id") ON DELETE SET NULL
       )
     `);
 

@@ -25,6 +25,7 @@ import { renderMessage } from 'src/common/i18n/message-catalog';
 import { NotificationPreferencesService } from './notificationPreferences.service';
 import { NotificationProducerService } from './notificationProducer.service';
 import { NotificationRoutingService } from './notificationRouting.service';
+import { NotificationAuthorizationService } from './notification-authorization.service';
 
 // OPS-101 — runtime copy comes from the message catalog (product-default
 // language at creation; the app renders stored content).
@@ -56,6 +57,7 @@ export class NotificationCreatorService {
     private preferencesService: NotificationPreferencesService,
     private routingService: NotificationRoutingService,
     private notificationProducer: NotificationProducerService,
+    private readonly authorization: NotificationAuthorizationService,
   ) {}
 
   /**
@@ -184,6 +186,10 @@ export class NotificationCreatorService {
     const entities: Notification[] = [];
 
     for (const channel of finalChannels) {
+      const permission = await this.authorization.authorizeDelivery({
+        user_id, patient_id: patient?.patient_id ?? null, channel, type,
+      });
+      if (!permission.allowed) continue;
       if (channel === NotificationChannel.IN_APP) {
         // IN_APP: persist with status=PENDING (app will mark READ).
         const entity = this.notificationRepository.create({

@@ -1,5 +1,6 @@
 import { UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { createHash } from 'crypto';
 import * as bcrypt from 'bcrypt';
 
 import { AuthService } from './auth.service';
@@ -49,31 +50,33 @@ describe('AuthService.validateUser — suspended accounts (OPS-010)', () => {
     const user = makeUser();
     users.findOne.mockResolvedValue(user);
 
-    await expect(makeService().validateUser('agent@yara.example', password)).resolves.toBe(user);
+    await expect(
+      makeService().validateUser('agent@yara.example', password),
+    ).resolves.toBe(user);
   });
 
   it('refuses a suspended account with 401 after the password verifies', async () => {
     users.findOne.mockResolvedValue(makeUser({ status: 'suspended' }));
 
-    await expect(makeService().validateUser('agent@yara.example', password)).rejects.toBeInstanceOf(
-      UnauthorizedException,
-    );
+    await expect(
+      makeService().validateUser('agent@yara.example', password),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
   it('does not reveal suspension to a caller with the wrong password', async () => {
     users.findOne.mockResolvedValue(makeUser({ status: 'suspended' }));
 
-    await expect(makeService().validateUser('agent@yara.example', 'wrong-Passw0rd!')).rejects.toThrow(
-      'Invalid email or password',
-    );
+    await expect(
+      makeService().validateUser('agent@yara.example', 'wrong-Passw0rd!'),
+    ).rejects.toThrow('Invalid email or password');
   });
 
   it('refuses an unknown account with the same generic message', async () => {
     users.findOne.mockResolvedValue(null);
 
-    await expect(makeService().validateUser('nobody@yara.example', password)).rejects.toThrow(
-      'Invalid email or password',
-    );
+    await expect(
+      makeService().validateUser('nobody@yara.example', password),
+    ).rejects.toThrow('Invalid email or password');
   });
 });
 
@@ -262,7 +265,9 @@ describe('AuthService.logout — idempotent revocation (B-FIX)', () => {
     await expect(makeLogoutService().logout('tok-1')).resolves.toEqual({
       message: 'Logged out successfully',
     });
-    expect(sessions.delete).toHaveBeenCalledWith({ refresh_token: 'tok-1' });
+    expect(sessions.delete).toHaveBeenCalledWith({
+      refresh_token_hash: createHash('sha256').update('tok-1').digest('hex'),
+    });
   });
 
   it('an unknown / already-revoked token resolves 200 «Already logged out» — never a 401', async () => {

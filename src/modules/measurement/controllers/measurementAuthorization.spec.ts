@@ -43,7 +43,7 @@ describe('Measurement Patient authorization', () => {
     expect(access.resolvePatientForActor).toHaveBeenCalledWith(
       actor,
       'p2',
-      CaregiverPermission.EDIT_MEASUREMENTS,
+      CaregiverPermission.LOG_MEASUREMENTS,
     );
   });
 
@@ -101,7 +101,7 @@ describe('Measurement Patient authorization', () => {
     expect(access.resolvePatientForActor).toHaveBeenCalledWith(
       actor,
       'p2',
-      CaregiverPermission.EDIT_MEASUREMENTS,
+      CaregiverPermission.LOG_MEASUREMENTS,
     );
     await expect(
       controller.create(actor, { ...dto, patient_id: 'p1' }, 'key', {

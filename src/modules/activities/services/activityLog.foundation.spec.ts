@@ -1,5 +1,7 @@
+import { AuditService } from '../../audit/services/audit.service';
+import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
 import { BadRequestException } from '@nestjs/common';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, Repository, EntityManager } from 'typeorm';
 import { ActivityLog } from '../../../entities/activity/activity-log.entity';
 import { ActivityPlan } from '../../../entities/activity/activity-plan.entity';
 import { Patient } from '../../../entities/user-profiles/patient.entity';
@@ -22,6 +24,12 @@ describe('ActivityLogService consistency', () => {
       {} as DataSource,
       {} as ActivityAggregationService,
       new ActivitySubjectService(),
+      {
+        lockCurrentCaregiverAccess: jest.fn().mockResolvedValue('patient'),
+      } as unknown as PatientAccessService,
+      {
+        log: jest.fn().mockResolvedValue(undefined),
+      } as unknown as AuditService,
     );
     await expect(
       service.logActivity(actor, { patient_id: 'p1' } as Patient, {
@@ -48,13 +56,19 @@ describe('ActivityLogService consistency', () => {
       } as unknown as Repository<ActivityPlan>,
       {
         transaction: async (
-          work: (manager: typeof manager) => Promise<unknown>,
-        ) => work(manager),
+          work: (manager: EntityManager) => Promise<unknown>,
+        ) => work(manager as unknown as EntityManager),
       } as unknown as DataSource,
       {
         aggregate: jest.fn().mockResolvedValue(null),
       } as unknown as ActivityAggregationService,
       new ActivitySubjectService(),
+      {
+        lockCurrentCaregiverAccess: jest.fn().mockResolvedValue('patient'),
+      } as unknown as PatientAccessService,
+      {
+        log: jest.fn().mockResolvedValue(undefined),
+      } as unknown as AuditService,
     );
     await service.logActivity(
       actor,

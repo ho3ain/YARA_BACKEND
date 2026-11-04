@@ -10,7 +10,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
+import { ApiTags, ApiBearerAuth, ApiHeader } from '@nestjs/swagger';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
@@ -34,11 +34,17 @@ export class MeasurementRecordController {
   ) {}
 
   @ApiBearerAuth('bearer')
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: false,
+    description:
+      'Optional stable key for one save attempt. Same actor and payload replay the original record; a different payload conflicts. Current authorization is rechecked.',
+  })
   @Post()
   async create(
     @AuthUser() actor: AuthenticatedUser,
     @Body() dto: CreateMeasurementRecordDto,
-    @Headers('idempotency-key') idempotencyKey?: string,
+    @Headers('Idempotency-Key') idempotencyKey?: string,
     @Query() query: PatientContextQueryDto = {},
   ) {
     if (
@@ -66,7 +72,7 @@ export class MeasurementRecordController {
       query.patient_id,
       CaregiverPermission.VIEW_MEASUREMENTS,
     );
-    return this.service.list(patient.patient_id);
+    return this.service.list(patient.patient_id, actor.user_id);
   }
 
   @Get(':id')
@@ -80,6 +86,6 @@ export class MeasurementRecordController {
       query.patient_id,
       CaregiverPermission.VIEW_MEASUREMENTS,
     );
-    return this.service.getForPatient(patient.patient_id, id);
+    return this.service.getForPatient(patient.patient_id, id, actor.user_id);
   }
 }

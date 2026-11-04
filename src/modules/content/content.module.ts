@@ -1,9 +1,10 @@
 import { Module } from '@nestjs/common';
+import { SecurityModule } from '../security/security.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { User } from '../../entities/auth/user.entity';
 import { Patient } from '../../entities/user-profiles/patient.entity';
-import { PatientCaregiver } from '../../entities/user-profiles/patient-caregiver.entity';
+import { Connection } from '../connection/entities/connection.entity';
 import { MedicalCondition } from '../../entities/medication/medical-condition.entity';
 import { Medication } from '../../entities/medication/medication.entity';
 import { MedicationAdherence } from '../../entities/medication/medication-adherence.entity';
@@ -17,7 +18,10 @@ import { RefillRequest } from '../../entities/medication/refill-request.entity';
 import { MeasurementDefinition } from '../../entities/measurement/measurement-definition.entity';
 import { AuditModule } from '../audit/audit.module';
 import { UserProfileModule } from '../userProfile/userProfile.module';
-import { ContentArticle, ContentArticleSource } from './entities/content-article.entity';
+import {
+  ContentArticle,
+  ContentArticleSource,
+} from './entities/content-article.entity';
 import {
   ContentArticleCondition,
   ContentArticleHealthGoal,
@@ -27,7 +31,10 @@ import {
   ContentArticleTopic,
   ContentArticleTreatmentStage,
 } from './entities/content-article-link.entity';
-import { ContentAction, ContentActionSlot } from './entities/content-action.entity';
+import {
+  ContentAction,
+  ContentActionSlot,
+} from './entities/content-action.entity';
 import { ContentAudienceRule } from './entities/content-audience-rule.entity';
 import { ContentCampaign } from './entities/content-campaign.entity';
 import { ContentSegment } from './entities/content-segment.entity';
@@ -40,7 +47,10 @@ import {
 } from './entities/content-journey.entity';
 import { ContentProduct } from './entities/content-product.entity';
 import { ContentInteraction } from './entities/content-interaction.entity';
-import { ContentUserPreference, ContentUserSettings } from './entities/content-preference.entity';
+import {
+  ContentUserPreference,
+  ContentUserSettings,
+} from './entities/content-preference.entity';
 import { ContentRankingConfig } from './entities/content-ranking-config.entity';
 import {
   ContentHealthGoal,
@@ -93,6 +103,7 @@ import { ContentTaxonomyService } from './services/content-taxonomy.service';
  */
 @Module({
   imports: [
+    SecurityModule,
     TypeOrmModule.forFeature([
       ContentTopic,
       ContentTag,
@@ -125,7 +136,7 @@ import { ContentTaxonomyService } from './services/content-taxonomy.service';
       // Read-only reuse: the reader's own rows, for eligibility and estimates.
       User,
       Patient,
-      PatientCaregiver,
+      Connection,
       Medication,
       MedicalCondition,
       Symptom,

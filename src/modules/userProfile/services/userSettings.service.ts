@@ -1,14 +1,26 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { UserProfileNotificationPreferences } from '../../../entities/user-profiles/notification-preferences.entity';
+import { NotificationPreferences } from '../../../entities/notification/notification-preferences.entity';
 import { UpdateNotificationPreferencesDto } from '../../notification/dto/update-notification-preferences.dto';
 
+/**
+ * Notification preferences for the profile surfaces
+ * (`GET/PATCH /{patient,caregiver,pharmacist}/profile/notifications`).
+ *
+ * NOT-001/NOT-002: the canonical model is `notification.notification_preferences`
+ * (channel flags). This service used to inject the deprecated
+ * `user_profiles.notification_preferences` entity; that table is not part of the
+ * migrated schema, so the endpoint answered 500 for every caller
+ * (`relation "user_profiles.notification_preferences" does not exist`). The
+ * legacy entity is still used by `NotificationPreferenceReconciliationService`
+ * for the one-way reconciliation bridge, and must not be injected anywhere else.
+ */
 @Injectable()
 export class UserPreferencesService {
   constructor(
-    @InjectRepository(UserProfileNotificationPreferences)
-    private readonly notificationPrefRepo: Repository<UserProfileNotificationPreferences>,
+    @InjectRepository(NotificationPreferences)
+    private readonly notificationPrefRepo: Repository<NotificationPreferences>,
   ) {}
 
   async getNotificationPreferences(user_id: string) {

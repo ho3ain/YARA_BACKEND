@@ -80,7 +80,7 @@ describe('OpenAPI spec integrity (OPS-003)', () => {
       ['/progress/aggregate', 'get', []],
       ['/progress/months', 'get', []],
       ['/progress/view-config', 'put', []],
-      ['/progress/view-config/sections/{section_id}', 'put', ['section_id']],
+      ['/progress/view-config/sections/{sectionId}', 'put', ['sectionId']],
       ['/progress/export/pdf', 'post', []],
       ['/progress/share-codes', 'get', []],
       ['/progress/share-codes', 'post', []],

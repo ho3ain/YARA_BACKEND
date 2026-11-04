@@ -21,10 +21,10 @@ describe('MeasurementCatalogService.search', () => {
       getMany: jest.Mock<Promise<MeasurementDefinition[]>, []>;
     }
     const queryBuilder: FakeQueryBuilder = {
-      where: jest.fn(() => queryBuilder),
-      andWhere: jest.fn(() => queryBuilder),
-      orderBy: jest.fn(() => queryBuilder),
-      take: jest.fn(() => queryBuilder),
+      where: jest.fn((_sql: string, _params: { isActive: boolean }) => queryBuilder),
+      andWhere: jest.fn((_sql: string, _params: { term: string }) => queryBuilder),
+      orderBy: jest.fn((_column: string, _order: string) => queryBuilder),
+      take: jest.fn((_limit: number) => queryBuilder),
       getMany: jest.fn(() => Promise.resolve(expected)),
     };
     const createQueryBuilder = jest.fn(() => queryBuilder);

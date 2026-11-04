@@ -97,15 +97,26 @@ describe('Routine HTTP route precedence', () => {
   });
 
   it('still routes an ID segment to routine lookup', async () => {
+    // The route param is a UUID: a non-UUID segment used to reach Postgres and
+    // fail with a cast error (500). The precedence contract is about which
+    // handler runs, so the id is a real UUID and the rejection case is asserted
+    // separately below.
+    const routineId = '3f1f0f9e-1f2a-4c1e-9a3e-2a5d6c7b8a90';
+    const response = await request(app.getHttpServer() as Server).get(
+      `/routines/${routineId}`,
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ routine_id: routineId });
+    expect(getRoutineService.execute).toHaveBeenCalledWith(ACTOR, routineId);
+  });
+
+  it('rejects a non-UUID id with 400 instead of letting it reach the database', async () => {
     const response = await request(app.getHttpServer() as Server).get(
       '/routines/routine-123',
     );
 
-    expect(response.status).toBe(200);
-    expect(response.body).toEqual({ routine_id: 'routine-123' });
-    expect(getRoutineService.execute).toHaveBeenCalledWith(
-      ACTOR,
-      'routine-123',
-    );
+    expect(response.status).toBe(400);
+    expect(getRoutineService.execute).not.toHaveBeenCalled();
   });
 });

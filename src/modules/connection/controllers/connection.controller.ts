@@ -14,6 +14,11 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { ApiBearerAuth } from '@nestjs/swagger';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Patient } from '../../../entities/user-profiles/patient.entity';
+import { Connection } from '../entities/connection.entity';
+import { ConnectionType } from '../enums/connection-type.enum';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
@@ -28,7 +33,21 @@ import { UpdateConnectionPermissionsDto } from '../dto/update-connection-permiss
 @Controller('connections')
 @UseGuards(JwtAccessGuard)
 export class ConnectionController {
-  constructor(private readonly connectionService: ConnectionService) {}
+  constructor(
+    private readonly connectionService: ConnectionService,
+    @InjectRepository(Patient) private readonly patients: Repository<Patient>,
+    @InjectRepository(Connection) private readonly connections: Repository<Connection>,
+  ) {}
+
+  private async actorIdentity(user: AuthenticatedUser, connectionId?: string) {
+    const patient = await this.patients.findOne({ where: { user_id: user.user_id } });
+    const connection = connectionId
+      ? await this.connections.findOne({ where: { id: connectionId } }) : null;
+    const personId = patient
+      ? (connection?.connection_type === ConnectionType.PHARMACY ? user.user_id : patient.patient_id)
+      : null;
+    return { accountId: user.user_id, personId, pharmacyPersonId: patient ? user.user_id : null };
+  }
 
   /**
    * List connections visible to the actor.
@@ -41,7 +60,7 @@ export class ConnectionController {
     @AuthUser() user: AuthenticatedUser,
   ) {
     const result = await this.connectionService.list(
-      { accountId: user.user_id, personId: user.user_id }, // V1 simplified
+      await this.actorIdentity(user),
       {
         type: query.type,
         status: query.status,
@@ -66,10 +85,7 @@ export class ConnectionController {
     @Param('id', ParseUUIDPipe) id: string,
     @AuthUser() user: AuthenticatedUser,
   ) {
-    return this.connectionService.getById(id, {
-      accountId: user.user_id,
-      personId: user.user_id,
-    });
+    return this.connectionService.getById(id, await this.actorIdentity(user, id));
   }
 
   /**
@@ -87,7 +103,7 @@ export class ConnectionController {
     return this.connectionService.updatePermissions(
       id,
       user.user_id,
-      user.user_id, // V1 simplified
+      (await this.actorIdentity(user, id)).personId,
       dto.permissions,
     );
   }
@@ -101,7 +117,7 @@ export class ConnectionController {
     @Param('id', ParseUUIDPipe) id: string,
     @AuthUser() user: AuthenticatedUser,
   ) {
-    await this.connectionService.revoke(id, user.user_id, user.user_id);
+    await this.connectionService.revoke(id, user.user_id, (await this.actorIdentity(user, id)).personId);
     return { message: 'Connection revoked' };
   }
 }

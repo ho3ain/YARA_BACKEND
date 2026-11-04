@@ -3,6 +3,13 @@ export enum CaregiverPermission {
   VIEW_PROFILE = 'view_profile',
   EDIT_PROFILE = 'edit_profile',
 
+  // V1 compatibility. These are explicit historical grants, not defaults.
+  EDIT_MEDICATIONS = 'edit_medications',
+  EDIT_MEASUREMENTS = 'edit_measurements',
+  EDIT_ACTIVITIES = 'edit_activities',
+  EDIT_SYMPTOMS = 'edit_symptoms',
+  EDIT_ROUTINES = 'edit_routines',
+
   // Medication — separate View / Log / Manage tiers
   VIEW_MEDICATIONS = 'view_medications',
   LOG_MEDICATIONS = 'log_medications',
@@ -54,6 +61,11 @@ export const PERMISSION_TIERS: Record<
 > = {
   view_profile: 'profile',
   edit_profile: 'profile',
+  edit_medications: 'manage',
+  edit_measurements: 'manage',
+  edit_activities: 'manage',
+  edit_symptoms: 'manage',
+  edit_routines: 'manage',
 
   view_medications: 'view',
   log_medications: 'log',
@@ -98,6 +110,7 @@ export const DEFAULT_OFF_PERMISSIONS: CaregiverPermission[] = [
   CaregiverPermission.LOG_MOOD,
   CaregiverPermission.VIEW_SYMPTOMS,
   CaregiverPermission.LOG_SYMPTOMS,
+  CaregiverPermission.EDIT_SYMPTOMS,
   CaregiverPermission.VIEW_REPORTS,
   CaregiverPermission.VIEW_ADHERENCE,
   CaregiverPermission.RECEIVE_REMINDERS,
@@ -110,16 +123,17 @@ export const DEFAULT_OFF_PERMISSIONS: CaregiverPermission[] = [
  * Used for authorization fallback when a caller requests VIEW but the
  * relationship only grants MANAGE (which is a superset).
  */
-export const PERMISSION_IMPLIES_VIEW: Record<
+export const PERMISSION_IMPLIES_VIEW: Partial<Record<
   CaregiverPermission,
   CaregiverPermission[]
-> = {
+>> = {
   [CaregiverPermission.LOG_MEDICATIONS]: [
     CaregiverPermission.VIEW_MEDICATIONS,
   ],
   [CaregiverPermission.MANAGE_MEDICATION_PLAN]: [
     CaregiverPermission.VIEW_MEDICATIONS,
     CaregiverPermission.LOG_MEDICATIONS,
+    CaregiverPermission.EDIT_MEDICATIONS,
   ],
   [CaregiverPermission.LOG_MEASUREMENTS]: [
     CaregiverPermission.VIEW_MEASUREMENTS,
@@ -127,20 +141,50 @@ export const PERMISSION_IMPLIES_VIEW: Record<
   [CaregiverPermission.MANAGE_MEASUREMENT_PLAN]: [
     CaregiverPermission.VIEW_MEASUREMENTS,
     CaregiverPermission.LOG_MEASUREMENTS,
+    CaregiverPermission.EDIT_MEASUREMENTS,
   ],
   [CaregiverPermission.LOG_ACTIVITIES]: [CaregiverPermission.VIEW_ACTIVITIES],
   [CaregiverPermission.MANAGE_ACTIVITY_PLAN]: [
     CaregiverPermission.VIEW_ACTIVITIES,
     CaregiverPermission.LOG_ACTIVITIES,
+    CaregiverPermission.EDIT_ACTIVITIES,
   ],
   [CaregiverPermission.LOG_MOOD]: [CaregiverPermission.VIEW_MOOD],
   [CaregiverPermission.LOG_SYMPTOMS]: [CaregiverPermission.VIEW_SYMPTOMS],
-  [CaregiverPermission.MANAGE_ROUTINES]: [CaregiverPermission.VIEW_ROUTINES],
+  [CaregiverPermission.MANAGE_ROUTINES]: [
+    CaregiverPermission.VIEW_ROUTINES,
+    CaregiverPermission.EDIT_ROUTINES,
+  ],
+  // Explicit V1 EDIT grants covered the existing management and log routes.
+  // They do not confer reports, notifications, profile, or another domain.
+  [CaregiverPermission.EDIT_MEDICATIONS]: [
+    CaregiverPermission.MANAGE_MEDICATION_PLAN,
+    CaregiverPermission.LOG_MEDICATIONS,
+    CaregiverPermission.VIEW_MEDICATIONS,
+  ],
+  [CaregiverPermission.EDIT_MEASUREMENTS]: [
+    CaregiverPermission.MANAGE_MEASUREMENT_PLAN,
+    CaregiverPermission.LOG_MEASUREMENTS,
+    CaregiverPermission.VIEW_MEASUREMENTS,
+  ],
+  [CaregiverPermission.EDIT_ACTIVITIES]: [
+    CaregiverPermission.MANAGE_ACTIVITY_PLAN,
+    CaregiverPermission.LOG_ACTIVITIES,
+    CaregiverPermission.VIEW_ACTIVITIES,
+  ],
+  [CaregiverPermission.EDIT_SYMPTOMS]: [
+    CaregiverPermission.LOG_SYMPTOMS,
+    CaregiverPermission.VIEW_SYMPTOMS,
+  ],
+  [CaregiverPermission.EDIT_ROUTINES]: [
+    CaregiverPermission.MANAGE_ROUTINES,
+    CaregiverPermission.VIEW_ROUTINES,
+  ],
 };
 
 /**
  * Legacy permission mapping for backward compatibility.
- * Maps old-style VIEW_*/EDIT_* permissions to the new granular model.
+ * Maps old-style VIEW and EDIT permissions to the new granular model.
  * Conservative: EDIT_* maps to the closest LOG/MANAGE equivalent without
  * granting more than before.
  */
@@ -150,18 +194,21 @@ export const LEGACY_PERMISSION_MAP: Record<string, CaregiverPermission[]> = {
 
   view_medications: [CaregiverPermission.VIEW_MEDICATIONS],
   edit_medications: [
+    CaregiverPermission.MANAGE_MEDICATION_PLAN,
     CaregiverPermission.LOG_MEDICATIONS,
     CaregiverPermission.VIEW_MEDICATIONS,
   ],
 
   view_measurements: [CaregiverPermission.VIEW_MEASUREMENTS],
   edit_measurements: [
+    CaregiverPermission.MANAGE_MEASUREMENT_PLAN,
     CaregiverPermission.LOG_MEASUREMENTS,
     CaregiverPermission.VIEW_MEASUREMENTS,
   ],
 
   view_activities: [CaregiverPermission.VIEW_ACTIVITIES],
   edit_activities: [
+    CaregiverPermission.MANAGE_ACTIVITY_PLAN,
     CaregiverPermission.LOG_ACTIVITIES,
     CaregiverPermission.VIEW_ACTIVITIES,
   ],
@@ -237,4 +284,15 @@ export function impliedViewPermissions(
   permission: CaregiverPermission,
 ): CaregiverPermission[] {
   return PERMISSION_IMPLIES_VIEW[permission] ?? [];
+}
+
+/** Evaluate only explicitly granted values and documented same-domain implications. */
+export function hasCaregiverPermission(
+  values: readonly unknown[] | null | undefined,
+  required: CaregiverPermission,
+): boolean {
+  return (values ?? []).some((value) => {
+    const held = normalizeCaregiverPermission(value);
+    return held === required || (!!held && impliedViewPermissions(held).includes(required));
+  });
 }

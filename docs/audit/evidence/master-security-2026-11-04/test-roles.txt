@@ -1,0 +1,2 @@
+yara_runtime|f|f|f|f
+yara_test|t|t|t|t

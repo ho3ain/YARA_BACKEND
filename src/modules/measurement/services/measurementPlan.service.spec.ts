@@ -1,4 +1,6 @@
-import { Repository } from 'typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
+import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
+import { AuditService } from '../../audit/services/audit.service';
 import { MeasurementDefinition } from '../../../entities/measurement/measurement-definition.entity';
 import { MeasurementPlan } from '../../../entities/measurement/measurement-plan.entity';
 import { Patient } from '../../../entities/user-profiles/patient.entity';
@@ -12,12 +14,30 @@ import { MeasurementUnitConversionService } from './measurementUnitConversion.se
 
 const patient = { patient_id: 'p1', timezone: 'Asia/Tehran' } as Patient;
 
+// Unit-only collaborators; transactional atomicity and locking are verified
+// separately against a real PostgreSQL database in the HTTP E2E suite.
+function transactionalDependencies(
+  planRepo: unknown,
+): [DataSource, PatientAccessService, AuditService] {
+  const manager = { getRepository: () => planRepo } as unknown as EntityManager;
+  const dataSource = {
+    transaction: <T>(work: (m: EntityManager) => Promise<T>) => work(manager),
+  } as unknown as DataSource;
+  const access = {
+    lockCurrentCaregiverAccess: jest.fn().mockResolvedValue('caregiver'),
+  } as unknown as PatientAccessService;
+  const audit = {
+    log: jest.fn().mockResolvedValue(undefined),
+  } as unknown as AuditService;
+  return [dataSource, access, audit];
+}
+
 describe('MeasurementPlanService canonical ownership', () => {
   it('persists Patient subject and Actor separately and reuses Reminder contract', async () => {
     const planRepo = {
       create: jest.fn((value: MeasurementPlan) => value),
       save: jest.fn((value: MeasurementPlan) =>
-        Promise.resolve({ id: 'plan1', ...value }),
+        Promise.resolve({ ...value, id: 'plan1' }),
       ),
     };
     const reminder = { createReminder: jest.fn().mockResolvedValue({}) };
@@ -40,6 +60,7 @@ describe('MeasurementPlanService canonical ownership', () => {
         validateLegacyRecipient: jest.fn(),
       } as unknown as MeasurementSubjectService,
       reminder as unknown as ReminderCoreService,
+      ...transactionalDependencies(planRepo),
     );
 
     const result = await service.create('u1', patient, {
@@ -66,6 +87,7 @@ describe('MeasurementPlanService canonical ownership', () => {
           start_at: '2026-09-10T00:00:00',
         }),
       }),
+      expect.anything(),
     );
   });
 
@@ -94,6 +116,7 @@ describe('MeasurementPlanService canonical ownership', () => {
         validateLegacyRecipient: jest.fn(),
       } as unknown as MeasurementSubjectService,
       reminder as unknown as ReminderCoreService,
+      ...transactionalDependencies(planRepo),
     );
 
     await expect(
@@ -112,7 +135,7 @@ describe('MeasurementPlanService canonical ownership', () => {
     const planRepo = {
       create: jest.fn((v: MeasurementPlan) => v),
       save: jest.fn((v: MeasurementPlan) =>
-        Promise.resolve({ id: 'p1', ...v }),
+        Promise.resolve({ ...v, id: 'p1' }),
       ),
     };
     const reminder = { createReminder: jest.fn().mockResolvedValue({}) };
@@ -133,6 +156,7 @@ describe('MeasurementPlanService canonical ownership', () => {
         validateLegacyRecipient: jest.fn(),
       } as unknown as MeasurementSubjectService,
       reminder as unknown as ReminderCoreService,
+      ...transactionalDependencies(planRepo),
     );
     const saved = await service.create('u1', patient, {
       measurement_definition_id: 'd1',
@@ -179,6 +203,7 @@ describe('MeasurementPlanService canonical ownership', () => {
         validateLegacyRecipient: jest.fn(),
       } as unknown as MeasurementSubjectService,
       reminder as unknown as ReminderCoreService,
+      ...transactionalDependencies(planRepo),
     );
     for (const input of [
       {
@@ -211,20 +236,18 @@ describe('MeasurementPlanService canonical ownership', () => {
     const planRepo = {
       create: jest.fn((v: MeasurementPlan) => v),
       save: jest.fn((v: MeasurementPlan) =>
-        Promise.resolve({ id: 'p1', ...v }),
+        Promise.resolve({ ...v, id: 'p1' }),
       ),
     };
     const reminder = { createReminder: jest.fn() };
     const service = new MeasurementPlanService(
       planRepo as unknown as Repository<MeasurementPlan>,
       {
-        findOne: jest
-          .fn()
-          .mockResolvedValue({
-            id: 'd1',
-            is_active: true,
-            supports_reminder: false,
-          }),
+        findOne: jest.fn().mockResolvedValue({
+          id: 'd1',
+          is_active: true,
+          supports_reminder: false,
+        }),
       } as unknown as Repository<MeasurementDefinition>,
       new MeasurementValidationService(),
       {
@@ -234,6 +257,7 @@ describe('MeasurementPlanService canonical ownership', () => {
         validateLegacyRecipient: jest.fn(),
       } as unknown as MeasurementSubjectService,
       reminder as unknown as ReminderCoreService,
+      ...transactionalDependencies(planRepo),
     );
     const plan = await service.create('u1', patient, {
       measurement_definition_id: 'd1',
@@ -248,20 +272,18 @@ describe('MeasurementPlanService canonical ownership', () => {
     const planRepo = {
       create: jest.fn((v: MeasurementPlan) => v),
       save: jest.fn((v: MeasurementPlan) =>
-        Promise.resolve({ id: 'p1', ...v }),
+        Promise.resolve({ ...v, id: 'p1' }),
       ),
     };
     const reminder = { createReminder: jest.fn().mockResolvedValue({}) };
     const service = new MeasurementPlanService(
       planRepo as unknown as Repository<MeasurementPlan>,
       {
-        findOne: jest
-          .fn()
-          .mockResolvedValue({
-            id: 'd1',
-            is_active: true,
-            supports_reminder: true,
-          }),
+        findOne: jest.fn().mockResolvedValue({
+          id: 'd1',
+          is_active: true,
+          supports_reminder: true,
+        }),
       } as unknown as Repository<MeasurementDefinition>,
       new MeasurementValidationService(),
       {
@@ -271,6 +293,7 @@ describe('MeasurementPlanService canonical ownership', () => {
         validateLegacyRecipient: jest.fn(),
       } as unknown as MeasurementSubjectService,
       reminder as unknown as ReminderCoreService,
+      ...transactionalDependencies(planRepo),
     );
     await service.create('u1', patient, {
       measurement_definition_id: 'd1',

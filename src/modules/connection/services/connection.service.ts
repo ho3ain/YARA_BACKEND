@@ -12,6 +12,8 @@ import { ConnectionRequestService } from './connectionRequest.service';
 import { ConnectionAuditService } from './connectionAudit.service';
 import { PharmacyConnectionQueryService } from './pharmacyConnectionQuery.service';
 import { derivePatientRef } from '../utils/patient-ref.util';
+import { assertConnectionPermissions } from '../connection-permissions.policy';
+import { RelationshipConsent } from '../../consents/entities/relationship-consent.entity';
 
 export interface CreateConnectionInput {
   requestId: string;
@@ -49,8 +51,21 @@ export class ConnectionService {
         await this.requestService.acceptInTransaction(
           input.requestId,
           input.acceptorAccountId,
+          manager,
         );
 
+      const expectedAcceptor = {
+        [ConnectionType.CAREGIVER]: 'caregiver',
+        [ConnectionType.DOCTOR]: 'doctor',
+        [ConnectionType.PHARMACY]: 'pharmacist',
+      }[accepted.connection_type];
+      if (!expectedAcceptor || expectedAcceptor !== input.acceptorPersonType ||
+          (accepted.connection_type === ConnectionType.PHARMACY && !input.pharmacyId)) {
+        throw new ForbiddenException('Connection type and acceptor do not match');
+      }
+      assertConnectionPermissions(accepted.connection_type, accepted.requested_permissions);
+      // Permissions are copied from the locked request, never trusted from an
+      // external actor or an earlier unlocked read.
       // 2. Duplicate connection check
       const existing = await manager.findOne(Connection, {
         where: {
@@ -79,7 +94,7 @@ export class ConnectionService {
           accepted.connection_type === ConnectionType.PHARMACY
             ? (input.pharmacyId ?? null)
             : null,
-        permissions: input.permissions,
+        permissions: accepted.requested_permissions,
         status: ConnectionStatus.ACTIVE,
         revoked_at: null,
       });
@@ -97,6 +112,7 @@ export class ConnectionService {
             permissions_count: saved.permissions.length,
           },
         },
+        manager,
       );
 
       return saved;
@@ -110,7 +126,7 @@ export class ConnectionService {
    * Filters: type, status, pagination.
    */
   async list(
-    actor: { accountId: string; personId: string },
+    actor: { accountId: string; personId: string | null; pharmacyPersonId?: string | null },
     options: {
       type?: ConnectionType;
       status?: ConnectionStatus;
@@ -125,8 +141,15 @@ export class ConnectionService {
       .createQueryBuilder('c')
       .where(
         new Brackets((qb) => {
-          qb.where('c.target_person_id = :pid', { pid: actor.personId })
-            .orWhere('c.acceptor_account_id = :aid', { aid: actor.accountId });
+          qb.where('c.acceptor_account_id = :aid', { aid: actor.accountId });
+          if (actor.personId) qb.orWhere(
+            '(c.target_person_id = :pid AND c.connection_type != :pharmacyType)',
+            { pid: actor.personId, pharmacyType: ConnectionType.PHARMACY },
+          );
+          if (actor.pharmacyPersonId) qb.orWhere(
+            '(c.target_person_id = :pharmacyPid AND c.connection_type = :pharmacyType)',
+            { pharmacyPid: actor.pharmacyPersonId, pharmacyType: ConnectionType.PHARMACY },
+          );
         }),
       );
 
@@ -150,7 +173,7 @@ export class ConnectionService {
     return { items, total, page, limit };
   }
 
-  async getById(id: string, actor: { accountId: string; personId: string }): Promise<Connection> {
+  async getById(id: string, actor: { accountId: string; personId: string | null }): Promise<Connection> {
     const connection = await this.connectionRepo.findOne({ where: { id } });
     if (!connection) {
       throw new NotFoundException('Connection not found');
@@ -167,64 +190,63 @@ export class ConnectionService {
   async updatePermissions(
     id: string,
     actorAccountId: string,
-    actorPersonId: string,
+    actorPersonId: string | null,
     permissions: string[],
   ): Promise<Connection> {
-    const connection = await this.getById(id, {
-      accountId: actorAccountId,
-      personId: actorPersonId,
+    return this.dataSource.transaction(async (manager) => {
+      const connection = await manager.getRepository(Connection).findOne({
+        where: { id }, lock: { mode: 'pessimistic_write' },
+      });
+      if (!connection) throw new NotFoundException('Connection not found');
+      if (!actorPersonId || connection.target_person_id !== actorPersonId) {
+        throw new ForbiddenException('Only the data owner can update connection permissions');
+      }
+      if (!connection.isActive()) throw new ForbiddenException('Connection is not active');
+      assertConnectionPermissions(connection.connection_type, permissions);
+      const oldPermissions = [...(connection.permissions ?? [])];
+      connection.permissions = [...new Set(permissions)];
+      const saved = await manager.getRepository(Connection).save(connection);
+      await this.auditService.record('CONNECTION_PERMISSIONS_UPDATED', actorAccountId, {
+        connectionId: id, metadata: { old_permissions: oldPermissions, new_permissions: saved.permissions },
+      }, manager);
+      return saved;
     });
-    // Only the target (e.g. Patient) can update permissions
-    if (connection.target_person_id !== actorPersonId) {
-      throw new ForbiddenException(
-        'Only the data owner can update connection permissions',
-      );
-    }
-    if (connection.status !== ConnectionStatus.ACTIVE) {
-      throw new ForbiddenException('Cannot update a revoked connection');
-    }
-    await this.connectionRepo.update({ id }, { permissions });
-    await this.auditService.record(
-      'CONNECTION_PERMISSIONS_UPDATED',
-      actorAccountId,
-      {
-        connectionId: id,
-        metadata: { permissions_count: permissions.length },
-      },
-    );
-    return { ...connection, permissions };
   }
 
   async revoke(
     id: string,
     actorAccountId: string,
-    actorPersonId: string,
+    actorPersonId: string | null,
   ): Promise<void> {
-    const connection = await this.getById(id, {
-      accountId: actorAccountId,
-      personId: actorPersonId,
+    await this.dataSource.transaction(async (manager) => {
+      const connection = await manager.getRepository(Connection).findOne({
+        where: { id }, lock: { mode: 'pessimistic_write' },
+      });
+      if (!connection) throw new NotFoundException('Connection not found');
+      if (!actorPersonId || connection.target_person_id !== actorPersonId) {
+        throw new ForbiddenException('Only the data owner can revoke the connection');
+      }
+      if (connection.status !== ConnectionStatus.ACTIVE || connection.revoked_at) {
+        throw new ForbiddenException('Connection is already revoked');
+      }
+      connection.status = ConnectionStatus.REVOKED;
+      connection.revoked_at = new Date();
+      await manager.getRepository(Connection).save(connection);
+      if (connection.connection_type === ConnectionType.CAREGIVER) {
+        const consents = manager.getRepository(RelationshipConsent);
+        const current = await consents.findOne({ where: { relationship_id: id, status: 'granted' },
+          lock: { mode: 'pessimistic_write' } });
+        if (current) {
+          current.status = 'withdrawn'; current.revoked_at = new Date(); current.revoked_by = actorAccountId;
+          await consents.save(current);
+          await this.auditService.record('RELATIONSHIP_CONSENT_WITHDRAWN', actorAccountId,
+            { connectionId: id, metadata: { consent_id: current.id, reason: 'relationship_revoked' } }, manager);
+        }
+      }
+      await this.auditService.record('CONNECTION_REVOKED', actorAccountId, {
+        connectionId: id, metadata: { reason: 'owner_revoked' },
+      }, manager);
     });
-    // Only the target (e.g. Patient) can revoke
-    if (connection.target_person_id !== actorPersonId) {
-      throw new ForbiddenException(
-        'Only the data owner can revoke the connection',
-      );
-    }
-    if (connection.status !== ConnectionStatus.ACTIVE) {
-      throw new ForbiddenException('Connection is already revoked');
-    }
-    await this.connectionRepo.update(
-      { id },
-      { status: ConnectionStatus.REVOKED, revoked_at: new Date() },
-    );
-    await this.auditService.record(
-      'CONNECTION_REVOKED',
-      actorAccountId,
-      {
-        connectionId: id,
-        metadata: { reason: 'owner_revoked' },
-      },
-    );
   }
 
   /**

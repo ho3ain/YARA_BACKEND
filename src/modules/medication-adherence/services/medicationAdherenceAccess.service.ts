@@ -5,6 +5,7 @@ import { PatientMedication } from '../../../entities/medication/patient-medicati
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { CaregiverPermission } from '../../userProfile/enums/caregiver-permission.enum';
 import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
+import { RlsContextService } from '../../security/services/rls-context.service';
 
 @Injectable()
 export class MedicationAdherenceAccessService {
@@ -12,16 +13,22 @@ export class MedicationAdherenceAccessService {
     @InjectRepository(PatientMedication)
     private readonly patientMedicationRepo: Repository<PatientMedication>,
     private readonly patientAccess: PatientAccessService,
+    private readonly rls: RlsContextService,
   ) {}
 
   async ensureReadAccess(
     actor: AuthenticatedUser,
     patientMedicationId: string,
   ) {
-    const patientMedication = await this.patientMedicationRepo.findOne({
-      where: { patient_medication_id: patientMedicationId },
-      select: ['patient_medication_id', 'patient_id'],
-    });
+    // `medication.patient_medications` is RLS-protected: resolve the row inside
+    // the caller's actor-bound transaction, otherwise the lookup would silently
+    // return "not found" for a legitimate reader.
+    const patientMedication = await this.rls.withActor((manager) =>
+      manager.getRepository(PatientMedication).findOne({
+        where: { patient_medication_id: patientMedicationId },
+        select: ['patient_medication_id', 'patient_id'],
+      }),
+    );
     if (!patientMedication) {
       throw new NotFoundException('Patient medication not found');
     }
@@ -29,7 +36,7 @@ export class MedicationAdherenceAccessService {
     await this.patientAccess.resolvePatientForActor(
       actor,
       patientMedication.patient_id,
-      CaregiverPermission.VIEW_MEDICATIONS,
+      CaregiverPermission.VIEW_ADHERENCE,
     );
     return patientMedication;
   }

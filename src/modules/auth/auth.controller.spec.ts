@@ -44,7 +44,9 @@ describe('AuthController GET /auth/me — permissions contract (OPS-023)', () =>
         preferred_language: 'fa',
       }),
     };
-    const permissions = { loadForUser: jest.fn().mockResolvedValue(['users.manage']) };
+    const permissions = {
+      loadForUser: jest.fn().mockResolvedValue(['users.manage']),
+    };
     const controller = new AuthController(
       service as unknown as AuthService,
       permissions as unknown as PermissionsService,
@@ -55,7 +57,12 @@ describe('AuthController GET /auth/me — permissions contract (OPS-023)', () =>
       user_id: 'u-3',
       role: 'super_admin',
     } as never);
-    expect(superAdmin.workspaces).toEqual(['admin', 'support', 'pharmacy', 'doctor']);
+    expect(superAdmin.workspaces).toEqual([
+      'admin',
+      'support',
+      'pharmacy',
+      'doctor',
+    ]);
 
     const pharmacist = await controller.me({
       sub: 'u-3',

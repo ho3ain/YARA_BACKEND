@@ -1,265 +1,48 @@
-# Yara Care Circle — Backend → APP Integration Contract
-**Date:** 2026-11-02  
-**Scope:** YARA_BACKEND → YARA_APP  
-**Status:** CONTRACT DEFINED  
-**Reference:** CARE-CIRCLE-BACKEND-IMPLEMENTATION-REPORT-2026-11.md
+# قرارداد موقت API برای Care Circle
 
----
+**تاریخ:** ۲۰۲۶-۱۱-۰۲
+**وضعیت: `BACKEND FOUNDATION INCOMPLETE`**
 
-## 1. Purpose
+این قرارداد فقط برای بررسی و هماهنگی آینده است؛ مجوز انتشار یا اتصال production نیست. APP/PANEL/WEBSITE در این مأموریت تغییر نکرده‌اند. همه مسیرهای زیر JWT معتبر می‌خواهند و actor از token گرفته می‌شود، نه از `user_id` ارسالی کلاینت.
 
-This document defines the stable API contract between YARA_BACKEND and YARA_APP for the Care Circle capability. The APP team should implement client-side changes to match this contract.
+## رضایت مرتبط با رابطه
 
-**No Breaking Changes to existing endpoints** — all changes are additive or permission-name changes documented below.
-
----
-
-## 2. Authentication & Actor/Subject Semantics
-
-### Authentication
-- All Care Circle endpoints require a valid JWT (`Authorization: Bearer <token>`)
-- `JwtAccessGuard` validates the token
-- `RolesGuard` enforces role-based access (`patient`, `caregiver`, `doctor`, `admin`, `pharmacist`)
-
-### Actor
-- Extracted from JWT: `actor.user_id`, `actor.role`
-- Client **cannot** spoof the actor — server extracts from validated token
-
-### Subject
-- Resolved via `PatientAccessService.resolvePatientIdForActor(actor, patientId?, permission)`
-- If `patientId` omitted → actor's self-patient
-- If `patientId` provided and different → actor must be a caregiver with active relationship + required permission
-
----
-
-## 3. Permission Changes (APP Impact)
-
-### Changed Permissions (Breaking for caregivers)
-
-| Endpoint | Method | Old Permission | New Permission | APP Action |
-|---|---|---|---|---|
-| `/medication/intake` | POST | `EDIT_MEDICATIONS` | `LOG_MEDICATIONS` | Ensure caregiver has `log_medications` |
-| `/medication/my/plans` | POST/PATCH/DELETE | `EDIT_MEDICATIONS` | `MANAGE_MEDICATION_PLAN` | Ensure caregiver has `manage_medication_plan` |
-| `/activities/logs` | POST | `EDIT_ACTIVITIES` | `LOG_ACTIVITIES` | Ensure caregiver has `log_activities` |
-| `/symptom-logs` | POST | `EDIT_SYMPTOMS` | `LOG_SYMPTOMS` | Ensure caregiver has `log_symptoms` |
-
-### Unchanged Permissions
-| Endpoint | Method | Permission |
+| روش | مسیر | نقش/رفتار |
 |---|---|---|
-| `/medication/intake-logs/:id` | GET | `VIEW_MEDICATIONS` |
-| `/medication/my/plans` | GET | `VIEW_MEDICATIONS` |
-| `/measurement/records` | GET/POST | `VIEW_MEASUREMENTS` / `LOG_MEASUREMENTS` |
-| `/symptom-logs` | GET | `VIEW_SYMPTOMS` |
+| GET | `/relationship-consents/:connectionId` | فقط subject صاحب حساب؛ state همان رابطه. |
+| PUT | `/relationship-consents/:connectionId` | فقط subject؛ body شامل `policy_version: "v1.1"` و `permissions` دقیقاً برابر مجموعه permission جاری Connection است؛ mismatch/version ناسازگار `409`. |
+| DELETE | `/relationship-consents/:connectionId` | فقط subject؛ withdraw همان رابطه، بدون لغو رضایت caregiver دیگر. |
 
-### New Permissions (Additive)
-`VIEW_REPORTS`, `VIEW_ADHERENCE`, `RECEIVE_REMINDERS`, `RECEIVE_FOLLOWUPS`, `RECEIVE_ALERTS`, `MANAGE_CARE_TASKS`, `VIEW_MOOD`, `LOG_MOOD`, `MANAGE_ROUTINES`
+بعد از ایجاد Connection، دسترسی caregiver تا grant صریح consent fail-closed است. پس از revoke و افزودن مجدد رابطه، باید ID جدید و رضایت جدید گرفته شود. Client نباید snapshot را جای permission جاری یا نشانه دسترسی دائمی بداند. Patient بدون account و guardian فعلاً پشتیبانی نمی‌شوند.
 
-These are **default-off** — APP must not assume they are granted. Patient must explicitly grant them.
+## گزارش و adherence
 
----
-
-## 4. New Endpoints: Care Tasks
-
-All under `/care-tasks` with `JwtAccessGuard` + `RolesGuard`:
-
-| Method | Path | Roles | Description |
-|---|---|---|---|
-| POST | `/care-tasks` | patient, caregiver, doctor, admin | Create task |
-| GET | `/care-tasks` | patient, caregiver, doctor, admin | List tasks (requires `patient_id` query for non-admin) |
-| GET | `/care-tasks/:id` | patient, caregiver, doctor, admin | Task detail |
-| PUT | `/care-tasks/:id` | patient, caregiver, doctor, admin | Update task |
-| POST | `/care-tasks/:id/assign` | patient, caregiver, doctor, admin | Reassign caregiver |
-| POST | `/care-tasks/:id/complete` | patient, caregiver, doctor, admin | Mark completed |
-| POST | `/care-tasks/:id/cancel` | patient, caregiver, doctor, admin | Cancel task |
-| POST | `/care-tasks/:id/confirm` | patient, caregiver, doctor, admin | Patient confirm/reject |
-
-### Create Task Request Body
-```json
-{
-  "patient_id": "uuid",
-  "title": "Measure blood pressure",
-  "task_type": "measurement",
-  "priority": "high",
-  "description": "Check systolic and diastolic",
-  "due_at": "2026-11-03T08:00:00Z",
-  "patient_confirmation_required": false,
-  "related_occurrence_id": "uuid",
-  "idempotencyKey": "optional-client-generated-key"
-}
-```
-
-### Create Task Response
-```json
-{
-  "id": "uuid",
-  "patient_id": "uuid",
-  "created_by_user_id": "uuid",
-  "assigned_to_user_id": "uuid",
-  "task_type": "measurement",
-  "status": "pending",
-  "priority": "high",
-  "title": "Measure blood pressure",
-  "description": "...",
-  "due_at": "2026-11-03T08:00:00Z",
-  "completed_at": null,
-  "completed_by_user_id": null,
-  "patient_confirmation_required": false,
-  "patient_confirmation_status": "none",
-  "created_at": "2026-11-02T10:00:00Z",
-  "updated_at": "2026-11-02T10:00:00Z"
-}
-```
-
----
-
-## 5. Medication Intake — Actor Attribution
-
-### Request (unchanged fields)
-```json
-POST /medication/intake
-{
-  "patient_medication_id": "uuid",
-  "medication_plan_id": "uuid",
-  "scheduled_time": "2026-11-02T08:00:00Z",
-  "taken_at": "2026-11-02T08:15:00Z",
-  "expected_at": "2026-11-02T08:00:00Z",
-  "status": "taken",
-  "dose_taken": 1,
-  "note": "With breakfast"
-}
-```
-
-### Response (additive field)
-```json
-{
-  "log_id": "uuid",
-  "patient_medication_id": "uuid",
-  "medication_plan_id": "uuid",
-  "recorded_by_user_id": "uuid",   // NEW: who recorded this
-  "taken_at": "...",
-  "expected_at": "...",
-  "scheduled_time": "...",
-  "status": "taken",
-  "dose_taken": 1,
-  "note": "...",
-  "created_at": "...",
-  "adherence_status": "..."
-}
-```
-
-**APP must not assume `recorded_by_user_id` is the patient.** It may be a caregiver. Display accordingly.
-
----
-
-## 6. Offline Sync — Revocation Handling
-
-When the APP replays offline-queued operations after coming back online, the backend re-validates every operation. If the relationship was revoked while offline, the operation is rejected.
-
-### Error Contract (sync rejection)
-
-```json
-{
-  "code": "FORBIDDEN",
-  "status": 403,
-  "message": "The caregiver relationship has been revoked.",
-  "correlation_id": "uuid",
-  "path": "/medication/intake",
-  "timestamp": "2026-11-02T10:00:00Z",
-  "details": {
-    "error_code": "RELATIONSHIP_REVOKED",
-    "retryable": false,
-    "revision_at": "2026-11-02T09:00:00Z"
-  }
-}
-```
-
-### Stable Error Codes
-
-| Code | Meaning | Retryable | APP Action |
-|---|---|---|---|
-| `RELATIONSHIP_REVOKED` | Caregiver access revoked | No | Show "Access revoked" UI, stop retrying |
-| `RELATIONSHIP_EXPIRED` | Relationship expired | No | Show "Relationship expired" UI |
-| `PERMISSION_REVOKED` | Specific permission removed | No | Show "Permission changed" UI |
-| `CONSENT_WITHDRAWN` | Patient withdrew consent | No | Show consent re-ask UI |
-| `SUBJECT_ACCESS_DENIED` | No relationship / no access | No | Show "No access" UI |
-| `REVISION_CONFLICT` | Relationship changed since last sync | Yes | Refresh relationship state, then retry |
-
-**APP must not retry non-retryable errors indefinitely.**
-
----
-
-## 7. Connection Object (Additive Fields)
-
-Existing `Connection` responses now include:
-
-```json
-{
-  "id": "uuid",
-  "requester_person_id": "uuid",
-  "acceptor_person_id": "uuid",
-  "target_person_id": "uuid",
-  "connection_type": "caregiver",
-  "permissions": ["view_medications", "log_medications"],
-  "status": "active",
-  "revoked_at": null,
-  "expires_at": null,                    // NEW
-  "relationship_type": "supporter",      // NEW
-  "created_at": "...",
-  "updated_at": "..."
-}
-```
-
----
-
-## 8. MedicationIntakeLog (Additive Field)
-
-Existing intake log responses now include:
-
-```json
-{
-  "log_id": "uuid",
-  ...
-  "recorded_by_user_id": "uuid | null",  // NEW
-  ...
-}
-```
-
-`null` means legacy record (actor unknown before this change).
-
----
-
-## 9. Non-Breaking Changes Summary
-
-| Change | Type | APP Impact |
+| روش | مسیر | مجوز caregiver |
 |---|---|---|
-| `recorded_by_user_id` on intake logs | Additive | Display actor info if present |
-| `expires_at` on connections | Additive | Show expiry if present |
-| `relationship_type` on connections | Additive | Display hint if present |
-| New `/care-tasks/*` endpoints | Additive | New feature — optional adoption |
-| Permission name changes (`EDIT_*` → `LOG_*` / `MANAGE_*`) | Breaking | APP must update permission checks |
-| Default-off for Mood/Symptoms/Reports/Alerts | Behavioral | APP must not assume these are granted |
+| GET | `/care-reports/:patientId/intakes` | `view_reports` |
+| GET | `/care-reports/:patientId/adherence` | `view_adherence` |
 
----
+`patientId` شناسه patient profile است، نه account یا caregiver. Queryهای مجاز: `from`, `to` به فرمت تاریخ معتبر، `patient_medication_id` UUID و `limit` بین ۱ تا ۱۰۰. پارامتر ناشناخته رد می‌شود؛ `limit` در endpoint intake اعمال می‌شود و aggregate adherence از آن برای محدودکردن count استفاده نمی‌کند. نتیجه همیشه subject-scoped است. گزارش intake شامل `attribution.source`, `recordedByUserId`, `recordedAt`, `eventTime`, `syncedAt` است؛ `unknown` به معنی داده قدیمی نامشخص است، نه حدس patient یا caregiver. `device`/`imported` هنوز مسیر ingest اثبات‌شده ندارند و sync timestamp فعلی ممکن است `null` باشد.
 
-## 10. Integration Checklist for APP Team
+## ثبت و replay عملیات منتخب
 
-- [ ] Update permission checks: `edit_medications` → `log_medications` for intake logging
-- [ ] Update permission checks: `edit_medications` → `manage_medication_plan` for plan CRUD
-- [ ] Update permission checks: `edit_activities` → `log_activities`
-- [ ] Update permission checks: `edit_symptoms` → `log_symptoms`
-- [ ] Handle `recorded_by_user_id` in medication intake UI (distinguish self vs caregiver)
-- [ ] Handle sync errors: `RELATIONSHIP_REVOKED`, `RELATIONSHIP_EXPIRED`, `PERMISSION_REVOKED`, `REVISION_CONFLICT`
-- [ ] Do not retry non-retryable sync errors
-- [ ] Implement Care Task UI (optional — new endpoints available)
-- [ ] Handle default-off: Mood, Symptoms, Reports, Adherence, Alerts not visible until explicitly granted
-- [ ] Test offline → revoke → sync flow end-to-end
+| روش | مسیر | مجوز | کلید |
+|---|---|---|---|
+| POST | `/medication/my/intake?patient_id=...` | `log_medications` | header اختیاری `Idempotency-Key` |
+| POST | `/measurement/records` | `log_measurements` | header اختیاری `Idempotency-Key` |
+| POST | `/activities/logs` | `log_activities` | header اختیاری `Idempotency-Key` |
+| POST | `/symptom-logs` | `log_symptoms` و، در صورت داشتن mood، `log_mood` | header اختیاری `Idempotency-Key` |
+| POST | `/care-tasks` | `manage_care_tasks` برای caregiver | header یا `idempotencyKey` body؛ اگر هر دو داده شوند باید برابر باشند. |
 
----
+کلید فقط برای یک actor، subject و payload ثابت استفاده شود. تکرار با payload متفاوت `409` است؛ پیش از replay، دسترسی جاری دوباره بررسی می‌شود. کلید به‌تنهایی تضمین retry-safe بودن بقیه endpointها را نمی‌دهد. `adherence_status` در پاسخ intake فقط به بیمار یا caregiver دارای `view_adherence` نشان داده می‌شود؛ در غیر این صورت `null` است. تغییر دارو/plan، inventory، refill و mutationهای دیگر CareTask هنوز قرارداد idempotency و race سراسری ندارند.
 
-## 11. Support
+در envelope مسیرهای تست‌شده، خطاهای `RELATIONSHIP_REVOKED`, `RELATIONSHIP_EXPIRED`, `CONSENT_WITHDRAWN`, `PERMISSION_REVOKED`, `SUBJECT_ACCESS_DENIED` در `code` و `details.retryable: false` ارائه می‌شوند. Client نباید بدون تصمیم تازه بیمار عملیات ردشده را بی‌نهایت retry کند. `401` احراز هویت و `409` تضاد payload/version را جدا مدیریت کنید. رفتار همه legacy endpointها هنوز استانداردسازی/اثبات نشده است.
 
-Backend team contact: via repository issues on `ho3ain/YARA_BACKEND`
+## رابطه، task و اعلان
 
----
+- `POST /connection-requests`, `POST /connection-requests/:id/accept`, `PATCH /connections/:id/permissions`, `DELETE /connections/:id` lifecycle عمومی‌اند؛ caregiver و doctor به profile ID بیمار، pharmacy به account ID بیمار متکی است.
+- `GET/POST /care-tasks`, `GET/PUT /care-tasks/:id`, و `POST .../:id/assign|complete|cancel|confirm` وجود دارند. `complete` با `patient_confirmed: true` جعل تأیید است و رد می‌شود؛ تأیید فقط توسط بیمار واقعی از `confirm` انجام می‌شود. Mutationهای پس از create هنوز idempotency-key یکسان ندارند.
+- Inbox با `GET /notifications`, `GET /notifications/:id`, `GET /notifications/unread-count`, و `PUT /notifications/:id/read` متعلق به actor است؛ پس از revoke یا حذف permission، clinical notification ممکن است دیگر دیده نشود. دریافت reminder/alert نیازمند permission مستقل است. Follow-up نوع delivery فعلی ندارد.
+- Push/SMS واقعی در backend حاضر نیست. `FAILED` به معنی ارسال موفق یا تحویل نیست؛ SMTP `ACCEPTED` نیز تحویل به inbox را ثابت نمی‌کند. متن lock-screen پیام بیمار عمداً بدون جزئیات سلامت است.
 
-**End of Integration Contract.**
+جزئیات permissionها، موارد fail-closed و نواقص در [معماری](CARE-CIRCLE-BACKEND-FINAL-ARCHITECTURE-2026-11.md) و [Closure](CARE-CIRCLE-BACKEND-CLOSURE-VERIFICATION-2026-11.md) آمده‌اند.

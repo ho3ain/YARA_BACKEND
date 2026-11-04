@@ -12,8 +12,10 @@ import { User } from '../../../entities/auth/user.entity';
 import {
   CaregiverPermission,
   normalizeCaregiverPermission,
+  hasCaregiverPermission,
 } from '../../userProfile/enums/caregiver-permission.enum';
 import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
+import { CURRENT_POLICY_VERSION } from '../../consents/consent.policy';
 import {
   PROGRESS_TAB_PERMISSIONS,
   ProgressTab,
@@ -104,7 +106,7 @@ export class ProgressAccessService {
 
     const permissions = await this.caregiverPermissionsFor(actor, patient);
     const permittedTabs = Object.values(ProgressTab).filter((tab) =>
-      permissions.includes(PROGRESS_TAB_PERMISSIONS[tab]),
+      this.mayReadTab(permissions, tab),
     );
     return { patient, permittedTabs, permissions };
   }
@@ -213,17 +215,27 @@ export class ProgressAccessService {
                 p.avatar_color,
                 p.avatar_icon,
                 p.profile_picture_url,
-                pc.permissions
-           FROM user_profiles.patient_caregivers pc
-           INNER JOIN user_profiles.patients p ON p.patient_id = pc.patient_id
-          WHERE pc.caregiver_id = $1
-            AND pc.deleted_at IS NULL
+                conn.permissions, rc.permission_snapshot
+           FROM connections conn
+           INNER JOIN user_profiles.patients p ON p.patient_id = conn.target_person_id
+           INNER JOIN user_profiles.caregivers c ON c.caregiver_id = conn.acceptor_person_id
+           INNER JOIN user_profiles.relationship_consents rc ON rc.relationship_id = conn.id
+             AND rc.subject_user_id = p.user_id AND rc.actor_user_id = c.user_id
+             AND rc.status = 'granted' AND rc.policy_version = $3
+          WHERE c.caregiver_id = $1
+            AND c.user_id = $2
+            AND conn.acceptor_account_id = $2
+            AND conn.requester_person_id = p.patient_id
+            AND conn.connection_type = 'caregiver'
+            AND conn.status = 'active'
+            AND conn.revoked_at IS NULL
+            AND (conn.expires_at IS NULL OR conn.expires_at > now())
           ORDER BY p.first_name ASC`,
-        [caregiverId],
+        [caregiverId, actor.user_id, CURRENT_POLICY_VERSION],
       );
 
       for (const row of rows) {
-        const permissions = this.normalizePermissions(row.permissions);
+        const permissions = this.effectivePermissions(row.permissions, row.permission_snapshot);
         persons.push({
           patient_id: String(row.patient_id),
           display_name: this.displayName(row as any),
@@ -235,7 +247,7 @@ export class ProgressAccessService {
           profile_picture_url:
             (row.profile_picture_url as string | null) ?? null,
           permitted_tabs: Object.values(ProgressTab).filter((tab) =>
-            permissions.includes(PROGRESS_TAB_PERMISSIONS[tab]),
+            this.mayReadTab(permissions, tab),
           ),
         });
       }
@@ -290,21 +302,48 @@ export class ProgressAccessService {
     actor: AuthenticatedUser,
     patient: Patient,
   ): Promise<CaregiverPermission[]> {
-    const rows = await this.dataSource.query<Array<{ permissions: unknown }>>(
-      `SELECT pc.permissions
-         FROM user_profiles.patient_caregivers pc
-         INNER JOIN user_profiles.caregivers c ON c.caregiver_id = pc.caregiver_id
-        WHERE pc.patient_id = $1
+    const rows = await this.dataSource.query<Array<{ permissions: unknown; permission_snapshot: unknown }>>(
+      `SELECT conn.permissions, rc.permission_snapshot
+         FROM connections conn
+         INNER JOIN user_profiles.caregivers c ON c.caregiver_id = conn.acceptor_person_id
+         INNER JOIN user_profiles.patients p ON p.patient_id = conn.target_person_id
+         INNER JOIN user_profiles.relationship_consents rc ON rc.relationship_id = conn.id
+           AND rc.subject_user_id = p.user_id AND rc.actor_user_id = c.user_id
+           AND rc.status = 'granted' AND rc.policy_version = $3
+        WHERE conn.target_person_id = $1
+          AND conn.requester_person_id = $1
+          AND conn.acceptor_account_id = $2
           AND c.user_id = $2
-          AND pc.deleted_at IS NULL
-        LIMIT 1`,
-      [patient.patient_id, actor.user_id],
+          AND conn.connection_type = 'caregiver'
+          AND conn.status = 'active'
+          AND conn.revoked_at IS NULL
+          AND (conn.expires_at IS NULL OR conn.expires_at > now())
+        ORDER BY conn.updated_at DESC LIMIT 1`,
+      [patient.patient_id, actor.user_id, CURRENT_POLICY_VERSION],
     );
 
     if (!rows.length) {
       throw new ForbiddenException('Caregiver not linked to this patient');
     }
-    return this.normalizePermissions(rows[0].permissions);
+    return this.effectivePermissions(rows[0].permissions, rows[0].permission_snapshot);
+  }
+
+  private effectivePermissions(raw: unknown, snapshot: unknown): CaregiverPermission[] {
+    const live = this.normalizePermissions(raw);
+    const consented = this.normalizePermissions(snapshot);
+    return Object.values(CaregiverPermission).filter((permission) =>
+      hasCaregiverPermission(live, permission) && hasCaregiverPermission(consented, permission),
+    );
+  }
+
+  /** Progress aggregates are reports; medication aggregates include adherence. */
+  private mayReadTab(permissions: CaregiverPermission[], tab: ProgressTab): boolean {
+    return hasCaregiverPermission(permissions, CaregiverPermission.VIEW_REPORTS) &&
+      hasCaregiverPermission(permissions, PROGRESS_TAB_PERMISSIONS[tab]) &&
+      (tab !== ProgressTab.MEDICATIONS ||
+        hasCaregiverPermission(permissions, CaregiverPermission.VIEW_ADHERENCE)) &&
+      (tab !== ProgressTab.SYMPTOMS ||
+        hasCaregiverPermission(permissions, CaregiverPermission.VIEW_MOOD));
   }
 
   private normalizePermissions(raw: unknown): CaregiverPermission[] {

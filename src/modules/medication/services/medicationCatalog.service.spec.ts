@@ -3,6 +3,7 @@ import { ConflictException, NotFoundException } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 
 import { MedicationCatalogService } from './medicationCatalog.service';
+import { RlsContextService } from '../../security/services/rls-context.service';
 
 import { Medication } from '../../../entities/medication/medication.entity';
 import { PatientMedication } from '../../../entities/medication/patient-medication.entity';
@@ -41,6 +42,20 @@ describe('MedicationCatalogService', () => {
         {
           provide: getRepositoryToken(PatientMedication),
           useValue: patientMedicationRepo,
+        },
+        {
+          // Only `deleteMedication` needs it (cross-patient "is it in use?").
+          // The stub runs the callback against the same stubbed repository, so
+          // the assertion still checks the real probe.
+          provide: RlsContextService,
+          useValue: {
+            withService: jest.fn((_name: string, work: (manager: unknown) => unknown) =>
+              work({ getRepository: () => patientMedicationRepo }),
+            ),
+            withActor: jest.fn((work: (manager: unknown) => unknown) =>
+              work({ getRepository: () => patientMedicationRepo }),
+            ),
+          },
         },
       ],
     }).compile();

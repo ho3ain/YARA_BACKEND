@@ -9,6 +9,7 @@ import { MeasurementUnit } from '../../entities/measurement/measurement-unit.ent
 import { AuditModule } from '../audit/audit.module';
 import { ReminderCoreModule } from '../reminder-core/reminder-core.module';
 import { UserProfileModule } from '../userProfile/userProfile.module';
+import { SecurityModule } from '../security/security.module';
 import { MeasurementAnalyticsService } from './analytics/measurementAnalytics.service';
 import { MeasurementCatalogController } from './controllers/measurementCatalog.controller';
 import { MeasurementPlanController } from './controllers/measurementPlan.controller';
@@ -25,6 +26,7 @@ import { MeasurementAnalyticsController } from './controllers/measurementAnalyti
 
 @Module({
   imports: [
+    SecurityModule,
     TypeOrmModule.forFeature([
       MeasurementRecord,
       MeasurementRecordComponent,

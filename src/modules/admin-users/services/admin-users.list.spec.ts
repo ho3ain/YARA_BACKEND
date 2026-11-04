@@ -1,5 +1,6 @@
 import { AdminUsersService } from './admin-users.service';
 import type { User } from '../../../entities/auth/user.entity';
+import { transactionStub } from '../test-utils/transaction-stub';
 
 /**
  * OPS-031 unit gate: PII masking decision lives in the SERVICE (the server
@@ -43,6 +44,7 @@ describe('AdminUsersService.listStaffUsers (OPS-031)', () => {
       permissions as never,
       {} as never,
       {} as never,
+      transactionStub(users),
     );
     const actor = { user_id: 'actor-1', role: 'admin' } as never;
     return { service, qb, audit, permissions, actor };
@@ -93,6 +95,7 @@ describe('AdminUsersService.listStaffUsers (OPS-031)', () => {
     );
 
     const whereArg = qb.andWhere.mock.calls.find((c) => String(c[0]).includes('ILIKE'));
+    expect(whereArg[0]).toContain("ESCAPE '\\'");
     expect(whereArg[1].q).toBe('%50\\%\\_off%');
     expect(qb.orderBy).toHaveBeenCalledWith('u.created_at', 'DESC');
     expect(qb.addOrderBy).toHaveBeenCalledWith('u.user_id', 'ASC');

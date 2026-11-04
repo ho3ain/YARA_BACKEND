@@ -1,3 +1,5 @@
+import { AuditService } from '../../audit/services/audit.service';
+import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Repository } from 'typeorm';
 
@@ -89,6 +91,10 @@ function makeHarness(options: HarnessOptions = {}) {
   };
   const dataSource = {
     createQueryRunner: jest.fn(() => queryRunner),
+    transaction: jest.fn(
+      (callback: (manager: typeof queryRunner.manager) => Promise<unknown>) =>
+        callback(queryRunner.manager),
+    ),
     getRepository: jest.fn(() => ({
       findOne: jest.fn(
         async ({ where }: any) => idempotencyRecords.get(where.key) ?? null,
@@ -102,6 +108,10 @@ function makeHarness(options: HarnessOptions = {}) {
     symptomRepo as unknown as Repository<Symptom>,
     dataSource as any,
     new SymptomSubjectService(),
+    {
+      lockCurrentCaregiverAccess: jest.fn().mockResolvedValue('patient'),
+    } as unknown as PatientAccessService,
+    { log: jest.fn().mockResolvedValue(undefined) } as unknown as AuditService,
   );
 
   return {

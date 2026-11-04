@@ -10,6 +10,7 @@ import { SymptomLog } from '../../entities/symptom/symptomLog.entity';
 import { AuditModule } from '../audit/audit.module';
 import { ConnectionModule } from '../connection/connection.module';
 import { UserProfileModule } from '../userProfile/userProfile.module';
+import { SecurityModule } from '../security/security.module';
 import { ProgressController } from './controllers/progress.controller';
 import { ProgressShareViewController } from './controllers/progress-share-view.controller';
 import { ProgressPdfExportJob } from './entities/progress-pdf-export-job.entity';
@@ -49,6 +50,7 @@ import { ProgressChartStrategyRegistry } from './utils/chart-strategies';
  */
 @Module({
   imports: [
+    SecurityModule,
     ConsentsModule,
     TypeOrmModule.forFeature([
       ProgressViewConfig,

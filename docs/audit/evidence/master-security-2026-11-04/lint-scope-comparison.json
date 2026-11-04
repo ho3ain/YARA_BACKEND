@@ -1,0 +1,12 @@
+{
+  "baseline": {
+    "files": 78,
+    "errors": 285,
+    "warnings": 0
+  },
+  "current": {
+    "files": 79,
+    "errors": 107,
+    "warnings": 0
+  }
+}

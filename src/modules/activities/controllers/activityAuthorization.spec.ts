@@ -65,7 +65,7 @@ describe('Activity authorization', () => {
     expect(access.resolvePatientForActor).toHaveBeenCalledWith(
       actor,
       'p2',
-      CaregiverPermission.EDIT_ACTIVITIES,
+      CaregiverPermission.LOG_ACTIVITIES,
     );
     expect(logs.logActivity).toHaveBeenCalledWith(
       actor,

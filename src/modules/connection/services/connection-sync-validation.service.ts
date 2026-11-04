@@ -7,6 +7,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Connection } from '../entities/connection.entity';
 import { ConnectionStatus } from '../enums/connection-status.enum';
+import { ConnectionType } from '../enums/connection-type.enum';
 import { AuditService } from '../../audit/services/audit.service';
 
 /**
@@ -92,8 +93,10 @@ export class ConnectionSyncValidationService {
     const connection = await this.connectionRepo.findOne({
       where: {
         requester_person_id: patientId,
+        target_person_id: patientId,
+        acceptor_account_id: actorUserId,
         acceptor_person_id: caregiverId,
-        connection_type: 'caregiver',
+        connection_type: ConnectionType.CAREGIVER,
       },
     });
 
@@ -143,7 +146,7 @@ export class ConnectionSyncValidationService {
     }
 
     // 2. Expiration check
-    if (connection.expires_at && connection.expires_at < new Date()) {
+    if (connection.expires_at && connection.expires_at <= new Date()) {
       await this.audit.log({
         entityType: 'connection',
         entityId: connection.id,

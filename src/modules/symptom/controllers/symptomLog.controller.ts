@@ -58,7 +58,7 @@ export class SymptomLogController {
   async createLog(
     @AuthUser() actor: AuthenticatedUser,
     @Body() dto: CreateSymptomLogDto,
-    @Headers('idempotency-key') idempotencyKey?: string,
+    @Headers('Idempotency-Key') idempotencyKey?: string,
   ) {
     let requestedPatientId = dto.patient_id;
 
@@ -68,17 +68,28 @@ export class SymptomLogController {
       requestedPatientId = plan.patient_id;
     }
 
+    // Q18: Mood and Symptoms are independently permissioned. A mood-only
+    // entry (no symptom items) resolves against LOG_MOOD alone; an entry
+    // with symptom items resolves against LOG_SYMPTOMS, and a mood score
+    // attached to it additionally requires LOG_MOOD. Neither permission
+    // silently substitutes for the other.
+    const hasMood = dto.mood_score !== undefined && dto.mood_score !== null;
+    const hasSymptoms = (dto.items?.length ?? 0) > 0;
     const patient = await this.patientAccess.resolvePatientForActor(
       actor,
       requestedPatientId,
-      CaregiverPermission.LOG_SYMPTOMS,
+      hasSymptoms || !hasMood
+        ? CaregiverPermission.LOG_SYMPTOMS
+        : CaregiverPermission.LOG_MOOD,
     );
-    return this.logService.createLog(
-      actor,
-      patient,
-      dto,
-      idempotencyKey,
-    );
+    if (hasMood && hasSymptoms) {
+      await this.patientAccess.resolvePatientForActor(
+        actor,
+        patient.patient_id,
+        CaregiverPermission.LOG_MOOD,
+      );
+    }
+    return this.logService.createLog(actor, patient, dto, idempotencyKey);
   }
 
   @Get('recent')
@@ -92,6 +103,13 @@ export class SymptomLogController {
       actor,
       patientId,
       CaregiverPermission.VIEW_SYMPTOMS,
+    );
+    // These records may contain both mood and symptoms (including free text).
+    // Until a separated projection exists, require both permissions.
+    await this.patientAccess.resolvePatientForActor(
+      actor,
+      patient.patient_id,
+      CaregiverPermission.VIEW_MOOD,
     );
     const parsedLimit = Number(limit);
     return this.logService.getRecentLogs(
@@ -112,6 +130,11 @@ export class SymptomLogController {
       actor,
       log.patient_id,
       CaregiverPermission.VIEW_SYMPTOMS,
+    );
+    await this.patientAccess.resolvePatientForActor(
+      actor,
+      log.patient_id,
+      CaregiverPermission.VIEW_MOOD,
     );
     return log;
   }

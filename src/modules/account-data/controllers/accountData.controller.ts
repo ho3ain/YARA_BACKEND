@@ -59,7 +59,9 @@ export class AccountDataController {
     description:
       'used/limit/remaining are computed from auth.data_export_jobs; the client must render them as-is.',
   })
-  async exportStatus(@ACCOUNT_ACTOR() actor: AccountActor): Promise<ExportStatusDto> {
+  async exportStatus(
+    @ACCOUNT_ACTOR() actor: AccountActor,
+  ): Promise<ExportStatusDto> {
     return this.exports.status(actor);
   }
 
@@ -85,7 +87,10 @@ export class AccountDataController {
   @UseGuards(InstallOrJwtGuard)
   @Get('export/jobs/:exportId')
   @HttpCode(200)
-  async job(@ACCOUNT_ACTOR() actor: AccountActor, @Param('exportId') exportId: string) {
+  async job(
+    @ACCOUNT_ACTOR() actor: AccountActor,
+    @Param('exportId') exportId: string,
+  ) {
     const job = await this.exports.getJob(actor, exportId);
     return {
       export_id: job.export_id,
@@ -116,7 +121,8 @@ export class AccountDataController {
   @HttpCode(200)
   @Throttle({ default: { limit: 3, ttl: 60_000 } })
   @ApiOperation({
-    summary: 'Send the one-time code needed to erase an account without a password',
+    summary:
+      'Send the one-time code needed to erase an account without a password',
   })
   async eraseChallenge(@AuthUser() actor: AuthenticatedUser) {
     return this.challenges.issue(actor.user_id, 'account_erase');
@@ -136,7 +142,11 @@ export class AccountDataController {
     @AuthUser() actor: AuthenticatedUser,
     @Body() body: { code: string },
   ) {
-    return this.challenges.verify(actor.user_id, 'account_erase', String(body?.code ?? ''));
+    return this.challenges.verify(
+      actor.user_id,
+      'account_erase',
+      String(body?.code ?? ''),
+    );
   }
 
   @ApiBearerAuth('bearer')

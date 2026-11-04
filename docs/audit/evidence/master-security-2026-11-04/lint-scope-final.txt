@@ -1,0 +1,15 @@
+scope_errors=105 scope_warnings=0
+src/modules/account-data/services/accountErase.foundation.spec.ts 5 @typescript-eslint/no-unused-vars,@typescript-eslint/require-await,@typescript-eslint/no-unsafe-assignment
+src/modules/account-data/services/csvBuilder.service.ts 1 @typescript-eslint/no-base-to-string
+src/modules/account-data/services/dataExport.foundation.spec.ts 11 @typescript-eslint/require-await,@typescript-eslint/no-unnecessary-type-assertion
+src/modules/auth/auth-otp-security.spec.ts 31 @typescript-eslint/no-unsafe-return,@typescript-eslint/require-await,@typescript-eslint/no-unnecessary-type-assertion,@typescript-eslint/no-unsafe-assignment,@typescript-eslint/no-unsafe-member-access,@typescript-eslint/no-unsafe-call
+src/modules/auth/auth.service.spec.ts 20 @typescript-eslint/no-unsafe-assignment,@typescript-eslint/no-unsafe-return,@typescript-eslint/no-unsafe-call,@typescript-eslint/no-unsafe-member-access
+src/modules/auth/dtos/update-user-settings.dto.ts 1 @typescript-eslint/no-unsafe-return
+src/modules/auth/dtos/update-user.dto.ts 4 @typescript-eslint/no-unused-vars
+src/modules/auth/guards/permission.guard.spec.ts 3 @typescript-eslint/no-unnecessary-type-assertion,@typescript-eslint/require-await
+src/modules/auth/services/permissions.service.spec.ts 2 @typescript-eslint/require-await
+src/modules/auth/services/userSettings.service.ts 2 @typescript-eslint/no-base-to-string
+src/modules/auth/strategies/jwt-access.strategy.spec.ts 1 @typescript-eslint/require-await
+src/modules/security/route-guard-coverage.foundation.spec.ts 9 @typescript-eslint/no-unnecessary-type-assertion,@typescript-eslint/no-base-to-string,@typescript-eslint/require-await,@typescript-eslint/no-unsafe-assignment
+src/modules/security/services/appLock.foundation.spec.ts 15 @typescript-eslint/require-await,@typescript-eslint/no-base-to-string
+changed_test_files errors=59 warnings=49

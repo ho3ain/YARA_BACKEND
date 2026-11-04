@@ -21,6 +21,8 @@ import { NotificationRoutingService } from './services/notificationRouting.servi
 import { NotificationFailureHandlerService } from './services/notificationFailureHandler.service';
 import { NotificationOrchestratorService } from './services/notificationOrchestrator.service';
 import { NotificationClaimService } from './services/notificationClaim.service';
+import { NotificationAuthorizationService } from './services/notification-authorization.service';
+import { PatientAccessModule } from '../userProfile/patient-access.module';
 import { NotificationPreferenceReconciliationService } from './services/notificationPreferenceReconciliation.service';
 
 // Providers (Channels)
@@ -57,6 +59,7 @@ import { NOTIFICATION_QUEUE } from './queues/notification.queue';
 
 @Module({
   imports: [
+    PatientAccessModule,
     BullModule.registerQueue({
       name: NOTIFICATION_QUEUE,
     }),
@@ -85,6 +88,7 @@ import { NOTIFICATION_QUEUE } from './queues/notification.queue';
 
   providers: [
     // Core
+    NotificationAuthorizationService,
     NotificationPreferencesService,
     NotificationCreatorService,
     NotificationChannelStatusService,
@@ -118,6 +122,7 @@ import { NOTIFICATION_QUEUE } from './queues/notification.queue';
     NotificationCreatorService,
     NotificationChannelStatusService,
     NotificationDispatcherService,
+    NotificationAuthorizationService,
     NotificationPreferencesService,
     NotificationProducerService,
     NotificationRoutingService,

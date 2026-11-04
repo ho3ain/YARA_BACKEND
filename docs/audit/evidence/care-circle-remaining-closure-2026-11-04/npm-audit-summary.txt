@@ -1,0 +1,7 @@
+{'info': 0, 'low': 3, 'moderate': 37, 'high': 0, 'critical': 0, 'total': 40}
+  - Spec paths:   305
+  - Undocumented: 0
+  - Deprecated:   0
+  - Method mismatches: 0
+
+✅ All code paths are documented in spec (or marked as stub).

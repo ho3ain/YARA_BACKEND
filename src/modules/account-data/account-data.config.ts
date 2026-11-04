@@ -22,9 +22,7 @@ export const EXPORT_DEFAULTS = {
   cooldownSec: 60,
 } as const;
 
-export function readExportPolicy(
-  env: NodeJS.ProcessEnv = process.env,
-): {
+export function readExportPolicy(env: NodeJS.ProcessEnv = process.env): {
   guestLimit: number;
   accountLimit: number;
   ipWindowSec: number;

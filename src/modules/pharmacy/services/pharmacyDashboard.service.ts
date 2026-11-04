@@ -1,9 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 
 import { RefillRequest } from '../../../entities/medication/refill-request.entity';
 import { PharmacistContextService } from '../../prescription/services/pharmacistContext.service';
+import { RlsContextService } from '../../security/services/rls-context.service';
 
 /**
  * OPS-070 (v2 — Pharmacy Phase-1) — the pharmacy workspace dashboard
@@ -112,6 +113,15 @@ export class PharmacyDashboardService {
     private readonly refillRequestRepo: Repository<RefillRequest>,
     @InjectDataSource()
     private readonly dataSource: DataSource,
+    /**
+     * The refill center joins `medication.patient_medications` for the medication
+     * name, and that table is RLS-protected. A pharmacist has no policy branch
+     * there — the pharmacy is a party to the refill request, not to the patient's
+     * care relationship — so the read runs in the named `medication-worker`
+     * operational context, which the policies accept for SELECT only.
+     */
+    @Optional()
+    private readonly rls?: RlsContextService,
   ) {}
 
   async getDashboard(pharmacistUserId: string): Promise<{
@@ -175,9 +185,10 @@ export class PharmacyDashboardService {
 
     // 3) Prescriptions — ONE FILTER aggregate: today / this week / total /
     //    per-status distribution (the EXACT DB CHECK vocabulary).
-    const prescriptionRows =
-      await this.dataSource.query<PrescriptionAggregateRow[]>(
-        `SELECT COUNT(*)::int AS total,
+    const prescriptionRows = await this.dataSource.query<
+      PrescriptionAggregateRow[]
+    >(
+      `SELECT COUNT(*)::int AS total,
                 COUNT(*) FILTER (WHERE prescription_date = CURRENT_DATE)::int AS today,
                 COUNT(*) FILTER (WHERE prescription_date >= date_trunc('week', CURRENT_DATE))::int AS this_week,
                 COUNT(*) FILTER (WHERE status = 'PENDING')::int   AS s_pending,
@@ -189,14 +200,13 @@ export class PharmacyDashboardService {
                 COUNT(*) FILTER (WHERE status = 'FILLED')::int    AS s_filled
            FROM prescription.prescriptions
           WHERE pharmacy_id = $1`,
-        [pharmacyId],
-      );
+      [pharmacyId],
+    );
     const p = prescriptionRows[0];
 
     // 4) Refill center — the 5 most recent ACTIONABLE requests (the two
     //    statuses the queue offers actions on), safe projection only.
-    const refillCenterRows = await this.dataSource.query<RefillCenterRow[]>(
-      `SELECT rr.id,
+    const refillCenterSql = `SELECT rr.id,
               rr.status,
               rr.created_at,
               right(replace(rr.patient_id::text, '-', ''), 8) AS patient_ref,
@@ -209,9 +219,14 @@ export class PharmacyDashboardService {
         WHERE rr.pharmacy_id = $1
           AND rr.status IN ('PENDING', 'APPROVED')
         ORDER BY rr.created_at DESC
-        LIMIT 5`,
-      [pharmacyId],
-    );
+        LIMIT 5`;
+    const refillCenterRows = this.rls
+      ? await this.rls.withService('medication-worker', (manager) =>
+          manager.query<RefillCenterRow[]>(refillCenterSql, [pharmacyId]),
+        )
+      : await this.dataSource.query<RefillCenterRow[]>(refillCenterSql, [
+          pharmacyId,
+        ]);
 
     // 5) Medication usage — top 5 by DISTINCT prescriptions containing the
     //    medication at THIS pharmacy. Simple aggregation, nothing smarter.

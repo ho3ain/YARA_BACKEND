@@ -87,7 +87,7 @@ async function bootstrap() {
     .setDescription(
       'Salamat Backend API (V1). ' +
         'Auth: Bearer JWT. ' +
-        'Idempotency: `Idempotency-Key` header on mutations. ' +
+        'Idempotency-Key is supported only by explicitly documented operations; it is not a global guarantee. ' +
         'Request tracing: `X-Request-Id` header (echoed in response). ' +
         'See /docs/api/*.md for full contract.',
     )

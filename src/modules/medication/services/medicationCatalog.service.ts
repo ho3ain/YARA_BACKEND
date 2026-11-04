@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { RlsContextService } from '../../security/services/rls-context.service';
 import { Repository } from 'typeorm';
 
 import { Medication } from '../../../entities/medication/medication.entity';
@@ -29,6 +30,8 @@ export class MedicationCatalogService {
 
     @InjectRepository(PatientMedication)
     private readonly patientMedicationRepo: Repository<PatientMedication>,
+
+    private readonly rls: RlsContextService,
   ) {}
 
   async getMedicationOrFail(id: string) {
@@ -230,9 +233,15 @@ export class MedicationCatalogService {
   async deleteMedication(id: string) {
     await this.getMedicationOrFail(id);
 
-    const used = await this.patientMedicationRepo.exist({
-      where: { medication_id: id },
-    });
+    // "Is this catalog entry used by ANY patient?" is a cross-patient question
+    // by nature, so it runs in the named maintenance context rather than under
+    // one patient's identity. Row-level security allows reads in that context
+    // and still forbids writes.
+    const used = await this.rls.withService('catalog-maintenance', (manager) =>
+      manager.getRepository(PatientMedication).exist({
+        where: { medication_id: id },
+      }),
+    );
 
     if (used) {
       throw new BadRequestException(

@@ -22,16 +22,13 @@ import { PatientMedication } from '../../../entities/medication/patient-medicati
 import { Prescription } from '../../../entities/prescription/prescription.entity';
 import { MeasurementRecord } from '../../../entities/measurement/measurement-record.entity';
 import { MedicalAuditLog } from '../../../entities/audit/medical-audit-log.entity';
+import { RlsContextService } from '../../security/services/rls-context.service';
 import { AuditService } from '../../audit/services/audit.service';
 import { PermissionsService } from '../../auth/services/permissions.service';
-import {
-  AuthorizationPolicyService,
-} from '../../authorization/services/authorization-policy.service';
+import { AuthorizationPolicyService } from '../../authorization/services/authorization-policy.service';
 import { HealthAccessLevel } from '../../authorization/health-access-level';
 import { AdminUsersService } from './admin-users.service';
 import type { AuthenticatedUser } from '../../../modules/auth/interfaces/authenticated-user.interface';
-
-const HEALTH_SECTION_LIMIT = 50;
 
 /**
  * OPS-032 — the Admin User 360 read surfaces.
@@ -90,6 +87,8 @@ export class AdminUserDetailService {
     @Optional()
     @InjectRepository(Caregiver)
     private readonly caregivers?: Repository<Caregiver>,
+    @Optional()
+    private readonly rls?: RlsContextService,
   ) {}
 
   /** Missing vs erased is resolved from REAL state: row + surviving audit. */
@@ -98,7 +97,11 @@ export class AdminUserDetailService {
     if (user) return user;
 
     const erased = await this.auditLogs.findOne({
-      where: { entity_type: 'account', entity_id: userId, action: 'account.data_erased' },
+      where: {
+        entity_type: 'account',
+        entity_id: userId,
+        action: 'account.data_erased',
+      },
       select: ['id'],
     });
     if (erased) {
@@ -132,7 +135,9 @@ export class AdminUserDetailService {
           'profile_picture_url',
         ],
       });
-      return p ? { profile_type: 'patient', ...p } : { profile_type: 'patient' };
+      return p
+        ? { profile_type: 'patient', ...p }
+        : { profile_type: 'patient' };
     }
     if (role === 'pharmacist') {
       const p = await this.pharmacists.findOne({
@@ -145,7 +150,9 @@ export class AdminUserDetailService {
           'profile_picture_url',
         ],
       });
-      return p ? { profile_type: 'pharmacist', ...p } : { profile_type: 'pharmacist' };
+      return p
+        ? { profile_type: 'pharmacist', ...p }
+        : { profile_type: 'pharmacist' };
     }
     if (role === 'doctor') {
       const d = await this.doctors.findOne({
@@ -168,7 +175,9 @@ export class AdminUserDetailService {
         where: { user_id: userId },
         select: ['first_name', 'last_name', 'profile_picture_url'],
       });
-      return c ? { profile_type: 'caregiver', ...c } : { profile_type: 'caregiver' };
+      return c
+        ? { profile_type: 'caregiver', ...c }
+        : { profile_type: 'caregiver' };
     }
     return { profile_type: 'none' }; // admin/support carry no profile row
   }
@@ -216,7 +225,9 @@ export class AdminUserDetailService {
       preferred_language: user.preferred_language,
       last_login: user.last_login,
       created_at: user.created_at,
-      password_changed_at: this.presentPasswordChangedAt(user.password_changed_at),
+      password_changed_at: this.presentPasswordChangedAt(
+        user.password_changed_at,
+      ),
       failed_login_count: this.presentFailedLogins(user.failed_login_count),
       profile,
       avatar: this.avatarOf(profile),
@@ -225,7 +236,10 @@ export class AdminUserDetailService {
       organizations,
       access,
       // No MFA factor table and no national-id column are wired on this surface.
-      capabilities: { mfa: 'NOT_AVAILABLE' as const, national_id: 'NOT_AVAILABLE' as const },
+      capabilities: {
+        mfa: 'NOT_AVAILABLE' as const,
+        national_id: 'NOT_AVAILABLE' as const,
+      },
       viewer: { can_read_pii: canReadPii },
     };
   }
@@ -238,7 +252,9 @@ export class AdminUserDetailService {
   }
 
   private presentFailedLogins(value: number | undefined) {
-    return typeof value === 'number' ? value : { state: 'NOT_AVAILABLE' as const };
+    return typeof value === 'number'
+      ? value
+      : { state: 'NOT_AVAILABLE' as const };
   }
 
   private presentPasswordChangedAt(value: Date | null | undefined) {
@@ -266,7 +282,11 @@ export class AdminUserDetailService {
     profile_picture_url?: string | null;
     state?: string;
   }) {
-    if (!profile || profile.profile_type === 'none' || profile.state === 'NOT_AVAILABLE') {
+    if (
+      !profile ||
+      profile.profile_type === 'none' ||
+      profile.state === 'NOT_AVAILABLE'
+    ) {
       return { state: 'NOT_AVAILABLE' as const };
     }
     if (!('profile_picture_url' in profile) && profile.profile_type) {
@@ -293,7 +313,9 @@ export class AdminUserDetailService {
         take: 20,
       });
       const now = Date.now();
-      const active = rows.filter((row) => new Date(row.expires_at).getTime() > now);
+      const active = rows.filter(
+        (row) => new Date(row.expires_at).getTime() > now,
+      );
       return {
         state: 'ready' as const,
         active_count: active.length,
@@ -314,9 +336,12 @@ export class AdminUserDetailService {
   }
 
   private async loadAppLock(userId: string) {
-    if (!this.securitySettings?.findOne) return { state: 'NOT_AVAILABLE' as const };
+    if (!this.securitySettings?.findOne)
+      return { state: 'NOT_AVAILABLE' as const };
     try {
-      const row = await this.securitySettings.findOne({ where: { user_id: userId } });
+      const row = await this.securitySettings.findOne({
+        where: { user_id: userId },
+      });
       if (!row) return { state: 'ready' as const, configured: false };
       return {
         state: 'ready' as const,
@@ -335,9 +360,14 @@ export class AdminUserDetailService {
   private async loadOrganizations(userId: string) {
     if (!this.members?.find) return { state: 'NOT_AVAILABLE' as const };
     try {
-      const memberships = await this.members.find({ where: { user_id: userId } });
+      const memberships = await this.members.find({
+        where: { user_id: userId },
+      });
       const ids = [...new Set(memberships.map((row) => row.organization_id))];
-      let names = new Map<string, { name: string; kind: string; status: string }>();
+      let names = new Map<
+        string,
+        { name: string; kind: string; status: string }
+      >();
       if (ids.length && this.organizations?.find) {
         const orgs = await this.organizations.find({
           where: { org_id: In(ids) },
@@ -360,7 +390,9 @@ export class AdminUserDetailService {
             role_in_org: row.role_in_org,
             status: row.status,
             ended_at: row.ended_at,
-            name: org?.name ?? (this.organizations ? null : { state: 'NOT_AVAILABLE' }),
+            name:
+              org?.name ??
+              (this.organizations ? null : { state: 'NOT_AVAILABLE' }),
             kind: org?.kind ?? null,
           };
         }),
@@ -415,67 +447,33 @@ export class AdminUserDetailService {
       correlationId,
     });
 
-    // Only reached when the policy allowed. Clinical rows key on the
-    // PROFILE's patient_id (user_profiles.patients), so resolve the link
-    // first — a user without a patient profile truthfully has no clinical
-    // data and the sections come back empty (not an error).
-    const profile = await this.patients.findOne({
-      where: { user_id: user.user_id },
-      select: ['patient_id'],
-    });
-    const profilePatientId = profile?.patient_id ?? '00000000-0000-0000-0000-000000000000';
-
-    // Bounded real rows (no N+1: fixed set of 3 indexed queries), minimal
-    // clinical projections.
-    const [medications, prescriptions, measurements] = await Promise.all([
-      this.patientMedications.find({
-        where: { patient_id: profilePatientId },
-        select: [
-          'patient_medication_id',
-          'medication_id',
-          'custom_name',
-          'condition_state',
-          'is_active',
-          'created_at',
-        ],
-        order: { created_at: 'DESC' },
-        take: HEALTH_SECTION_LIMIT,
-      }),
-      this.prescriptions.find({
-        where: { patient_id: profilePatientId },
-        select: [
-          'prescription_id',
-          'pharmacy_id',
-          'pharmacist_id',
-          'status',
-          'prescription_date',
-          'notes',
-        ],
-        order: { prescription_date: 'DESC' },
-        take: HEALTH_SECTION_LIMIT,
-      }),
-      this.measurementRecords.find({
-        where: { patient_id: profilePatientId },
-        select: [
-          'id',
-          'measurement_definition_id',
-          'measurement_plan_id',
-          'recorded_at',
-        ],
-        order: { recorded_at: 'DESC' },
-        take: HEALTH_SECTION_LIMIT,
-      }),
-    ]);
-
+    // DR-10 / Q2 (Phase-2 decision register): Admin and Super Admin have NO
+    // ordinary access to identifiable patient health data. The locked policy
+    // above still decides and audits the *attempt* (actor, target, level,
+    // reason, correlation), but no clinical row is read — not directly, not
+    // through a named system context, not through an RLS bypass. Every
+    // clinical section is therefore withheld explicitly; an empty-looking
+    // section is never presented as "this patient has no data".
+    //
+    // Future blind (pseudonymized) processing is a separate, separately
+    // approved capability and is not implemented here. Any identifiable
+    // break-glass access is out of scope for this phase and stays disabled.
+    const withheld = {
+      mode: 'WITHHELD_ADMIN_POLICY' as const,
+      detail:
+        'DR-10: admin roles have no ordinary identifiable health-data access; this section is withheld (not empty — withheld)',
+    };
     return {
       user_id: user.user_id,
       access: { level: 'L2', reason_recorded: true },
-      medications,
-      prescriptions,
-      measurements,
+      medications: [],
+      prescriptions: [],
+      measurements: [],
+      medication_read_policy: withheld,
+      prescription_read_policy: withheld,
+      measurement_read_policy: withheld,
     };
   }
-
 }
 
 /** IP is contact metadata. Reveal the full value only with users.pii.read. */

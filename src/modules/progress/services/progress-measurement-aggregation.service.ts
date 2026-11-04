@@ -2,6 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
+import { RlsContextService } from '../../security/services/rls-context.service';
+
 import { MeasurementRecord } from '../../../entities/measurement/measurement-record.entity';
 import { Patient } from '../../../entities/user-profiles/patient.entity';
 import {
@@ -27,6 +29,12 @@ import { toLocalDayKey, toLocalTime } from '../utils/timezone.util';
 import { allDayKeys } from '../utils/day-keys.util';
 
 /** One component row, flattened by the raw query below. */
+/** True when the failure is a fail-closed security-context refusal. */
+export function isRlsContextFailure(error: unknown): boolean {
+  const message = (error as { message?: string } | null)?.message ?? '';
+  return message.includes('RLS_CONTEXT_');
+}
+
 export interface MeasurementRow {
   record_id: string;
   definition_id: string;
@@ -66,7 +74,9 @@ export interface MeasurementRecordGroup {
  */
 @Injectable()
 export class ProgressMeasurementAggregationService {
-  private readonly logger = new Logger(ProgressMeasurementAggregationService.name);
+  private readonly logger = new Logger(
+    ProgressMeasurementAggregationService.name,
+  );
   private readonly registry = new ProgressChartStrategyRegistry(
     DEFAULT_MEASUREMENT_STRATEGIES,
   );
@@ -74,6 +84,7 @@ export class ProgressMeasurementAggregationService {
   constructor(
     @InjectRepository(MeasurementRecord)
     private readonly recordRepo: Repository<MeasurementRecord>,
+    private readonly rls: RlsContextService,
   ) {}
 
   sections(): string[] {
@@ -90,39 +101,52 @@ export class ProgressMeasurementAggregationService {
     range: { from: Date; to: Date },
   ): Promise<MeasurementRow[]> {
     try {
-      return await this.recordRepo
-        .createQueryBuilder('record')
-        .innerJoin('record.components', 'component')
-        .innerJoin('record.measurement_definition', 'definition')
-        .leftJoin('record.entered_unit', 'entered_unit')
-        .leftJoin('record.normalized_unit', 'normalized_unit')
-        .where('record.patient_id = :patientId', { patientId: patient.patient_id })
-        .andWhere('record.recorded_at BETWEEN :from AND :to', {
-          from: range.from,
-          to: range.to,
-        })
-        .select([
-          'record.id AS record_id',
-          'definition.id AS definition_id',
-          'definition.slug AS slug',
-          'definition.display_name AS display_name',
-          'definition.category AS category',
-          'definition.value_type AS value_type',
-          'definition.default_unit_code AS default_unit_code',
-          'component.component_key AS component_key',
-          'component.normalized_value AS normalized_value',
-          'component.value AS entered_value',
-          'COALESCE(entered_unit.code, record.entered_unit_code) AS entered_unit_code',
-          'COALESCE(entered_unit.symbol, record.entered_unit_code) AS entered_unit_symbol',
-          'COALESCE(normalized_unit.code, definition.default_unit_code) AS normalized_unit_code',
-          'COALESCE(normalized_unit.symbol, definition.default_unit_code) AS normalized_unit_symbol',
-          'record.recorded_at AS recorded_at',
-          'record.note AS note',
-        ])
-        .orderBy('record.recorded_at', 'DESC')
-        .limit(3000)
-        .getRawMany<MeasurementRow>();
+      // `measurement.records` is RLS-protected: the read must run in a
+      // transaction that carries the requesting actor, otherwise the policies
+      // match nothing and an authorized patient would see an empty history.
+      return await this.rls.withActor((manager) =>
+        manager
+          .getRepository(MeasurementRecord)
+          .createQueryBuilder('record')
+          .innerJoin('record.components', 'component')
+          .innerJoin('record.measurement_definition', 'definition')
+          .leftJoin('record.entered_unit', 'entered_unit')
+          .leftJoin('record.normalized_unit', 'normalized_unit')
+          .where('record.patient_id = :patientId', {
+            patientId: patient.patient_id,
+          })
+          .andWhere('record.recorded_at BETWEEN :from AND :to', {
+            from: range.from,
+            to: range.to,
+          })
+          .select([
+            'record.id AS record_id',
+            'definition.id AS definition_id',
+            'definition.slug AS slug',
+            'definition.display_name AS display_name',
+            'definition.category AS category',
+            'definition.value_type AS value_type',
+            'definition.default_unit_code AS default_unit_code',
+            'component.component_key AS component_key',
+            'component.normalized_value AS normalized_value',
+            'component.value AS entered_value',
+            'COALESCE(entered_unit.code, record.entered_unit_code) AS entered_unit_code',
+            'COALESCE(entered_unit.symbol, record.entered_unit_code) AS entered_unit_symbol',
+            'COALESCE(normalized_unit.code, definition.default_unit_code) AS normalized_unit_code',
+            'COALESCE(normalized_unit.symbol, definition.default_unit_code) AS normalized_unit_symbol',
+            'record.recorded_at AS recorded_at',
+            'record.note AS note',
+          ])
+          .orderBy('record.recorded_at', 'DESC')
+          .limit(3000)
+          .getRawMany<MeasurementRow>(),
+      );
     } catch (error) {
+      if (isRlsContextFailure(error)) {
+        // A missing/ambiguous security context must not be presented as
+        // "this patient has no measurements".
+        throw error;
+      }
       this.logger.warn(
         `measurement aggregation skipped: ${(error as Error).message}`,
       );
@@ -135,7 +159,10 @@ export class ProgressMeasurementAggregationService {
     range: ResolvedRange,
     limitPerDay = 50,
   ): Promise<ProgressDomainResult> {
-    const rows = await this.fetchRows(patient, { from: range.from, to: range.to });
+    const rows = await this.fetchRows(patient, {
+      from: range.from,
+      to: range.to,
+    });
     const timezone = patient.timezone;
     const groups = groupRows(rows);
     const events = groups.map((group) => this.toEvent(group, timezone));
@@ -146,7 +173,12 @@ export class ProgressMeasurementAggregationService {
       }),
       charts: buildMeasurementCharts(groups, range, timezone, this.registry),
       months: toMonthInfos(
-        [{ tab: 'measurements', timestamps: groups.map((group) => group.recorded_at) }],
+        [
+          {
+            tab: 'measurements',
+            timestamps: groups.map((group) => group.recorded_at),
+          },
+        ],
         timezone,
       ),
       event_count: events.length,
@@ -158,10 +190,9 @@ export class ProgressMeasurementAggregationService {
     const groups = groupRows(rows);
     const ids: string[] = [];
     for (const group of groups.values()) {
-      const strategy = this.registry.resolve(
-        group.definition,
-        [...group.values.keys()],
-      );
+      const strategy = this.registry.resolve(group.definition, [
+        ...group.values.keys(),
+      ]);
       for (const section of strategy.sections(group.definition)) {
         if (!ids.includes(section.section_id)) ids.push(section.section_id);
       }
@@ -245,7 +276,12 @@ function dailySeries(
   componentKey: string,
   dayKeys: string[],
   timezone: string,
-): { points: ProgressSeriesPoint[]; latest: number | null; min: number | null; max: number | null } {
+): {
+  points: ProgressSeriesPoint[];
+  latest: number | null;
+  min: number | null;
+  max: number | null;
+} {
   const buckets = new Map<string, number[]>();
   for (const group of groups) {
     const entry = group.values.get(componentKey);
@@ -298,18 +334,24 @@ export function buildMeasurementCharts(
 
   for (const definitionGroups of byDefinition.values()) {
     const definition = definitionGroups[0].definition;
-    const componentKeys = [...new Set(definitionGroups.flatMap((g) => [...g.values.keys()]))];
+    const componentKeys = [
+      ...new Set(definitionGroups.flatMap((g) => [...g.values.keys()])),
+    ];
     const strategy = registry.resolve(definition, componentKeys);
     const specs = strategy
       .series(definition)
       // A definition may store its single number under a non-`value` key
       // (e.g. `systolic` only); fall back to whatever components exist.
-      .filter((spec) => componentKeys.includes(spec.component_key) || componentKeys.length <= 1)
+      .filter(
+        (spec) =>
+          componentKeys.includes(spec.component_key) ||
+          componentKeys.length <= 1,
+      )
       .map((spec) => ({
         ...spec,
         component_key: componentKeys.includes(spec.component_key)
           ? spec.component_key
-          : componentKeys[0] ?? spec.component_key,
+          : (componentKeys[0] ?? spec.component_key),
       }));
 
     const sections = strategy.sections(definition);
@@ -317,7 +359,12 @@ export function buildMeasurementCharts(
       id: spec.component_key,
       label: spec.label,
       color_key: spec.color_key,
-      points: dailySeries(definitionGroups, spec.component_key, dayKeys, timezone).points,
+      points: dailySeries(
+        definitionGroups,
+        spec.component_key,
+        dayKeys,
+        timezone,
+      ).points,
     }));
 
     const primary = specs[0]
@@ -331,7 +378,9 @@ export function buildMeasurementCharts(
       reference: strategy.reference?.(definition) ?? null,
     };
 
-    const trendSection = sections.find((section) => section.section_id.endsWith('__trend')) ?? sections[0];
+    const trendSection =
+      sections.find((section) => section.section_id.endsWith('__trend')) ??
+      sections[0];
     charts.push({
       id: trendSection.section_id,
       section_id: trendSection.section_id,
@@ -379,13 +428,19 @@ function buildDistribution(
   const buckets = [
     { key: 'low', label: 'پایین', test: (v: number) => v < 90 },
     { key: 'normal', label: 'طبیعی', test: (v: number) => v >= 90 && v <= 120 },
-    { key: 'elevated', label: 'مرزی', test: (v: number) => v > 120 && v <= 140 },
+    {
+      key: 'elevated',
+      label: 'مرزی',
+      test: (v: number) => v > 120 && v <= 140,
+    },
     { key: 'high', label: 'بالا', test: (v: number) => v > 140 },
   ];
   const counts = new Map(buckets.map((bucket) => [bucket.key, 0]));
 
   for (const group of groups) {
-    const value = componentKey ? group.values.get(componentKey)?.value : undefined;
+    const value = componentKey
+      ? group.values.get(componentKey)?.value
+      : undefined;
     if (value == null || Number.isNaN(value)) continue;
     for (const bucket of buckets) {
       if (bucket.test(value)) {

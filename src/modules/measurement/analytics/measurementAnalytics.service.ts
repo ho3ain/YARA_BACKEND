@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 
 import { MeasurementRecord } from '../../../entities/measurement/measurement-record.entity';
 import { MeasurementRecordComponent } from '../../../entities/measurement/measurement-record-component.entity';
+import { RlsContextService } from '../../security/services/rls-context.service';
 
 @Injectable()
 export class MeasurementAnalyticsService {
@@ -13,6 +14,8 @@ export class MeasurementAnalyticsService {
 
     @InjectRepository(MeasurementRecordComponent)
     private componentRepo: Repository<MeasurementRecordComponent>,
+
+    private readonly rls: RlsContextService,
   ) {}
 
   /* ==============================
@@ -20,28 +23,34 @@ export class MeasurementAnalyticsService {
   ============================== */
 
   async average(patientId: string, componentKey: string, from: Date, to: Date) {
-    const row = await this.componentRepo
-      .createQueryBuilder('c')
-      .innerJoin(MeasurementRecord, 'r', 'r.id = c.measurement_record_id')
-      .where('r.patient_id = :patientId', { patientId })
-      .andWhere('c.component_key = :componentKey', { componentKey })
-      .andWhere('r.recorded_at BETWEEN :from AND :to', { from, to })
-      .select('AVG(c.normalized_value)', 'avg')
-      .getRawOne<{ avg: string | null }>();
+    const row = await this.rls.withActor((manager) =>
+      manager
+        .getRepository(MeasurementRecordComponent)
+        .createQueryBuilder('c')
+        .innerJoin(MeasurementRecord, 'r', 'r.id = c.measurement_record_id')
+        .where('r.patient_id = :patientId', { patientId })
+        .andWhere('c.component_key = :componentKey', { componentKey })
+        .andWhere('r.recorded_at BETWEEN :from AND :to', { from, to })
+        .select('AVG(c.normalized_value)', 'avg')
+        .getRawOne<{ avg: string | null }>(),
+    );
 
     return row?.avg !== null && row?.avg !== undefined ? Number(row.avg) : null;
   }
 
   async minMax(patientId: string, componentKey: string, from: Date, to: Date) {
-    const row = await this.componentRepo
-      .createQueryBuilder('c')
-      .innerJoin(MeasurementRecord, 'r', 'r.id = c.measurement_record_id')
-      .where('r.patient_id = :patientId', { patientId })
-      .andWhere('c.component_key = :componentKey', { componentKey })
-      .andWhere('r.recorded_at BETWEEN :from AND :to', { from, to })
-      .select('MIN(c.normalized_value)', 'min')
-      .addSelect('MAX(c.normalized_value)', 'max')
-      .getRawOne<{ min: string | null; max: string | null }>();
+    const row = await this.rls.withActor((manager) =>
+      manager
+        .getRepository(MeasurementRecordComponent)
+        .createQueryBuilder('c')
+        .innerJoin(MeasurementRecord, 'r', 'r.id = c.measurement_record_id')
+        .where('r.patient_id = :patientId', { patientId })
+        .andWhere('c.component_key = :componentKey', { componentKey })
+        .andWhere('r.recorded_at BETWEEN :from AND :to', { from, to })
+        .select('MIN(c.normalized_value)', 'min')
+        .addSelect('MAX(c.normalized_value)', 'max')
+        .getRawOne<{ min: string | null; max: string | null }>(),
+    );
 
     return {
       min: row?.min !== null && row?.min !== undefined ? Number(row.min) : null,
@@ -50,16 +59,20 @@ export class MeasurementAnalyticsService {
   }
 
   async countRecords(patientId: string) {
-    return this.recordRepo.count({
-      where: { patient_id: patientId },
-    });
+    return this.rls.withActor((manager) =>
+      manager.getRepository(MeasurementRecord).count({
+        where: { patient_id: patientId },
+      }),
+    );
   }
 
   async lastRecord(patientId: string) {
-    return this.recordRepo.findOne({
-      where: { patient_id: patientId },
-      order: { recorded_at: 'DESC' },
-    });
+    return this.rls.withActor((manager) =>
+      manager.getRepository(MeasurementRecord).findOne({
+        where: { patient_id: patientId },
+        order: { recorded_at: 'DESC' },
+      }),
+    );
   }
 
   /* ==============================
@@ -67,14 +80,18 @@ export class MeasurementAnalyticsService {
   ============================== */
 
   async trend(patientId: string, componentKey: string, limit = 30) {
-    return this.componentRepo
-      .createQueryBuilder('c')
-      .innerJoin(MeasurementRecord, 'r', 'r.id = c.measurement_record_id')
-      .where('r.patient_id = :patientId', { patientId })
-      .andWhere('c.component_key = :componentKey', { componentKey })
-      .orderBy('r.recorded_at', 'ASC')
-      .limit(limit)
-      .getMany();
+    return this.rls.withActor((manager) =>
+      manager
+        .getRepository(MeasurementRecordComponent)
+        .createQueryBuilder('c')
+        .innerJoin(MeasurementRecord, 'r', 'r.id = c.measurement_record_id')
+        .leftJoinAndSelect('r.measurement_definition', 'definition')
+        .where('r.patient_id = :patientId', { patientId })
+        .andWhere('c.component_key = :componentKey', { componentKey })
+        .orderBy('r.recorded_at', 'ASC')
+        .limit(limit)
+        .getMany(),
+    );
   }
 
   movingAverage(values: number[], window = 5) {

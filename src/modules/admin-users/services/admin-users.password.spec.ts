@@ -1,6 +1,8 @@
 import { ForbiddenException } from '@nestjs/common';
 
 import { AdminUsersService } from './admin-users.service';
+import { transactionStub } from '../test-utils/transaction-stub';
+import type { OutgoingMail } from '../../progress/mail/mail-transport.interface';
 import { UserRole } from '../../auth/enums/user-role.enum';
 
 const ACTOR = { sub: 'admin-1', user_id: 'admin-1', role: UserRole.ADMIN };
@@ -34,7 +36,7 @@ function build() {
   };
   const audit = { log: jest.fn(async () => undefined) };
   const mail = {
-    send: jest.fn(async () => ({
+    send: jest.fn(async (_mail: OutgoingMail) => ({
       accepted: false,
       transport: 'logging',
       error: 'mail transport is not configured (MAIL_TRANSPORT=logging)',
@@ -47,7 +49,7 @@ function build() {
     { hasPermissions: jest.fn(async () => false) } as never,
     mail as never,
     notifications as never,
-    undefined,
+    transactionStub(users, sessions, tokens),
     sessions as never,
     tokens as never,
   );
@@ -78,7 +80,7 @@ describe('AdminUsersService password reset', () => {
     const payload = JSON.stringify(audit.log.mock.calls);
     expect(payload).not.toMatch(/[A-Za-z0-9_-]{40,}/);
     expect(mail.send).toHaveBeenCalledTimes(1);
-    const mailed = mail.send.mock.calls[0][0] as { text: string };
+    const mailed = mail.send.mock.calls[0][0];
     expect(mailed.text.length).toBeGreaterThan(10);
     expect(JSON.stringify(audit.log.mock.calls)).not.toContain(mailed.text);
   });

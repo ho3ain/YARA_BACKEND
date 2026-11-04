@@ -48,10 +48,10 @@ export class PermissionGuard implements CanActivate {
       [key: string]: unknown;
     }>();
 
-    const required = this.reflector.getAllAndOverride<string[]>(PERMISSIONS_KEY, [
-      context.getHandler(),
-      context.getClass(),
-    ]);
+    const required = this.reflector.getAllAndOverride<string[]>(
+      PERMISSIONS_KEY,
+      [context.getHandler(), context.getClass()],
+    );
 
     if (required?.length) {
       const user = request.user;
@@ -76,7 +76,10 @@ export class PermissionGuard implements CanActivate {
     }
 
     // Legacy connection-role check, absorbed from ConnectionRolesGuard.
-    const allowedRoles = this.reflector.get<string[]>('connectionRoles', context.getHandler());
+    const allowedRoles = this.reflector.get<string[]>(
+      'connectionRoles',
+      context.getHandler(),
+    );
     if (allowedRoles?.length) {
       const user = request.user;
       const userRole = normalizeUserRole(user?.role);
@@ -84,7 +87,9 @@ export class PermissionGuard implements CanActivate {
         throw new ForbiddenException('Authentication required');
       }
       if (!allowedRoles.map(normalizeUserRole).includes(userRole)) {
-        throw new ForbiddenException(`Role ${userRole} is not allowed for this action`);
+        throw new ForbiddenException(
+          `Role ${userRole} is not allowed for this action`,
+        );
       }
     }
 

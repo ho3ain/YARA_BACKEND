@@ -10,11 +10,13 @@ import { MedicationInventoryService } from './medicationInventory.service';
 import { PatientMedicationService } from './patientMedication.service';
 import { ReminderCoreService } from '../../reminder-core/services/reminderCore.service';
 import { DataSource } from 'typeorm';
+import { MedicationInventoryClientEventType } from '../dto/apply-medication-inventory-event.dto';
+import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
+import { AuditService } from '../../audit/services/audit.service';
 // RELEASE-VERIFICATION TEST-01: providers added for collaborators the service
 // constructor gained after this spec was written; without them Nest could not
 // construct the service and every case in the file was dead. Mocks cover exactly
 // the methods the service invokes.
-
 
 import { MedicationInventory } from '../../../entities/medication/medication-inventory.entity';
 import { MedicationInventoryEvent } from '../../../entities/medication/medication-inventory-event.entity';
@@ -38,7 +40,7 @@ describe('MedicationInventoryService', () => {
     createReminder: jest.Mock;
     cancelReminderByEntity: jest.Mock;
   };
-  let dataSource: { createQueryRunner: jest.Mock };
+  let dataSource: { createQueryRunner: jest.Mock; transaction?: jest.Mock };
   let queryRunner: any;
 
   const patientId = '11111111-1111-1111-1111-111111111111';
@@ -98,9 +100,24 @@ describe('MedicationInventoryService', () => {
           provide: getRepositoryToken(PatientMedication),
           useValue: patientMedicationRepo,
         },
-        { provide: PatientMedicationService, useValue: patientMedicationService },
+        {
+          provide: PatientMedicationService,
+          useValue: patientMedicationService,
+        },
         { provide: ReminderCoreService, useValue: reminderCore },
         { provide: DataSource, useValue: dataSource },
+        {
+          provide: PatientAccessService,
+          useValue: {
+            lockCurrentCaregiverAccess: jest
+              .fn()
+              .mockResolvedValue('caregiver'),
+          },
+        },
+        {
+          provide: AuditService,
+          useValue: { log: jest.fn().mockResolvedValue(undefined) },
+        },
       ],
     }).compile();
 
@@ -387,7 +404,10 @@ describe('MedicationInventoryService', () => {
     });
 
     it('cancels the active reminder once stock rises above the threshold', async () => {
-      const saved = buildInventory({ remaining_count: 20, refill_threshold: 5 });
+      const saved = buildInventory({
+        remaining_count: 20,
+        refill_threshold: 5,
+      });
       inventoryRepo.findOne.mockResolvedValue(null);
       inventoryRepo.create.mockReturnValue(saved);
       inventoryRepo.save.mockResolvedValue(saved);
@@ -416,10 +436,9 @@ describe('MedicationInventoryService', () => {
 
       const result = await service.getInventory(patientId, patientMedicationId);
 
-      expect(patientMedicationService.getPatientMedicationOrFail).toHaveBeenCalledWith(
-        patientId,
-        patientMedicationId,
-      );
+      expect(
+        patientMedicationService.getPatientMedicationOrFail,
+      ).toHaveBeenCalledWith(patientId, patientMedicationId);
       expect(inventoryRepo.findOne).toHaveBeenCalledWith({
         where: { patient_medication_id: patientMedicationId },
         relations: ['patient_medication'],
@@ -648,11 +667,20 @@ describe('MedicationInventoryService', () => {
       };
       const manager = {
         createQueryBuilder: jest.fn().mockReturnValue(qb),
-        getRepository: jest.fn().mockReturnValue(txEventRepo),
+        getRepository: jest.fn((entity: unknown) =>
+          entity === PatientMedication
+            ? {
+                findOne: jest.fn().mockResolvedValue({
+                  patient_id: patientId,
+                  patient_medication_id: patientMedicationId,
+                }),
+              }
+            : txEventRepo,
+        ),
         save: jest.fn(async (e: any) => e),
       };
-      (dataSource as any).transaction = jest.fn(async (cb: any) =>
-        cb(manager),
+      dataSource.transaction = jest.fn(
+        async (cb: (value: typeof manager) => Promise<unknown>) => cb(manager),
       );
       return { manager, txEventRepo };
     }
@@ -668,9 +696,9 @@ describe('MedicationInventoryService', () => {
         patientMedicationId,
         {
           client_event_id: clientEventId,
-          event_type: 'package_added',
+          event_type: MedicationInventoryClientEventType.PACKAGE_ADDED,
           quantity_delta: 20,
-        } as any,
+        },
         'user-1',
       );
 
@@ -693,6 +721,8 @@ describe('MedicationInventoryService', () => {
         event_type: 'package_added',
         quantity_delta: 20,
         resulting_remaining_count: 30,
+        created_by_user_id: 'user-1',
+        note: null,
       });
 
       const result = await service.applyInventoryEvent(
@@ -700,9 +730,9 @@ describe('MedicationInventoryService', () => {
         patientMedicationId,
         {
           client_event_id: clientEventId,
-          event_type: 'package_added',
+          event_type: MedicationInventoryClientEventType.PACKAGE_ADDED,
           quantity_delta: 20,
-        } as any,
+        },
         'user-1',
       );
 
@@ -718,14 +748,21 @@ describe('MedicationInventoryService', () => {
         event_type: 'package_added',
         quantity_delta: 20,
         resulting_remaining_count: 30,
+        created_by_user_id: 'user-1',
+        note: null,
       });
 
       await expect(
-        service.applyInventoryEvent(patientId, patientMedicationId, {
-          client_event_id: clientEventId,
-          event_type: 'package_added',
-          quantity_delta: 10,
-        } as any),
+        service.applyInventoryEvent(
+          patientId,
+          patientMedicationId,
+          {
+            client_event_id: clientEventId,
+            event_type: MedicationInventoryClientEventType.PACKAGE_ADDED,
+            quantity_delta: 10,
+          },
+          'user-1',
+        ),
       ).rejects.toBeInstanceOf(ConflictException);
     });
 
@@ -734,21 +771,31 @@ describe('MedicationInventoryService', () => {
       mockEventTransaction(inv);
 
       await expect(
-        service.applyInventoryEvent(patientId, patientMedicationId, {
-          client_event_id: clientEventId,
-          event_type: 'manual_adjustment',
-          target_remaining_count: 4,
-          expected_remaining_count: 9,
-        } as any),
+        service.applyInventoryEvent(
+          patientId,
+          patientMedicationId,
+          {
+            client_event_id: clientEventId,
+            event_type: MedicationInventoryClientEventType.MANUAL_ADJUSTMENT,
+            target_remaining_count: 4,
+            expected_remaining_count: 9,
+          },
+          'user-1',
+        ),
       ).rejects.toBeInstanceOf(ConflictException);
 
       await expect(
-        service.applyInventoryEvent(patientId, patientMedicationId, {
-          client_event_id: clientEventId,
-          event_type: 'manual_adjustment',
-          target_remaining_count: 10,
-          expected_remaining_count: 10,
-        } as any),
+        service.applyInventoryEvent(
+          patientId,
+          patientMedicationId,
+          {
+            client_event_id: clientEventId,
+            event_type: MedicationInventoryClientEventType.MANUAL_ADJUSTMENT,
+            target_remaining_count: 10,
+            expected_remaining_count: 10,
+          },
+          'user-1',
+        ),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
@@ -756,10 +803,10 @@ describe('MedicationInventoryService', () => {
       await expect(
         service.applyInventoryEvent(patientId, patientMedicationId, {
           client_event_id: clientEventId,
-          event_type: 'package_added',
-        } as any),
+          event_type: MedicationInventoryClientEventType.PACKAGE_ADDED,
+        }),
       ).rejects.toBeInstanceOf(BadRequestException);
-      expect((dataSource as any).transaction).toBeUndefined();
+      expect(dataSource.transaction).toBeUndefined();
     });
   });
 });

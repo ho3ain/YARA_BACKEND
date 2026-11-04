@@ -391,53 +391,67 @@ describeDb('OPS-070 pharmacy dashboard (real HTTP, real PostgreSQL)', () => {
       await seedInventory(B.pharmacy_id, await seedMedication('bok1'), 40, 10);
     }, 120_000);
 
-    it('returns the EXACT pharmacy-scoped projection for A (no B data, no consultations, truthful zeros)', async () => {
-      const res = await get(A.pharmacist.token, '?days=30');
+    // Q4 (Phase-2 decision register): the approved current contract has NO
+    // `customers`, NO `inventory` aggregate and NO `days` range parameter —
+    // those were intentionally removed from the product surface. These tests
+    // pin the current contract; they must not resurrect the removed fields.
+    it('returns the EXACT pharmacy-scoped projection for A (no B data, no removed fields, truthful zeros)', async () => {
+      const res = await get(A.pharmacist.token);
       expect(res.status).toBe(200);
-      expect(body(res)).toEqual({
-        pharmacy_id: A.pharmacy_id,
-        generated_at: expect.any(String),
-        refills: { PENDING: 2, APPROVED: 1, REJECTED: 1, FULFILLED: 0 },
-        customers: { total: 2, new_in_range: 2, range_days: 30 },
-        inventory: { low_stock: 2 },
+      const data = body(res);
+      expect(data.pharmacy_id).toBe(A.pharmacy_id);
+      expect(typeof data.pharmacy_name).toBe('string');
+      expect(data.generated_at).toEqual(expect.any(String));
+      expect(data.action_center).toEqual({
+        pending_refills: 2,
+        approved_refills: 1,
       });
-      // no consultations key anywhere in the payload
-      expect('consultations' in res.body).toBe(false);
-      expect(JSON.stringify(body(res)).toLowerCase()).not.toContain(
-        'consultation',
+      expect(data.refills).toEqual({
+        PENDING: 2,
+        APPROVED: 1,
+        REJECTED: 1,
+        FULFILLED: 0,
+      });
+      // Prescriptions: 2 seeded for A, the newest one today, both ACCEPTED.
+      expect((data.prescriptions as { total: number }).total).toBe(2);
+      expect((data.prescriptions as { today: number }).today).toBe(1);
+      expect(
+        (data.prescriptions as { by_status: Record<string, number> }).by_status
+          .ACCEPTED,
+      ).toBe(2);
+      // Refill center: the 3 actionable (PENDING/APPROVED) requests for A.
+      expect((data.refill_center as { state: string }).state).toBe('ok');
+      expect((data.refill_center as { items: unknown[] }).items).toHaveLength(
+        3,
       );
-      // no foreign pharmacy id anywhere in the payload
-      expect(JSON.stringify(body(res))).not.toContain(B.pharmacy_id);
+      // Removed-contract fields must stay absent.
+      expect('customers' in data).toBe(false);
+      expect('inventory' in data).toBe(false);
+      expect('consultations' in data).toBe(false);
+      expect(JSON.stringify(data)).not.toContain(B.pharmacy_id);
     });
 
-    it('range semantics: days=1 keeps the total but drops the 10-day-old customer from «new»', async () => {
-      const res = await get(A.pharmacist.token, '?days=1');
-      expect(res.status).toBe(200);
-      expect(body(res).customers).toEqual({
-        total: 2,
-        new_in_range: 1,
-        range_days: 1,
-      });
+    it('the removed `days` parameter is not part of the contract (ignored, not validated)', async () => {
+      const plain = body(await get(A.pharmacist.token));
+      const withDays = body(await get(A.pharmacist.token, '?days=0'));
+      expect(withDays.refills).toEqual(plain.refills);
+      expect(withDays.prescriptions).toEqual(plain.prescriptions);
     });
 
     it('pharmacy B sees only its own numbers (A/B isolation in both directions)', async () => {
-      const res = await get(B.pharmacist.token, '?days=30');
+      const res = await get(B.pharmacist.token);
       expect(res.status).toBe(200);
-      expect(body(res)).toEqual({
-        pharmacy_id: B.pharmacy_id,
-        generated_at: expect.any(String),
-        refills: { PENDING: 0, APPROVED: 0, REJECTED: 0, FULFILLED: 1 },
-        customers: { total: 1, new_in_range: 1, range_days: 30 },
-        inventory: { low_stock: 0 },
+      const data = body(res);
+      expect(data.pharmacy_id).toBe(B.pharmacy_id);
+      expect(data.refills).toEqual({
+        PENDING: 0,
+        APPROVED: 0,
+        REJECTED: 0,
+        FULFILLED: 1,
       });
-      expect(JSON.stringify(body(res))).not.toContain(A.pharmacy_id);
-    });
-
-    it('rejects an out-of-bounds range (days=0) with 400', async () => {
-      const res = await get(A.pharmacist.token, '?days=0');
-      expect(res.status).toBe(400);
-      // the app's error-envelope code for a ValidationPipe rejection
-      expect(body(res).code).toBe('BAD_REQUEST');
+      expect((data.prescriptions as { total: number }).total).toBe(1);
+      expect((data.refill_center as { state: string }).state).toBe('empty');
+      expect(JSON.stringify(data)).not.toContain(A.pharmacy_id);
     });
   });
 
@@ -479,12 +493,23 @@ describeDb('OPS-070 pharmacy dashboard (real HTTP, real PostgreSQL)', () => {
     const E = await seedPharmacy('empty');
     const res = await get(E.pharmacist.token);
     expect(res.status).toBe(200);
-    expect(body(res)).toEqual({
-      pharmacy_id: E.pharmacy_id,
-      generated_at: expect.any(String),
-      refills: { PENDING: 0, APPROVED: 0, REJECTED: 0, FULFILLED: 0 },
-      customers: { total: 0, new_in_range: 0, range_days: 30 },
-      inventory: { low_stock: 0 },
+    const data = body(res);
+    expect(data.pharmacy_id).toBe(E.pharmacy_id);
+    expect(data.refills).toEqual({
+      PENDING: 0,
+      APPROVED: 0,
+      REJECTED: 0,
+      FULFILLED: 0,
     });
+    expect(data.action_center).toEqual({
+      pending_refills: 0,
+      approved_refills: 0,
+    });
+    expect((data.prescriptions as { total: number }).total).toBe(0);
+    expect((data.prescriptions as { today: number }).today).toBe(0);
+    expect(data.refill_center).toEqual({ state: 'empty', items: [] });
+    expect((data.medication_usage as { items: unknown[] }).items).toEqual([]);
+    expect('customers' in data).toBe(false);
+    expect('inventory' in data).toBe(false);
   });
 });

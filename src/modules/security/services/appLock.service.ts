@@ -1,8 +1,4 @@
-import {
-  HttpException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
@@ -74,9 +70,10 @@ export class AppLockService {
       biometric_enabled: row.biometric_enabled,
       pin_set_at: row.pin_set_at ? row.pin_set_at.toISOString() : null,
       consecutive_failures: row.consecutive_failures,
-      locked_until: row.locked_until && row.locked_until > new Date()
-        ? row.locked_until.toISOString()
-        : null,
+      locked_until:
+        row.locked_until && row.locked_until > new Date()
+          ? row.locked_until.toISOString()
+          : null,
       recovery_available: !!user?.email,
       secret_missing: false, // the client answers this; see `state` on the device
     };
@@ -111,10 +108,7 @@ export class AppLockService {
     const row = await this.findOrCreate(userId);
     const state = await this.get(userId);
     if (enabled && !state.pin_enabled) {
-      throw new HttpException(
-        { code: 'BIOMETRIC_REQUIRES_PIN' },
-        400,
-      );
+      throw new HttpException({ code: 'BIOMETRIC_REQUIRES_PIN' }, 400);
     }
     row.biometric_enabled = enabled;
     await this.settings.save(row);
@@ -122,7 +116,9 @@ export class AppLockService {
   }
 
   /** One wrong guess. The response is what the client must obey. */
-  async reportFailure(userId: string): Promise<AppLockState & { attempts_left: number | null }> {
+  async reportFailure(
+    userId: string,
+  ): Promise<AppLockState & { attempts_left: number | null }> {
     const row = await this.findOrCreate(userId);
     row.consecutive_failures += 1;
 
@@ -192,7 +188,9 @@ export class AppLockService {
   }
 
   private async findOrCreate(userId: string): Promise<UserSecuritySettings> {
-    const existing = await this.settings.findOne({ where: { user_id: userId } });
+    const existing = await this.settings.findOne({
+      where: { user_id: userId },
+    });
     if (existing) return existing;
 
     const user = await this.users.findOne({ where: { user_id: userId } });

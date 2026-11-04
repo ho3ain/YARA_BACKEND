@@ -1,4 +1,6 @@
 import { AudienceFact } from '../enums/audience-fact.enum';
+import { CURRENT_POLICY_VERSION } from '../../consents/consent.policy';
+import { activeCaregiverConnectionsSql } from './active-caregiver-connections.sql';
 import { PATIENT_COMPLETION_RULES } from '../../userProfile/profile-completion/profile-completion.rules';
 import type {
   AudienceRulePredicate,
@@ -261,9 +263,11 @@ function compilePredicate(
     case AudienceFact.CAREGIVER_STATUS: {
       emit.requirePatient();
       const sub = exists(
-        `SELECT 1 FROM "user_profiles"."patient_caregivers" pc
-          JOIN "user_profiles"."caregivers" cg ON cg."caregiver_id" = pc."caregiver_id"
-         WHERE pc."patient_id" = ${PATIENT_ALIAS}."patient_id" AND pc."deleted_at" IS NULL`,
+        activeCaregiverConnectionsSql(
+          `${PATIENT_ALIAS}."patient_id"`,
+          'NOW()',
+          emit.bind(CURRENT_POLICY_VERSION),
+        ),
       );
       return value.state === 'HAS_ACTIVE' ? sub : `NOT ${sub}`;
     }

@@ -1,3 +1,5 @@
+> **یادداشت راستی‌آزمایی ۲۰۲۶-۱۱-۰۲:** این فایل برنامه تاریخی است، نه گزارش اجرای کامل. وضعیت فعلی `BACKEND FOUNDATION INCOMPLETE` است؛ برای تغییرات واقعی، آزمون‌ها و کارهای باز به [Closure Verification](CARE-CIRCLE-BACKEND-CLOSURE-VERIFICATION-2026-11.md) و [معماری فعلی](CARE-CIRCLE-BACKEND-FINAL-ARCHITECTURE-2026-11.md) رجوع کنید. PatientCaregiver projection سازگاری است که بعضی writeها آن را همگام می‌کنند، اما هیچ‌گاه مرجع authorization نیست. `ConnectionSyncValidationService` به‌تنهایی enforce اجرایی را اثبات نمی‌کند.
+
 # Yara Care Circle — Backend Implementation Plan
 **Date:** 2026-11-02  
 **Scope:** YARA_BACKEND only  
@@ -8,7 +10,7 @@
 
 ## Executive Decision
 
-**Source of Truth:** `connection.Connection` is the single Source of Truth for ALL patient↔caregiver relationships. `PatientCaregiver` is kept as backward-compatible legacy (read-only for V1 clients) but no new business logic writes to it.
+**Source of Truth:** `connection.Connection` is the single Source of Truth for ALL patient↔caregiver relationships. `PatientCaregiver` is kept as a backward-compatible legacy projection; selected relationship writes synchronize it transactionally, and it is not an authorization source.
 
 **Rationale:** `Connection` is already designed as generic (supports caregiver, doctor, pharmacy, clinic, treatment_team), has a proper status lifecycle (active/revoked), clear Actor/Subject pattern (requester/acceptor/target), `pharmacy_id` for tenant isolation, and is already used by `AuthorizationPolicyService`.
 

@@ -1,9 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
 import { MedicationAdherence } from '../../../entities/medication/medication-adherence.entity';
 import { PatientMedication } from '../../../entities/medication/patient-medication.entity';
+import { RlsContextService } from '../../security/services/rls-context.service';
 import { AdherenceStatus } from '../../medication-adherence/enums/adherence-status.enum';
 import { Patient } from '../../../entities/user-profiles/patient.entity';
 import {
@@ -28,7 +29,8 @@ export const MEDICATION_SECTIONS = {
   DAILY_STATUS: 'medication_daily_status',
 } as const;
 
-export const MEDICATION_SECTION_IDS: string[] = Object.values(MEDICATION_SECTIONS);
+export const MEDICATION_SECTION_IDS: string[] =
+  Object.values(MEDICATION_SECTIONS);
 
 /** Raw adherence row, shaped by the query below (relations already joined). */
 export interface MedicationDoseRow {
@@ -43,7 +45,9 @@ export interface MedicationDoseRow {
   status: AdherenceStatus;
 }
 
-type ProgressSeriesColor = NonNullable<ProgressChart['series']>[number]['color_key'];
+type ProgressSeriesColor = NonNullable<
+  ProgressChart['series']
+>[number]['color_key'];
 type ProgressSeriesColorPoint = NonNullable<ProgressChart['series']>[number];
 
 export interface MedicationSummary {
@@ -56,7 +60,14 @@ export interface MedicationSummary {
   /** taken+late over the doses that were due (i.e. excluding pending). */
   adherence_percent: number | null;
   best_day: { day_key: string; taken: number } | null;
-  per_day: Array<{ day_key: string; taken: number; late: number; missed: number; skipped: number; pending: number }>;
+  per_day: Array<{
+    day_key: string;
+    taken: number;
+    late: number;
+    missed: number;
+    skipped: number;
+    pending: number;
+  }>;
 }
 
 /**
@@ -75,13 +86,22 @@ export interface MedicationSummary {
  */
 @Injectable()
 export class ProgressMedicationAggregationService {
-  private readonly logger = new Logger(ProgressMedicationAggregationService.name);
+  private readonly logger = new Logger(
+    ProgressMedicationAggregationService.name,
+  );
 
   constructor(
     @InjectRepository(MedicationAdherence)
     private readonly adherenceRepo: Repository<MedicationAdherence>,
     @InjectRepository(PatientMedication)
     private readonly patientMedicationRepo: Repository<PatientMedication>,
+    /**
+     * `medication.patient_medications` is RLS-protected, so the dose read must
+     * carry the request actor. Absent only when a unit test constructs this
+     * class directly.
+     */
+    @Optional()
+    private readonly rls?: RlsContextService,
   ) {}
 
   sections(): string[] {
@@ -96,9 +116,8 @@ export class ProgressMedicationAggregationService {
     patient: Patient,
     range: { from: Date; to: Date },
   ): Promise<MedicationDoseRow[]> {
-    const timezone = patient.timezone;
-    try {
-      const rows = await this.adherenceRepo
+    const buildQuery = (repo: Repository<MedicationAdherence>) =>
+      repo
         .createQueryBuilder('adherence')
         .innerJoin(
           PatientMedication,
@@ -129,15 +148,29 @@ export class ProgressMedicationAggregationService {
         .limit(2000)
         .getRawMany<MedicationDoseRow>();
 
+    try {
+      // Actor-bound transaction: the join into `patient_medications` is filtered
+      // by RLS, so running this on a pooled connection would quietly return
+      // nothing for a legitimate caregiver.
+      const rows = this.rls
+        ? await this.rls.withActor((manager) =>
+            buildQuery(manager.getRepository(MedicationAdherence)),
+          )
+        : await buildQuery(this.adherenceRepo);
+
       return rows.map((row) => ({
         ...row,
         // pg may hand back a string for `time[]`; normalize once, here.
         scheduled_times: normalizeScheduledTimes(row.scheduled_times),
       }));
     } catch (error) {
-      this.logger.warn(
-        `medication aggregation skipped: ${(error as Error).message}`,
-      );
+      // A missing actor context is NOT "no medication data": surfacing it as an
+      // empty chart would hide an authorization/configuration fault behind a
+      // plausible-looking clinical answer. Every other failure keeps the
+      // existing degraded-to-empty behaviour the UI already relies on.
+      const message = (error as Error).message ?? '';
+      if (message.includes('RLS_CONTEXT')) throw error;
+      this.logger.warn(`medication aggregation skipped: ${message}`);
       return [];
     }
   }
@@ -147,18 +180,26 @@ export class ProgressMedicationAggregationService {
     range: ResolvedRange,
     limitPerDay = 50,
   ): Promise<ProgressDomainResult> {
-    const doses = await this.fetchDoses(patient, { from: range.from, to: range.to });
+    const doses = await this.fetchDoses(patient, {
+      from: range.from,
+      to: range.to,
+    });
     const timezone = patient.timezone;
     const events = doses.map((dose) => this.toEvent(dose, timezone));
     const days = groupEventsByDayKeys(events, allDayKeys(range), {
-        limitPerDay,
-      });
+      limitPerDay,
+    });
 
     return {
       days,
       charts: buildMedicationCharts(doses, range, timezone),
       months: toMonthInfos(
-        [{ tab: 'medications', timestamps: doses.map((dose) => dose.expected_at) }],
+        [
+          {
+            tab: 'medications',
+            timestamps: doses.map((dose) => dose.expected_at),
+          },
+        ],
         timezone,
       ),
       event_count: events.length,
@@ -168,7 +209,12 @@ export class ProgressMedicationAggregationService {
   /** Count of recorded doses per local month (export month picker source). */
   months(doses: MedicationDoseRow[], timezone: string) {
     return toMonthInfos(
-      [{ tab: 'medications', timestamps: doses.map((dose) => dose.expected_at) }],
+      [
+        {
+          tab: 'medications',
+          timestamps: doses.map((dose) => dose.expected_at),
+        },
+      ],
       timezone,
     );
   }
@@ -182,8 +228,13 @@ export class ProgressMedicationAggregationService {
     const dosage = formatDosage(dose.quantity_per_dose);
     if (dosage) fields.push({ key: 'dosage', label: 'دوز', value: dosage });
 
-    const scheduled = scheduledLabel(dose.scheduled_times, expectedAt, timezone);
-    if (scheduled) fields.push({ key: 'scheduled', label: 'ساعت مصرف', value: scheduled });
+    const scheduled = scheduledLabel(
+      dose.scheduled_times,
+      expectedAt,
+      timezone,
+    );
+    if (scheduled)
+      fields.push({ key: 'scheduled', label: 'ساعت مصرف', value: scheduled });
 
     if (takenAt) {
       fields.push({
@@ -197,7 +248,9 @@ export class ProgressMedicationAggregationService {
               ? 'positive'
               : 'neutral',
       });
-      const delayMinutes = Math.round((takenAt.getTime() - expectedAt.getTime()) / 60000);
+      const delayMinutes = Math.round(
+        (takenAt.getTime() - expectedAt.getTime()) / 60000,
+      );
       if (delayMinutes >= 15) {
         fields.push({
           key: 'delay',
@@ -242,7 +295,13 @@ export function buildMedicationSummary(
 ): MedicationSummary {
   const perDay = new Map<
     string,
-    { taken: number; late: number; missed: number; skipped: number; pending: number }
+    {
+      taken: number;
+      late: number;
+      missed: number;
+      skipped: number;
+      pending: number;
+    }
   >();
   const bump = (dayKey: string, status: AdherenceStatus) => {
     const entry = perDay.get(dayKey) ?? {
@@ -280,7 +339,10 @@ export function buildMedicationSummary(
     .map(([day_key, counts]) => ({ day_key, ...counts }))
     .sort((a, b) => (a.day_key < b.day_key ? -1 : 1));
   const best = per_day.reduce<{ day_key: string; taken: number } | null>(
-    (acc, day) => (!acc || day.taken > acc.taken ? { day_key: day.day_key, taken: day.taken } : acc),
+    (acc, day) =>
+      !acc || day.taken > acc.taken
+        ? { day_key: day.day_key, taken: day.taken }
+        : acc,
     null,
   );
 
@@ -291,7 +353,8 @@ export function buildMedicationSummary(
     missed,
     skipped,
     pending,
-    adherence_percent: due > 0 ? roundTo(((taken + late) / due) * 100, 0) : null,
+    adherence_percent:
+      due > 0 ? roundTo(((taken + late) / due) * 100, 0) : null,
     best_day: best && best.taken > 0 ? best : null,
     per_day,
   };
@@ -333,7 +396,10 @@ export function buildMedicationCharts(
     id: MEDICATION_SECTIONS.ADHERENCE_PROGRESS,
     section_id: MEDICATION_SECTIONS.ADHERENCE_PROGRESS,
     title: 'درصد پایبندی',
-    subtitle: summary.adherence_percent === null ? 'بدون دوزِ رسیده' : 'نسبت مصرف‌شده به دوزهای رسیده',
+    subtitle:
+      summary.adherence_percent === null
+        ? 'بدون دوزِ رسیده'
+        : 'نسبت مصرف‌شده به دوزهای رسیده',
     type: 'progress',
     summary: {
       label: 'پایبندی',
@@ -349,11 +415,31 @@ export function buildMedicationCharts(
               : 'danger',
     },
     values: [
-      { key: 'taken', label: 'مصرف شد', value: summary.taken, tone: 'positive' },
+      {
+        key: 'taken',
+        label: 'مصرف شد',
+        value: summary.taken,
+        tone: 'positive',
+      },
       { key: 'late', label: 'با تأخیر', value: summary.late, tone: 'warning' },
-      { key: 'missed', label: 'فراموش شد', value: summary.missed, tone: 'danger' },
-      { key: 'skipped', label: 'رد شد', value: summary.skipped, tone: 'neutral' },
-      { key: 'pending', label: 'در انتظار', value: summary.pending, tone: 'info' },
+      {
+        key: 'missed',
+        label: 'فراموش شد',
+        value: summary.missed,
+        tone: 'danger',
+      },
+      {
+        key: 'skipped',
+        label: 'رد شد',
+        value: summary.skipped,
+        tone: 'neutral',
+      },
+      {
+        key: 'pending',
+        label: 'در انتظار',
+        value: summary.pending,
+        tone: 'info',
+      },
     ],
     empty: summary.total === 0,
   };
@@ -379,7 +465,9 @@ function seriesFor(
   };
 }
 
-export function formatDosage(quantity: string | null | undefined): string | null {
+export function formatDosage(
+  quantity: string | null | undefined,
+): string | null {
   if (quantity == null || quantity === '') return null;
   const value = String(quantity).trim();
   return /^\d+(\.\d+)?$/.test(value) ? `${value} عدد` : value;
@@ -409,14 +497,20 @@ export function formatDelay(minutes: number): string {
 export function normalizeScheduledTimes(value: unknown): string[] | null {
   if (Array.isArray(value)) return value.map(String);
   if (typeof value === 'string') {
-    const parts = value.replace(/[{}"]/g, '').split(',').map((part) => part.trim());
+    const parts = value
+      .replace(/[{}"]/g, '')
+      .split(',')
+      .map((part) => part.trim());
     return parts.filter(Boolean);
   }
   return null;
 }
 
 /** Average taken-doses-per-active-day — reused by the PDF narrative. */
-export function averageDailyTaken(doses: MedicationDoseRow[], timezone: string): number {
+export function averageDailyTaken(
+  doses: MedicationDoseRow[],
+  timezone: string,
+): number {
   const summary = buildMedicationSummary(doses, timezone);
   if (!summary.per_day.length) return 0;
   const daysWithDoses = summary.per_day.filter(

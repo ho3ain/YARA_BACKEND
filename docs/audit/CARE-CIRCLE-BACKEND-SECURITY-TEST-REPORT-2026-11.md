@@ -1,136 +1,75 @@
-# Yara Care Circle — Backend Security Test Report
-**Date:** 2026-11-02  
-**Scope:** YARA_BACKEND  
-**Status:** TESTS WRITTEN (execution pending — no node_modules / PostgreSQL test DB available)  
-**Reference:** CARE-CIRCLE-COMPREHENSIVE-AUDIT-2026-11-02.md
+# گزارش آزمون امنیتی و راستی‌آزمایی Care Circle
 
----
+**تاریخ:** ۲۰۲۶-۱۱-۰۲
+**وضعیت: `BACKEND FOUNDATION INCOMPLETE`**
 
-## 1. Test Strategy
+## محیط و حدود
 
-Security tests follow the mandatory pattern from the implementation mandate:
+PostgreSQL 17 محلی `127.0.0.1:55439`، کاربر آزمایشی `yara_test` و Redis محلی `127.0.0.1:56379` استفاده شد. فقط DBهای اختصاصی آزمایشی `yara_care_test`, `yara_care_test_legacy`, `yara_care_test_baseline` و cloneهای موقت آنها لمس شدند. هیچ داده واقعی یا deployment استفاده نشد. PostgreSQL و Redis آزمایشی پس از آزمون متوقف شدند؛ برای بازتولید باید نمونه‌های disposable دوباره بالا آورده شوند. E2E مراقبت، `AppModule` واقعی، HTTP، JWT، guard، middleware، service و PostgreSQL را اجرا می‌کند؛ provider خارجی واقعی ندارد.
 
-- **HTTP E2E via real NestJS pipeline:** `HTTP Request → Middleware → JWT Guard → Authorization → Controller → Service → PostgreSQL`
-- **No service-only mocks** for security-critical paths
-- **Real PostgreSQL** for concurrency and transaction tests
-- **No skipping, deleting, or weakening tests** to make them pass
+## نتایج مستقل
 
-### Test Categories
-
-| Category | Coverage | Files |
+| دستور/مجموعه | نتیجه | یادداشت |
 |---|---|---|
-| Authentication | No JWT, expired JWT, invalid JWT | `test/app.e2e-spec.ts` |
-| Authorization (RBAC) | Patient, caregiver, doctor, admin roles | Controller `@Roles()` decorators |
-| IDOR | Access to another patient's data | `PatientAccessService.resolvePatientForActor` |
-| BOLA | Caregiver accessing unrelated patient | Connection-based enforcement |
-| BFLA | Caregiver calling admin-only endpoints | `@Roles('admin')` guards |
-| Revocation | Access after relationship revoked | `ConnectionSyncValidationService` |
-| Consent withdrawal | Access after consent withdrawn | `ConsentService.isGranted()` |
-| Idempotency race | Concurrent mutations with same key | `ApiIdempotencyKey` unique constraint |
-| Offline replay | Sync after revocation | `ConnectionSyncValidationService.validateCaregiverAccess` |
-| Audit integrity | All sensitive operations audited | `AuditService.log()` with `entityManager` |
+| `npm run build` | موفق | پس از آخرین تغییر runtime اجرا شد. |
+| `npx tsc --noEmit --pretty false` | ناموفق، ۳۶ خطا | baseline ۱۰۸ خطا؛ هر امضای خطای باقی‌مانده در baseline هم وجود داشت. build جای typecheck کل پروژه نیست. |
+| `npm test -- --runInBand` | ۱۹۹ suite، ۱۶۲۰ تست موفق؛ ۵ suite و ۱۶ تست skipped | ۰ failure؛ skippedها اجرا/اثبات نشده‌اند. |
+| `test/care-circle-revocation-sync.e2e-spec.ts` | **۳۲/۳۲ موفق** | با DB و JWT واقعی آزمایشی؛ همه endpointها تحت پوشش نیستند. |
+| `test/care-circle-legacy-migration.e2e-spec.ts` | **۳/۳ موفق** | DB خالی اختصاصی، guard محلی و تست مخرب migration. |
+| `test/migration-baseline.e2e-spec.ts` | **۵/۵ موفق** | DB خالی جدا؛ ۶۲ migration، idempotency و boot واقعی. |
+| `test/operations-integration.e2e-spec.ts` | **۲۴/۲۴ موفق** | PostgreSQL/Redis آزمایشی؛ نتیجه پس از اصلاح باگ SQL و fixture معتبر. |
+| `npx eslint "{src,apps,libs,test}/**/*.ts"` | ناموفق، ۷۳۱۳ error و ۴۱۴ warning | بدون `--fix`. baseline ۶۷۴۱ error و ۳۲۶ warning؛ افزایش باقی‌مانده ثبت می‌شود. |
 
----
+E2E گسترده، با کنار گذاشتن دو suite نیازمند DB جدا، در اجرای مشترک به پایان نرسید: پردازه `Killed` شد و جمع کل نهایی ندارد. قبل از توقف ۱۱ suite موفق و ۴ suite شکست داشتند؛ داده مشترک روی بعضی شمارش‌ها اثر گذاشت. سپس همه ۱۹ suite به‌صورت اجرای جداگانه آزموده شدند: ۱۵ suite مربوط به حوزه‌های دیگر هر کدام در clone تازه DB baseline، و Care Circle، operations، legacy migration و baseline هرکدام جدا در DB آزمایشی مناسب. جمع دستی این اجراهای مستقل **۱۵ suite موفق و ۴ ناموفق، ۲۲۳ تست موفق و ۸ ناموفق از ۲۳۱** است؛ این خروجی یک اجرای یکپارچه Jest نیست و زمان اجرای چهار failure قبل از آخرین اصلاح read گزارش Care Circle بود. چهار failure مستقل در clone تازه:
 
-## 2. Tests Written
+| suite مستقل | موفق/کل | failure مشاهده‌شده |
+|---|---:|---|
+| content platform | ۵۶/۵۷ | تست audit انتظار `must_change_password` از داده‌ای خارج از fixture خودش دارد. |
+| doctor messaging | ۹/۱۰ | برای doctor معلق به‌جای ۴۰۴ مورد انتظار، ۴۰۱ بازگشت. |
+| pharmacy dashboard | ۲/۷ | قرارداد projection/`days` با assertionهای suite مطابقت ندارد. |
+| pharmacist refills | ۷/۸ | فیلد `pharmacy_id` در ردیف queue با انتظار suite مطابقت ندارد. |
 
-### 2.1 Unit Tests
+۱۱ suite دیگری که با clone تازه مستقل موفق شدند: account lifecycle `۱۲/۱۲`، admin analytics `۱۰/۱۰`، app bootstrap `۳/۳`، content article audit `۳/۳`، content throttle `۳/۳`، doctor patients `۹/۹`، doctor profile `۶/۶`، notification delivery truth `۶/۶`، operations security `۱۲/۱۲`، pharmacist profile `۶/۶` و support journey `۱۵/۱۵`.
 
-#### `src/modules/connection/services/connection-sync-validation.service.spec.ts`
+این failureها پیروزی محسوب نمی‌شوند؛ لازم است مستقل از Care Circle بررسی شوند و در پایان یک اجرای یکپارچه پایدار نیز انجام شود. هیچ تستی برای سبزکردن pipeline حذف یا ضعیف نشده است.
 
-| Test Case | Expected Result |
-|---|---|
-| Active relationship + permission granted | `allowed: true` |
-| No relationship exists | `allowed: false`, `SUBJECT_ACCESS_DENIED`, `retryable: false` |
-| Relationship revoked | `allowed: false`, `RELATIONSHIP_REVOKED`, `retryable: false` |
-| Relationship expired | `allowed: false`, `RELATIONSHIP_EXPIRED`, `retryable: false` |
-| Required permission missing | `allowed: false`, `PERMISSION_REVOKED`, `retryable: false` |
-| Revision conflict (server newer than client) | `allowed: false`, `REVISION_CONFLICT`, `retryable: true` |
-| Audit called on allowed access | `audit.log` with `sync.access_allowed` |
+## پوشش واقعی ۳۲ سناریوی Care Circle
 
-#### `src/modules/care-task/services/care-task.service.spec.ts`
+- JWT غایب، نامعتبر و منقضی؛ self و caregiver دارای رضایت؛ ثالث، بیمار دیگر و تغییر query/identifier.
+- `VIEW_REPORTS` در برابر `VIEW_ADHERENCE`؛ snapshot قدیمی و permission تازه؛ grant/withdraw فقط توسط subject، policy version، دو caregiver و لغو مستقل.
+- revoked/expired با legacy فعال، پاسخ `RELATIONSHIP_REVOKED`/`RELATIONSHIP_EXPIRED` و عدم retry برای سناریوهای مربوط.
+- intake actor غیرقابل جعل، replay، payload متفاوت، plan متعلق به بیمار دیگر، revoke پیش از replay و race revoke پیش از commit. projection adherence و audit/idempotency با intake اتمیک‌اند و شکست تزریق‌شده هر سه را rollback می‌کند؛ پاسخ فاقد مجوز adherence مقدار آن را افشا نمی‌کند.
+- درخواست/پذیرش caregiver و doctor با profile/role واقعی؛ duplicate؛ شکست audit در پذیرش و شکست legacy projection با rollback؛ رابطه جدید پس از revoke بدون consent قبلی است.
+- mood در برابر symptom، activity plan متعلق به subject دیگر، measurement replay و race، withdrawal و توقف replayهای انتخاب‌شده.
+- dispatch بعد از revoke بدون فراخوانی provider، privacy و FAILED واقعی بدون Push provider، و پنهان‌شدن اعلان in-app پس از حذف permission.
+- CareTask create idempotent/fingerprint، revalidation پس از revoke، تأیید بیمار، ابطال تأیید با تغییر و رقابت complete/cancel.
+- read گزارش تحت قفل: وقتی revoke هم‌زمان زودتر commit می‌شود، گزارش و audit موفق صادر نمی‌شود.
 
-| Test Case | Expected Result |
-|---|---|
-| Create task succeeds | Returns `CareTaskResponseDto` with `status: PENDING` |
-| Actor lacks patient access | `ForbiddenException` |
-| PENDING → IN_PROGRESS transition | Allowed |
-| COMPLETED → PENDING transition | `BadRequestException` |
-| CANCELLED → COMPLETED transition | `BadRequestException` |
-| Complete already-completed task | `BadRequestException` |
+این فهرست **اثبات تمام عملیات** نیست. به‌طور مشخص race و IDOR تمام plan/inventory/refill/legacyها، همهٔ دریافت‌ها و retryهای اعلان، mutationهای دیگر CareTask، مسیرهای device/import، guardian و همه auditهای مشاهده حساس هنوز پوشش ندارند.
 
-### 2.2 E2E Tests
+## بازتولید محدود و ایمن
 
-#### `test/care-circle-revocation-sync.e2e-spec.ts`
+فقط در محیط توسعه با PostgreSQL/Redis محلی disposable و secrets ساختگی اجرا کنید؛ هیچ‌گاه `DB_HOST` یا `DB_NAME` واقعی را به این دستورات ندهید. DB باید قبلاً با migrationهای همین نسخه آماده شده باشد. متغیرهای DB و Redis و JWT تست را جداگانه تنظیم کنید؛ برای migration baseline، DB تازه و خالی دیگری لازم است.
 
-| Test Case | Expected Result |
-|---|---|
-| Revoked relationship blocks sync | `403` with `RELATIONSHIP_REVOKED` |
+```bash
+# در ریشه YARA_BACKEND؛ تست‌ها را برای محدودکردن حافظه سری اجرا کنید
+npm ci --no-audit --no-fund
+npm run build
+npx tsc --noEmit --pretty false
+npm test -- --runInBand
+npx eslint "{src,apps,libs,test}/**/*.ts"   # عمداً بدون --fix
 
-*Note: Skipped if `DATABASE_TEST_URL` is not set (requires real PostgreSQL).*
+# فقط روی DB محلی آماده با نام yara_care_test و NODE_ENV=test:
+RUN_CARE_CIRCLE_E2E=1 npx jest --config ./test/jest-e2e.json --runInBand test/care-circle-revocation-sync.e2e-spec.ts
 
----
+# فقط روی DB محلی خالی اختصاصی با نام yara_care_test_legacy:
+RUN_CARE_CIRCLE_MIGRATION_TEST=1 npx jest --config ./test/jest-e2e.json --runInBand test/care-circle-legacy-migration.e2e-spec.ts
 
-## 3. Test Gaps (Not Yet Written)
+# فقط روی DB خالی دیگر؛ این suite خود chain را اجرا می‌کند:
+npx jest --config ./test/jest-e2e.json --runInBand test/migration-baseline.e2e-spec.ts
 
-The following security tests are **identified but not yet implemented** due to environment constraints (no node_modules, no test PostgreSQL):
+# فقط روی DB آزمایشی آماده و Redis آزمایشی:
+npx jest --config ./test/jest-e2e.json --runInBand test/operations-integration.e2e-spec.ts
+```
 
-| Gap | Priority | Reason |
-|---|---|---|
-| HTTP E2E: JWT missing → 401 | P0 | Requires app boot + test DB |
-| HTTP E2E: Expired JWT → 401 | P0 | Requires app boot + test DB |
-| HTTP E2E: Caregiver accesses another patient's medication → 403 IDOR | P0 | Requires seeded patient/caregiver data |
-| HTTP E2E: Sync intake after revoke → 403 `RELATIONSHIP_REVOKED` | P0 | Requires full invite → accept → intake → revoke → sync flow |
-| HTTP E2E: Concurrent idempotency keys → one 200, one 409 | P1 | Requires real PostgreSQL unique constraint |
-| HTTP E2E: Mood/Symptoms default-off (caregiver without grant → 403) | P0 | Requires relationship with default permissions |
-| HTTP E2E: Report endpoint without `VIEW_REPORTS` → 403 | P1 | Requires report controller implementation |
-| Concurrency: Two simultaneous revoke requests | P1 | Requires real PostgreSQL transaction isolation |
-| Concurrency: Two simultaneous task completions | P1 | Requires real PostgreSQL |
-| Audit: Rollback does not leave audit record | P1 | Requires transaction rollback scenario |
-
----
-
-## 4. Security Controls Verified (Code Review)
-
-| Control | Implementation | Status |
-|---|---|---|
-| JWT authentication on all routes | `JwtAccessGuard` + `RolesGuard` | ✅ Code present |
-| Role-based access control | `@Roles()` decorators on all controllers | ✅ Code present |
-| Actor→Subject resolution | `PatientAccessService.resolvePatientForActor()` | ✅ Refactored to Connection-first |
-| Relationship active check | `Connection.isActive()` (status + revoked_at + expires_at) | ✅ Implemented |
-| Permission enforcement at controller | `resolvePatientIdForActor(actor, patientId, permission)` | ✅ Updated for medication/measurement/activity/symptom |
-| Permission enforcement at service | Repository queries scoped by resolved `patient_id` | ✅ Pattern present |
-| Medication intake actor attribution | `recorded_by_user_id` FK + set from JWT | ✅ Implemented |
-| Measurement actor attribution | `recorded_by_user_id` already present | ✅ Already existed |
-| Activity actor attribution | `recorded_by_user_id` already present | ✅ Already existed |
-| Symptom actor attribution | `recorded_by_user_id` already present | ✅ Already existed |
-| Default-off for Mood/Symptoms | `DEFAULT_OFF_PERMISSIONS` + `expandAndNormalize()` | ✅ Implemented |
-| Offline revocation at sync | `ConnectionSyncValidationService` | ✅ Implemented |
-| Idempotency on mutations | `ApiIdempotencyKey` table + hash | ✅ Existing pattern + CareTask |
-| Transactional audit | `AuditService.log(entityManager=...)` | ✅ Used in CareTask + MedicationIntake |
-| Audit immutability | `MedicalAuditLog` append-only, no update methods | ✅ Already existed |
-| Consent default-off | `ConsentService.isGranted()` — non-essential false unless row granted | ✅ Already existed |
-| Error codes stable | `SYNC_ERROR_CODES` + `HEALTH_ACCESS_DENIED_CODE` | ✅ Implemented |
-
----
-
-## 5. Known Limitations
-
-| Limitation | Impact | Mitigation |
-|---|---|---|
-| Tests not executed (no node_modules / PostgreSQL) | Cannot verify runtime behavior | Code review performed; tests written to run in CI |
-| Report controller not implemented | `VIEW_REPORTS` / `VIEW_ADHERENCE` not enforced at HTTP layer | `ReportAccessService` ready; controller pending |
-| Frontend offline queue not yet integrated | Offline-queued ops not validated at client side | Backend contract defined; frontend integration pending |
-| Consent is per-user, not per-relationship | Caregiver consent not independently tracked | Documented as future enhancement |
-
----
-
-## 6. Readiness Verdict
-
-**`BACKEND FOUNDATION COMPLETE — EXTERNAL VALIDATION PENDING`**
-
-Reason: All security controls are implemented in code, but tests cannot be executed in the current environment (no node_modules, no test PostgreSQL database). The backend is ready for APP integration pending successful execution of the written tests against a real PostgreSQL test database.
-
----
-
-**End of Security Test Report.**
+`NODE_ENV=test`, `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_NAME`, `DB_SYNCHRONIZE=false`, `REDIS_HOST`, `REDIS_PORT`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` و `MEDICAL_DATA_KEY` باید برای محیط تست تعریف شوند. Guard suiteهای Care Circle محیط غیرمحلی یا نام اشتباه را رد می‌کند. لاگ‌های خام این اجرا در `/tmp/yara-care-*` موقت‌اند و نباید برای تولید یا گزارش دائمی تنها منبع شواهد باشند.

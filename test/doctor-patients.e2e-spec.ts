@@ -248,8 +248,11 @@ describeDb(
         type: 'doctor',
         status: 'active',
       });
+      // The count now carries the honesty marker for the RLS-protected join: on
+      // a superuser test role the policies are bypassed, and the response says
+      // `NOT_ENFORCED` rather than implying that isolation was proven.
       expect(body(view).care_summary).toEqual({
-        medication_plans: { total: 0 },
+        medication_plans: { total: 0, policy: 'NOT_ENFORCED' },
       });
 
       const after = await allowedViews(A.user_id);

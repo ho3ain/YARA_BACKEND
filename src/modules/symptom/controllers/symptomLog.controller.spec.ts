@@ -9,13 +9,13 @@ const patient = { patient_id: 'p1', user_id: 'u1', timezone: 'UTC' };
 
 function makeController(plan: any = null) {
   const logService = {
-    createLog: jest.fn(async () => ({ log_id: 'log-1' })),
+    createLog: jest.fn(() => Promise.resolve({ log_id: 'log-1' })),
   };
   const planService = {
-    findById: jest.fn(async () => plan),
+    findById: jest.fn(() => Promise.resolve(plan as unknown)),
   };
   const patientAccess = {
-    resolvePatientForActor: jest.fn(async () => patient),
+    resolvePatientForActor: jest.fn(() => Promise.resolve(patient)),
   };
   const controller = new SymptomLogController(
     logService as any,
@@ -31,19 +31,35 @@ describe('SymptomLogController.createLog', () => {
       makeController();
     const dto = { items: [], mood_score: null };
 
-    await controller.createLog(actor as any, dto as any, 'attempt-1');
+    await controller.createLog(actor, dto, 'attempt-1');
 
     expect(planService.findById).not.toHaveBeenCalled();
     expect(patientAccess.resolvePatientForActor).toHaveBeenCalledWith(
       actor,
       undefined,
-      CaregiverPermission.EDIT_SYMPTOMS,
+      CaregiverPermission.LOG_SYMPTOMS,
     );
     expect(logService.createLog).toHaveBeenCalledWith(
       actor,
       patient,
       dto,
       'attempt-1',
+    );
+  });
+
+  it('Q18: a mood-only entry resolves against LOG_MOOD alone', async () => {
+    const { controller, patientAccess } = makeController();
+    const dto = { items: [], mood_score: 5 };
+    await controller.createLog(actor, dto, undefined);
+    expect(patientAccess.resolvePatientForActor).toHaveBeenCalledWith(
+      actor,
+      undefined,
+      CaregiverPermission.LOG_MOOD,
+    );
+    expect(patientAccess.resolvePatientForActor).not.toHaveBeenCalledWith(
+      actor,
+      undefined,
+      CaregiverPermission.LOG_SYMPTOMS,
     );
   });
 
@@ -54,15 +70,15 @@ describe('SymptomLogController.createLog', () => {
     });
 
     await controller.createLog(
-      actor as any,
-      { plan_id: 'plan-1', patient_id: 'p1', items: [] } as any,
+      actor,
+      { plan_id: 'plan-1', patient_id: 'p1', items: [] },
       undefined,
     );
 
     expect(patientAccess.resolvePatientForActor).toHaveBeenCalledWith(
       actor,
       'p1',
-      CaregiverPermission.EDIT_SYMPTOMS,
+      CaregiverPermission.LOG_SYMPTOMS,
     );
   });
 

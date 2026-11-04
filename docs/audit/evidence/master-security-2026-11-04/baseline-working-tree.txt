@@ -1,0 +1,261 @@
+2026-11-04T06:25:16+00:00
+HEAD f3ded3974580593b9e82051ca16ad6860272a32d
+branch main
+ M docs/audit/CARE-CIRCLE-BACKEND-APP-INTEGRATION-CONTRACT-2026-11.md
+ M docs/audit/CARE-CIRCLE-BACKEND-FINAL-ARCHITECTURE-2026-11.md
+ M docs/audit/CARE-CIRCLE-BACKEND-IMPLEMENTATION-REPORT-2026-11.md
+ M docs/audit/CARE-CIRCLE-BACKEND-REMAINING-WORK-2026-11.md
+ M docs/audit/CARE-CIRCLE-BACKEND-SECURITY-TEST-REPORT-2026-11.md
+ M docs/audit/CARE-CIRCLE-IMPLEMENTATION-PLAN-2026-11.md
+ M openapi/openapi-v1.yaml
+ M package.json
+ M scripts/build-openapi-spec.ts
+ M src/app.module.ts
+ M src/data-source.registry.spec.ts
+ M src/data-source.ts
+ M src/entities/medication/medication-intake-log.entity.ts
+ M src/entities/user-profiles/patient-caregiver.entity.ts
+ M src/main.ts
+ M src/migrations/1799200000000-AddRecordedByToMedicationIntakeLog.ts
+ M src/migrations/1799200000002-CreateCareTasks.ts
+ M src/migrations/medicationAppearance.postgres.spec.ts
+ M src/migrations/medicationAppearanceChoices.postgres.spec.ts
+ M src/modules/activities/activity.module.ts
+ M src/modules/activities/controllers/activityAuthorization.spec.ts
+ M src/modules/activities/controllers/activityLog.controller.ts
+ M src/modules/activities/services/activityLog.foundation.spec.ts
+ M src/modules/activities/services/activityLog.service.ts
+ M src/modules/activities/services/activityPlan.foundation.spec.ts
+ M src/modules/admin-users/services/admin-users.list.spec.ts
+ M src/modules/admin-users/services/admin-users.password.spec.ts
+ M src/modules/admin-users/services/admin-users.service.spec.ts
+ M src/modules/admin-users/services/admin-users.service.ts
+ M src/modules/auth/strategies/jwt-access.strategy.spec.ts
+ M src/modules/authorization/services/authorization-policy.service.spec.ts
+ M src/modules/care-task/care-task.module.ts
+ M src/modules/care-task/controllers/care-task.controller.ts
+ M src/modules/care-task/dto/create-care-task.dto.ts
+ M src/modules/care-task/dto/update-care-task.dto.ts
+ M src/modules/care-task/entities/care-task.entity.ts
+ M src/modules/care-task/services/care-task.service.spec.ts
+ M src/modules/care-task/services/care-task.service.ts
+ M src/modules/connection/connection.module.ts
+ M src/modules/connection/controllers/connection.controller.ts
+ M src/modules/connection/controllers/connectionRequest.controller.spec.ts
+ M src/modules/connection/controllers/connectionRequest.controller.ts
+ M src/modules/connection/dto/create-connection-request.dto.ts
+ M src/modules/connection/entities/connection.entity.ts
+ M src/modules/connection/services/connection-sync-validation.service.spec.ts
+ M src/modules/connection/services/connection-sync-validation.service.ts
+ M src/modules/connection/services/connection.service.spec.ts
+ M src/modules/connection/services/connection.service.ts
+ M src/modules/connection/services/connectionAudit.service.ts
+ M src/modules/connection/services/connectionRequest.service.ts
+ M src/modules/connection/services/pharmacyConnectionQuery.service.spec.ts
+ M src/modules/connection/services/pharmacyConnectionQuery.service.ts
+ M src/modules/consents/consents.module.ts
+ M src/modules/content/content.module.ts
+ M src/modules/content/rules/rule-sql-compiler.ts
+ M src/modules/content/services/content-audience-subject.service.ts
+ M src/modules/measurement/controllers/measurementAuthorization.spec.ts
+ M src/modules/measurement/controllers/measurementPlan.controller.ts
+ M src/modules/measurement/controllers/measurementRecord.controller.ts
+ M src/modules/measurement/seeds/measurement-catalog-seed.spec.ts
+ M src/modules/measurement/services/MeasurementRecord.service.spec.ts
+ M src/modules/measurement/services/MeasurementRecord.service.ts
+ M src/modules/measurement/services/caregiverAccess.service.ts
+ M src/modules/measurement/services/measurementCatalog.service.spec.ts
+ M src/modules/measurement/services/measurementPlan.service.spec.ts
+ M src/modules/measurement/services/measurementPlan.service.ts
+ M src/modules/medication-adherence/services/medicationAdherence.service.ts
+ M src/modules/medication-adherence/services/medicationAdherenceAccess.service.ts
+ M src/modules/medication/controllers/medication-route-precedence-http.foundation.spec.ts
+ M src/modules/medication/controllers/medicationIntake.controller.ts
+ M src/modules/medication/controllers/patientMedication.controller.ts
+ M src/modules/medication/services/medicationIntake.foundation.spec.ts
+ M src/modules/medication/services/medicationIntake.service.spec.ts
+ M src/modules/medication/services/medicationIntake.service.ts
+ M src/modules/medication/services/medicationInventory.service.spec.ts
+ M src/modules/medication/services/medicationInventory.service.ts
+ M src/modules/medication/services/patientMedication.compareAndSwap.postgres.spec.ts
+ M src/modules/medication/services/patientMedication.service.spec.ts
+ M src/modules/notification/controllers/notification.controller.ts
+ M src/modules/notification/notification.module.ts
+ M src/modules/notification/services/notification-authorization.service.ts
+ M src/modules/notification/services/notificationCreator.service.ts
+ M src/modules/notification/services/notificationCron.service.ts
+ M src/modules/notification/services/notificationDispatcher.service.ts
+ M src/modules/notification/services/notificationPrivacy.foundation.spec.ts
+ M src/modules/notification/services/notificationQuery.service.ts
+ M src/modules/notification/workers/notification.worker.ts
+ M src/modules/progress/services/progress-access.service.ts
+ M src/modules/progress/services/progress-activity-aggregation.service.spec.ts
+ M src/modules/reminder-core/services/reminderCore.foundation.spec.ts
+ M src/modules/reminder-core/services/reminderCore.service.ts
+ M src/modules/reminder-core/services/reminderOccurrence.service.ts
+ M src/modules/report/services/report-access.service.ts
+ M src/modules/routine/services/create-routine.service.ts
+ M src/modules/security/services/rls-initializer.service.spec.ts
+ M src/modules/security/services/rls-initializer.service.ts
+ M src/modules/symptom/controllers/symptomAnalytics.controller.ts
+ M src/modules/symptom/controllers/symptomLog.controller.spec.ts
+ M src/modules/symptom/controllers/symptomLog.controller.ts
+ M src/modules/symptom/services/symptomLog.foundation.spec.ts
+ M src/modules/symptom/services/symptomLog.service.ts
+ M src/modules/symptom/symptom.module.ts
+ M src/modules/userProfile/enums/caregiver-permission.enum.ts
+ M src/modules/userProfile/services/caregiver.service.spec.ts
+ M src/modules/userProfile/services/caregiver.service.ts
+ M src/modules/userProfile/services/patientAccess.service.spec.ts
+ M src/modules/userProfile/services/patientAccess.service.ts
+ M src/modules/userProfile/services/patientProfile.service.spec.ts
+ M src/modules/userProfile/userProfile.module.ts
+ M test/care-circle-revocation-sync.e2e-spec.ts
+ M test/content-platform.e2e-spec.ts
+ M test/operations-integration.e2e-spec.ts
+ M test/pharmacist-refills.e2e-spec.ts
+?? docs/audit/CARE-CIRCLE-AUDIT-COVERAGE.md
+?? docs/audit/CARE-CIRCLE-BACKEND-CLOSURE-VERIFICATION-2026-11.md
+?? docs/audit/CARE-CIRCLE-CARETASK-VERIFICATION.md
+?? docs/audit/CARE-CIRCLE-CONSENT-MIGRATION-READINESS.md
+?? docs/audit/CARE-CIRCLE-NOTIFICATION-OUTBOX-READINESS.md
+?? docs/audit/CARE-CIRCLE-OFFLINE-REVOCATION-VERIFICATION.md
+?? docs/audit/CARE-CIRCLE-REPORT-PROVENANCE-VERIFICATION.md
+?? docs/audit/CARE-CIRCLE-ROUTE-AUTHORIZATION-MATRIX.md
+?? docs/audit/CARE-CIRCLE-ROUTE-INVENTORY.csv
+?? docs/audit/evidence/
+?? scripts/care-circle-controller-inventory.cjs
+?? scripts/care-circle-route-matrix.py
+?? src/migrations/1799300000000-AddConnectionRevision.ts
+?? src/migrations/1799300000001-AddIntakeProvenance.ts
+?? src/migrations/1799300000002-RelationshipConsentAndLegacyBridge.ts
+?? src/migrations/1799400000000-CanonicalMeasurementRls.ts
+?? src/modules/admin-users/test-utils/
+?? src/modules/care-task/dto/care-task-action.dto.ts
+?? src/modules/connection/connection-permissions.policy.ts
+?? src/modules/consents/controllers/relationship-consent.controller.ts
+?? src/modules/consents/dto/relationship-consent.dto.ts
+?? src/modules/consents/entities/relationship-consent.entity.ts
+?? src/modules/consents/services/relationship-consent.service.ts
+?? src/modules/content/rules/active-caregiver-connections.sql.ts
+?? src/modules/measurement/services/caregiverAccess.service.spec.ts
+?? src/modules/report/controllers/
+?? src/modules/report/dto/
+?? src/modules/report/report.module.ts
+?? src/modules/userProfile/enums/caregiver-permission.policy.spec.ts
+?? src/modules/userProfile/patient-access.module.ts
+?? test/care-circle-legacy-migration.e2e-spec.ts
+ ...CLE-BACKEND-APP-INTEGRATION-CONTRACT-2026-11.md |  279 +--
+ ...RE-CIRCLE-BACKEND-FINAL-ARCHITECTURE-2026-11.md |  296 +--
+ ...CIRCLE-BACKEND-IMPLEMENTATION-REPORT-2026-11.md |  271 +-
+ .../CARE-CIRCLE-BACKEND-REMAINING-WORK-2026-11.md  |  180 +-
+ ...-CIRCLE-BACKEND-SECURITY-TEST-REPORT-2026-11.md |  169 +-
+ .../CARE-CIRCLE-IMPLEMENTATION-PLAN-2026-11.md     |    4 +-
+ openapi/openapi-v1.yaml                            |  385 ++-
+ package.json                                       |    2 +-
+ scripts/build-openapi-spec.ts                      |   91 +-
+ src/app.module.ts                                  |    2 +
+ src/data-source.registry.spec.ts                   |   39 +-
+ src/data-source.ts                                 |    4 +
+ .../medication/medication-intake-log.entity.ts     |   10 +-
+ .../user-profiles/patient-caregiver.entity.ts      |    5 +-
+ src/main.ts                                        |    2 +-
+ ...200000000-AddRecordedByToMedicationIntakeLog.ts |    4 +-
+ src/migrations/1799200000002-CreateCareTasks.ts    |   24 +-
+ .../medicationAppearance.postgres.spec.ts          |    4 +-
+ .../medicationAppearanceChoices.postgres.spec.ts   |    4 +-
+ src/modules/activities/activity.module.ts          |    2 +
+ .../controllers/activityAuthorization.spec.ts      |    2 +-
+ .../controllers/activityLog.controller.ts          |   10 +-
+ .../services/activityLog.foundation.spec.ts        |   20 +-
+ .../activities/services/activityLog.service.ts     |   21 +-
+ .../services/activityPlan.foundation.spec.ts       |    8 +-
+ .../admin-users/services/admin-users.list.spec.ts  |    3 +
+ .../services/admin-users.password.spec.ts          |    8 +-
+ .../services/admin-users.service.spec.ts           |    2 +
+ .../admin-users/services/admin-users.service.ts    |    6 +-
+ .../auth/strategies/jwt-access.strategy.spec.ts    |   31 +-
+ .../services/authorization-policy.service.spec.ts  |    3 +
+ src/modules/care-task/care-task.module.ts          |    2 +
+ .../care-task/controllers/care-task.controller.ts  |  129 +-
+ src/modules/care-task/dto/create-care-task.dto.ts  |    2 +
+ src/modules/care-task/dto/update-care-task.dto.ts  |    2 +
+ src/modules/care-task/entities/care-task.entity.ts |    4 +
+ .../care-task/services/care-task.service.spec.ts   |  152 +-
+ .../care-task/services/care-task.service.ts        | 1025 +++++---
+ src/modules/connection/connection.module.ts        |    5 +-
+ .../controllers/connection.controller.ts           |   32 +-
+ .../connectionRequest.controller.spec.ts           |   72 +-
+ .../controllers/connectionRequest.controller.ts    |   73 +-
+ .../dto/create-connection-request.dto.ts           |    4 +-
+ .../connection/entities/connection.entity.ts       |    7 +-
+ .../connection-sync-validation.service.spec.ts     |    5 +-
+ .../services/connection-sync-validation.service.ts |    7 +-
+ .../connection/services/connection.service.spec.ts |    3 +-
+ .../connection/services/connection.service.ts      |  128 +-
+ .../connection/services/connectionAudit.service.ts |    8 +-
+ .../services/connectionRequest.service.ts          |   42 +-
+ .../pharmacyConnectionQuery.service.spec.ts        |   12 +-
+ .../services/pharmacyConnectionQuery.service.ts    |   16 +-
+ src/modules/consents/consents.module.ts            |   11 +-
+ src/modules/content/content.module.ts              |   19 +-
+ src/modules/content/rules/rule-sql-compiler.ts     |   10 +-
+ .../services/content-audience-subject.service.ts   |   98 +-
+ .../controllers/measurementAuthorization.spec.ts   |    4 +-
+ .../controllers/measurementPlan.controller.ts      |   21 +-
+ .../controllers/measurementRecord.controller.ts    |   10 +-
+ .../seeds/measurement-catalog-seed.spec.ts         |    4 +-
+ .../services/MeasurementRecord.service.spec.ts     |    4 +
+ .../services/MeasurementRecord.service.ts          |   29 +-
+ .../services/caregiverAccess.service.ts            |   31 +-
+ .../services/measurementCatalog.service.spec.ts    |    8 +-
+ .../services/measurementPlan.service.spec.ts       |   61 +-
+ .../services/measurementPlan.service.ts            |  163 +-
+ .../services/medicationAdherence.service.ts        |    9 +-
+ .../services/medicationAdherenceAccess.service.ts  |    2 +-
+ ...cation-route-precedence-http.foundation.spec.ts |    2 +-
+ .../controllers/medicationIntake.controller.ts     |   17 +-
+ .../controllers/patientMedication.controller.ts    |    2 +-
+ .../services/medicationIntake.foundation.spec.ts   |   25 +-
+ .../services/medicationIntake.service.spec.ts      |   14 +
+ .../services/medicationIntake.service.ts           |  188 +-
+ .../services/medicationInventory.service.spec.ts   |  117 +-
+ .../services/medicationInventory.service.ts        |  115 +-
+ ...tientMedication.compareAndSwap.postgres.spec.ts |    4 +-
+ .../services/patientMedication.service.spec.ts     |   15 +-
+ .../controllers/notification.controller.ts         |   50 +-
+ src/modules/notification/notification.module.ts    |    5 +
+ .../services/notification-authorization.service.ts |  219 +-
+ .../services/notificationCreator.service.ts        |    6 +
+ .../services/notificationCron.service.ts           |   26 +-
+ .../services/notificationDispatcher.service.ts     |   28 +-
+ .../notificationPrivacy.foundation.spec.ts         |    1 +
+ .../services/notificationQuery.service.ts          |   47 +-
+ .../notification/workers/notification.worker.ts    |   11 +-
+ .../progress/services/progress-access.service.ts   |   75 +-
+ .../progress-activity-aggregation.service.spec.ts  |    6 +-
+ .../services/reminderCore.foundation.spec.ts       |    4 +-
+ .../reminder-core/services/reminderCore.service.ts |   57 +-
+ .../services/reminderOccurrence.service.ts         |   30 +-
+ .../report/services/report-access.service.ts       |  319 +--
+ .../routine/services/create-routine.service.ts     |    2 +-
+ .../services/rls-initializer.service.spec.ts       |   21 +-
+ .../security/services/rls-initializer.service.ts   |  112 +-
+ .../controllers/symptomAnalytics.controller.ts     |    4 +
+ .../controllers/symptomLog.controller.spec.ts      |    4 +-
+ .../symptom/controllers/symptomLog.controller.ts   |   30 +-
+ .../symptom/services/symptomLog.foundation.spec.ts |   10 +
+ src/modules/symptom/services/symptomLog.service.ts |   44 +-
+ src/modules/symptom/symptom.module.ts              |    2 +
+ .../userProfile/enums/caregiver-permission.enum.ts |   66 +-
+ .../userProfile/services/caregiver.service.spec.ts |  133 +-
+ .../userProfile/services/caregiver.service.ts      |  309 +--
+ .../services/patientAccess.service.spec.ts         |   52 +-
+ .../userProfile/services/patientAccess.service.ts  |  247 +-
+ .../services/patientProfile.service.spec.ts        |   16 +-
+ src/modules/userProfile/userProfile.module.ts      |   10 +-
+ test/care-circle-revocation-sync.e2e-spec.ts       | 2604 +++++++++++++++++++-
+ test/content-platform.e2e-spec.ts                  |   20 +-
+ test/operations-integration.e2e-spec.ts            |    9 +-
+ test/pharmacist-refills.e2e-spec.ts                |    8 +-
+ 113 files changed, 6393 insertions(+), 2798 deletions(-)

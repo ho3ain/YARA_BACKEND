@@ -1,0 +1,23 @@
+account-lifecycle: Tests:       14 passed, 14 total
+admin-analytics: Tests:       10 passed, 10 total
+app: Tests:       3 passed, 3 total
+auth-session-security: Tests:       5 passed, 5 total
+care-circle-legacy-migration: Tests:       3 skipped, 3 total
+care-circle-remaining-ops: Tests:       19 passed, 19 total
+care-circle-revocation-sync: Tests:       43 passed, 43 total
+care-circle-route-authorization: Tests:       6 passed, 6 total
+content-article-audit: Tests:       3 passed, 3 total
+content-operations: Tests:       8 passed, 8 total
+content-platform: Tests:       57 passed, 57 total
+content-throttle: Tests:       3 passed, 3 total
+doctor-messaging: Tests:       1 failed, 9 passed, 10 total
+doctor-patients: Tests:       9 passed, 9 total
+doctor-profile: Tests:       6 passed, 6 total
+idempotency-contract: Tests:       4 passed, 4 total
+notification-delivery-truth: Tests:       6 passed, 6 total
+operations-integration: Tests:       24 passed, 24 total
+operations-security: Tests:       12 passed, 12 total
+pharmacist-profile: Tests:       6 passed, 6 total
+pharmacist-refills: Tests:       8 passed, 8 total
+pharmacy-dashboard: Tests:       5 failed, 2 passed, 7 total
+support-ticket-journey: Tests:       15 passed, 15 total

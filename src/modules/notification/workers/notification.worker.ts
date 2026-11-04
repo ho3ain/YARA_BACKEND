@@ -18,11 +18,12 @@ import { Notification } from 'src/entities/notification/notification.entity';
  * itself performs the atomic claim + provider call; this worker is a
  * thin transport adapter.
  *
- * Concurrency safety:
- *   - BullMQ guarantees at-most-once delivery per job (jobId is unique).
- *   - The Dispatcher uses an atomic claim on NotificationAttempt to
- *     guarantee that two concurrent invocations of the same job
- *     cannot both reach the provider.
+ * Delivery is not exactly-once: BullMQ jobs can be retried and a worker can
+ * crash after the provider has accepted a request but before finalisation.
+ * A claim suppresses concurrent processing only while its lease is valid.
+ * After lease expiry another worker can call the provider while the original
+ * call is still in flight; provider-side deduplication/reconciliation is
+ * required before a no-duplicate delivery guarantee can be made.
  */
 @Injectable()
 @Processor(NOTIFICATION_QUEUE)

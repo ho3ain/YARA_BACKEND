@@ -2,6 +2,7 @@ import {
   ApiPropertyOptional,
 } from '@nestjs/swagger';
 import {
+  IsBoolean,
   IsDateString,
   IsEnum,
   IsOptional,
@@ -72,6 +73,7 @@ export class UpdateCareTaskDto {
     description: 'Whether the patient must confirm completion',
   })
   @IsOptional()
+  @IsBoolean()
   patient_confirmation_required?: boolean;
 
   @ApiPropertyOptional({

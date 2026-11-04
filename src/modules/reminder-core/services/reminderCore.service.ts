@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import {
   ReminderExecution,
   ReminderExecutionStatus,
@@ -52,8 +52,13 @@ export class ReminderCoreService {
     private readonly patientAccess: PatientAccessService,
   ) {}
 
-  async findActiveReminder(entityType: string, entityId: string) {
-    return this.reminderRepo.findOne({
+  async findActiveReminder(
+    entityType: string,
+    entityId: string,
+    manager?: EntityManager,
+  ) {
+    const repository = manager?.getRepository(Reminder) ?? this.reminderRepo;
+    return repository.findOne({
       where: {
         entity_type: entityType,
         entity_id: entityId,
@@ -152,7 +157,10 @@ export class ReminderCoreService {
     return this.reminderRepo.save(reminder);
   }
 
-  async createReminder(dto: CreateReminderDto): Promise<Reminder> {
+  async createReminder(
+    dto: CreateReminderDto,
+    manager?: EntityManager,
+  ): Promise<Reminder> {
     if (
       !Object.values(ReminderEntityType).includes(
         dto.entity_type as ReminderEntityType,
@@ -171,8 +179,9 @@ export class ReminderCoreService {
       timezone,
       now,
     );
-    const reminder = await this.reminderRepo.save(
-      this.reminderRepo.create({
+    const repository = manager?.getRepository(Reminder) ?? this.reminderRepo;
+    const reminder = await repository.save(
+      repository.create({
         patient_id: dto.patient_id ?? null,
         created_by_user_id: dto.created_by_user_id ?? null,
         user_id: dto.user_id ?? null,
@@ -187,11 +196,12 @@ export class ReminderCoreService {
         execution_count: 0,
       }),
     );
-    await this.occurrences.generateRange(
-      reminder,
-      now,
-      new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
-    );
+    const horizon = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    if (manager) {
+      await this.occurrences.generateRange(reminder, now, horizon, manager);
+    } else {
+      await this.occurrences.generateRange(reminder, now, horizon);
+    }
     return reminder;
   }
 
@@ -294,19 +304,32 @@ export class ReminderCoreService {
     return this.cancelReminder(reminder);
   }
 
-  async cancelReminderByEntity(entityType: string, entityId: string) {
-    const reminder = await this.findActiveReminder(entityType, entityId);
+  async cancelReminderByEntity(
+    entityType: string,
+    entityId: string,
+    manager?: EntityManager,
+  ) {
+    const reminder = manager
+      ? await this.findActiveReminder(entityType, entityId, manager)
+      : await this.findActiveReminder(entityType, entityId);
     if (!reminder) return null;
-    return this.cancelReminder(reminder);
+    return this.cancelReminder(reminder, manager);
   }
 
-  async cancelReminder(reminder: Reminder) {
+  async cancelReminder(reminder: Reminder, manager?: EntityManager) {
     if (reminder.status === ReminderStatus.CANCELLED) return reminder;
     reminder.status = ReminderStatus.CANCELLED;
     reminder.is_active = false;
     reminder.next_trigger_at = null;
-    await this.occurrences.cancelFuture(reminder.reminder_id);
-    return this.reminderRepo.save(reminder);
+    if (manager)
+      await this.occurrences.cancelFuture(
+        reminder.reminder_id,
+        new Date(),
+        manager,
+      );
+    else await this.occurrences.cancelFuture(reminder.reminder_id);
+    const repository = manager?.getRepository(Reminder) ?? this.reminderRepo;
+    return repository.save(reminder);
   }
 
   async triggerOccurrence(occurrence: ReminderOccurrence) {

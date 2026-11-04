@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { SecurityModule } from '../security/security.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Patient } from '../../entities/user-profiles/patient.entity';
 
@@ -53,6 +54,7 @@ import { AuditModule } from '../audit/audit.module';
 
 @Module({
   imports: [
+    SecurityModule,
     AuditModule,
     TypeOrmModule.forFeature([
       Medication,
@@ -90,9 +92,10 @@ import { AuditModule } from '../audit/audit.module';
     PharmacyMedicationController,
     MedicalConditionController,
   ],
-  providers: [MedicationPlanReminderSyncService,
+  providers: [
+    MedicationPlanReminderSyncService,
     MedicationPlanPreviewService,
-    
+
     MedicationCatalogService,
     PatientMedicationService,
     MedicationPlanService,

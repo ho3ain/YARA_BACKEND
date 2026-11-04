@@ -16,6 +16,7 @@ import { Prescription } from '../../entities/prescription/prescription.entity';
 import { MeasurementRecord } from '../../entities/measurement/measurement-record.entity';
 import { MedicalAuditLog } from '../../entities/audit/medical-audit-log.entity';
 import { AuditModule } from '../audit/audit.module';
+import { SecurityModule } from '../security/security.module';
 import { AuthModule } from '../auth/auth.module';
 import { AuthorizationModule } from '../authorization/authorization.module';
 import { NotificationModule } from '../notification/notification.module';
@@ -36,6 +37,7 @@ import { AccountPasswordService } from './services/account-password.service';
  */
 @Module({
   imports: [
+    SecurityModule,
     TypeOrmModule.forFeature([
       User,
       UserSession,
@@ -62,7 +64,11 @@ import { AccountPasswordService } from './services/account-password.service';
     AdminUserDetailController,
     AccountPasswordController,
   ],
-  providers: [AdminUsersService, AdminUserDetailService, AccountPasswordService],
+  providers: [
+    AdminUsersService,
+    AdminUserDetailService,
+    AccountPasswordService,
+  ],
   exports: [AdminUsersService],
 })
 export class AdminUsersModule {}

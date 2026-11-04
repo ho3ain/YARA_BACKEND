@@ -124,7 +124,8 @@ export class DataInventoryService {
   async counts(owners: OwnerIds): Promise<InventoryEntry[]> {
     const out: InventoryEntry[] = [];
     for (const table of await this.discoverTables()) {
-      const ids = table.owner === 'user' ? [owners.user_id] : owners.patient_ids;
+      const ids =
+        table.owner === 'user' ? [owners.user_id] : owners.patient_ids;
       if (ids.length === 0) continue;
       const [{ count }] = await this.dataSource.query<[{ count: string }]>(
         `SELECT COUNT(*)::text AS count FROM "${table.schema}"."${table.table}" WHERE "${table.column}"::text = ANY($1::text[])`,
@@ -140,7 +141,13 @@ export class DataInventoryService {
   async rows(
     owners: OwnerIds,
     limitPerTable = 5000,
-  ): Promise<Array<{ table: string; columns: string[]; rows: Array<Record<string, unknown>> }>> {
+  ): Promise<
+    Array<{
+      table: string;
+      columns: string[];
+      rows: Array<Record<string, unknown>>;
+    }>
+  > {
     const sections: Array<{
       table: string;
       columns: string[];
@@ -148,7 +155,8 @@ export class DataInventoryService {
     }> = [];
 
     for (const table of await this.discoverTables()) {
-      const ids = table.owner === 'user' ? [owners.user_id] : owners.patient_ids;
+      const ids =
+        table.owner === 'user' ? [owners.user_id] : owners.patient_ids;
       if (ids.length === 0) continue;
 
       const rows = await this.dataSource.query<Array<Record<string, unknown>>>(
@@ -157,7 +165,9 @@ export class DataInventoryService {
       );
       if (rows.length === 0) continue;
 
-      const columns = await this.dataSource.query<Array<{ column_name: string }>>(
+      const columns = await this.dataSource.query<
+        Array<{ column_name: string }>
+      >(
         `SELECT column_name FROM information_schema.columns
           WHERE table_schema = $1 AND table_name = $2
           ORDER BY ordinal_position`,
@@ -179,10 +189,14 @@ export class DataInventoryService {
    * because not every historical table carries an FK with ON DELETE CASCADE.
    * Children first (patient-keyed), then the user-keyed leftovers.
    */
-  async deleteStatements(owners: OwnerIds): Promise<Array<{ sql: string; params: unknown[]; table: string }>> {
-    const statements: Array<{ sql: string; params: unknown[]; table: string }> = [];
+  async deleteStatements(
+    owners: OwnerIds,
+  ): Promise<Array<{ sql: string; params: unknown[]; table: string }>> {
+    const statements: Array<{ sql: string; params: unknown[]; table: string }> =
+      [];
     for (const table of await this.discoverTables()) {
-      const ids = table.owner === 'user' ? [owners.user_id] : owners.patient_ids;
+      const ids =
+        table.owner === 'user' ? [owners.user_id] : owners.patient_ids;
       if (ids.length === 0) continue;
       statements.push({
         table: `${table.schema}.${table.table}`,

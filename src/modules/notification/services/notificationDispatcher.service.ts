@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { QueryFailedError, Repository } from 'typeorm';
+import { DataSource, QueryFailedError, Repository } from 'typeorm';
 import { Notification } from 'src/entities/notification/notification.entity';
 import { NotificationAttempt } from 'src/entities/notification/notification-attempt.entity';
 import { NotificationStatus } from '../enums/notification-status.enum';
@@ -8,6 +8,7 @@ import { NotificationChannel } from '../enums/notification-channel.enum';
 import { NotificationRateLimiterService } from './notificationRateLimiter.service';
 import { NotificationMetricsService } from './notificationMetrics.service';
 import { NotificationClaimService } from './notificationClaim.service';
+import { NotificationAuthorizationService } from './notification-authorization.service';
 import {
   NotificationProvider,
   ProviderResult,
@@ -42,6 +43,8 @@ export class NotificationDispatcherService {
     private smsProvider: SmsProviderService,
     private emailProvider: EmailProviderService,
     private pushProvider: PushProviderService,
+    private readonly authorization: NotificationAuthorizationService,
+    private readonly dataSource: DataSource,
     @InjectRepository(NotificationAttempt)
     private readonly attemptRepo: Repository<NotificationAttempt>,
     @InjectRepository(Notification)
@@ -88,7 +91,28 @@ export class NotificationDispatcherService {
 
     let result: ProviderResult;
     try {
-      result = await provider.send(notification);
+      result = await this.dataSource.transaction(async (manager) => {
+        const current = await manager.getRepository(Notification).findOne({
+          where: { notification_id: notification.notification_id },
+        });
+        if (!current) return { status: 'REJECTED' as const, error_code: 'SUBJECT_ACCESS_DENIED' };
+        const decision = await this.authorization.authorizeDelivery(current, manager);
+        if (!decision.allowed) {
+          return { status: 'REJECTED' as const, error_code: decision.errorCode ?? 'SUBJECT_ACCESS_DENIED',
+            error_message: 'Notification delivery is no longer authorized' };
+        }
+        // External-channel previews are neutral by default. Do not pass clinical
+        // identifiers or free-text metadata through to a push/email/SMS provider.
+        const safe = current.patient_id ? Object.assign(new Notification(), current, {
+          custom_subject: 'یادآوری یارا',
+          custom_body: 'برای مشاهده جزئیات وارد یارا شوید.',
+          metadata: null, template_id: null, patient_id: null, reminder_id: null,
+          reminder_occurrence_id: null, medication_plan_id: null,
+          patient_medication_id: null, symptom_plan_id: null, activity_plan_id: null,
+          measurement_plan_id: null,
+        }) : current;
+        return provider.send(safe);
+      });
     } catch (err) {
       const latency = Date.now() - startTime;
       const errorMessage = err instanceof Error ? err.message : String(err);

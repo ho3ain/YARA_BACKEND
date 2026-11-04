@@ -32,7 +32,8 @@ export class ContentPublicationScheduler {
   private readonly logger = new Logger(ContentPublicationScheduler.name);
 
   constructor(
-    @InjectRepository(ContentArticle) private readonly articles: Repository<ContentArticle>,
+    @InjectRepository(ContentArticle)
+    private readonly articles: Repository<ContentArticle>,
     private readonly articleService: ContentArticleService,
     private readonly campaigns: ContentCampaignService,
     private readonly audit: AuditService,
@@ -60,7 +61,8 @@ export class ContentPublicationScheduler {
       if (!article.scheduled_by_user_id) {
         skipped.push({
           article_id: article.id,
-          reason: 'SCHEDULE_AUTHOR_UNKNOWN: no accountable user for this schedule',
+          reason:
+            'SCHEDULE_AUTHOR_UNKNOWN: no accountable user for this schedule',
         });
         continue;
       }
@@ -77,8 +79,13 @@ export class ContentPublicationScheduler {
         // after scheduling); it is recorded and left for review, never retried
         // into a silent loop.
         const message = (error as Error)?.message ?? 'PUBLISH_REFUSED';
-        skipped.push({ article_id: article.id, reason: String(message).slice(0, 200) });
-        this.logger.warn(`scheduled article ${article.id} was not published: ${message}`);
+        skipped.push({
+          article_id: article.id,
+          reason: String(message).slice(0, 200),
+        });
+        this.logger.warn(
+          `scheduled article ${article.id} was not published: ${message}`,
+        );
       }
     }
 
@@ -103,7 +110,11 @@ export class ContentPublicationScheduler {
     evaluated_at: string;
   }> {
     const result = await this.campaigns.runActivationSweep(now);
-    if (result.activated.length || result.completed.length || result.skipped.length) {
+    if (
+      result.activated.length ||
+      result.completed.length ||
+      result.skipped.length
+    ) {
       this.logger.log(
         `campaign activation sweep: ${result.activated.length} activated, ${result.completed.length} completed, ${result.skipped.length} skipped`,
       );
@@ -120,17 +131,40 @@ export class ContentPublicationScheduler {
     triggered_by: string;
   }> {
     const result = await this.campaigns.runActivationSweep();
-    await this.audit.log({
-      entityType: 'content.campaign',
-      entityId: 'sweep',
-      action: 'activation_run',
-      userId: actorUserId,
-      payload: {
-        activated: result.activated,
-        completed: result.completed,
-        skipped: result.skipped.map((entry) => ({ campaign_id: entry.campaign_id, blockers: entry.blockers })),
-      },
-    });
+    // One audit row per affected campaign. `entity_id` is a uuid column, so
+    // the previous single row with entityId 'sweep' could never be written —
+    // every manual activation run failed with a 500 after the sweep itself
+    // had already run. Per-campaign rows are also what an auditor wants.
+    const affected = [
+      ...result.activated.map((campaign_id) => ({
+        campaign_id,
+        outcome: 'activated' as const,
+        blockers: [] as string[],
+      })),
+      ...result.completed.map((campaign_id) => ({
+        campaign_id,
+        outcome: 'completed' as const,
+        blockers: [] as string[],
+      })),
+      ...result.skipped.map((entry) => ({
+        campaign_id: entry.campaign_id,
+        outcome: 'skipped' as const,
+        blockers: entry.blockers,
+      })),
+    ];
+    for (const entry of affected) {
+      await this.audit.log({
+        entityType: 'content.campaign',
+        entityId: entry.campaign_id,
+        action: 'activation_run',
+        userId: actorUserId,
+        payload: {
+          outcome: entry.outcome,
+          blockers: entry.blockers,
+          evaluated_at: result.evaluated_at,
+        },
+      });
+    }
     return { ...result, triggered_by: actorUserId };
   }
 }

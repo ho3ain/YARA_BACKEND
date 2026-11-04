@@ -1188,6 +1188,20 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
     });
 
     it('writes the audit trail for the decisions that change what readers see', async () => {
+      // Exercise the staff provisioning route that must produce the password
+      // rotation policy audit. An isolated database has no historical row to
+      // borrow, and a synthetic audit insert would not prove the service path.
+      const provisioned = await post(admin, '/admin/users', {
+        first_name: 'Verify', last_name: 'Staff', email: 'verify-provisioned@verify.local',
+        phone_number: nextPhone(), password: PASSWORD, password_confirmation: PASSWORD, role: 'support',
+      });
+      expect(provisioned.status).toBe(201);
+      const policyAudit = await db.query(
+        `SELECT payload FROM audit.medical_audit_log WHERE action='auth.user.create' AND entity_id=$1`,
+        [provisioned.body.user_id],
+      );
+      expect(policyAudit).toHaveLength(1);
+      expect(policyAudit[0].payload.must_change_password).toBe(true);
       const rows = (await db.query(
         `SELECT action, entity_type, COUNT(*)::int AS n FROM audit.medical_audit_log
           GROUP BY action, entity_type ORDER BY COUNT(*) DESC LIMIT 40`,
@@ -1201,8 +1215,10 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
       }
       // The trail records ids and decisions, never the reader's contact details.
       const payloads = (await db.query(
-        `SELECT payload::text AS p FROM audit.medical_audit_log WHERE payload IS NOT NULL LIMIT 200`,
-      )) as Array<{ p: string }>;
+        `SELECT payload AS p FROM audit.medical_audit_log WHERE payload IS NOT NULL LIMIT 200`,
+      )) as Array<{ p: unknown }>;
+      // Serialize parsed jsonb once: double-encoding payload text escaped every
+      // quote and made the password-key regexes incapable of matching a leak.
       const all = JSON.stringify(payloads.map((row) => row.p)).toLowerCase();
       for (const leak of ['phone_number', 'verify-a@verify.local']) {
         expect(all).not.toContain(leak);

@@ -52,6 +52,10 @@ export class SymptomAnalyticsController {
       CaregiverPermission.VIEW_SYMPTOMS,
     );
 
+    await this.patientAccess.resolvePatientForActor(
+      actor, patient.patient_id, CaregiverPermission.VIEW_MOOD,
+    );
+
     // Resolving through the unified aggregation service instead of direct repo bypass
     const logs = await this.aggregationService.getAggregationByDateRange(
       patient.patient_id,

@@ -56,7 +56,8 @@ export class DataExportService {
 
   async status(actor: AccountActor): Promise<ExportStatusDto> {
     const policy = readExportPolicy();
-    const limit = actor.kind === 'device' ? policy.guestLimit : policy.accountLimit;
+    const limit =
+      actor.kind === 'device' ? policy.guestLimit : policy.accountLimit;
     const used = await this.countSpendable(actor);
     const lastSent = await this.lastActivityAt(actor);
     const remaining = Math.max(0, limit - used);
@@ -65,7 +66,10 @@ export class DataExportService {
       lastSent && policy.cooldownSec > 0
         ? Math.max(
             0,
-            Math.ceil((lastSent.getTime() + policy.cooldownSec * 1000 - Date.now()) / 1000),
+            Math.ceil(
+              (lastSent.getTime() + policy.cooldownSec * 1000 - Date.now()) /
+                1000,
+            ),
           )
         : 0;
 
@@ -81,7 +85,9 @@ export class DataExportService {
       allowed: reason === 'ok',
       reason,
       retry_after:
-        cooldownLeft > 0 ? new Date(Date.now() + cooldownLeft * 1000).toISOString() : null,
+        cooldownLeft > 0
+          ? new Date(Date.now() + cooldownLeft * 1000).toISOString()
+          : null,
       requires_registration: actor.kind === 'device' && remaining <= 0,
     };
   }
@@ -129,7 +135,10 @@ export class DataExportService {
         : { user_id: '', patient_ids: [] as string[] };
 
     const sections = await this.inventory.rows(owners);
-    const rowCount = sections.reduce((sum, section) => sum + section.rows.length, 0);
+    const rowCount = sections.reduce(
+      (sum, section) => sum + section.rows.length,
+      0,
+    );
     if (rowCount === 0) {
       throw new BadRequestException({
         code: 'NO_DATA_TO_EXPORT',
@@ -183,7 +192,8 @@ export class DataExportService {
       });
       delivered = result.accepted && this.mail.name !== 'logging';
 
-      if (!result.accepted) throw new Error(result.error ?? 'transport refused');
+      if (!result.accepted)
+        throw new Error(result.error ?? 'transport refused');
       job.status = DataExportStatus.SENT;
       job.completed_at = new Date();
       await this.jobs.save(job);
@@ -218,7 +228,9 @@ export class DataExportService {
     if (actor.kind === 'user') {
       builder.andWhere('job.user_id = :owner', { owner: actor.user_id });
     } else {
-      builder.andWhere('job.principal_id = :owner', { owner: actor.principal_id });
+      builder.andWhere('job.principal_id = :owner', {
+        owner: actor.principal_id,
+      });
     }
 
     const job = await builder.getOne();
@@ -237,7 +249,9 @@ export class DataExportService {
     if (actor.kind === 'user') {
       builder.andWhere('job.user_id = :owner', { owner: actor.user_id });
     } else {
-      builder.andWhere('job.principal_id = :owner', { owner: actor.principal_id });
+      builder.andWhere('job.principal_id = :owner', {
+        owner: actor.principal_id,
+      });
     }
 
     return builder.getCount();
@@ -252,7 +266,9 @@ export class DataExportService {
     if (actor.kind === 'user') {
       builder.andWhere('job.user_id = :owner', { owner: actor.user_id });
     } else {
-      builder.andWhere('job.principal_id = :owner', { owner: actor.principal_id });
+      builder.andWhere('job.principal_id = :owner', {
+        owner: actor.principal_id,
+      });
     }
 
     const raw = await builder.getRawOne<{ at: string | null }>();

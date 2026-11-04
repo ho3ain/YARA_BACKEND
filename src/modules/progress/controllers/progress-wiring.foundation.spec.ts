@@ -2,6 +2,7 @@ import { Global, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
+import { RlsContextService } from '../../security/services/rls-context.service';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { RequestMethod } from '@nestjs/common';
 
@@ -136,6 +137,16 @@ const progressPatient = {
         }),
     },
     { provide: DataSource, useValue: dataSourceStub() },
+    {
+      provide: RlsContextService,
+      useValue: {
+        currentActorUserId: () => 'u1',
+        enforcementStatus: async () => 'enforced',
+        applyActor: async () => undefined,
+        withActor: async (work: (manager: unknown) => unknown) =>
+          work({ getRepository: () => repositoryStub() }),
+      },
+    },
     { provide: getRepositoryToken(ProgressViewConfig), useValue: repositoryStub() },
     { provide: getRepositoryToken(ProgressPdfExportJob), useValue: repositoryStub() },
     { provide: getRepositoryToken(ProgressViewShareCode), useValue: repositoryStub() },
@@ -175,6 +186,7 @@ const progressPatient = {
   exports: [
     ConfigService,
     DataSource,
+    RlsContextService,
     getRepositoryToken(ProgressViewConfig),
     getRepositoryToken(ProgressPdfExportJob),
     getRepositoryToken(ProgressViewShareCode),

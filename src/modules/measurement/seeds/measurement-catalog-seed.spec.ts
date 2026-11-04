@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import type { Repository } from 'typeorm';
+import type { ObjectLiteral, Repository } from 'typeorm';
 
 import { MeasurementDefinition } from '../../../entities/measurement/measurement-definition.entity';
 import { MeasurementUnit } from '../../../entities/measurement/measurement-unit.entity';
@@ -116,7 +116,7 @@ interface FakeRepository<T> {
   save: jest.Mock<Promise<T[]>, [T[]]>;
 }
 
-function fakeRepository<T>(
+function fakeRepository<T extends ObjectLiteral>(
   existing: T[],
 ): FakeRepository<T> & Pick<Repository<T>, 'find' | 'save'> {
   const repository: FakeRepository<T> = {

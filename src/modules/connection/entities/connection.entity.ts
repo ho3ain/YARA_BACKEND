@@ -4,6 +4,7 @@ import {
   Entity,
   Index,
   PrimaryGeneratedColumn,
+  UpdateDateColumn,
 } from 'typeorm';
 import { ConnectionStatus } from '../enums/connection-status.enum';
 import { ConnectionType } from '../enums/connection-type.enum';
@@ -91,6 +92,10 @@ export class Connection {
   @CreateDateColumn({ name: 'created_at' })
   created_at!: Date;
 
+  /** Revision is updated in the database whenever this relationship changes. */
+  @UpdateDateColumn({ type: 'timestamptz', name: 'updated_at' })
+  updated_at!: Date;
+
   @Column('timestamptz', { name: 'revoked_at', nullable: true })
   revoked_at!: Date | null;
 
@@ -100,7 +105,7 @@ export class Connection {
   isActive(): boolean {
     if (this.status !== ConnectionStatus.ACTIVE) return false;
     if (this.revoked_at) return false;
-    if (this.expires_at && this.expires_at < new Date()) return false;
+    if (this.expires_at && this.expires_at <= new Date()) return false;
     return true;
   }
 }

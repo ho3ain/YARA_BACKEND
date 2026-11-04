@@ -7,6 +7,8 @@ import { PatientCaregiver } from '../../../entities/user-profiles/patient-caregi
 import { Patient } from '../../../entities/user-profiles/patient.entity';
 import { CaregiverPermission } from '../enums/caregiver-permission.enum';
 import { CaregiverService } from './caregiver.service';
+import { Connection } from '../../connection/entities/connection.entity';
+import { RelationshipConsent } from '../../consents/entities/relationship-consent.entity';
 import { ProfileEventsService } from './profileEvents.service';
 
 describe('CaregiverService relationship lifecycle', () => {
@@ -22,6 +24,13 @@ describe('CaregiverService relationship lifecycle', () => {
     softDelete: jest.Mock;
     manager: { transaction: jest.Mock };
   };
+  let connectionRepo: {
+    findOne: jest.Mock;
+    create: jest.Mock;
+    save: jest.Mock;
+    manager: { transaction: jest.Mock };
+  };
+  let consentRepo: { findOne: jest.Mock; save: jest.Mock };
   let inviteRepo: { manager: { transaction: jest.Mock } };
   let auditRepo: { save: jest.Mock };
   let events: {
@@ -46,14 +55,28 @@ describe('CaregiverService relationship lifecycle', () => {
       softDelete: jest.fn().mockResolvedValue(undefined),
       manager: { transaction: jest.fn() },
     };
+    connectionRepo = {
+      findOne: jest.fn(),
+      create: jest.fn((value) => value),
+      save: jest.fn((value) =>
+        Promise.resolve({ id: 'new-connection', ...value }),
+      ),
+      manager: { transaction: jest.fn() },
+    };
+    consentRepo = {
+      findOne: jest.fn().mockResolvedValue(null),
+      save: jest.fn(),
+    };
     const manager = {
       getRepository: jest.fn((entity) => {
         if (entity === PatientCaregiver) return relationshipRepo;
+        if (entity === Connection) return connectionRepo;
+        if (entity === RelationshipConsent) return consentRepo;
         if (entity === PatientCaregiverAuditLog) return auditRepo;
         throw new Error('Unexpected repository');
       }),
     };
-    relationshipRepo.manager.transaction.mockImplementation(
+    connectionRepo.manager.transaction.mockImplementation(
       // Jest's generic transaction callback is intentionally represented by a mock.
       // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return
       (callback) => callback(manager),
@@ -70,29 +93,37 @@ describe('CaregiverService relationship lifecycle', () => {
       patientRepo as unknown as Repository<Patient>,
       caregiverRepo as unknown as Repository<Caregiver>,
       relationshipRepo as unknown as Repository<PatientCaregiver>,
+      connectionRepo as unknown as Repository<Connection>,
       inviteRepo as unknown as Repository<CaregiverInvite>,
       auditRepo as unknown as Repository<PatientCaregiverAuditLog>,
       events as unknown as ProfileEventsService,
     );
   });
 
-  it('restores the existing soft-deleted relationship instead of inserting', async () => {
+  it('creates a fresh Connection after revocation while restoring the legacy projection', async () => {
     const revoked = {
+      id: 'old-connection',
+      status: 'revoked',
+      permissions: ['view_profile'],
+    };
+    const legacy = {
       patient_id: 'p1',
       caregiver_id: 'c1',
-      permissions: [CaregiverPermission.VIEW_PROFILE],
+      permissions: ['view_profile'],
       deleted_at: new Date(),
-    } as PatientCaregiver;
-    relationshipRepo.findOne.mockResolvedValue(revoked);
-
+    };
+    connectionRepo.findOne
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(revoked);
+    relationshipRepo.findOne.mockResolvedValue(legacy);
     const result = await service.addPatientCaregiver('u1', 'c1', [
       CaregiverPermission.VIEW_MEDICATIONS,
     ]);
-
-    expect(result).toBe(revoked);
-    expect(revoked.deleted_at).toBeNull();
-    expect(revoked.permissions).toEqual([CaregiverPermission.VIEW_MEDICATIONS]);
-    expect(relationshipRepo.create).not.toHaveBeenCalled();
+    expect(result.id).toBe('new-connection');
+    expect(result.id).not.toBe(revoked.id);
+    expect(revoked.status).toBe('revoked');
+    expect(legacy.deleted_at).toBeNull();
+    expect(legacy.permissions).toEqual([CaregiverPermission.VIEW_MEDICATIONS]);
     expect(auditRepo.save).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'RESTORE_CAREGIVER' }),
     );
@@ -100,29 +131,24 @@ describe('CaregiverService relationship lifecycle', () => {
 
   it('makes re-adding an already active relationship idempotent', async () => {
     const active = {
-      patient_id: 'p1',
-      caregiver_id: 'c1',
+      id: 'active',
       permissions: [CaregiverPermission.VIEW_PROFILE],
-      deleted_at: null,
-    } as PatientCaregiver;
-    relationshipRepo.findOne.mockResolvedValue(active);
-
+      isActive: () => true,
+    };
+    connectionRepo.findOne.mockResolvedValue(active);
     await expect(
       service.addPatientCaregiver('u1', 'c1', [
         CaregiverPermission.VIEW_PROFILE,
       ]),
     ).resolves.toBe(active);
-    expect(relationshipRepo.save).not.toHaveBeenCalled();
+    expect(connectionRepo.save).not.toHaveBeenCalled();
     expect(auditRepo.save).not.toHaveBeenCalled();
   });
 
   it('makes repeated revoke idempotent without deleting history', async () => {
-    relationshipRepo.findOne.mockResolvedValue({
-      patient_id: 'p1',
-      caregiver_id: 'c1',
-      deleted_at: new Date(),
-    });
-
+    connectionRepo.findOne
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'revoked', status: 'revoked' });
     await expect(service.deletePatientCaregiver('u1', 'c1')).resolves.toEqual({
       deleted: true,
       already_revoked: true,
@@ -131,18 +157,27 @@ describe('CaregiverService relationship lifecycle', () => {
     expect(auditRepo.save).not.toHaveBeenCalled();
   });
 
-  it('soft-deletes an active relationship and retains an audit record', async () => {
-    relationshipRepo.findOne.mockResolvedValue({
-      patient_id: 'p1',
-      caregiver_id: 'c1',
-      permissions: [CaregiverPermission.VIEW_PROFILE],
-      deleted_at: null,
-    });
-
+  it('revokes the canonical Connection, withdraws consent and soft-deletes the legacy projection', async () => {
+    const active = {
+      id: 'conn',
+      target_person_id: 'p1',
+      acceptor_person_id: 'c1',
+      permissions: ['view_profile'],
+    };
+    const consent = {
+      id: 'consent',
+      status: 'granted',
+      revoked_at: null,
+      revoked_by: null,
+    };
+    connectionRepo.findOne.mockResolvedValue(active);
+    consentRepo.findOne.mockResolvedValue(consent);
     await expect(service.deletePatientCaregiver('u1', 'c1')).resolves.toEqual({
       deleted: true,
       already_revoked: false,
     });
+    expect(active).toMatchObject({ status: 'revoked' });
+    expect(consent).toMatchObject({ status: 'withdrawn', revoked_by: 'u1' });
     expect(relationshipRepo.softDelete).toHaveBeenCalledWith({
       patient_id: 'p1',
       caregiver_id: 'c1',
@@ -152,10 +187,9 @@ describe('CaregiverService relationship lifecycle', () => {
     );
   });
 
-  it('maps a concurrent duplicate insert to a stable application error', async () => {
-    relationshipRepo.findOne.mockResolvedValue(null);
-    relationshipRepo.save.mockRejectedValue({ code: '23505' });
-
+  it('maps a concurrent duplicate Connection insert to a stable application error', async () => {
+    connectionRepo.findOne.mockResolvedValue(null);
+    connectionRepo.save.mockRejectedValue({ code: '23505' });
     await expect(
       service.addPatientCaregiver('u1', 'c1', [
         CaregiverPermission.VIEW_PROFILE,
@@ -211,13 +245,14 @@ describe('CaregiverService avatar update (B8)', () => {
       update: jest.fn().mockResolvedValue(undefined),
     };
     const service = new CaregiverService(
-      // The relationship-lifecycle constructor deps are unused on this path;
-      // `as never` keeps the unit focused on the avatar contract.
-      {} as never,
-      caregiverRepo as never,
-      {} as never,
-      {} as never,
-      {} as never,
+      // Partial test doubles: relationship-lifecycle deps are unused here.
+      {} as Repository<Patient>,
+      caregiverRepo as unknown as Repository<Caregiver>,
+      {} as Repository<PatientCaregiver>,
+      {} as Repository<Connection>,
+      {} as Repository<CaregiverInvite>,
+      {} as Repository<PatientCaregiverAuditLog>,
+      {} as ProfileEventsService,
     );
     return { service, caregiverRepo };
   }
@@ -255,9 +290,15 @@ describe('CaregiverService avatar update (B8)', () => {
       avatar_icon: 'Leaf',
       caregiver_id: 'hacked',
       user_id: 'someone-else',
-    } as never;
+    };
     await service.updateCaregiverMe('u2', hostile);
-    const written = caregiverRepo.update.mock.calls[0][1] as Record<string, unknown>;
-    expect(Object.keys(written).sort()).toEqual(['avatar_color', 'avatar_icon']);
+    const written = caregiverRepo.update.mock.calls[0][1] as Record<
+      string,
+      unknown
+    >;
+    expect(Object.keys(written).sort()).toEqual([
+      'avatar_color',
+      'avatar_icon',
+    ]);
   });
 });

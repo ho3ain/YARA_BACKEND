@@ -7,7 +7,7 @@ import {
   ManyToOne,
   PrimaryColumn,
 } from 'typeorm';
-import { User } from '../../auth/user.entity';
+import { User } from '../auth/user.entity';
 import { MedicationIntakeStatus } from '../../modules/medication/utils/medicationIntakeStatus.enum';
 import { MedicationPlan } from './medication-plan.entity';
 import { PatientMedication } from './patient-medication.entity';
@@ -46,6 +46,14 @@ export class MedicationIntakeLog {
    */
   @Column({ type: 'uuid', nullable: true, name: 'recorded_by_user_id' })
   recorded_by_user_id: string | null;
+
+  /** Null on legacy rows: absence of provenance must not be guessed. */
+  @Column({ type: 'varchar', length: 16, nullable: true, name: 'source_type' })
+  source_type: 'patient' | 'caregiver' | 'device' | 'imported' | null;
+
+  /** Only set when a trustworthy offline/import pipeline supplies sync time. */
+  @Column({ type: 'timestamptz', nullable: true, name: 'synced_at' })
+  synced_at: Date | null;
 
   /** Actual intake time; null for operational MISSED/SKIPPED actions. */
   @Column({ type: 'timestamptz', name: 'taken_at', nullable: true })

@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, LessThan, Repository } from 'typeorm';
+import { DataSource, EntityManager, LessThan, Repository } from 'typeorm';
 import { ConnectionRequest } from '../entities/connectionRequest.entity';
 import { ConnectionRequestStatus } from '../enums/connection-request-status.enum';
 import {
@@ -19,6 +19,7 @@ import {
 } from '../enums/connection-type.enum';
 import { ConnectionAuditService } from './connectionAudit.service';
 import { ConnectionCodeService } from './connectionCode.service';
+import { assertConnectionPermissions } from '../connection-permissions.policy';
 
 /**
  * Service response shape for connection request creation.
@@ -109,41 +110,7 @@ export class ConnectionRequestService {
     targetType: ConnectionTargetType,
     requestedPermissions: string[],
   ): Promise<CreatedConnectionRequest> {
-    // Strict Backend Enforcement: If the requested connection is a DOCTOR, enforce Read-Only boundaries.
-    if (connectionType === ConnectionType.DOCTOR) {
-      const allowedReadPermissions = [
-        'view_measurements',
-        'view_symptoms',
-        'view_adherence',
-        'view_activities',
-      ];
-      const hasUnauthorizedPermissions = requestedPermissions.some(
-        (p) => !allowedReadPermissions.includes(p),
-      );
-
-      if (hasUnauthorizedPermissions) {
-        throw new ForbiddenException(
-          'Doctor connections are strictly limited to read-only progress permissions.',
-        );
-      }
-    }
-
-    // Strict Backend Enforcement (Pharmacy Phase-1): PHARMACY connections are
-    // limited to the tiny operational vocabulary in PHARMACY_CONNECTION_PERMISSIONS.
-    // Anything else (profile/identity/health permissions) is refused — the
-    // pharmacy workspace is not a CRM and never receives patient PII.
-    if (connectionType === ConnectionType.PHARMACY) {
-      const hasUnauthorizedPermissions = requestedPermissions.some(
-        (p) => !PHARMACY_CONNECTION_PERMISSIONS.includes(p),
-      );
-      if (hasUnauthorizedPermissions) {
-        throw new ForbiddenException({
-          message:
-            'Pharmacy connections are strictly limited to operational prescription/refill permissions.',
-          error_code: 'CONNECTION_PERMISSION_NOT_ALLOWED',
-        });
-      }
-    }
+    assertConnectionPermissions(connectionType, requestedPermissions);
 
     // 1. Enforce max active requests per user
     const activeCount = await this.requestRepo.count({
@@ -319,8 +286,8 @@ export class ConnectionRequestService {
   async acceptInTransaction(
     requestId: string,
     acceptorAccountId: string,
+    manager: EntityManager,
   ): Promise<ConnectionRequest> {
-    return this.dataSource.transaction(async (manager) => {
       const request = await manager
         .createQueryBuilder(ConnectionRequest, 'cr')
         .setLock('pessimistic_write')
@@ -362,7 +329,6 @@ export class ConnectionRequestService {
         status: ConnectionRequestStatus.ACCEPTED,
         consumed_at: new Date(),
       };
-    });
   }
 
   async reject(requestId: string, actorAccountId: string): Promise<void> {

@@ -4,6 +4,13 @@ import { UserRole } from '../enums/user-role.enum';
 export interface JwtAuthPayload {
   sub: string;
   role: string;
+  /**
+   * Unique token id. Refresh tokens MUST carry one: two tokens signed for the
+   * same user within the same second are otherwise byte-identical, so rotation
+   * would re-issue the very token it just revoked and a replay would still
+   * resolve to the (new) session row.
+   */
+  jti?: string;
   iat?: number;
   exp?: number;
 }

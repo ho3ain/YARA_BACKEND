@@ -43,6 +43,7 @@ function setup(input: {
     },
     { shouldDispatch: jest.fn().mockReturnValue(true) },
     { enqueue: jest.fn().mockResolvedValue(undefined) },
+    { authorizeDelivery: jest.fn().mockResolvedValue({ allowed: true }) },
   );
 
 

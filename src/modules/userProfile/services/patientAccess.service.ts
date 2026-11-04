@@ -4,18 +4,18 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { Connection } from '../../../modules/connection/entities/connection.entity';
 import { ConnectionStatus } from '../../../modules/connection/enums/connection-status.enum';
 import { ConnectionType } from '../../../modules/connection/enums/connection-type.enum';
 import { Patient } from '../../../entities/user-profiles/patient.entity';
 import { Caregiver } from '../../../entities/user-profiles/caregiver.entity';
-import { PatientCaregiver } from '../../../entities/user-profiles/patient-caregiver.entity';
+import { RelationshipConsent } from '../../consents/entities/relationship-consent.entity';
+import { CURRENT_POLICY_VERSION } from '../../consents/consent.policy';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import {
   CaregiverPermission,
-  normalizeCaregiverPermission,
-  impliedViewPermissions,
+  hasCaregiverPermission,
 } from '../enums/caregiver-permission.enum';
 import { UserRole } from '../../auth/enums/user-role.enum';
 import {
@@ -23,13 +23,14 @@ import {
   HealthViewRequest,
 } from '../../authorization/services/authorization-policy.service';
 import { HealthAccessLevel } from '../../authorization/health-access-level';
+import { AuditService } from '../../audit/services/audit.service';
 
 /**
  * PatientAccessService — resolves the Health Subject (patient) for an
  * authenticated Actor and enforces caregiver/relationship authorization.
  *
  * Source of Truth: `Connection` (connection_type = 'caregiver').
- * Legacy `PatientCaregiver` is used as fallback for V1.0.0-frozen clients.
+ * Legacy `PatientCaregiver` is a compatibility projection, never an authorization fallback.
  *
  * Actor/Subject:
  *   - Actor = authenticated user making the request
@@ -41,13 +42,14 @@ export class PatientAccessService {
   constructor(
     @InjectRepository(Connection)
     private readonly connectionRepo: Repository<Connection>,
-    @InjectRepository(PatientCaregiver)
-    private readonly legacyRelationRepo: Repository<PatientCaregiver>,
+    @InjectRepository(RelationshipConsent)
+    private readonly relationshipConsentRepo: Repository<RelationshipConsent>,
     @InjectRepository(Patient)
     private readonly patientRepo: Repository<Patient>,
     @InjectRepository(Caregiver)
     private readonly caregiverRepo: Repository<Caregiver>,
     private readonly healthPolicy: AuthorizationPolicyService,
+    private readonly audit: AuditService,
   ) {}
 
   /* ═════════════════════════════════════════════════════════════════════
@@ -104,23 +106,42 @@ export class PatientAccessService {
     }
 
     // Caregiver (or any non-doctor, non-self actor) accessing another patient
-    const caregiver = await this.caregiverRepo.findOne({
-      where: { user_id: actor.user_id },
-    });
-    if (!caregiver) {
-      throw new ForbiddenException('Actor has no access to this patient');
+    try {
+      const caregiver = await this.caregiverRepo.findOne({
+        where: { user_id: actor.user_id },
+      });
+      if (!caregiver) {
+        throw new ForbiddenException({
+          error_code: 'SUBJECT_ACCESS_DENIED',
+          message: 'Actor has no access to this patient',
+          retryable: false,
+        });
+      }
+      const relationship = await this.ensureCaregiverLinked(
+        patient.patient_id,
+        caregiver.caregiver_id,
+        actor.user_id,
+      );
+      if (requiredPermission)
+        this.assertPermission(relationship, requiredPermission);
+      return patient;
+    } catch (error) {
+      if (error instanceof ForbiddenException) {
+        const response = error.getResponse();
+        const code =
+          typeof response === 'object' && 'error_code' in response
+            ? String(response.error_code)
+            : 'SUBJECT_ACCESS_DENIED';
+        await this.audit.log({
+          entityType: 'patient',
+          entityId: patient.patient_id,
+          action: 'caregiver.access_denied',
+          userId: actor.user_id,
+          payload: { reason: code, permission: requiredPermission ?? null },
+        });
+      }
+      throw error;
     }
-
-    const relationship = await this.ensureCaregiverLinked(
-      patient.patient_id,
-      caregiver.caregiver_id,
-    );
-
-    if (requiredPermission) {
-      await this.assertPermission(relationship, requiredPermission);
-    }
-
-    return patient;
   }
 
   async resolvePatientIdForActor(
@@ -143,29 +164,23 @@ export class PatientAccessService {
    * ═════════════════════════════════════════════════════════════════════ */
 
   private assertPermission(
-    relationship: { permissions: string[] | null },
+    relationship: {
+      permissions: string[] | null;
+      consented_permissions?: string[] | null;
+    },
     permission: CaregiverPermission,
   ): void {
-    const held = (relationship.permissions ?? [])
-      .map(normalizeCaregiverPermission)
-      .filter((value): value is CaregiverPermission => value !== null);
+    if (
+      hasCaregiverPermission(relationship.permissions, permission) &&
+      hasCaregiverPermission(relationship.consented_permissions, permission)
+    )
+      return;
 
-    // Direct match
-    if (held.includes(permission)) return;
-
-    // Implied: MANAGE implies LOG implies VIEW
-    const implied = impliedViewPermissions(permission);
-    for (const p of implied) {
-      if (held.includes(p)) {
-        // Check if any held permission implies this one
-        for (const heldPerm of held) {
-          const heldImplies = impliedViewPermissions(heldPerm);
-          if (heldImplies.includes(permission)) return;
-        }
-      }
-    }
-
-    throw new ForbiddenException(`Missing permission: ${permission}`);
+    throw new ForbiddenException({
+      error_code: 'PERMISSION_REVOKED',
+      message: `Missing permission: ${permission}`,
+      retryable: false,
+    });
   }
 
   async ensureCaregiverPermission(
@@ -182,48 +197,206 @@ export class PatientAccessService {
     return true;
   }
 
-  async ensureCaregiverLinked(patient_id: string, caregiver_id: string) {
-    const relation = await this.getActiveRelationship(patient_id, caregiver_id);
+  async ensureCaregiverLinked(
+    patient_id: string,
+    caregiver_id: string,
+    actorUserId?: string,
+  ) {
+    const relation = await this.getActiveRelationship(
+      patient_id,
+      caregiver_id,
+      actorUserId,
+    );
     if (!relation) {
-      throw new ForbiddenException('Caregiver not linked to patient');
+      throw new ForbiddenException({
+        error_code: 'SUBJECT_ACCESS_DENIED',
+        message: 'Caregiver not linked to patient',
+        retryable: false,
+      });
     }
     return relation;
   }
 
-  /* ═════════════════════════════════════════════════════════════════════
-   * Active relationship resolution — Connection Source of Truth
-   * ═════════════════════════════════════════════════════════════════════ */
-
+  /** The current relationship must match BOTH actor identities and subject.
+   * A revoked, expired, missing, or stale Connection is always a denial;
+   * the legacy compatibility projection cannot grant access. */
   private async getActiveRelationship(
     patient_id: string,
     caregiver_id: string,
-  ): Promise<{ permissions: string[] | null } | null> {
-    // Primary: Connection system
-    const conn = await this.connectionRepo.findOne({
+    actorUserId?: string,
+  ): Promise<{
+    permissions: string[] | null;
+    consented_permissions: string[];
+  } | null> {
+    const caregiver = actorUserId
+      ? { user_id: actorUserId }
+      : await this.caregiverRepo.findOne({ where: { caregiver_id } });
+    if (!caregiver) return null;
+
+    const activeMatches = await this.connectionRepo.find({
       where: {
         requester_person_id: patient_id,
+        target_person_id: patient_id,
         acceptor_person_id: caregiver_id,
+        acceptor_account_id: caregiver.user_id,
         connection_type: ConnectionType.CAREGIVER,
         status: ConnectionStatus.ACTIVE,
       },
     });
-
+    // Q15: duplicate ACTIVE relationships are a data-integrity ambiguity.
+    // Block access (never silently pick one) until reconciled through an
+    // auditable correction; the partial unique index should already prevent
+    // this state, so reaching it means legacy/duplicated data exists.
+    if (activeMatches.length > 1) {
+      throw new ForbiddenException({
+        error_code: 'RELATIONSHIP_AMBIGUOUS',
+        message: 'Caregiver relationship is ambiguous',
+        retryable: false,
+      });
+    }
+    const conn = activeMatches[0] ?? null;
     if (conn && conn.isActive()) {
-      return { permissions: conn.permissions };
+      const patient = await this.patientRepo.findOne({ where: { patient_id } });
+      const consent = patient?.user_id
+        ? await this.relationshipConsentRepo.findOne({
+            where: {
+              relationship_id: conn.id,
+              subject_user_id: patient.user_id,
+              actor_user_id: caregiver.user_id,
+              status: 'granted',
+              policy_version: CURRENT_POLICY_VERSION,
+            },
+          })
+        : null;
+      if (!consent) {
+        throw new ForbiddenException({
+          error_code: 'CONSENT_WITHDRAWN',
+          message: 'Current relationship consent is required',
+          retryable: false,
+        });
+      }
+      return {
+        permissions: conn.permissions,
+        consented_permissions: consent.permission_snapshot,
+      };
     }
 
-    // Fallback: legacy PatientCaregiver (V1 frozen clients)
-    const legacy = await this.legacyRelationRepo.findOne({
-      where: {
-        patient_id,
-        caregiver_id,
-        deleted_at: IsNull(),
-      },
-    });
-    if (legacy) {
-      return { permissions: legacy.permissions };
+    // Do not consult the legacy projection. Report permanent revocation and
+    // expiry distinctly so queued clients can discard rather than retry.
+    const latest =
+      conn ??
+      (await this.connectionRepo.findOne({
+        where: {
+          requester_person_id: patient_id,
+          target_person_id: patient_id,
+          acceptor_person_id: caregiver_id,
+          acceptor_account_id: caregiver.user_id,
+          connection_type: ConnectionType.CAREGIVER,
+        },
+        order: { updated_at: 'DESC' },
+      }));
+    if (latest) {
+      const expired =
+        latest.status === ConnectionStatus.ACTIVE &&
+        !latest.revoked_at &&
+        !!latest.expires_at &&
+        latest.expires_at.getTime() <= Date.now();
+      throw new ForbiddenException({
+        error_code: expired ? 'RELATIONSHIP_EXPIRED' : 'RELATIONSHIP_REVOKED',
+        message: 'Caregiver relationship is not active',
+        retryable: false,
+      });
     }
-
     return null;
+  }
+
+  /** Recheck and lock the live caregiver relationship inside a clinical
+   * write's transaction. A concurrent UPDATE/revoke must wait until this write
+   * commits; when revoke wins first the queued write is denied. */
+  async lockCurrentCaregiverAccess(
+    manager: EntityManager,
+    patientId: string,
+    actorUserId: string,
+    requiredPermission: CaregiverPermission,
+  ): Promise<'patient' | 'caregiver'> {
+    const patient = await manager.getRepository(Patient).findOne({
+      where: { patient_id: patientId },
+    });
+    if (!patient) throw new NotFoundException('Patient not found');
+    if (patient.user_id === actorUserId) return 'patient';
+
+    const caregiver = await manager.getRepository(Caregiver).findOne({
+      where: { user_id: actorUserId },
+    });
+    if (!caregiver) {
+      throw new ForbiddenException({
+        error_code: 'SUBJECT_ACCESS_DENIED',
+        message: 'Actor has no access to this patient',
+        retryable: false,
+      });
+    }
+    const identity = {
+      requester_person_id: patientId,
+      target_person_id: patientId,
+      acceptor_account_id: actorUserId,
+      acceptor_person_id: caregiver.caregiver_id,
+      connection_type: ConnectionType.CAREGIVER,
+    };
+    const repo = manager.getRepository(Connection);
+    const active = await repo.findOne({
+      where: { ...identity, status: ConnectionStatus.ACTIVE },
+      order: { updated_at: 'DESC' },
+      lock: { mode: 'pessimistic_read' },
+    });
+    const conn =
+      active ??
+      (await repo.findOne({
+        where: identity,
+        order: { updated_at: 'DESC' },
+        lock: { mode: 'pessimistic_read' },
+      }));
+    if (!conn || !conn.isActive()) {
+      const expired =
+        conn?.status === ConnectionStatus.ACTIVE &&
+        !conn.revoked_at &&
+        !!conn.expires_at &&
+        conn.expires_at.getTime() <= Date.now();
+      throw new ForbiddenException({
+        error_code: !conn
+          ? 'SUBJECT_ACCESS_DENIED'
+          : expired
+            ? 'RELATIONSHIP_EXPIRED'
+            : 'RELATIONSHIP_REVOKED',
+        message: 'Caregiver relationship is not active',
+        retryable: false,
+      });
+    }
+    const consent = patient.user_id
+      ? await manager.getRepository(RelationshipConsent).findOne({
+          where: {
+            relationship_id: conn.id,
+            subject_user_id: patient.user_id,
+            actor_user_id: actorUserId,
+            status: 'granted',
+            policy_version: CURRENT_POLICY_VERSION,
+          },
+          lock: { mode: 'pessimistic_read' },
+        })
+      : null;
+    if (!consent) {
+      throw new ForbiddenException({
+        error_code: 'CONSENT_WITHDRAWN',
+        message: 'Current relationship consent is required',
+        retryable: false,
+      });
+    }
+    this.assertPermission(
+      {
+        permissions: conn.permissions,
+        consented_permissions: consent.permission_snapshot,
+      },
+      requiredPermission,
+    );
+    return 'caregiver';
   }
 }

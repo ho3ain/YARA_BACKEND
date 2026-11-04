@@ -1,0 +1,37 @@
+YARA_BACKEND Phase 2 — final gate run (2026-11-04, local PG 55439 / Redis 56379)
+
+tsc --noEmit: 0 errors
+npm run build: OK
+unit (jest --shard 1..4/4): 1638 passed / 16 skipped / 0 failed (206 suites)
+
+e2e on yara_care_test_clean (file-by-file, --config test/jest-e2e.json):
+  account-lifecycle 14/14, admin-analytics 10/10, app 3/3,
+  auth-session-security 5/5, care-circle-remaining-ops 19/19,
+  care-circle-revocation-sync 44/44 (incl. Q18 mood-only),
+  care-circle-route-authorization 6/6, content-article-audit 3/3,
+  content-operations 8/8, content-platform 57/57 (fresh DB; global-count
+  suite is cross-suite-state-sensitive), content-throttle 3/3,
+  doctor-messaging 10/10 (Q5 contract), doctor-patients 9/9,
+  doctor-profile 6/6, idempotency-contract 4/4,
+  notification-delivery-truth 6/6, operations-integration 24/24,
+  operations-security 12/12, pharmacist-profile 6/6,
+  pharmacist-refills 8/8, pharmacy-dashboard 6/6 (Q4 contract),
+  support-ticket-journey 15/15
+  => 278 passed / 0 failed
+
+restricted (yara_runtime, RUN_RLS_RESTRICTED_E2E=1):
+  rls-runtime-role 10/10, rls-patient-record-phase2 8/8 (incl. DR-11),
+  rls-patient-medication 7/7 (DR-11 catalog-maintenance exclusion)
+  => 25/25
+
+empty-DB gates:
+  migration-baseline 5/5 (yara_care_test_baseline)
+  migration-revert-chain 1/1 (yara_care_test_revert; head incl. 17998)
+  care-circle-legacy-migration 3/3 (yara_care_test_legacy, chain reverted
+  in MIG-01 order to just above the consent migration)
+
+openapi:check: PASS (305/305 documented)
+npm audit: critical 0, high 0 (moderate 37, low 3 — transitive tooling)
+
+lint: all Phase-2-changed src files 0 errors; remaining debt documented in
+the final report (Q8).

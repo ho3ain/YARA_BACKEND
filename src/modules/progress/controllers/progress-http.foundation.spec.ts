@@ -17,6 +17,7 @@ const request = require('supertest') as (app: unknown) => {
 import { MedicalAuditLog } from '../../../entities/audit/medical-audit-log.entity';
 import { ActivityLog } from '../../../entities/activity/activity-log.entity';
 import { MeasurementRecord } from '../../../entities/measurement/measurement-record.entity';
+import { RlsContextService } from '../../security/services/rls-context.service';
 import { MedicationAdherence } from '../../../entities/medication/medication-adherence.entity';
 import { PatientMedication } from '../../../entities/medication/patient-medication.entity';
 import { SymptomLog } from '../../../entities/symptom/symptomLog.entity';
@@ -297,6 +298,27 @@ async function bootstrap(options: { mailAccepted?: boolean } = {}) {
           }),
       },
       { provide: DataSource, useValue: dataSource },
+      {
+        // The transaction-bound RLS actor is proved against real PostgreSQL in
+        // test/rls-runtime-role.e2e-spec.ts. These specs only pin the chart
+        // payload shapes, so the context service hands the callback the same
+        // in-memory repositories the previous code used directly.
+        provide: RlsContextService,
+        useValue: {
+          currentActorUserId: () => ACTOR_ID,
+          enforcementStatus: async () => 'enforced',
+          applyActor: async () => undefined,
+          withActor: async (work: (manager: unknown) => unknown) =>
+            work({
+              getRepository: (entity: unknown) =>
+                (dataSource as { getRepository: (e: unknown) => unknown }).getRepository(entity),
+              // Raw SQL issued inside the actor-bound transaction must be the
+              // SAME in-memory database as the rest of this fake — otherwise the
+              // month UNION would silently bypass the recorded queries.
+              query: (sql: string, params: unknown[] = []) => dataSource.query(sql, params),
+            }),
+        },
+      },
       { provide: getRepositoryToken(ProgressViewConfig), useValue: viewConfigTable },
       { provide: getRepositoryToken(ProgressPdfExportJob), useValue: jobTable },
       { provide: getRepositoryToken(ProgressViewShareCode), useValue: shareTable },
@@ -314,6 +336,7 @@ async function bootstrap(options: { mailAccepted?: boolean } = {}) {
     exports: [
       ConfigService,
       DataSource,
+      RlsContextService,
       PatientAccessService,
       AuditService,
       ConnectionCodeService,

@@ -79,6 +79,7 @@ export class CareTask {
   @Column({
     type: 'enum',
     enum: CareTaskType,
+    enumName: 'care_task_type',
     default: CareTaskType.GENERAL,
     name: 'task_type',
   })
@@ -87,6 +88,7 @@ export class CareTask {
   @Column({
     type: 'enum',
     enum: CareTaskStatus,
+    enumName: 'care_task_status',
     default: CareTaskStatus.PENDING,
     name: 'status',
   })
@@ -96,6 +98,7 @@ export class CareTask {
   @Column({
     type: 'enum',
     enum: CareTaskPriority,
+    enumName: 'care_task_priority',
     default: CareTaskPriority.NORMAL,
     name: 'priority',
   })
@@ -128,6 +131,7 @@ export class CareTask {
   @Column({
     type: 'enum',
     enum: CareTaskConfirmationStatus,
+    enumName: 'care_task_confirmation_status',
     default: CareTaskConfirmationStatus.NONE,
     name: 'patient_confirmation_status',
   })

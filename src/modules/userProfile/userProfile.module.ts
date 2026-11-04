@@ -18,7 +18,7 @@ import { DoctorProfileService } from './services/doctorProfile.service';
 import { AuditModule } from '../audit/audit.module';
 import { AuthModule } from '../auth/auth.module';
 import { AuthorizationModule } from '../authorization/authorization.module';
-import { PatientAccessService } from './services/patientAccess.service';
+import { PatientAccessModule } from './patient-access.module';
 import { ProfileCompletionService } from './services/profileCompletion.service';
 import { ProfileEventsService } from './services/profileEvents.service';
 import { UserPreferencesService } from './services/userSettings.service';
@@ -28,11 +28,13 @@ import { ProfileAuditListener } from './listeners/profileAudit.listener';
 
 /* entities */
 import { Patient } from '../../entities/user-profiles/patient.entity';
+import { Connection } from '../connection/entities/connection.entity';
+import { RelationshipConsent } from '../consents/entities/relationship-consent.entity';
 import { Caregiver } from '../../entities/user-profiles/caregiver.entity';
 import { PatientCaregiver } from '../../entities/user-profiles/patient-caregiver.entity';
 import { CaregiverInvite } from '../../entities/user-profiles/caregiver-invite.entity';
 import { PatientCaregiverAuditLog } from '../../entities/user-profiles/patient-caregiver-audit-logs.entity';
-import { UserProfileNotificationPreferences } from '../../entities/user-profiles/notification-preferences.entity';
+import { NotificationPreferences } from '../../entities/notification/notification-preferences.entity';
 import { Pharmacist } from 'src/entities/user-profiles/pharmacist.entity';
 import { Doctor } from '../../entities/user-profiles/doctor.entity';
 import { User } from '../../entities/auth/user.entity';
@@ -41,15 +43,18 @@ import { PharmacistContextService } from '../prescription/services/pharmacistCon
 @Module({
   imports: [
     OrganizationModule,
+    PatientAccessModule,
     AuthModule,
     AuthorizationModule,
     TypeOrmModule.forFeature([
       Patient,
+      Connection,
+      RelationshipConsent,
       Caregiver,
       PatientCaregiver,
       CaregiverInvite,
       PatientCaregiverAuditLog,
-      UserProfileNotificationPreferences,
+      NotificationPreferences,
       Pharmacist,
       Doctor,
       User,
@@ -74,7 +79,6 @@ import { PharmacistContextService } from '../prescription/services/pharmacistCon
     AdminDoctorsService,
 
     /* infrastructure services */
-    PatientAccessService,
     ProfileCompletionService,
     ProfileEventsService,
     UserPreferencesService,
@@ -96,7 +100,7 @@ import { PharmacistContextService } from '../prescription/services/pharmacistCon
     PharmacistProfileService,
     DoctorProfileService,
     AdminDoctorsService,
-    PatientAccessService,
+    PatientAccessModule,
     ProfileEventsService,
     UserPreferencesService,
     PharmacistContextService,

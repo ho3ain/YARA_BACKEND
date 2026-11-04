@@ -2,13 +2,14 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   Param,
   ParseUUIDPipe,
   Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
-import {ApiTags, ApiBearerAuth} from '@nestjs/swagger';
+import { ApiTags, ApiBearerAuth, ApiHeader } from '@nestjs/swagger';
 import { MedicationIntakeService } from '../services/medicationIntake.service';
 import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
 import { PatientContextQueryDto } from '../../userProfile/dto/patient-context-query.dto';
@@ -48,18 +49,30 @@ export class MedicationIntakeController {
     return this.service.listIntakeLogs(patientId, patientMedicationId, filters);
   }
 
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: false,
+    description:
+      'Optional stable key for one save attempt. Same actor and payload replay the original record; a different payload conflicts. Current authorization is rechecked.',
+  })
   @Post('intake')
   @Roles('patient', 'caregiver')
   async record(
     @AuthUser() actor: AuthenticatedUser,
     @Query() context: PatientContextQueryDto,
     @Body() dto: RecordIntakeDto,
+    @Headers('Idempotency-Key') idempotencyKey?: string,
   ) {
     const patientId = await this.patientAccess.resolvePatientIdForActor(
       actor,
       context.patient_id,
       CaregiverPermission.LOG_MEDICATIONS,
     );
-    return this.service.recordIntake(patientId, actor.user_id, dto);
+    return this.service.recordIntake(
+      patientId,
+      actor.user_id,
+      dto,
+      idempotencyKey,
+    );
   }
 }

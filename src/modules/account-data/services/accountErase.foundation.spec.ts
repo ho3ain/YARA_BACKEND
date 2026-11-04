@@ -28,7 +28,9 @@ function setup(input: {
     { schema: 'measurement', table: 'records', row_count: 7 },
   ];
   const inventory = {
-    resolveOwners: jest.fn().mockResolvedValue({ user_id: 'u1', patient_ids: ['p1'] }),
+    resolveOwners: jest
+      .fn()
+      .mockResolvedValue({ user_id: 'u1', patient_ids: ['p1'] }),
     counts: jest
       .fn()
       .mockResolvedValueOnce(before)
@@ -68,12 +70,15 @@ function setup(input: {
     ),
   };
   const audit = { create: jest.fn((value: unknown) => value), save: jest.fn() };
-  const challenges = { consumeVerifier: jest.fn().mockResolvedValue(undefined) };
+  const challenges = {
+    consumeVerifier: jest.fn().mockResolvedValue(undefined),
+  };
   // The password half of the second factor is delegated on purpose: the stored digest
   // covers `password + salt`, so this service must not own a comparison rule of its own.
   const auth = {
-    verifyPassword: jest.fn(async (_user: unknown, password: string) =>
-      password === 'a-real-password',
+    verifyPassword: jest.fn(
+      async (_user: unknown, password: string) =>
+        password === 'a-real-password',
     ),
   };
 
@@ -158,7 +163,9 @@ describe('account erasure', () => {
   it('fails loudly when a row survived instead of reporting success', async () => {
     const { service } = setup({
       secondFactor: 'challenge',
-      residual: [{ schema: 'notifications', table: 'notifications', row_count: 3 }],
+      residual: [
+        { schema: 'notifications', table: 'notifications', row_count: 3 },
+      ],
     });
     await expect(
       service.erase('u1', {
@@ -197,7 +204,10 @@ describe('account erasure', () => {
 
     auth.verifyPassword.mockResolvedValueOnce(false);
     await expect(
-      service.erase('u1', { confirm_text: ERASE_CONFIRM_PHRASE, password: 'wrong' }),
+      service.erase('u1', {
+        confirm_text: ERASE_CONFIRM_PHRASE,
+        password: 'wrong',
+      }),
     ).rejects.toBeInstanceOf(UnauthorizedException);
     // A refused second factor must not have touched a single row.
     const after = setup({ secondFactor: 'password' });

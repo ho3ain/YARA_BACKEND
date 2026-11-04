@@ -3,6 +3,7 @@ import {
   PrimaryGeneratedColumn,
   Column,
   ManyToOne,
+  OneToMany,
   CreateDateColumn,
   Index,
   JoinColumn,
@@ -10,6 +11,7 @@ import {
 } from 'typeorm';
 
 import { Routine } from './routine.entity';
+import { RoutineItem } from './routine-item.entity';
 
 /**
  * RoutineBlock.
@@ -42,4 +44,13 @@ export class RoutineBlock {
 
   @CreateDateColumn({ type: 'timestamptz' })
   created_at: Date;
+
+  /**
+   * Items of this block. The scheduler (`RoutineSchedulerService`) joins
+   * `block.items`; without this inverse side TypeORM rejects the join with
+   * "Relation with property path items in entity was not found" and
+   * `GET /routines/today` answered 500 for every caller.
+   */
+  @OneToMany(() => RoutineItem, (item) => item.block)
+  items: RoutineItem[];
 }
