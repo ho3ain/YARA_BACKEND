@@ -1,3 +1,90 @@
+# YARA Backend — Master Documentation
+
+_This is the single living documentation file for `YARA_BACKEND`. On
+2026-11-04 the accumulated historical reports (116 working documents:
+mission closures, OPS/release/security reports, audit write-ups) were
+consolidated into this file and removed from the tree. Their full text
+remains available in git history (commit `296015b` and earlier); the
+archive digest in §7 lists every consolidated document with its original
+title so nothing becomes untraceable._
+
+- **Machine API contract:** `openapi/openapi-v1.yaml` (checked by `npm run openapi:check`, 305/305)
+- **Operation inventory:** `docs/audit/care-circle-operation-inventory.csv` (374 PASS / 0 OPEN)
+- **Route inventory:** `docs/audit/CARE-CIRCLE-ROUTE-INVENTORY.csv`
+- **Reconciliation (Q15):** `docs/audit/relationship-reconciliation-report.sql`
+- **Evidence logs:** `docs/audit/evidence/` (phase-A closure + phase-2 final runs)
+
+---
+
+## 1. Current status
+
+**Production readiness: `READY FOR SECURITY REVIEW`** (Phase-2 gate rules,
+Q22). Not staging, not production: staging verification and infrastructure
+sign-off (Q21) plus the externally blocked decisions (guardian Q11, consent
+legal text Q12, retention durations Q13, third-party export Q20, Follow-up
+semantics Q10, admin break-glass) are outstanding. Full detail: §6.
+
+## 2. Architecture (frozen model)
+
+- **Connection is the only relationship source of truth.** `PatientCaregiver`
+  is a legacy compatibility projection and never grants access.
+- The **actor** always comes from the verified server identity (JWT); the
+  **subject** is resolved server-side — clients never assert a patient id
+  that the server has not resolved and authorized.
+- Authorization is granular and per-domain: a live Connection + a current,
+  granted, policy-versioned relationship consent + the exact domain
+  permission (e.g. `LOG_MOOD` is independent from `LOG_SYMPTOMS`, Q18).
+- CareTask is a standalone domain (caregiver MVP), distinct from Reminder
+  Occurrence. Audit rows are written in the same transaction as the change
+  they describe. There is no parallel authorization system.
+
+## 3. Data protection (RLS)
+
+- PostgreSQL row-level security is enabled **and forced** on all patient-data
+  tables; the runtime role (`yara_runtime`) is NOSUPERUSER, NOBYPASSRLS and
+  owns nothing. Migration role and runtime role are separate.
+- Access requires a transaction-local actor context; with no actor, every
+  protected table returns zero rows.
+- Background work uses **named, purpose-specific, least-privilege service
+  contexts** only (migration `1799800000000`): `medication-worker`,
+  `support-customer`, `content-targeting` (medication + symptom/activity/
+  routine domains only), `report-aggregation`, `catalog-maintenance`
+  (catalog only — no patient rows), and `measurement-alert` (SELECT-only on
+  measurement records/components). The retired `admin-health` context
+  matches no policy (DR-10). Service contexts can never write patient rows.
+- `prescriptions` remains outside the Phase-2 RLS migration and fail-closed
+  (DR-13), pending its own risk-ordered rollout.
+
+## 4. Security decisions in force
+
+- **DR-13/Q1:** fail-closed everywhere; no role-only access to patient data
+  for Doctor/Pharmacist/Support/Admin.
+- **DR-10/Q2:** admin roles have no ordinary identifiable health-data access
+  (API + RLS); the admin user-detail health sections return
+  `WITHHELD_ADMIN_POLICY`. Break-glass is out of scope and disabled.
+- **DR-11/Q3:** jobs run under their own named identity, never impersonate a
+  patient, and re-check authorization at execution; duplicate ACTIVE
+  relationships block access (Q15) until reconciled.
+- **Q19:** notifications are YARA-owned (records/preferences/scheduling/
+  inbox/outbox/retry/dedup/status/correlation); providers are delivery
+  channels only — `PROVIDER_ACCEPTED ≠ DELIVERED`.
+- **Disabled until an external decision says otherwise:** medication-history
+  transfer (Q17), Follow-up (Q10), third-party export (Q20), guardian/legal
+  representative access (Q11), admin break-glass.
+
+## 5. Operations
+
+- Migrations are forward-only; `down` (where offered) is schema-only and the
+  revert order is proven end-to-end (newest-first) by
+  `test/migration-revert-chain.e2e-spec.ts`.
+- Idempotency keys carry no PHI and expire after 90 days by default
+  (`IDEMPOTENCY_RETENTION_DAYS`, Q14) via `IdempotencyRetentionService`.
+- Quality gates: `npx tsc --noEmit`, `npm run build`, unit shards,
+  file-by-file e2e, restricted-role RLS e2e, empty-DB migration gates,
+  `npm run openapi:check`, `npm audit` (0 critical / 0 high).
+
+## 6. Phase-2 final verification report (incorporated verbatim)
+
 # YARA_BACKEND — Phase 2 Final Verification Report
 
 _Date: 2026-11-04 · Repo: `YARA_BACKEND` (branch `main`, HEAD `f3ded39`, uncommitted working tree — no commit/push/deploy performed) · Scope: backend only; APP / PANEL / WEBSITE and real provider configuration untouched._
@@ -125,3 +212,131 @@ No content operation requires a caregiver relationship (inventory: 83/83 `n/a (s
 - Gate commands: `npx tsc --noEmit`, `npm run build`, `npx jest --shard=N/4`, `npx jest --config test/jest-e2e.json <file>` (per file), restricted runs with `RUN_RLS_RESTRICTED_E2E=1` + `DB_USERNAME=yara_runtime`, `npm run openapi:check`, `npm audit`
 
 _No commit, push, deploy, or production migration was performed._
+
+
+---
+
+## 7. Archive digest — documents consolidated on 2026-11-04
+
+| Original path | Original title |
+|---|---|
+| `YARA_BACKEND_PHASE2_FINAL_VERIFICATION_REPORT.md` | YARA_BACKEND — Phase 2 Final Verification Report |
+| `docs/audit/API_404_CONTRACT_MATRIX_FA.md` | ماتریس قرارداد Endpointهای YARA_APP و YARA_BACKEND |
+| `docs/audit/API_404_MISMATCH_EVIDENCE_REPORT_FA.md` | گزارش شواهد ممیزی 404 و ناهم‌خوانی قرارداد API |
+| `docs/audit/ARCHITECTURE_AND_DATA_FLOWS.md` | معماری و جریان‌های داده (Architecture & Data Flows) — یارا |
+| `docs/audit/CARE-CIRCLE-AUDIT-COVERAGE.md` | پوشش audit و محدودیت آن |
+| `docs/audit/CARE-CIRCLE-BACKEND-APP-INTEGRATION-CONTRACT-2026-11.md` | قرارداد موقت API برای Care Circle |
+| `docs/audit/CARE-CIRCLE-BACKEND-CLOSURE-VERIFICATION-2026-11.md` | Yara Care Circle — Backend Closure & Verification |
+| `docs/audit/CARE-CIRCLE-BACKEND-FINAL-ARCHITECTURE-2026-11.md` | Care Circle — معماری فعلی بک‌اند |
+| `docs/audit/CARE-CIRCLE-BACKEND-IMPLEMENTATION-REPORT-2026-11.md` | گزارش پیاده‌سازی Care Circle |
+| `docs/audit/CARE-CIRCLE-BACKEND-MODULE-COMPLETION-REPORT-2026-11-04.md` | YARA Care Circle — گزارش تکمیل ماژول در بک‌اند |
+| `docs/audit/CARE-CIRCLE-BACKEND-REMAINING-WORK-2026-11.md` | کارهای باز Care Circle |
+| `docs/audit/CARE-CIRCLE-BACKEND-SECURITY-TEST-REPORT-2026-11.md` | گزارش آزمون امنیتی و راستی‌آزمایی Care Circle |
+| `docs/audit/CARE-CIRCLE-CARETASK-VERIFICATION.md` | راستی‌آزمایی CareTask |
+| `docs/audit/CARE-CIRCLE-CONSENT-MIGRATION-READINESS.md` | رضایت و آمادگی migration |
+| `docs/audit/CARE-CIRCLE-IMPLEMENTATION-PLAN-2026-11.md` | Yara Care Circle — Backend Implementation Plan |
+| `docs/audit/CARE-CIRCLE-NOTIFICATION-OUTBOX-READINESS.md` | آمادگی اعلان و outbox |
+| `docs/audit/CARE-CIRCLE-OFFLINE-REVOCATION-VERIFICATION.md` | راستی‌آزمایی offline، replay و لغو دسترسی |
+| `docs/audit/CARE-CIRCLE-REPORT-PROVENANCE-VERIFICATION.md` | گزارش، adherence و provenance |
+| `docs/audit/CARE-CIRCLE-ROUTE-AUTHORIZATION-MATRIX.md` | ماتریس route و مجوز Care Circle — موجودی اجرایی |
+| `docs/audit/FEATURE_INVENTORY.md` | موجودی قابلیت‌ها (Feature Inventory) — یارا |
+| `docs/audit/LAUNCH_CHECKLIST.md` | چک‌لیست انتشار (Launch Checklist) — یارا |
+| `docs/audit/LAUNCH_ROADMAP.md` | نقشهٔ راه لانچ (Launch Roadmap) — یارا |
+| `docs/audit/MEDICATION_CATALOG_SEED_FINAL_REPORT_FA.md` | گزارش نهایی Seed کاتالوگ دارو |
+| `docs/audit/MEDICATION_DETAILS_MANAGEMENT_FINAL_REPORT_FA.md` | گزارش نهایی «جزئیات و مدیریت دارو» (Medication Details & Management) |
+| `docs/audit/MEDICATION_DETAILS_MANAGEMENT_VERIFICATION_REPORT_FA.md` | گزارش راستی‌آزمایی مستقل و سخت‌سازی نهایی «جزئیات و مدیریت دارو» |
+| `docs/audit/OFFLINE_FIRST_MEDICATION_REMINDERS_FINAL_REPORT_FA.md` | گزارش نهایی: یادآور دارویی Offline-First |
+| `docs/audit/PRODUCT_TECHNICAL_ASSESSMENT.md` | ممیزی جامع محصول و فنی — یارا (سلامت) |
+| `docs/audit/REMINDER-MODULE-RELEASE-REVIEW.md` | بررسی آماده‌سازی ماژول یادآور، شاخص و فعالیت |
+| `docs/audit/TECHNICAL_RISKS.md` | ریسک‌های فنی و محصولی (Technical Risks) — یارا |
+| `docs/audit/care-circle-final-definition-of-done.md` | Yara Care Circle — Final Definition of Done (2026-11-04) |
+| `docs/audit/care-circle-master-baseline.md` | Yara Care Circle — Master Baseline (2026-11-04) |
+| `docs/audit/care-circle-mission-1-rls-closure.md` | Mission 1 — RLS and Patient Data Isolation (closure) |
+| `docs/audit/care-circle-mission-2-authorization-closure.md` | Mission 2 — Authorization coverage for every operation (closure) |
+| `docs/audit/care-circle-mission-3-offline-revocation-closure.md` | Mission 3 — Offline, revocation, replay and idempotency (closure) |
+| `docs/audit/care-circle-mission-4-reports-provenance-closure.md` | Mission 4 — Reports, provenance and export (closure) |
+| `docs/audit/care-circle-mission-5-audit-outbox-notifications-closure.md` | Mission 5 — Audit, Outbox and the Yara-owned notification engine (closure) |
+| `docs/audit/care-circle-mission-6-legacy-caretask-consent-closure.md` | Mission 6 — Legacy, CareTask, Consent and medication history (closure) |
+| `docs/audit/care-circle-mission-7-final-verification.md` | Mission 7 — Dependencies, quality and final verification (closure) |
+| `docs/audit/care-circle-phase-a-closure.md` | Care Circle — Phase A closure (decision-independent engineering), 2026-11-04 |
+| `docs/audit/care-circle-remaining-items-closure.md` | Care Circle — closure of the remaining items (2026-11-04) |
+| `docs/design-system/DESIGN-SYSTEMS-AUDIT-FA.md` | گزارش ممیزی و مقایسهٔ دیزاین‌سیستم‌های یارا |
+| `docs/design-system/README.md` | YARA Design System — Canonical Foundation |
+| `docs/design-system/YARA-ACCEPTANCE-CHECKLIST.md` | YARA — Live Acceptance Checklist (Master Prompt execution) |
+| `docs/design-system/YARA-FINAL-IMPLEMENTATION-REPORT-FA.md` | گزارش نهایی اجرا — یکدست‌سازی پریمیوم دیزاین‌سیستم یارا |
+| `docs/design-system/YARA-FOLLOW-UP-CLOSURE-REPORT-FA.md` | گزارش بستن موارد باقی‌ماندهٔ دیزاین‌سیستم یارا |
+| `docs/design-system/YARA-MASTER-PROMPT.md` | YARA — MASTER PROMPT |
+| `docs/operations/OPS-003-OPENAPI-IMPLEMENTATION-REPORT.md` | OPS-003 — IMPLEMENTATION REPORT (Phase 0 · OpenAPI contract gate green) |
+| `docs/operations/OPS-004-IMPLEMENTATION-REPORT.md` | OPS-004 — IMPLEMENTATION REPORT (Phase 0 · Product Decisions Ledger) |
+| `docs/operations/OPS-005-IMPLEMENTATION-REPORT.md` | OPS-005 — IMPLEMENTATION REPORT (Phase 0.5 · Operations Core contract) |
+| `docs/operations/OPS-005-OPERATIONS-CORE-CONTRACT.md` | OPS-005 — OPERATIONS CORE CONTRACT (Phase 0.5 · v1.0 · 2026-09-10) |
+| `docs/operations/OPS-006-AUTHORIZATION-MODEL.md` | OPS-006 — AUTHORIZATION MODEL & POLICY-ENGINE DIRECTION (Phase 0.5 · v1.0 · 2026-09-10) |
+| `docs/operations/OPS-006-IMPLEMENTATION-REPORT.md` | OPS-006 — IMPLEMENTATION REPORT (Phase 0.5 · Authorization model) |
+| `docs/operations/OPS-007-IMPLEMENTATION-REPORT.md` | OPS-007 — IMPLEMENTATION REPORT (Phase 0.5 · Organization / membership / staff lifecycle) |
+| `docs/operations/OPS-007-ORGANIZATION-STAFF-CONTRACT.md` | OPS-007 — ORGANIZATION / MEMBERSHIP / STAFF-LIFECYCLE CONTRACT (Phase 0.5 · v1.0 · 2026-09-10) |
+| `docs/operations/OPS-008-IMPLEMENTATION-REPORT.md` | OPS-008 — IMPLEMENTATION REPORT (Phase 0.5 · Operational contracts) |
+| `docs/operations/OPS-008-OPERATIONAL-CONTRACTS.md` | OPS-008 — OPERATIONAL CONTRACTS (Phase 0.5 · v1.0 · 2026-09-10) |
+| `docs/operations/OPS-009-ARCHITECTURE-LOCK.md` | OPS-009 — ARCHITECTURE LOCK (Phase 0.5 FINAL · v1.0 · 2026-09-10) |
+| `docs/operations/OPS-009-RELEASE-GATE-REPORT.md` | OPS-009 — RELEASE-GATE REPORT (Phase 0.5 FINAL · 2026-09-10) |
+| `docs/operations/OPS-010-IMPLEMENTATION-REPORT.md` | OPS-010 — IMPLEMENTATION REPORT (Phase 1 · Staff account provisioning) |
+| `docs/operations/OPS-011-IMPLEMENTATION-REPORT.md` | OPS-011 — IMPLEMENTATION REPORT (Phase 1 · Permission layer) |
+| `docs/operations/OPS-012-IMPLEMENTATION-REPORT.md` | OPS-012 — IMPLEMENTATION REPORT (Phase 1 · Organization + membership) |
+| `docs/operations/OPS-013-IMPLEMENTATION-REPORT.md` | OPS-013 — IMPLEMENTATION REPORT (Phase 1 · Doctor professional profile) |
+| `docs/operations/OPS-014-IMPLEMENTATION-REPORT.md` | OPS-014 — IMPLEMENTATION REPORT (Phase 1 · Verification workflow for professionals) |
+| `docs/operations/OPS-015-IMPLEMENTATION-REPORT.md` | OPS-015 — IMPLEMENTATION REPORT (Phase 1 · Minimum-necessary health access policy) |
+| `docs/operations/OPS-016-IMPLEMENTATION-REPORT.md` | OPS-016 — IMPLEMENTATION REPORT (Phase 1 · Route-coverage guard + final Phase-1 gate) |
+| `docs/operations/PHASE-1-IMPLEMENTATION-REPORT.md` | PHASE-1 IMPLEMENTATION REPORT — Identity / Permission / Organization Foundation (OPS-010 … OPS-016) |
+| `docs/ops/OPS-001-IMPLEMENTATION-REPORT.md` | OPS-001 — IMPLEMENTATION REPORT (Phase 0 · DBMIG-002 closure) |
+| `docs/ops/OPS-002-IMPLEMENTATION-REPORT.md` | OPS-002 — IMPLEMENTATION REPORT (Phase 0 · Repair the four red foundation specs) |
+| `docs/ops/OPS-083-DEFERRED.md` | OPS-083 — DEFERRED (Phase 8 · Doctor treatment/plan actions) |
+| `docs/ops/PHASE-3-IMPLEMENTATION-REPORT.md` | PHASE 3 IMPLEMENTATION REPORT — ADMIN FOUNDATION (OPS-030…034) |
+| `docs/ops/PHASE-3-PREFLIGHT.md` | PHASE-3 PREFLIGHT REPORT (STEP 0 — OPS-030…034) |
+| `docs/ops/PHASE-4-IMPLEMENTATION-REPORT.md` | PHASE 4 — IMPLEMENTATION REPORT (OPS-044 → OPS-047) |
+| `docs/ops/PHASE-4-PREFLIGHT.md` | PHASE-4 PREFLIGHT REPORT (OPS-040…047 — Support Backend + Security) |
+| `docs/ops/PHASE-5-IMPLEMENTATION-REPORT.md` | PHASE 5 — IMPLEMENTATION REPORT (Support Workspace UI) |
+| `docs/ops/PHASE-5-OPS-051-IMPLEMENTATION-REPORT.md` | PHASE 5 — OPS-051 IMPLEMENTATION REPORT (Support Inbox UI) |
+| `docs/ops/PHASE-5-OPS-052-054-BATCH-REPORT.md` | PHASE 5 — BATCH REPORT: OPS-052 → OPS-053 → OPS-054 (Support Workspace UI) |
+| `docs/ops/PHASE-5-PREFLIGHT.md` | PHASE 5 PREFLIGHT NOTE (OPS-050…054) |
+| `docs/ops/PHASE-6-IMPLEMENTATION-REPORT.md` | PHASE 6 — IMPLEMENTATION REPORT (OPS-060 → OPS-063) — FINAL |
+| `docs/ops/PHASE-7-IMPLEMENTATION-REPORT.md` | PHASE 7 — PHARMACY WORKSPACE — IMPLEMENTATION REPORT |
+| `docs/release/FINAL-OWNER-MANUAL-QA-RUNBOOK-FA.md` | YARA — Final Owner Manual QA Runbook |
+| `docs/release/FINAL-OWNER-QA-RUNBOOK-BUILD-REPORT.md` | BUILD REPORT — Final Owner Manual QA Runbook |
+| `docs/release/OWNER-MANUAL-QA-CHECKLIST.md` | OWNER MANUAL QA CHECKLIST (Stage 4) |
+| `docs/release/RELEASE-API-CONTRACT-MATRIX.md` | RELEASE API CONTRACT MATRIX (Stage 1) |
+| `docs/release/RELEASE-AUDIT-REPORT.md` | RELEASE AUDIT REPORT — YARA Full Platform (Stage 1) |
+| `docs/release/RELEASE-AUTOMATED-QA-REPORT.md` | RELEASE AUTOMATED QA REPORT (Stage 2D) |
+| `docs/release/RELEASE-BUG-LEDGER.md` | RELEASE BUG LEDGER (Stage 2) |
+| `docs/release/RELEASE-PLATFORM-INVENTORY.md` | RELEASE PLATFORM INVENTORY (Stage 1) |
+| `docs/release/RELEASE-QA-MATRIX.md` | RELEASE QA MATRIX (Stage 2B) |
+| `docs/release/RELEASE-RISK-REGISTER.md` | RELEASE RISK REGISTER (Stage 1 → carried through Stage 4) |
+| `docs/release/RELEASE-ROUTE-MATRIX.md` | RELEASE ROUTE MATRIX (Stage 1) |
+| `docs/release/RELEASE-SECURITY-REPORT.md` | RELEASE SECURITY REPORT (Stage 2C) |
+| `docs/release/RELEASE-TEST-ENVIRONMENT-REPORT.md` | RELEASE TEST ENVIRONMENT REPORT (Stage 4) |
+| `docs/release/RELEASE-TRUTHFULNESS-AUDIT.md` | RELEASE TRUTHFULNESS AUDIT (Stage 3) |
+| `docs/release/RELEASE-VERIFICATION-PHASE-1-4-REPORT.md` | RELEASE VERIFICATION — PHASES 1–4 FINAL REPORT |
+| `docs/release/TEMP-QA-ACCESS.md` | TEMP QA ACCESS (Stage 4) |
+| `docs/release/TEST-ACCOUNTS-AND-DATA.md` | TEST ACCOUNTS AND DATA (Stage 4) |
+| `docs/security/care-circle-attack-surface.md` | Care Circle — Attack Surface |
+| `docs/security/care-circle-audit-policy.md` | Care Circle — Audit Policy |
+| `docs/security/care-circle-consent-model.md` | Care Circle — Consent Model |
+| `docs/security/care-circle-data-provenance.md` | Care Circle — Data Provenance |
+| `docs/security/care-circle-final-verification.md` | Care Circle — Final Verification (Freeze Evidence) |
+| `docs/security/care-circle-migration-safety.md` | Care Circle — Migration Safety |
+| `docs/security/care-circle-offline-security.md` | Care Circle — Offline / Replay Security |
+| `docs/security/care-circle-open-decisions.md` | Care Circle — Open Decisions (Decision Records) |
+| `docs/security/care-circle-rls-assessment.md` | Care Circle — RLS Assessment |
+| `docs/security/care-circle-route-authorization-matrix.md` | Care Circle — Route Authorization Matrix |
+| `docs/security/care-circle-security-assessment.md` | YARA Care Circle — ارزیابی امنیتی بک‌اند |
+| `docs/security/care-circle-threat-model.md` | Care Circle — Threat Model و یافته‌ها |
+| `docs/security/care-circle-transaction-and-revocation.md` | Care Circle — Transaction، Lock و Revocation |
+| `docs/templates/README-medication-indications-fa.md` | قالب رابطهٔ دارو و علت مصرف — نسخهٔ مقدماتی |
+| `docs/ui-audit/PHASE-10-NOTIFICATIONS-AUDIT-ANALYTICS-REPORT.md` | PHASE 10 — NOTIFICATIONS / AUDIT / ANALYTICS GLUE — FINAL REPORT |
+| `docs/ui-audit/PHASE-11-INTEGRATION-E2E-SECURITY-REPORT.md` | PHASE 11 — Integration / E2E / Security / Performance Validation Report |
+| `docs/ui-audit/PHASE-8-DOCTOR-WORKSPACE-REPORT.md` | PHASE 8 — DOCTOR WORKSPACE — IMPLEMENTATION REPORT |
+| `docs/ui-audit/PHASE-9-CONTENT-ADMIN-REPORT.md` | PHASE 9 — CONTENT / AUDIENCE / JOURNEY / CAMPAIGN ADMIN — FINAL REPORT |
+| `docs/ui-audit/ops-113-explain-evidence.md` | OPS-113 — Query performance & index evidence (Phase 11) |
+| `src/modules/content/ARCHITECTURE.md` | Personalised Content Platform — Phase 1 |
+
+_Retained outside this file (living artifacts, not reports): `README.md`,
+`openapi/CHANGELOG.md`, module seed READMEs under `src/**/seeds/`, the CSV /
+SQL artifacts and the evidence logs listed at the top of this document._
