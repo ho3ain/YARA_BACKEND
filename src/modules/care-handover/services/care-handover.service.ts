@@ -129,17 +129,56 @@ export class CareHandoverService {
     );
   }
 
+  /**
+   * Read access follows the model in the class header: the patient and
+   * care coordinators (MANAGE_CARE_TASKS) see the patient's handovers;
+   * any other active companion sees only handovers they gave or received —
+   * otherwise a receiver without the coordination grant could respond to
+   * a handover (receiver-only) yet never read it.
+   */
+  private async resolveReadAccess(
+    actor: AuthenticatedUser,
+    patientId: string,
+  ): Promise<{ resolved: string; partyOnly: boolean }> {
+    try {
+      const resolved = await this.patientAccess.resolvePatientIdForActor(
+        actor,
+        patientId,
+        CaregiverPermission.MANAGE_CARE_TASKS,
+      );
+      return { resolved, partyOnly: false };
+    } catch {
+      // Fall back to party-only visibility when the actor is an active
+      // companion of this patient without the coordination grant. Throws
+      // (403) for anyone with no relationship at all.
+      const resolved = await this.patientAccess.resolvePatientIdForActor(
+        actor,
+        patientId,
+      );
+      return { resolved, partyOnly: true };
+    }
+  }
+
   async list(
     actor: AuthenticatedUser,
     patientId: string,
   ): Promise<CareHandover[]> {
-    const resolved = await this.patientAccess.resolvePatientIdForActor(
+    const { resolved, partyOnly } = await this.resolveReadAccess(
       actor,
       patientId,
-      CaregiverPermission.MANAGE_CARE_TASKS,
     );
+    if (!partyOnly) {
+      return this.repo.find({
+        where: { patient_id: resolved },
+        order: { created_at: 'DESC' },
+        take: 100,
+      });
+    }
     return this.repo.find({
-      where: { patient_id: resolved },
+      where: [
+        { patient_id: resolved, from_user_id: actor.user_id },
+        { patient_id: resolved, to_user_id: actor.user_id },
+      ],
       order: { created_at: 'DESC' },
       take: 100,
     });
@@ -148,11 +187,17 @@ export class CareHandoverService {
   async getById(actor: AuthenticatedUser, id: string): Promise<CareHandover> {
     const handover = await this.repo.findOne({ where: { id } });
     if (!handover) throw new NotFoundException('Handover not found');
-    await this.patientAccess.resolvePatientIdForActor(
+    const { partyOnly } = await this.resolveReadAccess(
       actor,
       handover.patient_id,
-      CaregiverPermission.MANAGE_CARE_TASKS,
     );
+    if (
+      partyOnly &&
+      handover.from_user_id !== actor.user_id &&
+      handover.to_user_id !== actor.user_id
+    ) {
+      throw new ForbiddenException('Handover not visible to this actor');
+    }
     return handover;
   }
 
