@@ -140,17 +140,27 @@ async function ensurePerson(key, spec) {
     if (rows.length) return state.people[key];
   }
   const { salt, password_hash } = await hashPassword(PASSWORD);
+  // Match by e-mail first, then by phone: if this number was already used
+  // for an OTP login, the auth flow auto-created a bare account for it and
+  // phone_number is UNIQUE - inserting a second user would crash and, worse,
+  // leave the person logging into the empty auto-created account forever.
+  // Adopting that account (same user_id) makes seed order irrelevant.
   const existingUser = await pool.query(
-    'SELECT user_id FROM auth.users WHERE email = $1',
-    [spec.email],
+    `SELECT user_id FROM auth.users
+      WHERE email = $1 OR phone_number = $2
+      ORDER BY (email = $1) DESC
+      LIMIT 1`,
+    [spec.email, spec.phone],
   );
   let user_id;
   if (existingUser.rows.length) {
     user_id = existingUser.rows[0].user_id;
     await pool.query(
-      `UPDATE auth.users SET password_hash = $2, salt = $3, phone_number = $4,
-         status = 'active' WHERE user_id = $1`,
-      [user_id, password_hash, salt, spec.phone],
+      `UPDATE auth.users SET email = $2, password_hash = $3, salt = $4,
+         phone_number = $5, role = $6, status = 'active',
+         onboarding_completed = true, must_change_password = false
+       WHERE user_id = $1`,
+      [user_id, spec.email, password_hash, salt, spec.phone, spec.role],
     );
   } else {
     const inserted = await pool.query(
