@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -421,6 +422,59 @@ export class ConnectionService {
         event: 'connection.permissions_updated',
         subject: 'مجوزهای دسترسی شما تغییر کرد',
         body: 'مجوزهای دسترسی شما در یک رابطهٔ مراقبتی توسط صاحب اطلاعات به‌روزرسانی شد.',
+        entityId: saved.id,
+        connectionId: saved.id,
+      });
+      return saved;
+    });
+  }
+
+  /**
+   * Extend a time-boxed relationship's access window (owner only).
+   * The new expiry grows from the later of the current expiry and now, so
+   * extending an about-to-expire (or just-expired) relationship never loses
+   * already-remaining days. Permanent relationships have nothing to extend;
+   * revoked relationships are never resurrected by an extension.
+   */
+  async extendAccess(
+    id: string,
+    actorAccountId: string,
+    actorPersonId: string | null,
+    durationDays: number,
+  ): Promise<Connection> {
+    return this.dataSource.transaction(async (manager) => {
+      const connection = await manager.getRepository(Connection).findOne({
+        where: { id }, lock: { mode: 'pessimistic_write' },
+      });
+      if (!connection) throw new NotFoundException('Connection not found');
+      if (!actorPersonId || connection.target_person_id !== actorPersonId) {
+        throw new ForbiddenException('Only the data owner can extend connection access');
+      }
+      if (connection.status !== ConnectionStatus.ACTIVE || connection.revoked_at) {
+        throw new ForbiddenException('Connection is not active');
+      }
+      if (!connection.expires_at) {
+        throw new ConflictException('This connection has no expiry to extend');
+      }
+      const oldExpiresAt = connection.expires_at;
+      const base = oldExpiresAt.getTime() > Date.now() ? oldExpiresAt : new Date();
+      connection.expires_at = new Date(base.getTime() + durationDays * 86_400_000);
+      const saved = await manager.getRepository(Connection).save(connection);
+      await this.auditService.record('CONNECTION_ACCESS_EXTENDED', actorAccountId, {
+        connectionId: id,
+        metadata: {
+          old_expires_at: oldExpiresAt.toISOString(),
+          new_expires_at: saved.expires_at?.toISOString() ?? null,
+          duration_days: durationDays,
+        },
+      }, manager);
+      return saved;
+    }).then(async (saved) => {
+      await this.notifier.notify({
+        userId: saved.acceptor_account_id,
+        event: 'connection.access_extended',
+        subject: 'دسترسی شما تمدید شد',
+        body: 'مدت دسترسی شما در یک رابطهٔ مراقبتی توسط صاحب اطلاعات تمدید شد.',
         entityId: saved.id,
         connectionId: saved.id,
       });

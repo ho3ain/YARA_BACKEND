@@ -13,6 +13,7 @@ export type CareCircleLifecycleEvent =
   | 'connection.accepted'
   | 'connection.rejected'
   | 'connection.permissions_updated'
+  | 'connection.access_extended'
   | 'connection.revoked'
   | 'care_task.created'
   | 'care_task.assigned'

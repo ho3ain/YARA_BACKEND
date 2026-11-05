@@ -8,6 +8,7 @@ import {
   Param,
   ParseUUIDPipe,
   Patch,
+  Post,
   Put,
   Query,
   Req,
@@ -27,6 +28,7 @@ import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user
 import { ConnectionService } from '../services/connection.service';
 import { ConnectionQueryDto } from '../dto/connection-query.dto';
 import { UpdateConnectionPermissionsDto } from '../dto/update-connection-permissions.dto';
+import { ExtendConnectionDto } from '../dto/extend-connection.dto';
 
 /**
  * ConnectionController — Generic post-accept Connection management.
@@ -153,6 +155,23 @@ export class ConnectionController {
       user.user_id,
       (await this.actorIdentity(user, id)).personId,
       dto.permissions,
+    );
+  }
+
+  /** Extend the access window of a time-boxed connection (owner only). */
+  @Post(':id/extend')
+  @HttpCode(HttpStatus.OK)
+  async extend(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
+    dto: ExtendConnectionDto,
+    @AuthUser() user: AuthenticatedUser,
+  ) {
+    return this.connectionService.extendAccess(
+      id,
+      user.user_id,
+      (await this.actorIdentity(user, id)).personId,
+      dto.duration_days,
     );
   }
 

@@ -260,3 +260,76 @@ describe('ConnectionService — pharmacy scoping + safe projection', () => {
     expect(out).toEqual({ items: [], total: 23, page: 3, limit: 10 });
   });
 });
+
+describe('ConnectionService.extendAccess — owner-only extension', () => {
+  const OWNER = 'owner-person';
+  const FUTURE = new Date(Date.now() + 5 * 86_400_000);
+
+  function build(existing: Record<string, unknown> | null) {
+    const auditService = { record: jest.fn().mockResolvedValue(undefined) };
+    const repo = {
+      findOne: jest.fn().mockResolvedValue(existing),
+      save: jest.fn(async (row: Record<string, unknown>) => row),
+    };
+    const manager = { getRepository: jest.fn(() => repo) };
+    const service = new ConnectionService(
+      {} as never,
+      {} as never,
+      auditService as never,
+      { transaction: jest.fn(async (fn: (m: unknown) => Promise<unknown>) => fn(manager)) } as never,
+      {} as never,
+      { notify: jest.fn(() => Promise.resolve()) } as never,
+    );
+    return { service, repo, auditService };
+  }
+
+  function conn(overrides: Record<string, unknown> = {}) {
+    return {
+      id: 'conn-1',
+      target_person_id: OWNER,
+      acceptor_account_id: 'companion-account',
+      status: ConnectionStatus.ACTIVE,
+      revoked_at: null,
+      expires_at: FUTURE,
+      ...overrides,
+    };
+  }
+
+  it('extends from the current expiry, audits and returns the saved row', async () => {
+    const { service, repo, auditService } = build(conn());
+    const saved = await service.extendAccess('conn-1', 'owner-account', OWNER, 30);
+    const expected = FUTURE.getTime() + 30 * 86_400_000;
+    expect((saved.expires_at as Date).getTime()).toBe(expected);
+    expect(repo.save).toHaveBeenCalled();
+    expect(auditService.record).toHaveBeenCalledWith(
+      'CONNECTION_ACCESS_EXTENDED',
+      'owner-account',
+      expect.objectContaining({ connectionId: 'conn-1' }),
+      expect.anything(),
+    );
+  });
+
+  it('an expired window extends from now, never resurrecting lost days', async () => {
+    const past = new Date(Date.now() - 2 * 86_400_000);
+    const { service } = build(conn({ expires_at: past }));
+    const before = Date.now();
+    const saved = await service.extendAccess('conn-1', 'owner-account', OWNER, 7);
+    const newExpiry = (saved.expires_at as Date).getTime();
+    expect(newExpiry).toBeGreaterThanOrEqual(before + 7 * 86_400_000);
+    expect(newExpiry).toBeLessThan(before + 7 * 86_400_000 + 5_000);
+  });
+
+  it('refuses non-owners, revoked relationships and permanent access', async () => {
+    await expect(
+      build(conn()).service.extendAccess('conn-1', 'x', 'someone-else', 30),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      build(conn({ status: ConnectionStatus.REVOKED, revoked_at: new Date() })).service.extendAccess(
+        'conn-1', 'x', OWNER, 30,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      build(conn({ expires_at: null })).service.extendAccess('conn-1', 'x', OWNER, 30),
+    ).rejects.toThrow('no expiry');
+  });
+});
