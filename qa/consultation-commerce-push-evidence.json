@@ -1,0 +1,31 @@
+{
+  "generated_at": "2026-11-07T08:52:00Z",
+  "repository": "YARA_BACKEND",
+  "branch": "main",
+  "commit": "0a740e1",
+  "commit_subject": "feat(consultation-commerce): finalize frozen owner decisions, converge Pro/pricing, verify backend",
+  "previous_head": "939785de27122f147a2abf1f0eff48380f563a9f",
+  "push_result": "939785d..0a740e1 HEAD -> main",
+  "push_authentication": "one-shot classic PAT via username:token URL; first x-access-token form was rejected by GitHub and retried with the correct form",
+  "token_handling": "token never printed in output, never written to any workspace file, report, git config or remote URL; used only in transient shell variables",
+  "verification": {
+    "jest": "230 suites pass / 5 skipped; 1814 tests pass / 16 skipped / 0 fail",
+    "tsc": "pass",
+    "build": "pass",
+    "openapi_check": "428/428 paths, 0 errors, 0 undocumented, 0 method mismatches",
+    "openapi_diff": "0 breaking / 121 non-breaking / 0 ambiguous",
+    "postgres_runtime": "73 migrations, 35+19 tables, 35+19 FORCE RLS, pricing catalog converged",
+    "prettier": "144 changed files pass",
+    "eslint_changed_typescript": "115 files, 0 errors",
+    "eslint_whole_repo": "7415 pre-existing errors / 349 warnings, reported as Fail",
+    "secret_scan": "negative"
+  },
+  "boundaries": {
+    "merge": false,
+    "deploy": false,
+    "staging_production_migration": false,
+    "app_or_panel_changed": false,
+    "production_ready_claimed": false
+  },
+  "verdict": "READY FOR FRONTEND DEVELOPMENT / NOT READY FOR PRODUCTION"
+}

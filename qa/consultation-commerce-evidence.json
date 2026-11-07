@@ -127,5 +127,8 @@
   "final_verdict": "READY FOR FRONTEND DEVELOPMENT / NOT READY FOR PRODUCTION",
   "frontend_development_ready": true,
   "security_review": "READY FOR SECURITY REVIEW",
-  "staging_production": "NOT AUTHORIZED"
+  "staging_production": "NOT AUTHORIZED",
+  "commit": "0a740e1",
+  "push": "939785d..0a740e1 HEAD -> main",
+  "push_evidence_file": "qa/consultation-commerce-push-evidence.json"
 }
