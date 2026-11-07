@@ -203,6 +203,75 @@ import { Organization } from './entities/organization/organization.entity';
 import { OrganizationMember } from './entities/organization/organization-member.entity';
 import { OrganizationStaffInvite } from './entities/organization/organization-staff-invite.entity';
 import { OrganizationUnit } from './entities/organization/organization-unit.entity';
+import {
+  ServiceTypeConfig,
+  ServiceTopic,
+  ServiceIntent,
+  CaseFormSchema,
+  PricingConfig,
+  SlaPolicy,
+  ServicePolicy,
+} from './modules/service-case/entities/service-catalog.entity';
+import {
+  ServiceCase,
+  CaseAnswer,
+  WorkflowTransition,
+  CaseTimelineEntry,
+  CaseAttachment,
+  CaseConsent,
+  CaseReferral,
+  CaseFeedback,
+} from './modules/service-case/entities/service-case.entity';
+import {
+  CaseConversation,
+  CaseMessage,
+} from './modules/service-case/entities/conversation.entity';
+import {
+  CasePayment,
+  CaseRefund,
+  CaseOutboxEvent,
+} from './modules/service-case/entities/financial.entity';
+import {
+  CommercePolicy,
+  CommercePolicyChange,
+  UserWallet,
+  WalletLedgerEntry,
+  FreeTrialQuota,
+  TrialConsumption,
+  TrialAllocation,
+  ProPlan,
+  UserSubscription,
+  QuotaConsumption,
+  ConsultationOrder,
+  ProviderWallet,
+  ProviderEarning,
+  SettlementRun,
+  ConsultationRefund,
+  MedicalFileGrant,
+  OperationsIncident,
+  IncidentAction,
+  AdminActionLog,
+} from './modules/consultation-commerce/entities/commerce.entity';
+import {
+  CapabilityDenial,
+  AttachmentScanEvent,
+  AttachmentScanJob,
+  CaseConsentEvent,
+  FinancialEvent,
+  FinancialReconciliationRun,
+  GatewayCallback,
+  OperationalMetricCounter,
+  OutboxDeliveryAttempt,
+} from './modules/service-case/entities/hardening.entity';
+import {
+  PharmacistServiceProfile,
+  PharmacistCredential,
+  PharmacistCapability,
+  PharmacistAvailability,
+  AssignmentOffer,
+  AssignmentAttempt,
+} from './modules/pharmacist-services/entities/pharmacist.entity';
+
 import { Doctor } from './entities/user-profiles/doctor.entity';
 
 dotenv.config();
@@ -352,6 +421,67 @@ export const ENTITIES = [
   RolePermission,
   UserDevice,
   Doctor,
+
+  // Sprint 1 — Pharmacist Services / Shared Case Core (migration
+  // 1799900002000). Explicit registration keeps the CLI entity model in
+  // lockstep with the schema built by the migration.
+  ServiceTypeConfig,
+  ServiceTopic,
+  ServiceIntent,
+  CaseFormSchema,
+  PricingConfig,
+  SlaPolicy,
+  ServicePolicy,
+  ServiceCase,
+  CaseAnswer,
+  WorkflowTransition,
+  CaseTimelineEntry,
+  CaseAttachment,
+  CaseConsent,
+  CaseReferral,
+  CaseFeedback,
+  CaseConversation,
+  CaseMessage,
+  CasePayment,
+  CaseRefund,
+  CaseOutboxEvent,
+  FinancialEvent,
+  GatewayCallback,
+  FinancialReconciliationRun,
+  AttachmentScanEvent,
+  AttachmentScanJob,
+  CapabilityDenial,
+  CaseConsentEvent,
+  OutboxDeliveryAttempt,
+  OperationalMetricCounter,
+  PharmacistServiceProfile,
+  PharmacistCredential,
+  PharmacistCapability,
+  PharmacistAvailability,
+  AssignmentOffer,
+  AssignmentAttempt,
+
+  // Consultation commerce — owner-frozen business model (migration
+  // 1799900002003). Additive schema, FORCE RLS on every table.
+  CommercePolicy,
+  CommercePolicyChange,
+  UserWallet,
+  WalletLedgerEntry,
+  FreeTrialQuota,
+  TrialConsumption,
+  TrialAllocation,
+  ProPlan,
+  UserSubscription,
+  QuotaConsumption,
+  ConsultationOrder,
+  ProviderWallet,
+  ProviderEarning,
+  SettlementRun,
+  ConsultationRefund,
+  MedicalFileGrant,
+  OperationsIncident,
+  IncidentAction,
+  AdminActionLog,
 ];
 
 /**

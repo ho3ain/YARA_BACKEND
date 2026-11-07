@@ -1,0 +1,197 @@
+{
+  "generated_at": "2026-11-06T18:26:00Z",
+  "updated_at": "2026-11-06T18:35:00Z",
+  "branch": "main",
+  "head": "939785de27122f147a2abf1f0eff48380f563a9f",
+  "status": "INDEPENDENT WORK COMPLETE / DECISIONS STILL BLOCKED / NOT READY",
+  "baseline": {
+    "jest_suites_passed": 224,
+    "jest_suites_skipped": 5,
+    "jest_tests_passed": 1762,
+    "jest_tests_skipped": 16,
+    "openapi_paths": 385,
+    "tsc": "pass",
+    "build": "pass",
+    "postgres_runtime_evidence": "qa/pharmacist-services-runtime-evidence.json"
+  },
+  "final_evidence": "qa/independent-finalization-evidence.json",
+  "classification": {
+    "verified_in_current_code": [
+      "Shared Case Core",
+      "Conversation",
+      "Workflow",
+      "PolicyRegistry",
+      "Financial ledger/callback/reconciliation",
+      "Attachment quarantine",
+      "Outbox attempts/dead-letter",
+      "Operational counters",
+      "RLS v2",
+      "Capability Guard",
+      "Health Record Boundary",
+      "Consent Boundary",
+      "Approval Guard",
+      "Attachment Crypto",
+      "Scanner Contract",
+      "Gateway Readiness",
+      "Template Resolver",
+      "Structured Logs",
+      "Operational Readiness"
+    ],
+    "verified_by_executable_test": [
+      "unit/integration/security/workflow/concurrency/payment/attachment/outbox/policy/consent/ops/docs/migration/openapi/DTO/scope-boundary/independent-hardening specs"
+    ],
+    "verified_against_live_local_postgres": [
+      "72 migrations",
+      "35 tables",
+      "35/35 FORCED RLS",
+      "additive columns",
+      "capability_denials RLS",
+      "RLS isolation",
+      "connection-pool context",
+      "concurrency",
+      "rollback",
+      "failure injection"
+    ],
+    "documented_but_not_executable": [
+      "vendor adapters",
+      "production monitoring",
+      "staging/production release"
+    ],
+    "partially_implemented": [],
+    "not_implemented": [
+      "Health Record API (intentionally out of scope)",
+      "future Sprint 2 features",
+      "production gateway/scanner/template/monitoring integration"
+    ],
+    "decision_dependent": [
+      "D-01",
+      "D-02",
+      "D-03",
+      "D-04",
+      "D-05",
+      "D-06",
+      "D-07",
+      "D-08",
+      "D-09",
+      "D-11",
+      "D-12",
+      "D-13"
+    ],
+    "independently_executable": [
+      {
+        "id": "A",
+        "name": "D-10 technical boundary + regressions",
+        "status": "COMPLETE",
+        "evidence": "scope-boundary.spec.ts / capability-guard.service.ts / capability_denials"
+      },
+      {
+        "id": "B",
+        "name": "D-14 capability guard + regressions",
+        "status": "COMPLETE",
+        "evidence": "scope-boundary.spec.ts / 501 OpenAPI paths"
+      },
+      {
+        "id": "C",
+        "name": "security/authorization/sensitive-data/crypto/rate-limit static hardening",
+        "status": "COMPLETE",
+        "evidence": "safeMetadata / structured-log.service.ts / security-hardening.spec.ts"
+      },
+      {
+        "id": "D",
+        "name": "payment vendor-independent contract/startup diagnostics/negative tests",
+        "status": "COMPLETE",
+        "evidence": "payment-gateway-readiness.service.ts / payment-security.spec.ts"
+      },
+      {
+        "id": "E",
+        "name": "attachment lifecycle/worker/scanner contract/EICAR-safe tests/crypto key separation",
+        "status": "COMPLETE",
+        "evidence": "attachment-crypto.service.ts / malware-scanner.adapter.ts / attachment-scan.spec.ts"
+      },
+      {
+        "id": "F",
+        "name": "SLA/assignment reliability tests without values",
+        "status": "COMPLETE",
+        "evidence": "sla.spec.ts / policy-registry.service.ts / independent-hardening.spec.ts"
+      },
+      {
+        "id": "G",
+        "name": "PolicyRegistry approval separation/versioning/snapshot/concurrency tests",
+        "status": "COMPLETE",
+        "evidence": "approval-guard.service.ts / migration 2002 / policy-registry.spec.ts"
+      },
+      {
+        "id": "H",
+        "name": "Consent engineering without legal wording",
+        "status": "COMPLETE",
+        "evidence": "consent-boundary.service.ts / case.service.ts / independent-hardening.spec.ts"
+      },
+      {
+        "id": "I",
+        "name": "Outbox lease/recovery/order/template fail-closed tests",
+        "status": "COMPLETE",
+        "evidence": "outbox.service.ts / notification-template-resolver.service.ts / outbox.spec.ts"
+      },
+      {
+        "id": "J",
+        "name": "metric coverage/readiness axes/structured logs/runbooks without vendor",
+        "status": "COMPLETE",
+        "evidence": "operational-readiness.service.ts / ops.controller.ts / 9 runbooks"
+      },
+      {
+        "id": "K",
+        "name": "additive migration + re-run PostgreSQL runtime evidence",
+        "status": "COMPLETE",
+        "evidence": "migration 2002 / qa/pharmacist-services-runtime-evidence.json"
+      },
+      {
+        "id": "L",
+        "name": "OpenAPI compatibility + frontend-visible state error codes",
+        "status": "COMPLETE",
+        "evidence": "openapi/openapi-v1.yaml / openapi-sprint1.spec.ts / DTO validation"
+      },
+      {
+        "id": "M",
+        "name": "full quality gates + machine-readable evidence",
+        "status": "COMPLETE",
+        "evidence": "qa/independent-finalization-evidence.json"
+      },
+      {
+        "id": "N",
+        "name": "Decision Register/Release Readiness/docs precise statuses",
+        "status": "COMPLETE",
+        "evidence": "docs/PHARMACIST_SERVICES_DECISION_REGISTER.md / RELEASE_READINESS.md"
+      }
+    ]
+  },
+  "boundaries": {
+    "no_product_decision": true,
+    "no_vendor_selection": true,
+    "no_credentials_in_repo": true,
+    "no_commit_push_deploy": true,
+    "no_staging_production_db": true,
+    "preserve_fail_closed": true,
+    "preserve_uncommitted_work": true
+  },
+  "final": {
+    "jest_suites_passed": 226,
+    "jest_suites_skipped": 5,
+    "jest_tests_passed": 1789,
+    "jest_tests_skipped": 16,
+    "jest_failures": 0,
+    "tsc": "pass",
+    "build": "pass",
+    "openapi_check": "pass",
+    "openapi_paths": 405,
+    "openapi_breaking": 0,
+    "openapi_additions_vs_head": 93,
+    "postgres_runtime": "pass",
+    "postgres_migrations": 72,
+    "postgres_tables": 35,
+    "forced_rls_tables": 35,
+    "prettier_changed_files": "pass (mission-owned changed files only)",
+    "eslint_changed_files": "pass (mission-owned changed TypeScript files only)",
+    "eslint_whole_repo_preexisting_errors": 7415,
+    "verdict": "NOT READY"
+  }
+}

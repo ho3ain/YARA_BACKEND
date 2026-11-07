@@ -1,0 +1,106 @@
+{
+  "generated_at": "2026-11-07T08:23:47.235Z",
+  "postgres_version": "PostgreSQL 17.11 (Debian 17.11-0+deb13u1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "environment": "local PostgreSQL 17 runtime; script-owned databases only",
+  "migration": {
+    "empty": {
+      "migrations": 73,
+      "first": "InitBaseline0000000000001",
+      "last": "ConsultationCommerceFreeze1799900002003",
+      "idempotent_rerun": true,
+      "ordered": true
+    },
+    "legacy": {
+      "existing_data_preserved": true,
+      "previous_migrations_present": true,
+      "ordered": true,
+      "idempotent_rerun": true,
+      "migrations": 73
+    }
+  },
+  "schema": {
+    "tables": 35,
+    "foreign_keys": 78,
+    "check_constraints": 53,
+    "unique_constraints": 61,
+    "indexes": 109,
+    "forced_rls_tables": 35,
+    "columns_with_defaults": 166,
+    "nullable_columns": 144
+  },
+  "rollback": {
+    "consultation_commerce_revert": "passed",
+    "independent_hardening_revert": "passed",
+    "new_tables_dropped_on_revert": true,
+    "reapply_after_revert": "passed",
+    "no_destructive_production_action": true
+  },
+  "failure_injection": {
+    "conflicting_object": "service_case.financial_events",
+    "migration_failed_as_expected": true,
+    "no_migration_row_written": true,
+    "no_partial_tables": true,
+    "recovery_after_conflict_removed": "passed"
+  },
+  "rls": {
+    "role_bypassrls": false,
+    "superuser_bypass": true,
+    "provider_profile_patient_rows": 0,
+    "provider_profile_owner_rows": 1,
+    "provider_profile_other_pharmacist_rows": 0,
+    "patient_a_rows": 1,
+    "patient_b_rows": 1,
+    "pharmacist_assigned_rows": 1,
+    "pharmacist_unassigned_rows": 0,
+    "admin_with_permission_rows": 2,
+    "admin_without_permission_rows": 0,
+    "worker_context_rows": 2,
+    "unauthenticated_rows": 0,
+    "direct_child_isolation": true,
+    "join_isolation": true,
+    "context_cleanup_after_commit": true,
+    "context_cleanup_after_rollback": true,
+    "savepoint_context_restored": true,
+    "concurrent_pool_isolation": true,
+    "superuser_bypass_documented": true
+  },
+  "concurrency": {
+    "concurrent_offer_claims": 2,
+    "offer_winners": 1,
+    "duplicate_assignment_prevented": true,
+    "stale_case_version_updates": 0,
+    "duplicate_payment_rejected": true,
+    "duplicate_refund_rejected": true,
+    "duplicate_message_rejected": true,
+    "duplicate_outbox_event_rejected": true,
+    "rollback_left_no_partial_rows": true
+  },
+  "independent_hardening": {
+    "additive_columns_present": 14,
+    "capability_denials_table": true,
+    "capability_denials_forced_rls": true,
+    "capability_denials_policies": 1,
+    "approval_status_separated": true,
+    "event_sequence_columns": true,
+    "outbox_lease_columns": true,
+    "attachment_crypto_version": true
+  },
+  "consultation_commerce": {
+    "tables": 19,
+    "forced_rls_tables": 19,
+    "rls_policies": 19,
+    "owner_frozen_policies": 10,
+    "undecided_pro_plans": 3,
+    "additive_integrity_columns": 14,
+    "pricing_catalog_converged": true,
+    "pricing_split_columns": 2,
+    "pricing_split_check": true,
+    "schema": "consultation_commerce",
+    "scope": "local script-owned databases only"
+  },
+  "caveats": [
+    "PostgreSQL superusers bypass RLS by design; runtime isolation was tested with a NOBYPASSRLS role.",
+    "No production gateway, malware scanner, notification templates or monitoring stack are configured; those remain release blockers.",
+    "Application-level Authorization and RLS are both required; this script proves the database layer."
+  ]
+}

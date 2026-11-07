@@ -6,9 +6,14 @@ import {
 import { DataSource, EntityManager } from 'typeorm';
 
 import { currentRequestActor } from '../rls/request-actor-context';
+import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
+import { UserRole, normalizeUserRole } from '../../auth/enums/user-role.enum';
 
 /** Session variable every patient-scoped RLS policy reads. */
 export const RLS_ACTOR_SETTING = 'app.user_id';
+/** Admin authorization context read by hardened service_case RLS policies. */
+export const RLS_ACTOR_ROLE_SETTING = 'app.rls_actor_role';
+export const RLS_PERMISSIONS_SETTING = 'app.rls_permissions';
 
 /**
  * Companion variable for *background* reads (RLS-BG-01 / DR-11).
@@ -34,6 +39,14 @@ export const RLS_SERVICE_CONTEXTS = [
   // DR-11/Q3: the measurement alert worker's dedicated identity (SELECT
   // only on measurement records/components, migration 1799800000000).
   'measurement-alert',
+  // Sprint 1 Pharmacist Services: outbox/SLA recovery and audited admin
+  // metadata operations. Its new RLS policies (1799900002000) permit only
+  // service_case.* rows; no legacy protected table accepts this context, and
+  // any access is still guarded by the application authorization layer.
+  'pharmacist-ops',
+  // Consultation commerce: versioned policy reads, settlement reports and
+  // incident tracking. Same SELECT-only, fail-closed discipline.
+  'consultation-commerce-ops',
 ] as const;
 
 export type RlsServiceContext = (typeof RLS_SERVICE_CONTEXTS)[number];
@@ -88,9 +101,51 @@ export class RlsContextService {
    */
   async applyActor(manager: EntityManager, actorUserId: string): Promise<void> {
     const actor = this.assertActor(actorUserId);
-    await manager.query(`SELECT set_config('${RLS_ACTOR_SETTING}', $1, true)`, [
-      actor,
-    ]);
+    // A normal request MUST NOT inherit an admin/service context from a prior
+    // statement on a pooled connection.
+    await manager.query(
+      `SELECT set_config('${RLS_ACTOR_SETTING}', $1, true),
+              set_config('${RLS_ACTOR_ROLE_SETTING}', '', true),
+              set_config('${RLS_PERMISSIONS_SETTING}', '', true),
+              set_config('${RLS_SERVICE_SETTING}', '', true)`,
+      [actor],
+    );
+  }
+
+  /**
+   * Admin context: the RLS policy independently re-checks role + live
+   * permissions. PermissionGuard remains the application-level boundary.
+   */
+  async applyAdmin(
+    manager: EntityManager,
+    actor: Pick<AuthenticatedUser, 'user_id' | 'role' | 'permissions'>,
+  ): Promise<void> {
+    const userId = this.assertActor(actor.user_id);
+    const permissions = actor.permissions ?? [];
+    const role = normalizeUserRole(actor.role);
+    if (
+      (role !== UserRole.ADMIN && role !== UserRole.SUPER_ADMIN) ||
+      permissions.length === 0
+    ) {
+      throw new ServiceUnavailableException('RLS_ADMIN_CONTEXT_DENIED');
+    }
+    await manager.query(
+      `SELECT set_config('${RLS_ACTOR_SETTING}', $1, true),
+              set_config('${RLS_ACTOR_ROLE_SETTING}', $2, true),
+              set_config('${RLS_PERMISSIONS_SETTING}', $3, true),
+              set_config('${RLS_SERVICE_SETTING}', '', true)`,
+      [userId, actor.role, permissions.join(',')],
+    );
+  }
+
+  async withAdmin<T>(
+    actor: Pick<AuthenticatedUser, 'user_id' | 'role' | 'permissions'>,
+    work: (manager: EntityManager) => Promise<T>,
+  ): Promise<T> {
+    return this.dataSource.transaction(async (manager) => {
+      await this.applyAdmin(manager, actor);
+      return work(manager);
+    });
   }
 
   /**
@@ -139,7 +194,9 @@ export class RlsContextService {
     return this.dataSource.transaction(async (manager) => {
       await manager.query(
         `SELECT set_config('${RLS_SERVICE_SETTING}', $1, true),
-                set_config('${RLS_ACTOR_SETTING}', '', true)`,
+                set_config('${RLS_ACTOR_SETTING}', '', true),
+                set_config('${RLS_ACTOR_ROLE_SETTING}', '', true),
+                set_config('${RLS_PERMISSIONS_SETTING}', '', true)`,
         [service],
       );
       return work(manager);

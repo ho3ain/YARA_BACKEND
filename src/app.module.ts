@@ -34,6 +34,9 @@ import { RoutineModule } from './modules/routine/routine.module';
 import { CareTaskModule } from './modules/care-task/care-task.module';
 import { CareHandoverModule } from './modules/care-handover/care-handover.module';
 import { ReportModule } from './modules/report/report.module';
+import { ServiceCaseModule } from './modules/service-case/service-case.module';
+import { PharmacistServicesModule } from './modules/pharmacist-services/pharmacist-services.module';
+import { ConsultationCommerceModule } from './modules/consultation-commerce/consultation-commerce.module';
 
 import {
   SecurityModule,
@@ -192,6 +195,11 @@ import { LoggingModule } from './utils/logging.module';
     CareTaskModule,
     CareHandoverModule,
     ReportModule,
+    // Sprint 1 — shared Case Core first, then the pharmacist domain that
+    // consumes it. The core has no dependency back on any service domain.
+    ServiceCaseModule,
+    PharmacistServicesModule,
+    ConsultationCommerceModule,
   ],
 
   providers: [

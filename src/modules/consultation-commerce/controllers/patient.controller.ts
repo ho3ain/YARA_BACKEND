@@ -1,0 +1,103 @@
+import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { DataSource } from 'typeorm';
+
+import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
+import { PermissionGuard } from '../../auth/guards/permission.guard';
+import { RolesGuard } from '../../auth/guards/roles.guard';
+import { Roles } from '../../auth/decorators/roles.decorator';
+import { AuthUser } from '../../auth/decorators/user.decorator';
+import { UserRole } from '../../auth/enums/user-role.enum';
+import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
+import { ServiceCase } from '../../service-case/entities/service-case.entity';
+import { CreateOrderDto, TopUpDto, ViewerGrantDto } from '../dto/commerce.dto';
+import { CheckoutService } from '../services/checkout.service';
+import { EmergencyNoticeService } from '../services/emergency-notice.service';
+import { MedicalFileAccessService } from '../services/medical-file.service';
+
+@ApiTags('consultation-commerce')
+@ApiBearerAuth('bearer')
+@Controller('consultation-commerce')
+@UseGuards(JwtAccessGuard, PermissionGuard, RolesGuard)
+@Roles(UserRole.PATIENT)
+export class ConsultationPatientController {
+  constructor(
+    @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly checkout: CheckoutService,
+    private readonly emergency: EmergencyNoticeService,
+    private readonly files: MedicalFileAccessService,
+  ) {}
+
+  @Get('entitlements')
+  async entitlements(@AuthUser() actor: AuthenticatedUser) {
+    return this.dataSource.transaction((manager) =>
+      this.checkout.entitlements(manager, actor.user_id),
+    );
+  }
+
+  @Get('wallet')
+  async wallet(@AuthUser() actor: AuthenticatedUser) {
+    return this.dataSource.transaction((manager) =>
+      this.checkout.entitlements(manager, actor.user_id),
+    );
+  }
+
+  @Get('emergency-notice')
+  async emergencyNotice() {
+    return this.dataSource.transaction((manager) =>
+      this.emergency.notice(manager),
+    );
+  }
+
+  @Post('checkout-intents')
+  async createOrder(
+    @AuthUser() actor: AuthenticatedUser,
+    @Body() dto: CreateOrderDto,
+  ) {
+    return this.dataSource.transaction((manager) =>
+      this.checkout.createOrder(manager, {
+        caseId: dto.caseId,
+        userId: actor.user_id,
+        method: dto.method,
+        serviceTypeKey: dto.serviceTypeKey,
+        idempotencyKey: dto.idempotencyKey,
+      }),
+    );
+  }
+
+  @Post('cash-top-ups')
+  async topUp(@AuthUser() actor: AuthenticatedUser, @Body() dto: TopUpDto) {
+    return this.dataSource.transaction((manager) =>
+      this.checkout.topUpCash(manager, {
+        userId: actor.user_id,
+        amountMinor: dto.amountMinor,
+        paymentReference: dto.paymentReference,
+        authority: dto.authority ?? null,
+        signature: dto.signature ?? null,
+        gatewayTimestamp: dto.gatewayTimestamp ?? null,
+        idempotencyKey: dto.idempotencyKey,
+      }),
+    );
+  }
+
+  @Post('medical-files/viewer-grants')
+  async viewerGrant(
+    @AuthUser() actor: AuthenticatedUser,
+    @Body() dto: ViewerGrantDto,
+  ) {
+    return this.dataSource.transaction(async (manager) => {
+      const serviceCase = await manager
+        .getRepository(ServiceCase)
+        .findOne({ where: { case_id: dto.caseId } });
+      if (!serviceCase) return { error_code: 'CASE_NOT_FOUND' };
+      return this.files.issueViewerGrant(manager, {
+        actor,
+        serviceCase,
+        caseId: dto.caseId,
+        attachmentId: dto.attachmentId,
+        mimeType: dto.mimeType,
+      });
+    });
+  }
+}
