@@ -9,6 +9,7 @@ import {
 import { hashConfig, safeCommerceMetadata } from './helpers';
 
 const ACTOR = '11111111-1111-1111-1111-111111111111';
+const SEED_NOW = new Date('2026-11-01T00:00:00Z');
 
 describe('Consultation commerce — versioned owner-frozen policies', () => {
   let harness: CommerceHarness;
@@ -17,7 +18,7 @@ describe('Consultation commerce — versioned owner-frozen policies', () => {
   beforeEach(async () => {
     harness = new CommerceHarness();
     policies = new CommercePolicyService();
-    await policies.seedDefaults(harness.manager, ACTOR);
+    await policies.seedDefaults(harness.manager, ACTOR, SEED_NOW);
   });
 
   it('seeds every owner-frozen value with the exact IRR conversion', () => {
@@ -58,6 +59,7 @@ describe('Consultation commerce — versioned owner-frozen policies', () => {
       },
       actorUserId: ACTOR,
       reason: 'owner-requested price review',
+      now: SEED_NOW,
     });
     expect(pending.version).toBe(2);
     expect(pending.approval_status).toBe('awaiting_reconfirmation');
@@ -77,6 +79,7 @@ describe('Consultation commerce — versioned owner-frozen policies', () => {
       2,
       ACTOR,
       'second approval recorded',
+      SEED_NOW,
     );
     expect(
       (await policies.effective(harness.manager, 'pricing')).single_price_minor,
@@ -143,6 +146,7 @@ describe('Consultation commerce — versioned owner-frozen policies', () => {
       patch: { initial_count: 5 },
       actorUserId: ACTOR,
       reason: 'sales team changed new-user trials',
+      now: SEED_NOW,
     });
     expect(
       (await trials.ensureQuota(harness.manager, oldUser)).initial_count,

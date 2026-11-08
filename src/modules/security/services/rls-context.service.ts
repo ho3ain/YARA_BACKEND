@@ -47,6 +47,9 @@ export const RLS_SERVICE_CONTEXTS = [
   // Consultation commerce: versioned policy reads, settlement reports and
   // incident tracking. Same SELECT-only, fail-closed discipline.
   'consultation-commerce-ops',
+  // Consolidated consultation lifecycle: acceptance/response/chat/appeal/
+  // settlement scheduler and structured quality workflows.
+  'consultation-lifecycle-ops',
 ] as const;
 
 export type RlsServiceContext = (typeof RLS_SERVICE_CONTEXTS)[number];

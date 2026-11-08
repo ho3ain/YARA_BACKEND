@@ -144,6 +144,64 @@ export class ServiceCase {
     name: 'create_dedupe_key',
   })
   create_dedupe_key: string | null;
+  // Consolidated consultation lifecycle columns (migration 1799900002004).
+  @Column({ type: 'timestamptz', nullable: true, name: 'chat_started_at' })
+  chat_started_at: Date | null;
+  @Column({ type: 'timestamptz', nullable: true, name: 'chat_expires_at' })
+  chat_expires_at: Date | null;
+  @Column({ type: 'timestamptz', nullable: true, name: 'closed_at' })
+  closed_at: Date | null;
+  @Column({
+    type: 'varchar',
+    length: 40,
+    nullable: true,
+    name: 'close_reason_code',
+  })
+  close_reason_code: string | null;
+  @Column({ type: 'text', nullable: true, name: 'close_reason_note' })
+  close_reason_note: string | null;
+  @Column({ type: 'timestamptz', nullable: true, name: 'end_requested_at' })
+  end_requested_at: Date | null;
+  @Column({ type: 'uuid', nullable: true, name: 'end_requested_by' })
+  end_requested_by: string | null;
+  @Column({ type: 'timestamptz', nullable: true, name: 'end_confirmed_at' })
+  end_confirmed_at: Date | null;
+  @Column({ type: 'timestamptz', nullable: true, name: 'appeal_deadline_at' })
+  appeal_deadline_at: Date | null;
+  @Column({ type: 'timestamptz', nullable: true, name: 'access_expires_at' })
+  access_expires_at: Date | null;
+  @Column({
+    type: 'timestamptz',
+    nullable: true,
+    name: 'response_cycle_started_at',
+  })
+  response_cycle_started_at: Date | null;
+  @Column({
+    type: 'timestamptz',
+    nullable: true,
+    name: 'response_cycle_due_at',
+  })
+  response_cycle_due_at: Date | null;
+  @Column({
+    type: 'timestamptz',
+    nullable: true,
+    name: 'last_patient_message_at',
+  })
+  last_patient_message_at: Date | null;
+  @Column({
+    type: 'timestamptz',
+    nullable: true,
+    name: 'last_provider_response_at',
+  })
+  last_provider_response_at: Date | null;
+  @Column({
+    type: 'timestamptz',
+    nullable: true,
+    name: 'acceptance_expired_at',
+  })
+  acceptance_expired_at: Date | null;
+  @Column({ type: 'boolean', default: false, name: 'auto_closed' })
+  auto_closed: boolean;
   @CreateDateColumn({ type: 'timestamptz' })
   created_at: Date;
   @UpdateDateColumn({ type: 'timestamptz' })

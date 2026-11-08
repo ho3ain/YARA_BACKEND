@@ -5,6 +5,7 @@ import { AuthModule } from '../auth/auth.module';
 import { AuditModule } from '../audit/audit.module';
 import { SecurityModule } from '../security/security.module';
 import { ServiceCaseModule } from '../service-case/service-case.module';
+import { ConsultationLifecycleModule } from '../consultation-lifecycle/consultation-lifecycle.module';
 
 import {
   AssignmentAttempt,
@@ -36,6 +37,7 @@ import { PharmacistAdminController } from './controllers/pharmacist-admin.contro
     AuditModule,
     SecurityModule,
     ServiceCaseModule,
+    ConsultationLifecycleModule,
   ],
   controllers: [PharmacistServicesController, PharmacistAdminController],
   providers: [

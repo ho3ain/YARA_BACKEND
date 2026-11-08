@@ -1,5 +1,4 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 
@@ -8,7 +7,6 @@ import { SlaPolicy } from '../entities/service-catalog.entity';
 import { ServiceCase } from '../entities/service-case.entity';
 import { CaseOutboxService } from './outbox.service';
 import { OperationalMetricsService } from './operational-metrics.service';
-import { safeMetadata } from './helpers';
 
 function addMinutes(now: Date, minutes: number): Date {
   return new Date(now.getTime() + minutes * 60_000);
@@ -96,90 +94,31 @@ export class CaseSlaService {
     private readonly metrics: OperationalMetricsService,
   ) {}
 
-  @Cron(CronExpression.EVERY_MINUTE)
+  /**
+   * Launch-readiness: the legacy SLA scheduler is DISABLED. The consolidated
+   * lifecycle scheduler (ConsultationLifecycleScheduler) is the single source
+   * of truth for acceptance/response/chat/access/appeal timing. Keeping an
+   * active second cron would emit patient-silence "breaches" and duplicate
+   * warnings, contradicting owner rules §18 and §10-17.
+   *
+   * The pure deadline helpers above remain exported for historical arithmetic
+   * tests; no runtime path writes `sla_breached_at` or a legacy outbox event.
+   */
   async sweep(): Promise<number> {
-    return this.checkBreaches();
+    await Promise.resolve();
+    void this.dataSource;
+    void this.rls;
+    void this.outbox;
+    void this.metrics;
+    void this.logger;
+    return 0;
   }
 
-  /**
-   * Emits warning/breach events for open cases. Only identifiers/state codes
-   * are written; no consultation content is read or logged.
-   */
-  async checkBreaches(now = new Date()): Promise<number> {
-    return this.rls.withService('pharmacist-ops', async (manager) => {
-      const cases = manager.getRepository(ServiceCase);
-      const open = await cases
-        .createQueryBuilder('c')
-        .select([
-          'c.case_id',
-          'c.owner_user_id',
-          'c.assigned_provider_user_id',
-          'c.acceptance_due_at',
-          'c.first_response_due_at',
-          'c.final_answer_due_at',
-          'c.patient_reply_due_at',
-          'c.sla_warning_at',
-          'c.sla_breached_at',
-          'c.status',
-          'c.version',
-        ])
-        .where('c.status IN (:...statuses)', {
-          statuses: [
-            'awaiting_assignment',
-            'accepted',
-            'awaiting_patient',
-            'in_consultation',
-          ],
-        })
-        .getMany();
-      let events = 0;
-      for (const serviceCase of open) {
-        const due = this.effectiveDue(serviceCase);
-        if (!due || serviceCase.sla_breached_at) continue;
-        if (now >= due) {
-          await cases.update(
-            { case_id: serviceCase.case_id },
-            { sla_breached_at: now, version: serviceCase.version + 1 },
-          );
-          await this.metrics.increment(manager, 'sla.breached');
-          await this.outbox.enqueue(manager, {
-            eventType: 'sla.breached',
-            caseId: serviceCase.case_id,
-            recipientUserId:
-              serviceCase.assigned_provider_user_id ??
-              serviceCase.owner_user_id,
-            dedupeKey: `${serviceCase.case_id}:sla.breached:${serviceCase.version}`,
-            payload: safeMetadata({
-              case_id: serviceCase.case_id,
-              status: serviceCase.status,
-            }),
-          });
-          events += 1;
-        } else if (
-          serviceCase.sla_warning_at &&
-          now >= serviceCase.sla_warning_at
-        ) {
-          await this.metrics.increment(manager, 'sla.warning');
-          await this.outbox.enqueue(manager, {
-            eventType: 'sla.warning',
-            caseId: serviceCase.case_id,
-            recipientUserId:
-              serviceCase.assigned_provider_user_id ??
-              serviceCase.owner_user_id,
-            dedupeKey: `${serviceCase.case_id}:sla.warning:${serviceCase.version}`,
-            payload: safeMetadata({
-              case_id: serviceCase.case_id,
-              status: serviceCase.status,
-            }),
-          });
-          events += 1;
-        }
-      }
-      if (events) {
-        this.logger.warn(`pharmacist SLA sweep emitted ${events} event(s)`);
-      }
-      return events;
-    });
+  /** Deprecated no-op: lifecycle sweep owns all SLA state transitions. */
+  async checkBreaches(_now: Date = new Date()): Promise<number> {
+    await Promise.resolve();
+    void _now;
+    return 0;
   }
 
   private effectiveDue(serviceCase: ServiceCase): Date | null {

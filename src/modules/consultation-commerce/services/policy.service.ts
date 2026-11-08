@@ -63,17 +63,24 @@ export class CommercePolicyService {
       case 'pricing': {
         if (!isPositiveInt(config.single_price_minor))
           fail('single_price_minor');
-        if (!isNonNegativeInt(config.provider_share_minor))
-          fail('provider_share_minor');
-        if (!isNonNegativeInt(config.platform_share_minor))
-          fail('platform_share_minor');
-        if (
-          (config.single_price_minor as number) !==
-          (config.provider_share_minor as number) +
-            (config.platform_share_minor as number)
-        )
-          fail('split_equality');
         if (config.currency !== 'IRR') fail('currency');
+        const provider = config.provider_share_minor;
+        const platform = config.platform_share_minor;
+        // Consolidated owner document: the exact provider/platform split is
+        // still OPEN. Both null means fail-closed; both present means an
+        // admin-approved explicit split that must equal the price.
+        if (provider === null && platform === null) {
+          if (config.share_decision_pending !== true)
+            fail('share_decision_pending');
+        } else {
+          if (!isNonNegativeInt(provider)) fail('provider_share_minor');
+          if (!isNonNegativeInt(platform)) fail('platform_share_minor');
+          if (
+            (config.single_price_minor as number) !==
+            (provider as number) + (platform as number)
+          )
+            fail('split_equality');
+        }
         break;
       }
       case 'trial': {
@@ -107,9 +114,24 @@ export class CommercePolicyService {
         break;
       }
       case 'settlement': {
-        if (!isPositiveInt(config.interval_days)) fail('interval_days');
-        if (!isNonNegativeInt(config.reserved_minor)) fail('reserved_minor');
         if (config.mode !== 'manual_bank_transfer') fail('mode');
+        const calendar = config.calendar_days;
+        if (Array.isArray(calendar)) {
+          if (calendar.length !== 2 || calendar[0] !== 14 || calendar[1] !== 28)
+            fail('calendar_days');
+          if (config.appeal_window_hours !== 72) fail('appeal_window_hours');
+          if (config.interval_days !== null) fail('interval_days_must_be_null');
+          if (config.reserved_minor !== null)
+            fail('reserved_minor_must_be_null');
+        } else {
+          if (!isPositiveInt(config.interval_days)) fail('interval_days');
+          if (!isNonNegativeInt(config.reserved_minor)) fail('reserved_minor');
+        }
+        if (
+          config.earning_trigger !== 'final_answer_and_completed_case' &&
+          config.earning_trigger !== 'patient_confirmed_end_and_no_appeal'
+        )
+          fail('earning_trigger');
         break;
       }
       case 'refund': {
@@ -132,8 +154,16 @@ export class CommercePolicyService {
         }
         if (config.download_direct_disabled !== true)
           fail('download_direct_disabled');
-        if (config.provider_access_until !== 'case_closed')
+        if (
+          config.provider_access_until !== 'case_closed' &&
+          config.provider_access_until !== 'closed_plus_72h'
+        )
           fail('provider_access_until');
+        if (
+          config.provider_access_until === 'closed_plus_72h' &&
+          config.access_window_hours !== 72
+        )
+          fail('access_window_hours');
         if (config.admin_support_content_access !== false)
           fail('admin_support_content_access');
         if (config.absolute_screenshot_prevention_claimed !== false)

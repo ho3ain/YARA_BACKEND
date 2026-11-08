@@ -66,7 +66,11 @@ function makeCommerce() {
 async function seedCommerce(
   ctx: ReturnType<typeof makeCommerce>,
 ): Promise<void> {
-  await ctx.policies.seedDefaults(ctx.harness.manager, 'system-actor');
+  await ctx.policies.seedDefaults(
+    ctx.harness.manager,
+    'system-actor',
+    COMMERCE_NOW,
+  );
   await ctx.subscriptions.seedPlans(
     ctx.harness.manager,
     'system-actor',

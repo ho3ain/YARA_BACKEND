@@ -1,4 +1,5 @@
 import { Injectable, NotImplementedException } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
 
@@ -97,6 +98,7 @@ export class CapabilityGuardService {
     context: CapabilityContext,
     manager?: EntityManager,
   ): Promise<never> {
+    void this.dataSource;
     const dedupeKey = scopedKey([
       'capability',
       capability,
@@ -124,7 +126,7 @@ export class CapabilityGuardService {
       await this.audit.log({
         entityManager: m,
         entityType: 'capability_denial',
-        entityId: dedupeKey,
+        entityId: randomUUID(),
         action: 'capability.denied',
         userId: actor.user_id,
         correlationId: context.correlationId ?? undefined,
@@ -137,7 +139,7 @@ export class CapabilityGuardService {
       await this.metrics.increment(m, 'capability.denied');
     };
     if (manager) await run(manager);
-    else await this.dataSource.transaction(run);
+    else await this.rls.withService('pharmacist-ops', run);
     this.logs.warn({
       event: 'capability.denied',
       caseId: context.caseId ?? null,

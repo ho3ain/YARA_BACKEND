@@ -1,4 +1,5 @@
 import { promises as fs } from 'fs';
+import type { ConsultationLifecycleService } from '../../consultation-lifecycle/services/lifecycle.service';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
@@ -107,12 +108,21 @@ async function buildContext(): Promise<SprintContext> {
   const policyRegistry = new PolicyRegistryService();
   const metrics = new OperationalMetricsService(rls);
   const ledger = new FinancialLedgerService();
+  const lifecycle = {
+    consumeOnAcceptanceWithinTransaction: jest
+      .fn()
+      .mockResolvedValue({ skipped: true }),
+  } as unknown as ConsultationLifecycleService;
+  const completionHook = {
+    onCaseCompleted: jest.fn().mockResolvedValue(undefined),
+  };
   const workflow = new CaseWorkflowService(
     harness.dataSource,
     audit,
     rls,
     outbox,
     metrics,
+    completionHook,
   );
   const conversation = new CaseConversationService(
     harness.dataSource,
@@ -205,6 +215,7 @@ async function buildContext(): Promise<SprintContext> {
     audit,
     rls,
     metrics,
+    lifecycle,
   );
   const adminService = new PharmacistAdminService(
     harness.dataSource,
@@ -330,6 +341,13 @@ describe('Sprint 1 backend — REAL domain services, end-to-end pharmacist consu
       );
       expect(draft.status).toBe('draft');
       expect(draft.price_snapshot?.amount_minor).toBe(250000);
+      // Launch-readiness: the 72-hour post-closure access window must be
+      // explicitly recorded; legacy rows without it fail closed.
+      const accessExpiry = new Date(Date.now() + 72 * 60 * 60 * 1000);
+      draft.access_expires_at = accessExpiry;
+      for (const row of ctx.harness.repository('ServiceCase')) {
+        row.access_expires_at = accessExpiry;
+      }
       const replay = await ctx.cases.createDraft(
         patient,
         {

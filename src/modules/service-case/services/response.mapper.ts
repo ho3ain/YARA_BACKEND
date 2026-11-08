@@ -32,6 +32,23 @@ export function caseResponse(row: ServiceCase): Record<string, unknown> {
     submitted_at: row.submitted_at?.toISOString() ?? null,
     accepted_at: row.accepted_at?.toISOString() ?? null,
     completed_at: row.completed_at?.toISOString() ?? null,
+    chat_started_at: row.chat_started_at?.toISOString() ?? null,
+    chat_expires_at: row.chat_expires_at?.toISOString() ?? null,
+    closed_at: row.closed_at?.toISOString() ?? null,
+    close_reason_code: row.close_reason_code ?? null,
+    end_requested_at: row.end_requested_at?.toISOString() ?? null,
+    end_requested_by: row.end_requested_by ?? null,
+    end_confirmed_at: row.end_confirmed_at?.toISOString() ?? null,
+    appeal_deadline_at: row.appeal_deadline_at?.toISOString() ?? null,
+    access_expires_at: row.access_expires_at?.toISOString() ?? null,
+    response_cycle_started_at:
+      row.response_cycle_started_at?.toISOString() ?? null,
+    response_cycle_due_at: row.response_cycle_due_at?.toISOString() ?? null,
+    last_patient_message_at: row.last_patient_message_at?.toISOString() ?? null,
+    last_provider_response_at:
+      row.last_provider_response_at?.toISOString() ?? null,
+    acceptance_expired_at: row.acceptance_expired_at?.toISOString() ?? null,
+    auto_closed: row.auto_closed ?? false,
     created_at: row.created_at?.toISOString() ?? null,
   };
 }

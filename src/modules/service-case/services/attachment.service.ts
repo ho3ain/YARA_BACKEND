@@ -117,6 +117,7 @@ export class CaseAttachmentService {
         operation: 'download',
         allowedMimeTypes: DEFAULT_ALLOWED_MEDICAL_MIMES,
         downloadDirectDisabled: true,
+        accessExpiresAt: serviceCase.access_expires_at,
       });
       if (!commerce.allowed) {
         await this.metrics.increment(manager, 'attachment.download_denied');

@@ -50,7 +50,7 @@ describe('SLA arithmetic (policy-driven, no hardcoded product times)', () => {
     expect(minutes(resumed)).toBe(200);
   });
 
-  it('emits a breach event once and records the breach on the case', async () => {
+  it('legacy SLA cron is disabled and emits no breach or warning', async () => {
     const harness = createInMemoryHarness();
     harness.add('ServiceCase', {
       case_id: 'case-1',
@@ -79,56 +79,12 @@ describe('SLA arithmetic (policy-driven, no hardcoded product times)', () => {
       outbox,
       new OperationalMetricsService(rls),
     );
-    const emitted = await service.checkBreaches(
-      new Date('2026-11-06T10:00:00Z'),
+    expect(await service.sweep()).toBe(0);
+    expect(await service.checkBreaches(new Date('2026-11-06T10:00:00Z'))).toBe(
+      0,
     );
-    expect(emitted).toBe(1);
-    expect(harness.repository('ServiceCase')[0].sla_breached_at).toBeInstanceOf(
-      Date,
-    );
-    expect(harness.repository('ServiceCase')[0].version).toBe(5);
-    expect(outboxEnqueue).toHaveBeenCalledWith(
-      harness.manager,
-      expect.objectContaining({ eventType: 'sla.breached' }),
-    );
-    await service.checkBreaches(new Date('2026-11-06T10:01:00Z'));
-    expect(outboxEnqueue).toHaveBeenCalledTimes(1);
-  });
-
-  it('emits a warning before the deadline without claiming a breach', async () => {
-    const harness = createInMemoryHarness();
-    harness.add('ServiceCase', {
-      case_id: 'case-2',
-      owner_user_id: 'p1',
-      assigned_provider_user_id: null,
-      status: 'accepted',
-      first_response_due_at: new Date('2026-11-06T10:30:00Z'),
-      sla_warning_at: new Date('2026-11-06T10:20:00Z'),
-      sla_breached_at: null,
-      version: 1,
-    });
-    const outboxEnqueue = jest.fn().mockResolvedValue(undefined);
-    const outbox = { enqueue: outboxEnqueue } as unknown as CaseOutboxService;
-    const rls = {
-      withService: (
-        _service: string,
-        work: (manager: unknown) => Promise<unknown>,
-      ) => {
-        void _service;
-        return work(harness.manager);
-      },
-    } as unknown as RlsContextService;
-    const service = new CaseSlaService(
-      harness.dataSource,
-      rls,
-      outbox,
-      new OperationalMetricsService(rls),
-    );
-    await service.checkBreaches(new Date('2026-11-06T10:25:00Z'));
-    expect(outboxEnqueue).toHaveBeenCalledWith(
-      harness.manager,
-      expect.objectContaining({ eventType: 'sla.warning' }),
-    );
+    expect(outboxEnqueue).not.toHaveBeenCalled();
     expect(harness.repository('ServiceCase')[0].sla_breached_at).toBeNull();
+    expect(harness.repository('ServiceCase')[0].version).toBe(4);
   });
 });

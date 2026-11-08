@@ -175,9 +175,12 @@ export class PharmacistEligibilityService {
       .andWhere('c.status IN (:...statuses)', { statuses: [...OPEN_STATUSES] })
       .getCount();
     factors.active_cases = activeCount;
-    if (Number(factors.active_cases) >= profile.max_active_cases) {
-      return deny('CAPACITY_FULL');
-    }
+    // Launch-readiness / K07: a hard concurrent-chat cap was never approved by
+    // the owner. Capacity is MONITORED, never used as a silent disqualifier.
+    // The profile value remains as an advisory threshold for the provider UI.
+    factors.capacity_pressure =
+      Number(factors.active_cases) >= profile.max_active_cases;
+    factors.advisory_capacity = profile.max_active_cases;
 
     const priorityWeightRaw = config.priorityWeights[serviceCase.priority];
     const priorityWeight =

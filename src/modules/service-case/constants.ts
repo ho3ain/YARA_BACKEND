@@ -97,12 +97,32 @@ export const CASE_TRANSITIONS: readonly TransitionRule[] = [
     notificationEvent: 'case.cancelled',
   },
   {
+    // Launch-readiness: a pending (not-yet-charged) consultation order moves
+    // the case into the provider queue ATOMICALLY with order creation. The
+    // patient actor is server-resolved; no entitlement is consumed here.
+    from: 'awaiting_payment',
+    to: 'awaiting_assignment',
+    actors: ['patient'],
+    precondition: 'none',
+    auditEvent: 'case.queued_pending_acceptance',
+    notificationEvent: null,
+  },
+  {
     from: 'submitted',
     to: 'awaiting_assignment',
     actors: ['system'],
     precondition: 'payment_verified',
     auditEvent: 'case.status_changed',
     notificationEvent: 'case.queued',
+  },
+  {
+    // Same pending-order path when a legacy submitted row is reconciled.
+    from: 'submitted',
+    to: 'awaiting_assignment',
+    actors: ['patient'],
+    precondition: 'none',
+    auditEvent: 'case.queued_pending_acceptance',
+    notificationEvent: null,
   },
   {
     from: 'submitted',
@@ -127,6 +147,16 @@ export const CASE_TRANSITIONS: readonly TransitionRule[] = [
     precondition: 'admin_override_reason',
     auditEvent: 'administrative_override',
     notificationEvent: 'case.cancelled',
+  },
+  {
+    // Launch-readiness: the patient may cancel BEFORE provider acceptance.
+    // The pending order is cancelled with no charge by the lifecycle service.
+    from: 'awaiting_assignment',
+    to: 'cancelled',
+    actors: ['patient'],
+    precondition: 'none',
+    auditEvent: 'case.cancelled_before_acceptance',
+    notificationEvent: null,
   },
   {
     from: 'awaiting_assignment',
@@ -304,6 +334,47 @@ export const CASE_TRANSITIONS: readonly TransitionRule[] = [
     auditEvent: 'refund.completed',
     notificationEvent: 'refund.completed',
   },
+  // Consolidated consultation lifecycle (owner document 2026-11-07).
+  // All new status changes go through the SAME state machine; no parallel
+  // workflow is introduced. Notification templates are not approved, so these
+  // rules publish no fabricated notification.
+  {
+    from: 'awaiting_assignment',
+    to: 'cancelled',
+    actors: ['system'],
+    precondition: 'none',
+    auditEvent: 'case.acceptance_expired',
+    notificationEvent: null,
+  },
+  ...(['accepted', 'awaiting_patient', 'in_consultation'] as const).flatMap(
+    (from) =>
+      [
+        {
+          from,
+          to: 'cancelled' as const,
+          actors: ['system'] as const,
+          precondition: 'none' as const,
+          auditEvent: 'case.provider_sla_breached',
+          notificationEvent: null,
+        },
+        {
+          from,
+          to: 'completed' as const,
+          actors: ['system'] as const,
+          precondition: 'none' as const,
+          auditEvent: 'chat.auto_closed',
+          notificationEvent: null,
+        },
+        {
+          from,
+          to: 'completed' as const,
+          actors: ['patient'] as const,
+          precondition: 'none' as const,
+          auditEvent: 'case.completed',
+          notificationEvent: null,
+        },
+      ] as const,
+  ),
 ] as const;
 
 export const CASE_AUDIT_EVENTS = [
@@ -333,6 +404,9 @@ export const CASE_AUDIT_EVENTS = [
   'sla.warning',
   'sla.breached',
   'feedback.submitted',
+  'case.acceptance_expired',
+  'case.provider_sla_breached',
+  'chat.auto_closed',
 ] as const;
 export type CaseAuditEvent = (typeof CASE_AUDIT_EVENTS)[number];
 

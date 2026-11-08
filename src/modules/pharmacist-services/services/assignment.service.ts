@@ -15,8 +15,6 @@ import { ServiceCase } from '../../service-case/entities/service-case.entity';
 import { CaseWorkflowService } from '../../service-case/services/workflow.service';
 import { CaseOutboxService } from '../../service-case/services/outbox.service';
 import { OperationalMetricsService } from '../../service-case/services/operational-metrics.service';
-import { deadlinesOnAccept } from '../../service-case/services/sla.service';
-import { SlaPolicy } from '../../service-case/entities/service-catalog.entity';
 import { safeMetadata } from '../../service-case/services/helpers';
 import {
   AssignmentAttempt,
@@ -24,6 +22,7 @@ import {
   PharmacistServiceProfile,
 } from '../entities/pharmacist.entity';
 import { PharmacistEligibilityService } from './eligibility.service';
+import { ConsultationLifecycleService } from '../../consultation-lifecycle/services/lifecycle.service';
 
 /**
  * Explainable assignment engine. Ranking is configurable; an offer expires;
@@ -40,6 +39,7 @@ export class PharmacistAssignmentService {
     private readonly audit: AuditService,
     private readonly rls: RlsContextService,
     private readonly metrics: OperationalMetricsService,
+    private readonly lifecycle: ConsultationLifecycleService,
   ) {}
 
   /** Re-runnable by a worker: never loses a case with no eligible provider. */
@@ -247,78 +247,85 @@ export class PharmacistAssignmentService {
     offerId?: string,
     now: Date = new Date(),
   ): Promise<ServiceCase> {
-    return this.rls.withService('pharmacist-ops', async (manager) => {
-      const { serviceCase, offer } = await this.lockOfferAndCase(
-        manager,
-        caseId,
-        actor.user_id,
-        offerId,
-        now,
-      );
-      if (serviceCase.status !== 'awaiting_assignment') {
-        throw new ConflictException('CASE_NOT_AWAITING_ASSIGNMENT');
-      }
-      // Re-check LIVE eligibility at acceptance: verification can be revoked.
-      const config = await this.eligibility.assignmentConfig(manager);
-      const profile = await manager
-        .getRepository(PharmacistServiceProfile)
-        .findOne({ where: { user_id: actor.user_id } });
-      if (!profile) throw new ForbiddenException('PROVIDER_PROFILE_MISSING');
-      const evaluation = await this.eligibility.evaluate(
-        manager,
-        serviceCase,
-        profile,
-        config,
-        now,
-      );
-      if (!evaluation.eligible) {
-        throw new ForbiddenException(
-          evaluation.disqualificationCode ?? 'PROVIDER_NOT_ELIGIBLE',
+    const accepted = await this.rls.withService(
+      'pharmacist-ops',
+      async (manager) => {
+        const { serviceCase, offer } = await this.lockOfferAndCase(
+          manager,
+          caseId,
+          actor.user_id,
+          offerId,
+          now,
         );
-      }
-      const offers = manager.getRepository(AssignmentOffer);
-      offer.status = 'accepted';
-      offer.resolved_at = now;
-      await offers.save(offer);
-      const competing = await offers.find({
-        where: { case_id: caseId, status: 'offered' },
-      });
-      for (const row of competing) {
-        row.status = 'superseded';
-        row.resolved_at = now;
-        await offers.save(row);
-      }
-      const slaPolicy = serviceCase.sla_policy_id
-        ? await manager.getRepository(SlaPolicy).findOne({
-            where: { sla_policy_id: serviceCase.sla_policy_id },
-          })
-        : null;
-      const deadlines = slaPolicy ? deadlinesOnAccept(slaPolicy, now) : null;
-      const updated = await this.workflow.transition({
-        manager,
-        caseId,
-        to: 'accepted',
-        actor,
-        actorKind: 'provider',
-        serviceContext: true,
-        proof: { assignmentOfferValid: true },
-        assignedProviderUserId: actor.user_id,
-        acceptedAt: now,
-        firstResponseDueAt: deadlines?.first_response_due_at ?? null,
-        finalAnswerDueAt: deadlines?.final_answer_due_at ?? null,
-        acceptanceDueAt: null,
-        slaWarningAt: deadlines?.sla_warning_at ?? null,
-      });
-      await this.audit.log({
-        entityManager: manager,
-        entityType: 'assignment_offer',
-        entityId: offer.offer_id,
-        action: 'case.accepted',
-        userId: actor.user_id,
-        payload: safeMetadata({ case_id: caseId, offer_id: offer.offer_id }),
-      });
-      return updated;
-    });
+        if (serviceCase.status !== 'awaiting_assignment') {
+          throw new ConflictException('CASE_NOT_AWAITING_ASSIGNMENT');
+        }
+        // Re-check LIVE eligibility at acceptance: verification can be revoked.
+        const config = await this.eligibility.assignmentConfig(manager);
+        const profile = await manager
+          .getRepository(PharmacistServiceProfile)
+          .findOne({ where: { user_id: actor.user_id } });
+        if (!profile) throw new ForbiddenException('PROVIDER_PROFILE_MISSING');
+        const evaluation = await this.eligibility.evaluate(
+          manager,
+          serviceCase,
+          profile,
+          config,
+          now,
+        );
+        if (!evaluation.eligible) {
+          throw new ForbiddenException(
+            evaluation.disqualificationCode ?? 'PROVIDER_NOT_ELIGIBLE',
+          );
+        }
+        const offers = manager.getRepository(AssignmentOffer);
+        offer.status = 'accepted';
+        offer.resolved_at = now;
+        await offers.save(offer);
+        const competing = await offers.find({
+          where: { case_id: caseId, status: 'offered' },
+        });
+        for (const row of competing) {
+          row.status = 'superseded';
+          row.resolved_at = now;
+          await offers.save(row);
+        }
+        // Launch-readiness: lifecycle timing starts when the provider starts
+        // the chat, NOT at acceptance. No legacy first/final SLA clocks here.
+        const updated = await this.workflow.transition({
+          manager,
+          caseId,
+          to: 'accepted',
+          actor,
+          actorKind: 'provider',
+          serviceContext: true,
+          proof: { assignmentOfferValid: true },
+          assignedProviderUserId: actor.user_id,
+          acceptedAt: now,
+          firstResponseDueAt: null,
+          finalAnswerDueAt: null,
+          slaWarningAt: null,
+        });
+        await this.audit.log({
+          entityManager: manager,
+          entityType: 'assignment_offer',
+          entityId: offer.offer_id,
+          action: 'case.accepted',
+          userId: actor.user_id,
+          payload: safeMetadata({ case_id: caseId, offer_id: offer.offer_id }),
+        });
+        // Atomic with the acceptance: one pending order -> exactly one
+        // entitlement consumption, under the same RLS service context.
+        await this.lifecycle.consumeOnAcceptanceWithinTransaction(
+          manager,
+          caseId,
+        );
+        return updated;
+      },
+    );
+    // Launch-readiness: consumption is INSIDE the acceptance transaction.
+    // If it fails, the whole acceptance rolls back; no half-charged case.
+    return accepted;
   }
 
   async reject(

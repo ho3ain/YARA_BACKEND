@@ -38,7 +38,7 @@ describe('Consultation commerce — Free Trial, Pro, wallets and checkout', () =
       wallet,
       new TestGateway(),
     );
-    await policies.seedDefaults(harness.manager, ACTOR);
+    await policies.seedDefaults(harness.manager, ACTOR, NOW);
     await subscriptions.seedPlans(harness.manager, ACTOR, NOW);
   });
 
@@ -186,6 +186,7 @@ describe('Consultation commerce — Free Trial, Pro, wallets and checkout', () =
       },
       actorUserId: ACTOR,
       reason: 'price review',
+      now: NOW,
     });
     await policies.reconfirm(
       harness.manager,
@@ -193,6 +194,7 @@ describe('Consultation commerce — Free Trial, Pro, wallets and checkout', () =
       2,
       ACTOR,
       'second approval',
+      NOW,
     );
     const persisted = harness.all('ConsultationOrder')[0];
     expect(

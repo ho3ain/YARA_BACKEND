@@ -169,7 +169,7 @@ describe('PharmacistEligibilityService — professional scope is not a role', ()
     expect(result.disqualificationCode).toBe('OUTSIDE_AVAILABILITY');
   });
 
-  it('enforces remaining capacity', async () => {
+  it('monitors capacity pressure without an unapproved hard cap', async () => {
     const harness = eligibleHarness({ max_active_cases: 1 });
     harness.add('ServiceCase', {
       case_id: 'active-1',
@@ -184,7 +184,9 @@ describe('PharmacistEligibilityService — professional scope is not a role', ()
       config,
       NOW,
     );
-    expect(result.disqualificationCode).toBe('CAPACITY_FULL');
+    expect(result.eligible).toBe(true);
+    expect(result.disqualificationCode).toBeNull();
+    expect(result.factors.capacity_pressure).toBe(true);
   });
 
   it('produces an explainable, configurable ranking score for a qualified provider', async () => {

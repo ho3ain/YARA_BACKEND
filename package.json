@@ -38,7 +38,12 @@
     "openapi:baseline": "cp openapi/openapi-v1.yaml openapi/openapi-v1.baseline.yaml",
     "openapi:check": "npm run openapi:lint && npm run openapi:validate-paths",
     "seed:care-circle-demo": "node qa/seed-care-circle-demo.mjs",
-    "test:pharmacist-runtime": "node qa/pharmacist-services-postgres-runtime.mjs"
+    "test:pharmacist-runtime": "node qa/pharmacist-services-postgres-runtime.mjs",
+    "seed:consultation-commerce": "node qa/seed-consultation-commerce.mjs",
+    "qa:consultation-db:verify": "node qa/consultation-commerce-db-verify.mjs",
+    "test:qa-consultation-db-seed": "node --test qa/consultation-commerce-db-seed.test.mjs",
+    "qa:consultation-db:api-smoke": "node qa/consultation-commerce-db-api-smoke.mjs",
+    "qa:launch-e2e": "node qa/launch-readiness-e2e.mjs"
   },
   "dependencies": {
     "@nestjs/bull": "^11.0.4",

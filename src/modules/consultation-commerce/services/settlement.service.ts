@@ -17,8 +17,11 @@ import { CommercePolicyService } from './policy.service';
 import { isUniqueViolation } from './helpers';
 
 type SettlementPolicy = Record<string, unknown> & {
-  interval_days: number;
-  reserved_minor: number;
+  interval_days: number | null;
+  reserved_minor: number | null;
+  calendar_days?: number[];
+  appeal_window_hours?: number;
+  share_decision_pending?: boolean;
   mode: string;
   earning_trigger: string;
 };
@@ -139,6 +142,20 @@ export class SettlementService {
       'settlement',
       now,
     );
+    // Launch-readiness: the converged v2 policy uses a 14/28 CALENDAR and an
+    // undecided provider/platform share. The legacy 14-day rolling run must
+    // not compute NaN or invent a reserve from null values. Lifecycle is the
+    // authoritative settlement path; this legacy generator fails closed.
+    if (
+      Array.isArray(policy.calendar_days) ||
+      policy.interval_days === null ||
+      policy.reserved_minor === null ||
+      policy.share_decision_pending === true
+    ) {
+      throw new ServiceUnavailableException(
+        'SETTLEMENT_DECISION_PENDING_USE_LIFECYCLE',
+      );
+    }
     const idempotencyKey = `settlement:${input.providerUserId}:${input.periodEnd.toISOString()}`;
     const existing = await this.runs(manager).findOne({
       where: { idempotency_key: idempotencyKey },

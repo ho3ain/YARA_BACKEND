@@ -1,4 +1,5 @@
 import { ConflictException } from '@nestjs/common';
+import type { ConsultationLifecycleService } from '../../consultation-lifecycle/services/lifecycle.service';
 import { DateTime } from 'luxon';
 
 import { AuditService } from '../../audit/services/audit.service';
@@ -159,6 +160,11 @@ function serviceFor(harness: InMemoryHarness) {
   } as unknown as CaseWorkflowService;
   const eligibility = new PharmacistEligibilityService();
   const metrics = new OperationalMetricsService(rls);
+  const lifecycle = {
+    consumeOnAcceptanceWithinTransaction: jest
+      .fn()
+      .mockResolvedValue({ skipped: true }),
+  } as unknown as ConsultationLifecycleService;
   const assignment = new PharmacistAssignmentService(
     harness.dataSource,
     eligibility,
@@ -167,6 +173,7 @@ function serviceFor(harness: InMemoryHarness) {
     audit,
     rls,
     metrics,
+    lifecycle,
   );
   return {
     audit,

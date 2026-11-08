@@ -1,4 +1,11 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  GoneException,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { DataSource } from 'typeorm';
@@ -11,7 +18,7 @@ import { AuthUser } from '../../auth/decorators/user.decorator';
 import { UserRole } from '../../auth/enums/user-role.enum';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { ServiceCase } from '../../service-case/entities/service-case.entity';
-import { CreateOrderDto, TopUpDto, ViewerGrantDto } from '../dto/commerce.dto';
+import { TopUpDto, ViewerGrantDto } from '../dto/commerce.dto';
 import { CheckoutService } from '../services/checkout.service';
 import { EmergencyNoticeService } from '../services/emergency-notice.service';
 import { MedicalFileAccessService } from '../services/medical-file.service';
@@ -50,20 +57,18 @@ export class ConsultationPatientController {
     );
   }
 
+  /**
+   * DEPRECATED / DISABLED. The old path consumed Trial/Pro/Wallet BEFORE
+   * provider acceptance. All active clients must use
+   * `POST /consultation-lifecycle/patient/checkout-intents`.
+   */
   @Post('checkout-intents')
-  async createOrder(
-    @AuthUser() actor: AuthenticatedUser,
-    @Body() dto: CreateOrderDto,
-  ) {
-    return this.dataSource.transaction((manager) =>
-      this.checkout.createOrder(manager, {
-        caseId: dto.caseId,
-        userId: actor.user_id,
-        method: dto.method,
-        serviceTypeKey: dto.serviceTypeKey,
-        idempotencyKey: dto.idempotencyKey,
-      }),
-    );
+  async createOrder(): Promise<never> {
+    await Promise.resolve();
+    throw new GoneException({
+      error_code: 'LEGACY_CHECKOUT_DISABLED',
+      message: 'Use /consultation-lifecycle/patient/checkout-intents',
+    });
   }
 
   @Post('cash-top-ups')

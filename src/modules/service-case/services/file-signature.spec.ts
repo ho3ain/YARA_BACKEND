@@ -158,6 +158,7 @@ describe('CaseAttachmentService — private encrypted files and short-lived toke
       payment_id: null,
       assigned_provider_user_id: null,
       conversation_id: null,
+      access_expires_at: new Date(Date.now() + 72 * 60 * 60 * 1000),
     });
     harness.add('ServicePolicy', {
       domain: 'pharmacist_services',

@@ -52,6 +52,20 @@ export class CaseAccessPolicyService {
     const isAssignedProvider =
       actor.user_id === serviceCase.assigned_provider_user_id;
 
+    // Consolidated owner document section 6: messages/files remain visible for
+    // 72h after closure, then access is revoked for BOTH parties. Server time
+    // only; an explicitly recorded expiry is required so legacy rows are not
+    // silently changed by an application upgrade.
+    if (
+      (operation === 'read' ||
+        operation === 'read_clinical' ||
+        operation === 'download') &&
+      serviceCase.access_expires_at &&
+      new Date() > new Date(serviceCase.access_expires_at)
+    ) {
+      return { allowed: false, reason: 'ACCESS_WINDOW_EXPIRED' };
+    }
+
     if (operation === 'admin_metadata') {
       return actor.permissions?.includes(CASE_ADMIN_PERMISSION) &&
         (actor.role === UserRole.ADMIN || actor.role === UserRole.SUPER_ADMIN)

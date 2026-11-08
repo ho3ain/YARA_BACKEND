@@ -68,7 +68,30 @@ export interface TransitionInput {
   patientReplyDueAt?: Date | null;
   slaWarningAt?: Date | null;
   followUpCount?: number;
+  // Consolidated consultation lifecycle (migration 1799900002004).
+  chatStartedAt?: Date | null;
+  chatExpiresAt?: Date | null;
+  closedAt?: Date | null;
+  closeReasonCode?: string | null;
+  closeReasonNote?: string | null;
+  endRequestedAt?: Date | null;
+  endRequestedBy?: string | null;
+  endConfirmedAt?: Date | null;
+  appealDeadlineAt?: Date | null;
+  accessExpiresAt?: Date | null;
+  responseCycleStartedAt?: Date | null;
+  responseCycleDueAt?: Date | null;
+  lastPatientMessageAt?: Date | null;
+  lastProviderResponseAt?: Date | null;
+  acceptanceExpiredAt?: Date | null;
+  autoClosed?: boolean;
   auditEvent?: string;
+  /**
+   * Launch-readiness: lifecycle-owned completions create their own idempotent
+   * earning through ConsultationLifecycleService. The legacy completion hook
+   * must not run for those transitions or a second earning would be created.
+   */
+  skipLegacyCompletionHook?: boolean;
 }
 
 /**
@@ -172,6 +195,37 @@ export class CaseWorkflowService {
         changes.sla_warning_at = input.slaWarningAt;
       if (input.followUpCount !== undefined)
         changes.follow_up_count = input.followUpCount;
+      if (input.chatStartedAt !== undefined)
+        changes.chat_started_at = input.chatStartedAt;
+      if (input.chatExpiresAt !== undefined)
+        changes.chat_expires_at = input.chatExpiresAt;
+      if (input.closedAt !== undefined) changes.closed_at = input.closedAt;
+      if (input.closeReasonCode !== undefined)
+        changes.close_reason_code = input.closeReasonCode;
+      if (input.closeReasonNote !== undefined)
+        changes.close_reason_note = input.closeReasonNote;
+      if (input.endRequestedAt !== undefined)
+        changes.end_requested_at = input.endRequestedAt;
+      if (input.endRequestedBy !== undefined)
+        changes.end_requested_by = input.endRequestedBy;
+      if (input.endConfirmedAt !== undefined)
+        changes.end_confirmed_at = input.endConfirmedAt;
+      if (input.appealDeadlineAt !== undefined)
+        changes.appeal_deadline_at = input.appealDeadlineAt;
+      if (input.accessExpiresAt !== undefined)
+        changes.access_expires_at = input.accessExpiresAt;
+      if (input.responseCycleStartedAt !== undefined)
+        changes.response_cycle_started_at = input.responseCycleStartedAt;
+      if (input.responseCycleDueAt !== undefined)
+        changes.response_cycle_due_at = input.responseCycleDueAt;
+      if (input.lastPatientMessageAt !== undefined)
+        changes.last_patient_message_at = input.lastPatientMessageAt;
+      if (input.lastProviderResponseAt !== undefined)
+        changes.last_provider_response_at = input.lastProviderResponseAt;
+      if (input.acceptanceExpiredAt !== undefined)
+        changes.acceptance_expired_at = input.acceptanceExpiredAt;
+      if (input.autoClosed !== undefined)
+        changes.auto_closed = input.autoClosed;
       if (input.to === 'completed') changes.completed_at = now;
       if (input.to === 'answered' || input.to === 'referred')
         changes.resolved_at = now;
@@ -259,7 +313,11 @@ export class CaseWorkflowService {
           }),
         });
       }
-      if (input.to === 'completed' && this.completionHook) {
+      if (
+        input.to === 'completed' &&
+        this.completionHook &&
+        !input.skipLegacyCompletionHook
+      ) {
         await this.completionHook.onCaseCompleted({
           caseId: input.caseId,
           manager,

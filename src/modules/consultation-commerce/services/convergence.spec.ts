@@ -59,7 +59,7 @@ function services(harness: CommerceHarness) {
 }
 
 async function seed(harness: CommerceHarness, s: ReturnType<typeof services>) {
-  await s.policies.seedDefaults(harness.manager, ACTOR);
+  await s.policies.seedDefaults(harness.manager, ACTOR, NOW);
   await s.subscriptions.seedPlans(harness.manager, ACTOR, NOW);
 }
 
@@ -136,6 +136,7 @@ describe('Owner resolution 2026-11-07 — option A on every conflict', () => {
       },
       actorUserId: ACTOR,
       reason: 'owner finalised price',
+      now: NOW,
     });
     await s.policies.reconfirm(
       harness.manager,
@@ -143,6 +144,7 @@ describe('Owner resolution 2026-11-07 — option A on every conflict', () => {
       2,
       ACTOR,
       'second approval',
+      NOW,
     );
     const second = await s.bridge.sync(harness.manager, ACTOR, NOW);
     expect(second.pricing.version).toBe(2);

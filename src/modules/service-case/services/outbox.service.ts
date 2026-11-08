@@ -170,6 +170,10 @@ export class CaseOutboxService {
       status: 'sent' | 'failed' | 'dead' | 'skipped',
       errorCode: string | null,
     ): Promise<void> => {
+      // System events without a case/outbox id cannot satisfy the child-table
+      // foreign keys. Do not invent a sentinel row; skip the attempt record
+      // and keep the outbox event itself failed/retryable (fail closed).
+      if (!event.case_id || !event.outbox_id) return;
       await attempts.save(
         attempts.create({
           case_id: event.case_id,
@@ -188,8 +192,13 @@ export class CaseOutboxService {
       } catch {
         // Missing product config: keep the event, never fabricate a delivery.
       }
-      const dead = maxAttempts > 0 && event.attempts >= maxAttempts;
-      const backoffMinutes = Math.min(2 ** Math.min(event.attempts, 5), 30);
+      const attempts = Number.isFinite(Number(event.attempts))
+        ? Math.max(0, Math.floor(Number(event.attempts)))
+        : 0;
+      const dead = maxAttempts > 0 && attempts >= maxAttempts;
+      // A malformed/NULL attempt counter must NEVER produce an Invalid Date;
+      // fail closed with a bounded, server-clock backoff instead.
+      const backoffMinutes = Math.min(2 ** Math.min(attempts, 5), 30);
       await repo.update(
         { outbox_id: event.outbox_id },
         {

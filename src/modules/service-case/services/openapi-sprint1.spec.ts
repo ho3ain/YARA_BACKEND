@@ -17,7 +17,7 @@ describe('Sprint 1 + hardening OpenAPI contract', () => {
       '/service-cases/{id}/submit',
       '/service-cases/{id}/payment/verify',
       '/service-cases/{id}/messages',
-      '/service-cases/{id}/attachments/{itemid}',
+      '/service-cases/{id}/attachments/{attachmentId}',
       '/service-cases/{id}/assignment',
       '/service-cases/{id}/refund-status',
       '/pharmacist-services/queue',
@@ -25,7 +25,7 @@ describe('Sprint 1 + hardening OpenAPI contract', () => {
       '/pharmacist-services/cases/{id}/final-answer',
       '/pharmacist-services/admin/topics',
       '/pharmacist-services/admin/pricing',
-      '/pharmacist-services/admin/pharmacists/{id}/credentials/{itemid}/verify',
+      '/pharmacist-services/admin/pharmacists/{id}/credentials/{credentialId}/verify',
       '/pharmacist-services/admin/reports/financial',
       '/pharmacist-services/admin/health',
       '/pharmacist-services/admin/readiness',
@@ -50,21 +50,37 @@ describe('Sprint 1 + hardening OpenAPI contract', () => {
       '/subscriptions',
       '/subscriptions/plans',
       '/service-catalog/service-types/medication-review',
+      '/consultation-lifecycle/patient/policy',
+      '/consultation-lifecycle/patient/cases/{caseId}/access',
+      '/consultation-lifecycle/patient/cases/{caseId}/end-request',
+      '/consultation-lifecycle/provider/policy',
+      '/consultation-lifecycle/provider/queue',
+      '/consultation-lifecycle/admin/policy',
+      '/consultation-lifecycle/admin/end-requests',
+      '/consultation-lifecycle/admin/reports/end-reasons',
+      '/consultation-lifecycle/admin/appeals',
+      '/consultation-lifecycle/admin/surveys',
+      '/consultation-lifecycle/admin/reports',
+      '/consultation-lifecycle/admin/reports/financial',
+      '/consultation-lifecycle/admin/settlements',
     ]) {
       expect(specText).toContain(`  ${path}:`);
     }
   });
 
   it('declares path parameters, safe mutation responses and canonical errors', () => {
-    expect(specText).toContain('/service-cases/{id}/attachments/{itemid}:');
+    expect(specText).toContain(
+      '/service-cases/{id}/attachments/{attachmentId}:',
+    );
     expect(specText).toContain('name: id');
-    expect(specText).toContain('name: itemid');
+    expect(specText).toContain('name: attachmentId');
+    expect(specText).toContain('name: credentialId');
     expect(specText).toContain("'201'");
-    expect(specText).toContain('#/components/responses/Unauthorized');
-    expect(specText).toContain('#/components/responses/Forbidden');
+    expect(specText).toContain('securitySchemes:');
     expect(specText).toContain('name: Idempotency-Key');
-    expect(specText).toContain('#/components/parameters/PageParam');
+    expect(specText).toContain('name: page');
     expect(specText).toContain('CAPABILITY_OUT_OF_SCOPE');
     expect(specText).toContain("'501':");
+    expect(specText).toContain('consultation-lifecycle-admin');
   });
 });

@@ -37,6 +37,7 @@ import { ReportModule } from './modules/report/report.module';
 import { ServiceCaseModule } from './modules/service-case/service-case.module';
 import { PharmacistServicesModule } from './modules/pharmacist-services/pharmacist-services.module';
 import { ConsultationCommerceModule } from './modules/consultation-commerce/consultation-commerce.module';
+import { ConsultationLifecycleModule } from './modules/consultation-lifecycle/consultation-lifecycle.module';
 
 import {
   SecurityModule,
@@ -200,6 +201,7 @@ import { LoggingModule } from './utils/logging.module';
     ServiceCaseModule,
     PharmacistServicesModule,
     ConsultationCommerceModule,
+    ConsultationLifecycleModule,
   ],
 
   providers: [

@@ -26,11 +26,13 @@ function actor(userId: string, role: UserRole): AuthenticatedUser {
   return { sub: userId, user_id: userId, role, permissions: [] };
 }
 
+const ACCESS_EXPIRES = new Date(NOW.getTime() + 72 * 60 * 60 * 1000);
 const openCase = {
   owner_user_id: USER,
   patient_user_id: USER,
   assigned_provider_user_id: PROVIDER,
   status: 'in_consultation',
+  access_expires_at: ACCESS_EXPIRES,
 };
 const closedCase = { ...openCase, status: 'completed' };
 
@@ -69,7 +71,7 @@ describe('Consultation commerce — settlement, refunds, files, operations, comp
       files,
       operations,
     );
-    await policies.seedDefaults(harness.manager, ACTOR);
+    await policies.seedDefaults(harness.manager, ACTOR, NOW);
     await subscriptions.seedPlans(harness.manager, ACTOR, NOW);
   });
 
@@ -266,6 +268,7 @@ describe('Consultation commerce — settlement, refunds, files, operations, comp
       patch: { automatic_refunds_enabled: true },
       actorUserId: ACTOR,
       reason: 'owner enabled automatic refunds',
+      now: NOW,
     });
     await policies.reconfirm(
       harness.manager,
@@ -273,6 +276,7 @@ describe('Consultation commerce — settlement, refunds, files, operations, comp
       2,
       ACTOR,
       'second approval for automatic refunds',
+      NOW,
     );
     const compensatoryOrder = await checkout.createOrder(harness.manager, {
       caseId: 'refund-auto',
@@ -296,7 +300,7 @@ describe('Consultation commerce — settlement, refunds, files, operations, comp
     expect(autoRefund.result).toBe('trial');
   });
 
-  it('revokes file access at ticket close and denies admin/support clinical content', () => {
+  it('keeps the 72h post-closure access window and denies admin/support clinical content', () => {
     expect(
       assertCommerceMedicalFileAccess({
         actor: actor(PROVIDER, UserRole.PHARMACIST),
@@ -306,7 +310,18 @@ describe('Consultation commerce — settlement, refunds, files, operations, comp
         downloadDirectDisabled: true,
         now: NOW,
       }),
-    ).toEqual({ allowed: false, reason: 'CASE_CLOSED_FILE_ACCESS_REVOKED' });
+    ).toEqual({ allowed: true, reason: 'CASE_SCOPED_VIEWER_GRANT' });
+    expect(
+      assertCommerceMedicalFileAccess({
+        actor: actor(PROVIDER, UserRole.PHARMACIST),
+        serviceCase: closedCase,
+        operation: 'viewer',
+        allowedMimeTypes: FROZEN_DEFAULTS.files.allowed_mime_types,
+        downloadDirectDisabled: true,
+        accessExpiresAt: new Date(NOW.getTime() - 1),
+        now: NOW,
+      }),
+    ).toEqual({ allowed: false, reason: 'ACCESS_WINDOW_EXPIRED' });
     expect(
       assertCommerceMedicalFileAccess({
         actor: actor(ACTOR, UserRole.ADMIN),
@@ -397,6 +412,7 @@ describe('Consultation commerce — settlement, refunds, files, operations, comp
       patch: { viewer_ttl_seconds: 300 },
       actorUserId: ACTOR,
       reason: 'owner configured short-lived viewer grant',
+      now: NOW,
     });
     await policies.reconfirm(
       harness.manager,
@@ -404,6 +420,7 @@ describe('Consultation commerce — settlement, refunds, files, operations, comp
       2,
       ACTOR,
       'second approval for viewer ttl',
+      NOW,
     );
     const grant = await files.issueViewerGrant(harness.manager, {
       actor: actor(PROVIDER, UserRole.PHARMACIST),
@@ -464,7 +481,7 @@ describe('Consultation commerce — settlement, refunds, files, operations, comp
     expect(summary.restore_test).toBe('NOT_PERFORMED_LOCAL_ONLY');
   });
 
-  it('completion hook credits once, revokes grants, and never blocks legacy cases', async () => {
+  it('legacy completion hook is disabled; lifecycle is the single earning source', async () => {
     harness.add('ServiceCase', {
       case_id: 'completed-case',
       owner_user_id: USER,
@@ -499,9 +516,9 @@ describe('Consultation commerce — settlement, refunds, files, operations, comp
       now: NOW,
     };
     await completion.onCaseCompleted(input);
-    expect(harness.all('ProviderEarning')).toHaveLength(1);
+    expect(harness.all('ProviderEarning')).toHaveLength(0);
     await completion.onCaseCompleted(input);
-    expect(harness.all('ProviderEarning')).toHaveLength(1);
+    expect(harness.all('ProviderEarning')).toHaveLength(0);
 
     harness.add('ServiceCase', {
       case_id: 'legacy-case',
@@ -513,7 +530,7 @@ describe('Consultation commerce — settlement, refunds, files, operations, comp
     await expect(
       completion.onCaseCompleted({ ...input, caseId: 'legacy-case' }),
     ).resolves.toBeUndefined();
-    expect(harness.all('OperationsIncident')).toHaveLength(1);
-    expect(harness.all('ProviderEarning')).toHaveLength(1);
+    expect(harness.all('OperationsIncident')).toHaveLength(0);
+    expect(harness.all('ProviderEarning')).toHaveLength(0);
   });
 });

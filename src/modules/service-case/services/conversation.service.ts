@@ -237,6 +237,54 @@ export class CaseConversationService {
           version: conversation.version + 1,
         },
       );
+      // Consolidated owner document sections 3-4: server-time response cycles,
+      // chat start from the provider and the 24h / 1h warning timeline. A
+      // patient's consecutive messages do NOT restart an open 15-minute cycle.
+      const [lifecyclePolicy] = await manager.query<
+        Array<{ response_due_minutes: string; chat_duration_hours: string }>
+      >(
+        `SELECT config->>'response_due_minutes' AS response_due_minutes,
+                config->>'chat_duration_hours' AS chat_duration_hours
+           FROM consultation_lifecycle.lifecycle_policies
+          WHERE key='lifecycle' AND version=1 AND active=true LIMIT 1`,
+      );
+      const responseMinutes = Number(
+        lifecyclePolicy?.response_due_minutes ?? 15,
+      );
+      const chatHours = Number(lifecyclePolicy?.chat_duration_hours ?? 24);
+      if (saved.sender_role === 'patient') {
+        await manager.query(
+          `UPDATE service_case.service_cases
+              SET last_patient_message_at=now(),
+                  response_cycle_started_at=CASE
+                    WHEN response_cycle_started_at IS NULL
+                      OR (last_provider_response_at IS NOT NULL
+                          AND last_provider_response_at >= response_cycle_started_at)
+                    THEN now() ELSE response_cycle_started_at END,
+                  response_cycle_due_at=CASE
+                    WHEN response_cycle_started_at IS NULL
+                      OR (last_provider_response_at IS NOT NULL
+                          AND last_provider_response_at >= response_cycle_started_at)
+                    THEN now() + ($1::int * interval '1 minute')
+                    ELSE response_cycle_due_at END
+            WHERE case_id=$2::uuid`,
+          [responseMinutes, input.caseId],
+        );
+      } else if (
+        saved.sender_role === 'pharmacist' ||
+        saved.sender_role === 'admin'
+      ) {
+        await manager.query(
+          `UPDATE service_case.service_cases
+              SET last_provider_response_at=now(),
+                  response_cycle_due_at=NULL,
+                  chat_started_at=coalesce(chat_started_at, now()),
+                  chat_expires_at=coalesce(
+                    chat_expires_at, now() + ($1::int * interval '1 hour'))
+            WHERE case_id=$2::uuid`,
+          [chatHours, input.caseId],
+        );
+      }
       await manager.getRepository(CaseTimelineEntry).save(
         manager.getRepository(CaseTimelineEntry).create({
           case_id: input.caseId,
