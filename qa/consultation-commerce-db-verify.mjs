@@ -148,7 +148,7 @@ async function verifyHonest(client, cfg, report) {
   report.eq(
     'DB-001',
     'migrations applied',
-    76,
+    77,
     await count(client, 'SELECT count(*)::int AS value FROM typeorm_migrations'),
   );
   report.eq(

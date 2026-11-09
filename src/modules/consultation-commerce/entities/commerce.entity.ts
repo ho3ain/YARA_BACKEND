@@ -4,7 +4,7 @@ import {
   CreateDateColumn,
   Entity,
   Index,
-  PrimaryColumn,
+  PrimaryGeneratedColumn,
 } from 'typeorm';
 
 import { COMMERCE_SCHEMA } from '../constants';
@@ -15,7 +15,7 @@ const S = COMMERCE_SCHEMA;
 @Entity({ schema: S, name: 'commerce_policies' })
 @Index('UQ_commerce_policies_key_version', ['key', 'version'], { unique: true })
 export class CommercePolicy {
-  @PrimaryColumn({ type: 'uuid' })
+  @PrimaryGeneratedColumn('uuid')
   policy_id: string;
   @Column({ type: 'varchar', length: 40 })
   key: string;
@@ -44,7 +44,7 @@ export class CommercePolicy {
 /** Append-only history of every admin change (§13 two laws). */
 @Entity({ schema: S, name: 'commerce_policy_changes' })
 export class CommercePolicyChange {
-  @PrimaryColumn({ type: 'uuid' })
+  @PrimaryGeneratedColumn('uuid')
   change_id: string;
   @Column({ type: 'varchar', length: 40 })
   key: string;
@@ -73,7 +73,7 @@ export class CommercePolicyChange {
   '"cash_minor" >= 0 AND "compensatory_minor" >= 0',
 )
 export class UserWallet {
-  @PrimaryColumn({ type: 'uuid' })
+  @PrimaryGeneratedColumn('uuid')
   wallet_id: string;
   @Column({ type: 'uuid' })
   user_id: string;
@@ -94,7 +94,7 @@ export class UserWallet {
 @Index('UQ_wallet_ledger_idempotency', ['idempotency_key'], { unique: true })
 @Check('CHK_wallet_ledger_positive', '"amount_minor" > 0')
 export class WalletLedgerEntry {
-  @PrimaryColumn({ type: 'uuid' })
+  @PrimaryGeneratedColumn('uuid')
   entry_id: string;
   @Column({ type: 'uuid' })
   wallet_id: string;
@@ -128,7 +128,7 @@ export class WalletLedgerEntry {
   '"remaining_count" >= 0 AND "remaining_count" <= "initial_count"',
 )
 export class FreeTrialQuota {
-  @PrimaryColumn({ type: 'uuid' })
+  @PrimaryGeneratedColumn('uuid')
   quota_id: string;
   @Column({ type: 'uuid' })
   user_id: string;
@@ -149,7 +149,7 @@ export class FreeTrialQuota {
   unique: true,
 })
 export class TrialConsumption {
-  @PrimaryColumn({ type: 'uuid' })
+  @PrimaryGeneratedColumn('uuid')
   consumption_id: string;
   @Column({ type: 'uuid' })
   user_id: string;
@@ -172,7 +172,7 @@ export class TrialConsumption {
   unique: true,
 })
 export class TrialAllocation {
-  @PrimaryColumn({ type: 'uuid' })
+  @PrimaryGeneratedColumn('uuid')
   allocation_id: string;
   @Column({ type: 'uuid' })
   user_id: string;
@@ -193,7 +193,7 @@ export class TrialAllocation {
 @Index('UQ_pro_plans_key_version', ['key', 'version'], { unique: true })
 @Check('CHK_pro_plans_quota_positive', '"quota_per_period" > 0')
 export class ProPlan {
-  @PrimaryColumn({ type: 'uuid' })
+  @PrimaryGeneratedColumn('uuid')
   plan_id: string;
   @Column({ type: 'varchar', length: 60 })
   key: string;
@@ -222,7 +222,7 @@ export class ProPlan {
   '"quota_used" >= 0 AND "quota_used" <= "quota_total"',
 )
 export class UserSubscription {
-  @PrimaryColumn({ type: 'uuid' })
+  @PrimaryGeneratedColumn('uuid')
   subscription_id: string;
   @Column({ type: 'uuid' })
   user_id: string;
@@ -251,7 +251,7 @@ export class UserSubscription {
   unique: true,
 })
 export class QuotaConsumption {
-  @PrimaryColumn({ type: 'uuid' })
+  @PrimaryGeneratedColumn('uuid')
   consumption_id: string;
   @Column({ type: 'uuid' })
   subscription_id: string;
@@ -270,7 +270,7 @@ export class QuotaConsumption {
   unique: true,
 })
 export class ConsultationOrder {
-  @PrimaryColumn({ type: 'uuid' })
+  @PrimaryGeneratedColumn('uuid')
   order_id: string;
   @Column({ type: 'uuid' })
   case_id: string;
@@ -302,7 +302,7 @@ export class ConsultationOrder {
 @Index('UQ_provider_wallets_provider', ['provider_user_id'], { unique: true })
 @Check('CHK_provider_wallet_non_negative', '"balance_minor" >= 0')
 export class ProviderWallet {
-  @PrimaryColumn({ type: 'uuid' })
+  @PrimaryGeneratedColumn('uuid')
   wallet_id: string;
   @Column({ type: 'uuid' })
   provider_user_id: string;
@@ -320,7 +320,7 @@ export class ProviderWallet {
 @Entity({ schema: S, name: 'provider_earnings' })
 @Index('UQ_provider_earnings_case', ['case_id'], { unique: true })
 export class ProviderEarning {
-  @PrimaryColumn({ type: 'uuid' })
+  @PrimaryGeneratedColumn('uuid')
   earning_id: string;
   @Column({ type: 'uuid' })
   provider_user_id: string;
@@ -340,7 +340,7 @@ export class ProviderEarning {
 @Entity({ schema: S, name: 'settlement_runs' })
 @Index('UQ_settlement_runs_idempotency', ['idempotency_key'], { unique: true })
 export class SettlementRun {
-  @PrimaryColumn({ type: 'uuid' })
+  @PrimaryGeneratedColumn('uuid')
   run_id: string;
   @Column({ type: 'uuid' })
   provider_user_id: string;
@@ -375,7 +375,7 @@ export class SettlementRun {
   unique: true,
 })
 export class ConsultationRefund {
-  @PrimaryColumn({ type: 'uuid' })
+  @PrimaryGeneratedColumn('uuid')
   refund_id: string;
   @Column({ type: 'uuid' })
   order_id: string;
@@ -403,7 +403,7 @@ export class ConsultationRefund {
 @Entity({ schema: S, name: 'medical_file_grants' })
 @Index('IX_medical_file_grants_case', ['case_id', 'attachment_id'])
 export class MedicalFileGrant {
-  @PrimaryColumn({ type: 'uuid' })
+  @PrimaryGeneratedColumn('uuid')
   grant_id: string;
   @Column({ type: 'uuid' })
   case_id: string;
@@ -427,7 +427,7 @@ export class MedicalFileGrant {
 @Entity({ schema: S, name: 'operations_incidents' })
 @Index('IX_operations_incidents_domain_status', ['domain', 'status'])
 export class OperationsIncident {
-  @PrimaryColumn({ type: 'uuid' })
+  @PrimaryGeneratedColumn('uuid')
   incident_id: string;
   @Column({ type: 'varchar', length: 40 })
   domain: string;
@@ -456,7 +456,7 @@ export class OperationsIncident {
 @Entity({ schema: S, name: 'incident_actions' })
 @Index('IX_incident_actions_incident', ['incident_id', 'created_at'])
 export class IncidentAction {
-  @PrimaryColumn({ type: 'uuid' })
+  @PrimaryGeneratedColumn('uuid')
   action_id: string;
   @Column({ type: 'uuid' })
   incident_id: string;
@@ -474,7 +474,7 @@ export class IncidentAction {
 @Entity({ schema: S, name: 'admin_action_logs' })
 @Index('IX_admin_action_logs_actor', ['actor_user_id', 'created_at'])
 export class AdminActionLog {
-  @PrimaryColumn({ type: 'uuid' })
+  @PrimaryGeneratedColumn('uuid')
   action_log_id: string;
   @Column({ type: 'uuid' })
   actor_user_id: string;

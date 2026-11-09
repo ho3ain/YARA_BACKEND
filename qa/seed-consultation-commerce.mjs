@@ -209,7 +209,7 @@ function runMigrations(cfg) {
     const output = `${result.stdout || ''}${result.stderr || ''}`;
     throw new Error(`migration:run failed (exit ${result.status}): ${output.slice(-4000)}`);
   }
-  console.log('[seed] migrations applied (76 expected)');
+  console.log('[seed] migrations applied (77 expected)');
 }
 
 async function resetBusinessTables(client) {

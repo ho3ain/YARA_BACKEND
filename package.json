@@ -43,7 +43,8 @@
     "qa:consultation-db:verify": "node qa/consultation-commerce-db-verify.mjs",
     "test:qa-consultation-db-seed": "node --test qa/consultation-commerce-db-seed.test.mjs",
     "qa:consultation-db:api-smoke": "node qa/consultation-commerce-db-api-smoke.mjs",
-    "qa:launch-e2e": "node qa/launch-readiness-e2e.mjs"
+    "qa:launch-e2e": "node qa/launch-readiness-e2e.mjs",
+    "qa:consultation-bootstrap": "node qa/consultation-bootstrap-verify.mjs"
   },
   "dependencies": {
     "@nestjs/bull": "^11.0.4",
