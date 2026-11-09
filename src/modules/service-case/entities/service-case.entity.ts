@@ -237,8 +237,10 @@ export class WorkflowTransition {
   from_status: string;
   @Column({ type: 'varchar', length: 30, name: 'to_status' })
   to_status: string;
-  @Column({ type: 'uuid', name: 'actor_user_id' })
-  actor_user_id: string;
+  // BOOT-SWEEP-001: NULL for actorKind='system' (no human actor exists).
+  // The FK to auth.users is preserved: a non-NULL value is always a real user.
+  @Column({ type: 'uuid', name: 'actor_user_id', nullable: true })
+  actor_user_id: string | null;
   @Column({ type: 'varchar', length: 20, name: 'actor_kind' })
   actor_kind: string;
   @Column({ type: 'varchar', length: 200, nullable: true })

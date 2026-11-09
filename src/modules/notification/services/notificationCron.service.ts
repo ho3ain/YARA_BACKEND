@@ -1,5 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Cron } from '@nestjs/schedule';
+import { CRON_SCHEDULES } from '../../../common/scheduler/cron-schedules';
+import {
+  SchedulerFailureReporter,
+  runGuardedCron,
+} from '../../../common/scheduler/scheduler-failure';
+
 import { InjectRepository } from '@nestjs/typeorm';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
@@ -37,6 +43,10 @@ import { NotificationChannel } from '../enums/notification-channel.enum';
  */
 @Injectable()
 export class NotificationCronService {
+  private readonly cronFailures = new SchedulerFailureReporter(
+    new Logger(NotificationCronService.name),
+  );
+
   private readonly logger = new Logger(NotificationCronService.name);
 
   private readonly STUCK_AFTER_MIN = 15;
@@ -52,7 +62,16 @@ export class NotificationCronService {
     private notificationQueue: Queue | undefined,
   ) {}
 
-  @Cron(CronExpression.EVERY_5_MINUTES)
+  @Cron(CRON_SCHEDULES.notificationRecovery)
+  async recoverStuckCron(): Promise<void> {
+    return runGuardedCron<void>(
+      this.cronFailures,
+      'notification-recovery',
+      undefined,
+      () => this.recoverStuck(),
+    );
+  }
+
   async recoverStuck(): Promise<void> {
     const stuckBefore = new Date(Date.now() - this.STUCK_AFTER_MIN * 60 * 1000);
 

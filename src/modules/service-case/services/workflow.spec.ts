@@ -144,6 +144,48 @@ describe('Service Case state machine (Sprint 1)', () => {
     );
   });
 
+  const systemActor: AuthenticatedUser = {
+    sub: '00000000-0000-0000-0000-000000000001',
+    user_id: '00000000-0000-0000-0000-000000000001',
+    role: UserRole.SUPER_ADMIN,
+  };
+
+  it('BOOT-SWEEP-001/002: a system-driven cancel writes no synthetic actor id', async () => {
+    const { service, harness } = buildService('awaiting_assignment');
+    const row = await service.transition({
+      caseId: 'case-1',
+      to: 'cancelled',
+      actor: systemActor,
+      actorKind: 'system',
+      serviceContext: true,
+      reason: 'case.acceptance_expired',
+    });
+    expect(row.status).toBe('cancelled');
+    // A synthetic SYSTEM_ACTOR is not an auth.users row; persisting it in any
+    // FK-constrained actor column 500s the lifecycle sweep.
+    expect(row.cancelled_by).toBeNull();
+    const transitions = harness.repository('WorkflowTransition');
+    expect(transitions).toHaveLength(1);
+    expect(transitions[0].actor_user_id).toBeNull();
+    expect(transitions[0].actor_kind).toBe('system');
+    expect(harness.repository('CaseTimelineEntry')[0].actor_user_id).toBeNull();
+  });
+
+  it('a patient-driven cancel still records the real verified actor id', async () => {
+    const { service, harness } = buildService('awaiting_assignment');
+    const row = await service.transition({
+      caseId: 'case-1',
+      to: 'cancelled',
+      actor: patient,
+      actorKind: 'patient',
+    });
+    expect(row.status).toBe('cancelled');
+    expect(row.cancelled_by).toBe(patient.user_id);
+    expect(harness.repository('WorkflowTransition')[0].actor_user_id).toBe(
+      patient.user_id,
+    );
+  });
+
   it('is idempotent on a replay of an already-applied transition', async () => {
     const { service, auditLog, outboxEnqueue } =
       buildService('awaiting_payment');

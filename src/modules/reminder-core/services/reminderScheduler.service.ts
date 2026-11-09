@@ -1,5 +1,11 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Cron } from '@nestjs/schedule';
+import { CRON_SCHEDULES } from '../../../common/scheduler/cron-schedules';
+import {
+  SchedulerFailureReporter,
+  runGuardedCron,
+} from '../../../common/scheduler/scheduler-failure';
+
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Reminder } from '../../../entities/reminder/reminder.entity';
@@ -9,6 +15,10 @@ import { ReminderOccurrenceService } from './reminderOccurrence.service';
 
 @Injectable()
 export class ReminderSchedulerService {
+  private readonly cronFailures = new SchedulerFailureReporter(
+    new Logger(ReminderSchedulerService.name),
+  );
+
   private readonly logger = new Logger(ReminderSchedulerService.name);
 
   constructor(
@@ -18,7 +28,16 @@ export class ReminderSchedulerService {
     private readonly occurrences: ReminderOccurrenceService,
   ) {}
 
-  @Cron(CronExpression.EVERY_MINUTE)
+  @Cron(CRON_SCHEDULES.reminderDispatch)
+  async processDueRemindersCron() {
+    return runGuardedCron(
+      this.cronFailures,
+      'reminder-dispatch',
+      { claimed: 0, succeeded: 0, failed: 0, permanentlyCancelled: 0 },
+      () => this.processDueReminders(),
+    );
+  }
+
   async processDueReminders() {
     const now = new Date();
     const reminders = await this.reminderRepo.find({

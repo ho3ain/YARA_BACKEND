@@ -3,6 +3,11 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, FindOptionsWhere } from 'typeorm';
 import { Cron } from '@nestjs/schedule';
+import { CRON_SCHEDULES } from '../../../common/scheduler/cron-schedules';
+import {
+  SchedulerFailureReporter,
+  runGuardedCron,
+} from '../../../common/scheduler/scheduler-failure';
 
 import { Reminder } from '../../../entities/reminder/reminder.entity';
 // Make sure this import correctly brings in ReminderExecutionStatus
@@ -13,6 +18,10 @@ import {
 
 @Injectable()
 export class DeadLetterQueueService {
+  private readonly cronFailures = new SchedulerFailureReporter(
+    new Logger(DeadLetterQueueService.name),
+  );
+
   private readonly logger = new Logger(DeadLetterQueueService.name);
 
   constructor(
@@ -23,7 +32,16 @@ export class DeadLetterQueueService {
     private executionRepo: Repository<ReminderExecution>,
   ) {}
 
-  @Cron('0 * * * *') // Run once an hour
+  @Cron(CRON_SCHEDULES.deadLetterQueue) // Run once an hour
+  async processDeadLetterQueueCron(): Promise<void> {
+    return runGuardedCron<void>(
+      this.cronFailures,
+      'dead-letter-queue',
+      undefined,
+      () => this.processDeadLetterQueue(),
+    );
+  }
+
   async processDeadLetterQueue() {
     this.logger.log('Processing Dead Letter Queue...');
 

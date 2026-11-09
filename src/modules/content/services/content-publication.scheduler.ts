@@ -1,5 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Cron } from '@nestjs/schedule';
+import { CRON_SCHEDULES } from '../../../common/scheduler/cron-schedules';
+import {
+  SchedulerFailureReporter,
+  runGuardedCron,
+} from '../../../common/scheduler/scheduler-failure';
+
 import { InjectRepository } from '@nestjs/typeorm';
 import { LessThanOrEqual, Repository } from 'typeorm';
 
@@ -18,7 +24,8 @@ import { AuditService } from '../../audit/services/audit.service';
  * quality gate in the meantime (source deleted, product unmapped) is refused
  * rather than squeezed out anyway.
  *
- * Cadence is `@Cron(EVERY_10_MINUTES)`, which works because this app already
+ * Cadence is ten minutes on a staggered second (CRON_SCHEDULES.contentPublish),
+ * which works because this app already
  * registers `ScheduleModule.forRoot()`; the same method is also exposed as
  * `POST /content/admin/publications/run` so `scripts/cron.sh` and a test can force
  * a run on demand instead of waiting for the clock. A run with no due rows costs
@@ -29,6 +36,10 @@ import { AuditService } from '../../audit/services/audit.service';
  */
 @Injectable()
 export class ContentPublicationScheduler {
+  private readonly cronFailures = new SchedulerFailureReporter(
+    new Logger(ContentPublicationScheduler.name),
+  );
+
   private readonly logger = new Logger(ContentPublicationScheduler.name);
 
   constructor(
@@ -39,7 +50,20 @@ export class ContentPublicationScheduler {
     private readonly audit: AuditService,
   ) {}
 
-  @Cron(CronExpression.EVERY_10_MINUTES)
+  @Cron(CRON_SCHEDULES.contentPublish)
+  async publishDueCron(): Promise<{
+    scanned: number;
+    published: string[];
+    skipped: Array<{ article_id: string; reason: string }>;
+  }> {
+    return runGuardedCron(
+      this.cronFailures,
+      'content-publish',
+      { scanned: 0, published: [], skipped: [] },
+      () => this.publishDue(new Date()),
+    );
+  }
+
   async publishDue(now: Date = new Date()): Promise<{
     scanned: number;
     published: string[];
@@ -102,7 +126,26 @@ export class ContentPublicationScheduler {
    * Cadence is ten minutes because a campaign window is expressed in hours; the
    * sweep costs one indexed query when nothing is due.
    */
-  @Cron(CronExpression.EVERY_10_MINUTES)
+  @Cron(CRON_SCHEDULES.contentCampaigns)
+  async activateCampaignsCron(): Promise<{
+    activated: string[];
+    completed: string[];
+    skipped: Array<{ campaign_id: string; slug: string; blockers: string[] }>;
+    evaluated_at: string;
+  }> {
+    return runGuardedCron(
+      this.cronFailures,
+      'content-campaigns',
+      {
+        activated: [],
+        completed: [],
+        skipped: [],
+        evaluated_at: new Date().toISOString(),
+      },
+      () => this.activateCampaigns(new Date()),
+    );
+  }
+
   async activateCampaigns(now: Date = new Date()): Promise<{
     activated: string[];
     completed: string[];

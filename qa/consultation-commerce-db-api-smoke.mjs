@@ -107,6 +107,9 @@ async function main() {
   const tokens = {
     admin: await login(S.ADMIN_USER.email),
     provider: await login(S.PROVIDER_USER.email),
+    provider2: await login(S.PROVIDER2_USER.email),
+    doctor: await login(S.DOCTOR_USER.email),
+    lifecycle: await login(S.QA_LIFECYCLE_USER.email),
     stranger: await login(S.STRANGER_USER.email),
     s02: await login(emails['S02-full']),
     s03: await login(emails['S03-pro-active']),
@@ -443,6 +446,124 @@ async function main() {
     'provider queue returns an items array',
     Array.isArray(providerQueue.json?.items),
     providerQueue.json,
+  );
+
+  truthy(
+    'API-043b',
+    'primary provider sees the deterministic lifecycle queue case',
+    Array.isArray(providerQueue.json?.items) &&
+      providerQueue.json.items.some((item) => item.case_id === S.QA_CASE_IDS.lifecycleQueue),
+    providerQueue.json,
+  );
+  const provider2Queue = await request('GET', '/consultation-lifecycle/provider/queue', { token: tokens.provider2 });
+  expectStatus('API-043c', 'second provider lifecycle queue 200', provider2Queue, 200);
+  truthy(
+    'API-043d',
+    'second provider sees the same deterministic lifecycle queue case',
+    Array.isArray(provider2Queue.json?.items) &&
+      provider2Queue.json.items.some((item) => item.case_id === S.QA_CASE_IDS.lifecycleQueue),
+    provider2Queue.json,
+  );
+
+  const lifecycleEntitlements = await request('GET', '/consultation-commerce/entitlements', { token: tokens.lifecycle });
+  expectStatus('API-060', 'lifecycle account entitlements 200', lifecycleEntitlements, 200);
+  eq(
+    'API-061',
+    'lifecycle account has two free trials and no invented balance',
+    { cash_minor: 0, compensatory_minor: 0, free_trial: 2, pro_quota: 0, open_decisions: 27 },
+    {
+      cash_minor: Number(lifecycleEntitlements.json?.cash_minor),
+      compensatory_minor: Number(lifecycleEntitlements.json?.compensatory_minor),
+      free_trial: Number(lifecycleEntitlements.json?.free_trial),
+      pro_quota: Number(lifecycleEntitlements.json?.pro_quota),
+      open_decisions: Array.isArray(lifecycleEntitlements.json?.open_decisions) ? lifecycleEntitlements.json.open_decisions.length : -1,
+    },
+    lifecycleEntitlements.json,
+  );
+  const lifecycleCases = await request('GET', '/service-cases?page=1&limit=50', { token: tokens.lifecycle });
+  expectStatus('API-062', 'lifecycle account case list 200', lifecycleCases, 200);
+  eq(
+    'API-063',
+    'lifecycle account has exactly the two deterministic fixture cases',
+    { total: 2, items: 2 },
+    { total: Number(lifecycleCases.json?.total), items: Array.isArray(lifecycleCases.json?.items) ? lifecycleCases.json.items.length : -1 },
+    lifecycleCases.json,
+  );
+  const lifecycleEndRequest = await request(
+    'GET',
+    `/consultation-lifecycle/patient/cases/${S.QA_CASE_IDS.lifecycleEndRequest}/end-request`,
+    { token: tokens.lifecycle },
+  );
+  expectStatus('API-064', 'lifecycle pending end request 200', lifecycleEndRequest, 200);
+  truthy(
+    'API-065',
+    'lifecycle pending end request is a real pending row, not fabricated success',
+    lifecycleEndRequest.json?.status === 'pending' &&
+      typeof lifecycleEndRequest.json?.end_request_id === 'string' &&
+      lifecycleEndRequest.json?.reason_code === 'ANSWERED',
+    lifecycleEndRequest.json,
+  );
+  const lifecycleAccess = await request(
+    'GET',
+    `/consultation-lifecycle/patient/cases/${S.QA_CASE_IDS.lifecycleQueue}/access`,
+    { token: tokens.lifecycle },
+  );
+  expectStatus('API-066', 'lifecycle queue case access 200', lifecycleAccess, 200);
+  truthy(
+    'API-067',
+    'open lifecycle queue case is accessible with server-derived state',
+    lifecycleAccess.json?.accessible === true &&
+      Object.prototype.hasOwnProperty.call(lifecycleAccess.json ?? {}, 'access_expires_at'),
+    lifecycleAccess.json,
+  );
+  const lifecycleSubscription = await request(
+    'GET',
+    '/consultation-lifecycle/patient/subscriptions/me',
+    { token: tokens.lifecycle },
+  );
+  expectStatus('API-068', 'lifecycle current subscription 200', lifecycleSubscription, 200);
+  eq(
+    'API-069',
+    'no invented Pro subscription or plan for the lifecycle account',
+    { subscription: null, pro_quota: 0 },
+    { subscription: lifecycleSubscription.json?.subscription ?? null, pro_quota: Number(lifecycleSubscription.json?.pro_quota) },
+    lifecycleSubscription.json,
+  );
+  const doctorAsPatient = await request('POST', '/consultation-lifecycle/patient/checkout-intents', {
+    token: tokens.doctor,
+    body: {
+      caseId: S.QA_CASE_IDS.lifecycleQueue,
+      method: 'free_trial',
+      serviceTypeKey: 'pharmacist',
+      idempotencyKey: 'api-smoke-doctor-as-patient-0001',
+    },
+    headers: { 'Idempotency-Key': 'api-smoke-doctor-as-patient-0001' },
+  });
+  expectStatus('API-070', 'doctor cannot use the patient lifecycle endpoint', doctorAsPatient, 403);
+  const legacyCheckout = await request('POST', '/consultation-commerce/checkout-intents', {
+    token: tokens.lifecycle,
+    body: {
+      caseId: S.QA_CASE_IDS.lifecycleQueue,
+      method: 'free_trial',
+      serviceTypeKey: 'pharmacist',
+      idempotencyKey: 'api-smoke-legacy-checkout-0001',
+    },
+  });
+  expectStatus('API-071', 'legacy commerce checkout is 410 Gone', legacyCheckout, 410);
+  truthy(
+    'API-072',
+    'legacy checkout body points at the lifecycle checkout path',
+    /consultation-lifecycle\/patient\/checkout-intents/.test(JSON.stringify(legacyCheckout.json ?? {})),
+    legacyCheckout.json,
+  );
+  const adminEndRequests = await request('GET', '/consultation-lifecycle/admin/end-requests', { token: tokens.admin });
+  expectStatus('API-073', 'admin end-requests 200', adminEndRequests, 200);
+  truthy(
+    'API-074',
+    'admin sees the deterministic pending lifecycle end request',
+    Array.isArray(adminEndRequests.json?.items) &&
+      adminEndRequests.json.items.some((item) => item.case_id === S.QA_CASE_IDS.lifecycleEndRequest && item.status === 'pending'),
+    adminEndRequests.json,
   );
 
   const adminLifecycleRoutes = [

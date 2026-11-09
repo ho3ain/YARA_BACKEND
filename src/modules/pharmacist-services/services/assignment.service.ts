@@ -2,9 +2,16 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Cron } from '@nestjs/schedule';
+import { CRON_SCHEDULES } from '../../../common/scheduler/cron-schedules';
+import {
+  SchedulerFailureReporter,
+  runGuardedCron,
+} from '../../../common/scheduler/scheduler-failure';
+
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
 
@@ -31,6 +38,10 @@ import { ConsultationLifecycleService } from '../../consultation-lifecycle/servi
  */
 @Injectable()
 export class PharmacistAssignmentService {
+  private readonly cronFailures = new SchedulerFailureReporter(
+    new Logger(PharmacistAssignmentService.name),
+  );
+
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly eligibility: PharmacistEligibilityService,
@@ -376,8 +387,14 @@ export class PharmacistAssignmentService {
     });
   }
 
+  @Cron(CRON_SCHEDULES.assignmentRetryQueue)
+  async retryQueueCron(): Promise<number> {
+    return runGuardedCron(this.cronFailures, 'assignment-retry-queue', 0, () =>
+      this.retryQueue(),
+    );
+  }
+
   /** Recovery sweep: a paid case can never be silently lost from the queue. */
-  @Cron(CronExpression.EVERY_MINUTE)
   async retryQueue(): Promise<number> {
     const caseIds = await this.rls.withService('pharmacist-ops', (manager) =>
       manager

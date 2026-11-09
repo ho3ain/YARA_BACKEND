@@ -555,11 +555,15 @@ export const dataSourceOptions: DataSourceOptions = {
       ? 'all'
       : ['error', 'migration', 'schema'],
 
-  // Connection pool defaults. Phase 2 / DBCONN-01.
+  // Connection pool defaults. Phase 2 / DBCONN-01 / BOOT-SCHED-001.
+  // Must stay in sync with TypeOrmModule.forRootAsync in app.module.ts.
   extra: {
     max: Number(process.env.DB_POOL_MAX) || 10,
     idleTimeoutMillis: Number(process.env.DB_POOL_IDLE_MS) || 30000,
-    connectionTimeoutMillis: Number(process.env.DB_POOL_ACQUIRE_MS) || 5000,
+    connectionTimeoutMillis: Number(process.env.DB_POOL_ACQUIRE_MS) || 15000,
+    keepAlive: (process.env.DB_POOL_KEEPALIVE ?? 'true') !== 'false',
+    keepAliveInitialDelayMillis:
+      Number(process.env.DB_POOL_KEEPALIVE_IDLE_MS) || 10000,
     // Statement timeout (ms) — prevents runaway queries.
     statement_timeout: Number(process.env.DB_STATEMENT_TIMEOUT_MS) || 30000,
   },

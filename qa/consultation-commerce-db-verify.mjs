@@ -148,7 +148,7 @@ async function verifyHonest(client, cfg, report) {
   report.eq(
     'DB-001',
     'migrations applied',
-    75,
+    76,
     await count(client, 'SELECT count(*)::int AS value FROM typeorm_migrations'),
   );
   report.eq(
@@ -160,20 +160,20 @@ async function verifyHonest(client, cfg, report) {
   report.eq(
     'DB-003',
     'patient profile count',
-    S.SCENARIOS.length + 1,
+    S.SCENARIOS.length + 2,
     await count(client, `SELECT count(*)::int AS value FROM user_profiles.patients p JOIN auth.users u ON u.user_id=p.user_id WHERE u.email LIKE '%@${S.QA_EMAIL_DOMAIN}' AND u.role='patient'`),
   );
   report.eq(
     'DB-004',
     'pharmacist profile count',
-    1,
-    await count(client, `SELECT count(*)::int AS value FROM user_profiles.pharmacists WHERE user_id=$1::uuid`, [S.PROVIDER_USER.user_id]),
+    S.ALL_USERS.filter((user) => user.role === 'pharmacist').length,
+    await count(client, `SELECT count(*)::int AS value FROM user_profiles.pharmacists`),
   );
   report.eq(
     'DB-005',
     'provider profile count',
-    1,
-    await count(client, `SELECT count(*)::int AS value FROM pharmacist_services.provider_profiles WHERE user_id=$1::uuid`, [S.PROVIDER_USER.user_id]),
+    S.ALL_USERS.filter((user) => user.role === 'pharmacist').length,
+    await count(client, `SELECT count(*)::int AS value FROM pharmacist_services.provider_profiles`),
   );
 
   const permissionRes = await client.query(
@@ -483,7 +483,7 @@ async function verifyHonest(client, cfg, report) {
   report.eq(
     'DB-022',
     'user wallets / free-trial quotas',
-    { wallets: 18, quotas: 18 },
+    { wallets: S.SCENARIOS.length + 1, quotas: S.SCENARIOS.length + 1 },
     {
       wallets: await count(client, `SELECT count(*)::int AS value FROM consultation_commerce.user_wallets`),
       quotas: await count(client, `SELECT count(*)::int AS value FROM consultation_commerce.free_trial_quotas`),
@@ -786,7 +786,7 @@ async function verifyHonest(client, cfg, report) {
     { service: 'consultation-commerce-ops' },
     `SELECT count(*)::int AS value FROM consultation_commerce.user_wallets`,
   );
-  report.eq('RLS-006', 'named commerce ops context sees all wallets', 18, Number(opsWallets));
+  report.eq('RLS-006', 'named commerce ops context sees all wallets', S.SCENARIOS.length + 1, Number(opsWallets));
   const adminLogs = await rlsSelect(
     client,
     {
@@ -832,6 +832,94 @@ async function verifyHonest(client, cfg, report) {
     'write for another user is denied by RLS',
     writeDenied && writeErrorCode === '42501',
     { writeDenied, writeErrorCode },
+  );
+
+  const lifecycleUser = S.QA_LIFECYCLE_USER;
+  report.eq(
+    'DB-047',
+    'consolidated manual-test accounts exist (lifecycle patient, provider2, doctor)',
+    3,
+    await count(client, `SELECT count(*)::int AS value FROM auth.users WHERE email = ANY($1::text[])`, [
+      [lifecycleUser.email, S.PROVIDER2_USER.email, S.DOCTOR_USER.email],
+    ]),
+  );
+  report.eq(
+    'DB-048',
+    'lifecycle account has a zero wallet and two untouched free trials',
+    { wallets: 1, quotas: 1, cash: 0, compensatory: 0, trial: 2 },
+    {
+      wallets: await count(client, `SELECT count(*)::int AS value FROM consultation_commerce.user_wallets WHERE user_id=$1::uuid`, [lifecycleUser.user_id]),
+      quotas: await count(client, `SELECT count(*)::int AS value FROM consultation_commerce.free_trial_quotas WHERE user_id=$1::uuid`, [lifecycleUser.user_id]),
+      cash: Number(await scalar(client, `SELECT cash_minor::int AS value FROM consultation_commerce.user_wallets WHERE user_id=$1::uuid`, [lifecycleUser.user_id])),
+      compensatory: Number(await scalar(client, `SELECT compensatory_minor::int AS value FROM consultation_commerce.user_wallets WHERE user_id=$1::uuid`, [lifecycleUser.user_id])),
+      trial: Number(await scalar(client, `SELECT remaining_count::int AS value FROM consultation_commerce.free_trial_quotas WHERE user_id=$1::uuid`, [lifecycleUser.user_id])),
+    },
+  );
+  const queueCase = await client.query(
+    `SELECT status, topic_id, intent_id, acceptance_due_at, assigned_provider_user_id
+       FROM service_case.service_cases WHERE case_id=$1::uuid`,
+    [S.QA_CASE_IDS.lifecycleQueue],
+  );
+  report.true(
+    'DB-049',
+    'lifecycle queue case is free-form, awaiting assignment and not expired',
+    queueCase.rowCount === 1 &&
+      queueCase.rows[0].status === 'awaiting_assignment' &&
+      queueCase.rows[0].topic_id === null &&
+      queueCase.rows[0].intent_id === null &&
+      queueCase.rows[0].assigned_provider_user_id === null &&
+      new Date(queueCase.rows[0].acceptance_due_at).getTime() > Date.now(),
+    queueCase.rows[0] ?? null,
+  );
+  report.eq(
+    'DB-050',
+    'lifecycle pending order is real, uncharged and await acceptance',
+    { orders: 1, status: 'pending_acceptance', method: 'free_trial', amount: 0 },
+    {
+      orders: await count(client, `SELECT count(*)::int AS value FROM consultation_commerce.consultation_orders WHERE case_id=$1::uuid`, [S.QA_CASE_IDS.lifecycleQueue]),
+      status: await scalar(client, `SELECT status AS value FROM consultation_commerce.consultation_orders WHERE case_id=$1::uuid`, [S.QA_CASE_IDS.lifecycleQueue]),
+      method: await scalar(client, `SELECT method AS value FROM consultation_commerce.consultation_orders WHERE case_id=$1::uuid`, [S.QA_CASE_IDS.lifecycleQueue]),
+      amount: Number(await scalar(client, `SELECT amount_minor::int AS value FROM consultation_commerce.consultation_orders WHERE case_id=$1::uuid`, [S.QA_CASE_IDS.lifecycleQueue])),
+    },
+  );
+  const endCase = await client.query(
+    `SELECT status, assigned_provider_user_id FROM service_case.service_cases WHERE case_id=$1::uuid`,
+    [S.QA_CASE_IDS.lifecycleEndRequest],
+  );
+  report.eq(
+    'DB-051',
+    'lifecycle end-request case and its pending provider end request',
+    { cases: 1, status: 'in_consultation', assigned: S.PROVIDER_USER.user_id, end_requests: 1, end_status: 'pending' },
+    {
+      cases: endCase.rowCount,
+      status: endCase.rows[0]?.status ?? null,
+      assigned: endCase.rows[0]?.assigned_provider_user_id ?? null,
+      end_requests: await count(client, `SELECT count(*)::int AS value FROM consultation_lifecycle.end_requests WHERE case_id=$1::uuid AND status='pending'`, [S.QA_CASE_IDS.lifecycleEndRequest]),
+      end_status: await scalar(client, `SELECT status AS value FROM consultation_lifecycle.end_requests WHERE case_id=$1::uuid AND status='pending'`, [S.QA_CASE_IDS.lifecycleEndRequest]),
+    },
+  );
+  report.eq(
+    'DB-052',
+    'second provider is verified, capable and available all week',
+    { profiles: 1, capabilities: 1, availability_days: 7 },
+    {
+      profiles: await count(client, `SELECT count(*)::int AS value FROM pharmacist_services.provider_profiles WHERE user_id=$1::uuid`, [S.PROVIDER2_USER.user_id]),
+      capabilities: await count(client, `SELECT count(*)::int AS value FROM pharmacist_services.capabilities c JOIN pharmacist_services.provider_profiles p ON p.provider_profile_id=c.provider_profile_id WHERE p.user_id=$1::uuid AND c.active=true`, [S.PROVIDER2_USER.user_id]),
+      availability_days: await count(client, `SELECT count(*)::int AS value FROM pharmacist_services.availability a JOIN pharmacist_services.provider_profiles p ON p.provider_profile_id=a.provider_profile_id WHERE p.user_id=$1::uuid`, [S.PROVIDER2_USER.user_id]),
+    },
+  );
+  report.eq(
+    'DB-053',
+    'lifecycle fixtures fabricate no notification, template, hold, appeal, survey or report',
+    { notices: 0, templates: 0, holds: 0, appeals: 0, surveys: 0, reports: 0 },
+    {
+      notices: await count(client, `SELECT count(*)::int AS value FROM consultation_lifecycle.lifecycle_notices`),
+      templates: await count(client, `SELECT count(*)::int AS value FROM consultation_lifecycle.notification_templates`),
+      holds: await count(client, `SELECT count(*)::int AS value FROM consultation_commerce.wallet_holds WHERE amount_minor > 0`),
+      appeals: await count(client, `SELECT count(*)::int AS value FROM consultation_lifecycle.appeals`),
+      surveys: await count(client, `SELECT count(*)::int AS value FROM consultation_lifecycle.surveys`),
+      reports: await count(client, `SELECT count(*)::int AS value FROM consultation_lifecycle.reports`),
+    },
   );
 
   return report.summary();

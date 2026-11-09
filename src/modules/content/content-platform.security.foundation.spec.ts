@@ -414,7 +414,27 @@ describe('content platform security properties', () => {
   });
 
   it('10. writes are idempotent at the edge and audited inside the service', () => {
-    expect(sourceOf('../../app.module.ts')).toMatch(/path: 'content\/\(\.\*\)', method: RequestMethod\.ALL/);
+    // BOOT-ROUTE-001 (contract-current, STRICTER than the old assertion):
+    // NestJS 11 / path-to-regexp v8 requires the named wildcard `{*path}`.
+    // The old check only looked for the legacy `content/(.*)` route; now every
+    // idempotency-protected prefix must use the new form and NO legacy
+    // wildcard may remain anywhere in the middleware registration.
+    const appModule = sourceOf('../../app.module.ts');
+    expect(appModule).not.toMatch(/path:\s*'[^']*\(\.\*\)'/);
+    for (const prefix of [
+      'content',
+      'prescriptions',
+      'pharmacy',
+      'symptoms',
+      'routines',
+      'notifications',
+      'medication',
+      'measurement',
+    ]) {
+      expect(appModule).toContain(
+        `{ path: '${prefix}/{*path}', method: RequestMethod.ALL }`,
+      );
+    }
     for (const entry of moduleSources().filter((item) => item.path.includes('controllers/'))) {
       // A controller that could reach a repository or the audit log directly is a
       // route that can write without the service that records the write.

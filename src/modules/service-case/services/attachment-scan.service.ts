@@ -1,5 +1,11 @@
-import { ConflictException, Inject, Injectable } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { ConflictException, Inject, Injectable, Logger } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
+import { CRON_SCHEDULES } from '../../../common/scheduler/cron-schedules';
+import {
+  SchedulerFailureReporter,
+  runGuardedCron,
+} from '../../../common/scheduler/scheduler-failure';
+
 import { EntityManager } from 'typeorm';
 
 import { AuditService } from '../../audit/services/audit.service';
@@ -61,6 +67,10 @@ export function assertScanTransition(
  */
 @Injectable()
 export class AttachmentScanService {
+  private readonly cronFailures = new SchedulerFailureReporter(
+    new Logger(AttachmentScanService.name),
+  );
+
   constructor(
     @Inject(MALWARE_SCANNER) private readonly scanner: MalwareScannerAdapter,
     private readonly rls: RlsContextService,
@@ -207,9 +217,11 @@ export class AttachmentScanService {
     }
   }
 
-  @Cron(CronExpression.EVERY_MINUTE)
+  @Cron(CRON_SCHEDULES.attachmentScan)
   async scanPending(): Promise<number> {
-    return this.runPending();
+    return runGuardedCron(this.cronFailures, 'attachment-scan', 0, () =>
+      this.runPending(),
+    );
   }
 
   /** Atomic-claim-like batch; safe to repeat after crash. */

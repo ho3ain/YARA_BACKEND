@@ -229,8 +229,19 @@ export class CaseWorkflowService {
       if (input.to === 'completed') changes.completed_at = now;
       if (input.to === 'answered' || input.to === 'referred')
         changes.resolved_at = now;
+      // BOOT-SWEEP-001/002: SYSTEM_ACTOR is a synthetic principal, NOT an
+      // auth.users row. Writing it into any FK-constrained actor column
+      // produced `service_cases_cancelled_by_fkey` and
+      // `workflow_transitions_actor_user_id_fkey` violations, a 500 from
+      // POST /consultation-lifecycle/admin/sweep and an ERROR-level sweep
+      // failure. A system-driven transition has NO human actor: all nullable
+      // actor columns become NULL, while actor_kind='system' stays the
+      // authoritative attribution. Human/admin/provider transitions keep
+      // their verified actor id unchanged.
+      const isSystemTransition = input.actorKind === 'system';
+      const humanActorId = isSystemTransition ? null : input.actor.user_id;
       if (input.to === 'cancelled') {
-        changes.cancelled_by = input.actor.user_id;
+        changes.cancelled_by = humanActorId;
         changes.cancellation_reason = input.reason ?? null;
       }
 
@@ -257,7 +268,7 @@ export class CaseWorkflowService {
           case_id: input.caseId,
           from_status: current.status,
           to_status: input.to,
-          actor_user_id: input.actor.user_id,
+          actor_user_id: humanActorId,
           actor_kind: input.actorKind,
           reason: input.reason ?? null,
           correlation_id: input.correlationId ?? null,
@@ -268,7 +279,7 @@ export class CaseWorkflowService {
         timeline.create({
           case_id: input.caseId,
           event_type: input.auditEvent ?? rule.auditEvent,
-          actor_user_id: input.actor.user_id,
+          actor_user_id: humanActorId,
           from_status: current.status,
           to_status: input.to,
           metadata: safeMetadata({

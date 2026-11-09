@@ -1,5 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { CRON_SCHEDULES } from '../../../common/scheduler/cron-schedules';
+import {
+  SchedulerFailureReporter,
+  runGuardedCron,
+} from '../../../common/scheduler/scheduler-failure';
+
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import {
@@ -11,6 +17,10 @@ import { ReminderOccurrenceService } from './reminderOccurrence.service';
 
 @Injectable()
 export class RetryStrategyService {
+  private readonly cronFailures = new SchedulerFailureReporter(
+    new Logger(RetryStrategyService.name),
+  );
+
   private readonly logger = new Logger(RetryStrategyService.name);
   private readonly maxRetries = 3;
 
@@ -22,7 +32,16 @@ export class RetryStrategyService {
   ) {}
 
   /** Scheduler owns retry dispatch; this service only controls retry eligibility. */
-  @Cron('0 */5 * * * *')
+  @Cron(CRON_SCHEDULES.reminderRetry)
+  async handleRetriesCron() {
+    return runGuardedCron(
+      this.cronFailures,
+      'reminder-retry',
+      { failed: 0, occurrences: 0 },
+      () => this.handleRetries(),
+    );
+  }
+
   async handleRetries() {
     const rows = await this.executionRepo
       .createQueryBuilder('execution')

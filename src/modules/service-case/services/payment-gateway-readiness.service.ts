@@ -57,6 +57,11 @@ export class PaymentGatewayReadinessService implements OnModuleInit {
       adapter: status.adapter,
       configured: status.configured,
       reason: status.reason,
+      // BOOT-PSP-001: an unconfigured gateway is the CURRENT, INTENTIONAL
+      // fail-closed state (PSP provider + signed callback are open owner
+      // decisions). It is not a startup failure and no payment is simulated.
+      expected_fail_closed: !status.configured,
+      owner_decision_key: status.configured ? null : 'psp_provider',
     });
     if (
       this.config.get<string>('NODE_ENV') === 'production' &&

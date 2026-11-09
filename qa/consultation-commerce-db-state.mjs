@@ -354,8 +354,11 @@ export const QA_CASE_IDS = Object.freeze({
   proCase: '55555555-5555-4555-8555-555555555555',
   duplicateOrder: '66666666-6666-4666-8666-666666666666',
   notFoundListCase: '77777777-7777-4777-8777-777777777777',
+  lifecycleQueue: '88888888-8888-4888-8888-888888888888',
+  lifecycleEndRequest: '99999999-9999-4999-8999-999999999999',
   notFound: '00000000-0000-4000-8000-000000000404',
 });
+
 
 export const CATALOG = Object.freeze({
   domain: 'pharmacist_services',
@@ -740,6 +743,69 @@ export const STRANGER_USER = Object.freeze({
   last_name_fa: 'غیرمالک',
 });
 
+/**
+ * Deterministic accounts for the CONSOLIDATED manual test of the consultation
+ * lifecycle. These are QA identities only: no product/legal/provider value is
+ * implied. The doctor account exists solely to prove the doctor service stays
+ * structure-ready but disabled; it grants no consultation capability.
+ */
+export const QA_LIFECYCLE_USER = Object.freeze({
+  key: 'lifecycle',
+  user_id: uuidFrom('user:lifecycle:manual-qa'),
+  email: `lifecycle@${QA_EMAIL_DOMAIN}`,
+  phone: '+989990399905',
+  role: 'patient',
+  first_name_fa: 'بیمار',
+  last_name_fa: 'چرخهٔ مشاوره',
+});
+
+export const PROVIDER2_USER = Object.freeze({
+  key: 'provider2',
+  user_id: uuidFrom('user:provider2:launch-e2e'),
+  pharmacist_id: uuidFrom('pharmacist:provider2:launch-e2e'),
+  provider_profile_id: uuidFrom('provider-profile:provider2:launch-e2e'),
+  email: `provider2@${QA_EMAIL_DOMAIN}`,
+  phone: '+989990399904',
+  role: 'pharmacist',
+  first_name_fa: 'داروساز',
+  last_name_fa: 'دوم',
+  license_number: 'QA-PHARM-0002',
+});
+
+export const DOCTOR_USER = Object.freeze({
+  key: 'doctor',
+  user_id: uuidFrom('user:doctor:manual-qa'),
+  email: `doctor@${QA_EMAIL_DOMAIN}`,
+  phone: '+989990399906',
+  role: 'doctor',
+  first_name_fa: 'پزشک',
+  last_name_fa: 'QA (غیرفعال)',
+});
+
+/** Deterministic, non-clinical lifecycle fixtures for manual APP testing. */
+export const LIFECYCLE_FIXTURES = Object.freeze({
+  queue_case_number: 'QA-LC-001',
+  end_request_case_number: 'QA-LC-002',
+  queue_case_id: QA_CASE_IDS.lifecycleQueue,
+  end_request_case_id: QA_CASE_IDS.lifecycleEndRequest,
+  patient_user_id: QA_LIFECYCLE_USER.user_id,
+  patient_email: QA_LIFECYCLE_USER.email,
+  provider_user_id: PROVIDER_USER.user_id,
+  provider2_user_id: PROVIDER2_USER.user_id,
+  pending_order_method: 'free_trial',
+  pending_order_service_type_key: 'pharmacist',
+  pending_order_status: 'pending_acceptance',
+  pending_order_idempotency_key: 'qa:lifecycle:queue:order:1',
+  end_request_reason_code: 'ANSWERED',
+  end_request_status: 'pending',
+  qa_only: true,
+  product_approval: false,
+  doctor_enabled: false,
+  no_fabricated_notification: true,
+  no_fabricated_payment: true,
+  no_fabricated_clean_attachment: true,
+});
+
 export function scenarioUser(id) {
   const index = SCENARIO_INDEX[id];
   if (!index) throw new Error(`UNKNOWN_SCENARIO:${id}`);
@@ -758,7 +824,10 @@ export function scenarioUser(id) {
 export const ALL_USERS = Object.freeze([
   ADMIN_USER,
   PROVIDER_USER,
+  PROVIDER2_USER,
+  DOCTOR_USER,
   STRANGER_USER,
+  QA_LIFECYCLE_USER,
   ...SCENARIOS.map((scenario) => scenarioUser(scenario.id)),
 ]);
 

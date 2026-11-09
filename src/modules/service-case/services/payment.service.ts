@@ -4,10 +4,17 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Cron } from '@nestjs/schedule';
+import { CRON_SCHEDULES } from '../../../common/scheduler/cron-schedules';
+import {
+  SchedulerFailureReporter,
+  runGuardedCron,
+} from '../../../common/scheduler/scheduler-failure';
+
 import { InjectDataSource } from '@nestjs/typeorm';
 import { createHash } from 'crypto';
 import { DataSource, EntityManager } from 'typeorm';
@@ -69,6 +76,10 @@ interface VerifyOptions {
  */
 @Injectable()
 export class CasePaymentService {
+  private readonly cronFailures = new SchedulerFailureReporter(
+    new Logger(CasePaymentService.name),
+  );
+
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     @Inject(PAYMENT_GATEWAY) private readonly gateway: PaymentGatewayAdapter,
@@ -912,8 +923,16 @@ export class CasePaymentService {
     });
   }
 
+  /** BOOT-SCHED-001/002: guarded cron entry point. The worker below keeps its
+   * throwing contract for admin/test callers. */
+  @Cron(CRON_SCHEDULES.paymentExpiry)
+  async expirePaymentsCron(): Promise<number> {
+    return runGuardedCron(this.cronFailures, 'payment-expiry', 0, () =>
+      this.expirePayments(new Date()),
+    );
+  }
+
   /** Worker: stale initiated/pending payments expire; never guessed as paid. */
-  @Cron(CronExpression.EVERY_5_MINUTES)
   async expirePayments(now = new Date()): Promise<number> {
     return this.rls.withService('pharmacist-ops', async (manager) => {
       const policy = await this.policies.active(

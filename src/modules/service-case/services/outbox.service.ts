@@ -1,5 +1,11 @@
-import { Injectable } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Injectable, Logger } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
+import { CRON_SCHEDULES } from '../../../common/scheduler/cron-schedules';
+import {
+  SchedulerFailureReporter,
+  runGuardedCron,
+} from '../../../common/scheduler/scheduler-failure';
+
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
 
@@ -55,6 +61,10 @@ const SYSTEM_ACTOR = {
 
 @Injectable()
 export class CaseOutboxService {
+  private readonly cronFailures = new SchedulerFailureReporter(
+    new Logger(CaseOutboxService.name),
+  );
+
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly rls: RlsContextService,
@@ -64,6 +74,8 @@ export class CaseOutboxService {
     private readonly templates: NotificationTemplateResolverService,
     private readonly logs: StructuredLogService,
   ) {}
+
+  private lastTemplateMissingWarnAt = 0;
 
   /** Called INSIDE the mutating transaction. Duplicate keys are safe replays. */
   async enqueue(
@@ -118,9 +130,11 @@ export class CaseOutboxService {
     }
   }
 
-  @Cron(CronExpression.EVERY_MINUTE)
+  @Cron(CRON_SCHEDULES.outboxDelivery)
   async deliverPending(): Promise<number> {
-    return this.drain();
+    return runGuardedCron(this.cronFailures, 'outbox-delivery', 0, () =>
+      this.drain(),
+    );
   }
 
   /** One atomic-claim batch; safe to call repeatedly (crash recovery). */
@@ -225,13 +239,23 @@ export class CaseOutboxService {
       config,
     );
     if (!resolution.configured) {
-      this.logs.warn({
-        event: 'outbox.template_missing',
-        caseId: event.case_id,
-        correlationId: event.correlation_id,
-        worker: 'outbox-worker',
-        reason_code: resolution.reason,
-      });
+      // BOOT-LOG-001: notification templates/locale are still an OPEN owner
+      // decision. The event stays failed/retryable (fail closed, no delivery),
+      // but the WARN is throttled to once per 5 minutes instead of twice per
+      // minute for every pending outbox row.
+      const now = Date.now();
+      if (now - this.lastTemplateMissingWarnAt >= 5 * 60_000) {
+        this.lastTemplateMissingWarnAt = now;
+        this.logs.warn({
+          event: 'outbox.template_missing',
+          caseId: event.case_id,
+          correlationId: event.correlation_id,
+          worker: 'outbox-worker',
+          reason_code: resolution.reason,
+          expected_fail_closed: true,
+          owner_decision_key: 'notification_templates_locale',
+        });
+      }
       return retry(resolution.reason);
     }
     let templates: Record<string, unknown>;

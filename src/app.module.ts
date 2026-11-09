@@ -158,13 +158,22 @@ import { LoggingModule } from './utils/logging.module';
           nodeEnv: config.get<string>('NODE_ENV'),
           dbSynchronize: config.get<string>('DB_SYNCHRONIZE'),
         }),
-        // DBCONN-01: Connection pool + timeouts.
+        // DBCONN-01 / BOOT-SCHED-001: Connection pool + timeouts.
+        // A 5s acquire timeout was too tight when several schedulers started
+        // on the same second; combined with the staggered cron schedules this
+        // removes the `Connection terminated due to connection timeout` burst.
+        // keepAlive prevents an idle pooled socket being dropped by a NAT /
+        // laptop sleep and then surfacing as a mid-transaction error.
         extra: {
           max: Number(config.get<string>('DB_POOL_MAX')) || 10,
           idleTimeoutMillis:
             Number(config.get<string>('DB_POOL_IDLE_MS')) || 30000,
           connectionTimeoutMillis:
-            Number(config.get<string>('DB_POOL_ACQUIRE_MS')) || 5000,
+            Number(config.get<string>('DB_POOL_ACQUIRE_MS')) || 15000,
+          keepAlive:
+            (config.get<string>('DB_POOL_KEEPALIVE') ?? 'true') !== 'false',
+          keepAliveInitialDelayMillis:
+            Number(config.get<string>('DB_POOL_KEEPALIVE_IDLE_MS')) || 10000,
           // Statement timeout (ms) — prevents runaway queries.
           statement_timeout:
             Number(config.get<string>('DB_STATEMENT_TIMEOUT_MS')) || 30000,
@@ -235,16 +244,18 @@ export class AppModule implements NestModule {
         { path: 'support/tickets/{*path}', method: RequestMethod.POST },
       )
       .forRoutes(
-        // Replace legacy string wildcards with explicit controller boundaries
-        // to avoid `path-to-regexp` v8 deprecation warnings.
-        { path: 'prescriptions/(.*)', method: RequestMethod.ALL },
-        { path: 'pharmacy/(.*)', method: RequestMethod.ALL },
-        { path: 'symptoms/(.*)', method: RequestMethod.ALL },
-        { path: 'routines/(.*)', method: RequestMethod.ALL },
-        { path: 'notifications/(.*)', method: RequestMethod.ALL },
-        { path: 'medication/(.*)', method: RequestMethod.ALL },
-        { path: 'measurement/(.*)', method: RequestMethod.ALL },
-        { path: 'content/(.*)', method: RequestMethod.ALL },
+        // BOOT-ROUTE-001: NestJS 11 / path-to-regexp v8 no longer accepts the
+        // legacy `(.*)` wildcard. It emitted eight LegacyRouteConverter WARNs
+        // and auto-converted them at boot. Use the named-wildcard form instead;
+        // the matched controller boundaries are unchanged.
+        { path: 'prescriptions/{*path}', method: RequestMethod.ALL },
+        { path: 'pharmacy/{*path}', method: RequestMethod.ALL },
+        { path: 'symptoms/{*path}', method: RequestMethod.ALL },
+        { path: 'routines/{*path}', method: RequestMethod.ALL },
+        { path: 'notifications/{*path}', method: RequestMethod.ALL },
+        { path: 'medication/{*path}', method: RequestMethod.ALL },
+        { path: 'measurement/{*path}', method: RequestMethod.ALL },
+        { path: 'content/{*path}', method: RequestMethod.ALL },
         // Support's strict mutations have their own service-level contract.
         { path: 'support/{*path}', method: RequestMethod.ALL },
       );

@@ -192,10 +192,10 @@ test('out-of-scope capabilities remain closed', () => {
 });
 
 test('QA identities are deterministic, unique and phone numbers fit varchar(20)', () => {
-  assert.equal(S.ALL_USERS.length, 21);
-  assert.equal(new Set(S.ALL_USERS.map((user) => user.user_id)).size, 21);
-  assert.equal(new Set(S.ALL_USERS.map((user) => user.email)).size, 21);
-  assert.equal(new Set(S.ALL_USERS.map((user) => user.phone)).size, 21);
+  assert.equal(S.ALL_USERS.length, 24);
+  assert.equal(new Set(S.ALL_USERS.map((user) => user.user_id)).size, 24);
+  assert.equal(new Set(S.ALL_USERS.map((user) => user.email)).size, 24);
+  assert.equal(new Set(S.ALL_USERS.map((user) => user.phone)).size, 24);
   for (const user of S.ALL_USERS) {
     assert.match(user.user_id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     assert.ok(user.phone.length <= 20);
@@ -212,6 +212,25 @@ test('hashConfig is order-independent and matches the backend stable-stringify i
   assert.equal(S.stableStringify(a), S.stableStringify(b));
   assert.equal(S.hashConfig(a), S.hashConfig(b));
   assert.equal(S.hashConfig(S.FROZEN_DEFAULTS.pricing).length, 64);
+});
+
+test('consolidated manual-test lifecycle fixtures are deterministic and fail-closed', () => {
+  assert.equal(S.QA_LIFECYCLE_USER.role, 'patient');
+  assert.equal(S.PROVIDER2_USER.role, 'pharmacist');
+  assert.equal(S.DOCTOR_USER.role, 'doctor');
+  assert.equal(S.QA_CASE_IDS.lifecycleQueue, '88888888-8888-4888-8888-888888888888');
+  assert.equal(S.QA_CASE_IDS.lifecycleEndRequest, '99999999-9999-4999-8999-999999999999');
+  assert.equal(S.LIFECYCLE_FIXTURES.pending_order_status, 'pending_acceptance');
+  assert.equal(S.LIFECYCLE_FIXTURES.pending_order_method, 'free_trial');
+  assert.equal(S.LIFECYCLE_FIXTURES.pending_order_service_type_key, 'pharmacist');
+  assert.equal(S.LIFECYCLE_FIXTURES.end_request_reason_code, 'ANSWERED');
+  assert.equal(S.LIFECYCLE_FIXTURES.end_request_status, 'pending');
+  assert.equal(S.LIFECYCLE_FIXTURES.qa_only, true);
+  assert.equal(S.LIFECYCLE_FIXTURES.product_approval, false);
+  assert.equal(S.LIFECYCLE_FIXTURES.doctor_enabled, false);
+  assert.equal(S.LIFECYCLE_FIXTURES.no_fabricated_notification, true);
+  assert.equal(S.LIFECYCLE_FIXTURES.no_fabricated_payment, true);
+  assert.equal(S.LIFECYCLE_FIXTURES.no_fabricated_clean_attachment, true);
 });
 
 test('QA text and snapshots contain no PHI, token, secret or plaintext credential', () => {

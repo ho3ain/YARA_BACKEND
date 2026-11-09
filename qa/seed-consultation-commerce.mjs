@@ -209,7 +209,7 @@ function runMigrations(cfg) {
     const output = `${result.stdout || ''}${result.stderr || ''}`;
     throw new Error(`migration:run failed (exit ${result.status}): ${output.slice(-4000)}`);
   }
-  console.log('[seed] migrations applied (75 expected)');
+  console.log('[seed] migrations applied (76 expected)');
 }
 
 async function resetBusinessTables(client) {
@@ -251,11 +251,11 @@ async function ensureRlsRole(client) {
   `);
   await client.query(`
     GRANT USAGE ON SCHEMA auth, user_profiles, service_case,
-      pharmacist_services, consultation_commerce, public
+      pharmacist_services, consultation_commerce, consultation_lifecycle, public
       TO "${S.RLS_ROLE}";
     GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA
       auth, user_profiles, service_case, pharmacist_services,
-      consultation_commerce
+      consultation_commerce, consultation_lifecycle
       TO "${S.RLS_ROLE}";
     GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO "${S.RLS_ROLE}";
   `);
@@ -352,50 +352,55 @@ async function ensureUsers(client, cfg, users = S.ALL_USERS) {
     }
   }
 
-  const provider = S.PROVIDER_USER;
-  const pharmacistId = S.uuidFrom(`pharmacist:${provider.user_id}`);
-  const existingPharmacist = await client.query(
-    `SELECT pharmacist_id FROM user_profiles.pharmacists WHERE user_id=$1::uuid`,
-    [provider.user_id],
-  );
-  if (existingPharmacist.rowCount) {
-    await client.query(
-      `UPDATE user_profiles.pharmacists
-          SET first_name=$2, last_name=$3, license_number=$4, updated_at=now()
-        WHERE pharmacist_id=$1::uuid`,
-      [existingPharmacist.rows[0].pharmacist_id, provider.first_name_fa, provider.last_name_fa, provider.license_number],
+  const pharmacistUsers = users.filter((user) => user.role === 'pharmacist');
+  for (const provider of pharmacistUsers) {
+    const pharmacistId =
+      provider.pharmacist_id ?? S.uuidFrom(`pharmacist:${provider.user_id}`);
+    const licenseNumber = provider.license_number ?? null;
+    const existingPharmacist = await client.query(
+      `SELECT pharmacist_id FROM user_profiles.pharmacists WHERE user_id=$1::uuid`,
+      [provider.user_id],
     );
-  } else {
+    if (existingPharmacist.rowCount) {
+      await client.query(
+        `UPDATE user_profiles.pharmacists
+            SET first_name=$2, last_name=$3, license_number=$4, updated_at=now()
+          WHERE pharmacist_id=$1::uuid`,
+        [existingPharmacist.rows[0].pharmacist_id, provider.first_name_fa, provider.last_name_fa, licenseNumber],
+      );
+    } else {
+      await client.query(
+        `INSERT INTO user_profiles.pharmacists
+           (pharmacist_id, user_id, first_name, last_name, license_number)
+         VALUES ($1,$2,$3,$4,$5)`,
+        [pharmacistId, provider.user_id, provider.first_name_fa, provider.last_name_fa, licenseNumber],
+      );
+    }
+    const resolvedPharmacist = await client.query(
+      `SELECT pharmacist_id FROM user_profiles.pharmacists WHERE user_id=$1::uuid`,
+      [provider.user_id],
+    );
+    const providerProfileId =
+      provider.provider_profile_id ?? S.uuidFrom(`provider-profile:${provider.user_id}`);
     await client.query(
-      `INSERT INTO user_profiles.pharmacists
-         (pharmacist_id, user_id, first_name, last_name, license_number)
-       VALUES ($1,$2,$3,$4,$5)`,
-      [pharmacistId, provider.user_id, provider.first_name_fa, provider.last_name_fa, provider.license_number],
+      `INSERT INTO pharmacist_services.provider_profiles
+         (provider_profile_id, user_id, pharmacist_id, verification_status,
+          accepting_cases, free_form_enabled, max_active_cases, specialties,
+          verified_by, verified_at, created_at, updated_at)
+       VALUES ($1,$2,$3,'verified',true,true,10,'{}'::text[],$4,$5,$5,$5)
+       ON CONFLICT (user_id) DO UPDATE SET
+         pharmacist_id=EXCLUDED.pharmacist_id,
+         verification_status='verified',
+         accepting_cases=true,
+         free_form_enabled=true,
+         max_active_cases=10,
+         specialties='{}'::text[],
+         verified_by=EXCLUDED.verified_by,
+         verified_at=EXCLUDED.verified_at,
+         updated_at=EXCLUDED.updated_at`,
+      [providerProfileId, provider.user_id, resolvedPharmacist.rows[0].pharmacist_id, S.ADMIN_USER.user_id, S.QA_NOW],
     );
   }
-  const resolvedPharmacist = await client.query(
-    `SELECT pharmacist_id FROM user_profiles.pharmacists WHERE user_id=$1::uuid`,
-    [provider.user_id],
-  );
-  const providerProfileId = S.uuidFrom(`provider-profile:${provider.user_id}`);
-  await client.query(
-    `INSERT INTO pharmacist_services.provider_profiles
-       (provider_profile_id, user_id, pharmacist_id, verification_status,
-        accepting_cases, free_form_enabled, max_active_cases, specialties,
-        verified_by, verified_at, created_at, updated_at)
-     VALUES ($1,$2,$3,'verified',true,true,10,'{}'::text[],$4,$5,$5,$5)
-     ON CONFLICT (user_id) DO UPDATE SET
-       pharmacist_id=EXCLUDED.pharmacist_id,
-       verification_status='verified',
-       accepting_cases=true,
-       free_form_enabled=true,
-       max_active_cases=10,
-       specialties='{}'::text[],
-       verified_by=EXCLUDED.verified_by,
-       verified_at=EXCLUDED.verified_at,
-       updated_at=EXCLUDED.updated_at`,
-    [providerProfileId, provider.user_id, resolvedPharmacist.rows[0].pharmacist_id, S.ADMIN_USER.user_id, S.QA_NOW],
-  );
 }
 
 async function ensureServiceType(client) {
@@ -546,32 +551,35 @@ async function ensureTechnicalPolicies(client) {
 
 async function ensureProviderAvailability(client) {
   // Launch-readiness: the provider queue filters on LIVE availability and
-  // capability. Seed the deterministic QA provider with an always-open window
-  // and a free-form capability; never invent a product catalogue.
-  const profile = await client.query(
-    `SELECT provider_profile_id FROM pharmacist_services.provider_profiles
-      WHERE user_id=$1::uuid`,
-    [S.PROVIDER_USER.user_id],
-  );
-  if (!profile.rowCount) return;
-  const profileId = profile.rows[0].provider_profile_id;
-  await client.query(
-    `INSERT INTO pharmacist_services.capabilities
-       (capability_id, provider_profile_id, topic_id, intent_id, active)
-     VALUES (gen_random_uuid(), $1, NULL, NULL, true)
-     ON CONFLICT DO NOTHING`,
-    [profileId],
-  );
-  for (let day = 0; day <= 6; day += 1) {
-    await client.query(
-      `INSERT INTO pharmacist_services.availability
-         (availability_id, provider_profile_id, weekday, start_minute, end_minute)
-       SELECT gen_random_uuid(), $1, $2, 0, 1440
-        WHERE NOT EXISTS (
-          SELECT 1 FROM pharmacist_services.availability
-           WHERE provider_profile_id=$1 AND weekday=$2)`,
-      [profileId, day],
+  // capability. Seed EVERY deterministic QA pharmacist with an always-open
+  // window and a free-form capability; never invent a product catalogue.
+  const pharmacists = S.ALL_USERS.filter((user) => user.role === 'pharmacist');
+  for (const pharmacist of pharmacists) {
+    const profile = await client.query(
+      `SELECT provider_profile_id FROM pharmacist_services.provider_profiles
+        WHERE user_id=$1::uuid`,
+      [pharmacist.user_id],
     );
+    if (!profile.rowCount) continue;
+    const profileId = profile.rows[0].provider_profile_id;
+    await client.query(
+      `INSERT INTO pharmacist_services.capabilities
+         (capability_id, provider_profile_id, topic_id, intent_id, active)
+       VALUES (gen_random_uuid(), $1, NULL, NULL, true)
+       ON CONFLICT DO NOTHING`,
+      [profileId],
+    );
+    for (let day = 0; day <= 6; day += 1) {
+      await client.query(
+        `INSERT INTO pharmacist_services.availability
+           (availability_id, provider_profile_id, weekday, start_minute, end_minute)
+         SELECT gen_random_uuid(), $1, $2, 0, 1440
+          WHERE NOT EXISTS (
+            SELECT 1 FROM pharmacist_services.availability
+             WHERE provider_profile_id=$1 AND weekday=$2)`,
+        [profileId, day],
+      );
+    }
   }
 }
 
@@ -1378,6 +1386,128 @@ async function insertGlobalCommerce(client) {
   );
 }
 
+async function ensureLifecycleFixtures(client, cfg, serviceTypeId) {
+  const fixtures = S.LIFECYCLE_FIXTURES;
+  const lifecycleUser = S.QA_LIFECYCLE_USER;
+  const provider = S.PROVIDER_USER;
+
+  // The account must be able to consume ONE free trial on acceptance; no cash
+  // is added, no PSP row and no payment success is fabricated.
+  await upsert(
+    client,
+    'consultation_commerce.user_wallets',
+    ['user_id'],
+    ['wallet_id', 'user_id', 'cash_minor', 'compensatory_minor', 'currency', 'created_at', 'updated_at'],
+    [S.walletIdFor(lifecycleUser.user_id), lifecycleUser.user_id, 0, 0, S.FROZEN.CURRENCY, S.QA_NOW, S.QA_NOW],
+  );
+  await upsert(
+    client,
+    'consultation_commerce.free_trial_quotas',
+    ['user_id'],
+    ['quota_id', 'user_id', 'initial_count', 'remaining_count', 'wiped_by_pro', 'wiped_at', 'created_at'],
+    [S.quotaIdFor(lifecycleUser.user_id), lifecycleUser.user_id, S.FROZEN.INITIAL_TRIALS, S.FROZEN.INITIAL_TRIALS, false, null, S.QA_NOW],
+  );
+
+  const queueRecord = {
+    case_id: fixtures.queue_case_id,
+    case_number: fixtures.queue_case_number,
+    status: 'awaiting_assignment',
+    user_id: lifecycleUser.user_id,
+    status_index: S.FROZEN.CASE_STATUSES.indexOf('awaiting_assignment') + 1,
+  };
+  const endRecord = {
+    case_id: fixtures.end_request_case_id,
+    case_number: fixtures.end_request_case_number,
+    status: 'in_consultation',
+    user_id: lifecycleUser.user_id,
+    status_index: S.FROZEN.CASE_STATUSES.indexOf('in_consultation') + 1,
+  };
+  await insertCase(client, cfg, queueRecord, serviceTypeId);
+  await insertCase(client, cfg, endRecord, serviceTypeId);
+
+  // Free-form cases ONLY: the QA catalog is deliberately NOT product-approved
+  // (K04), so no case may reference an unapproved topic/intent FK. These are
+  // the deterministic cases a human tester uses for queue/accept/lifecycle.
+  await client.query(
+    `UPDATE service_case.service_cases
+        SET topic_id=NULL, intent_id=NULL,
+            acceptance_due_at=now() + ($2::int * interval '1 minute'),
+            assigned_provider_user_id=NULL,
+            response_cycle_started_at=NULL, response_cycle_due_at=NULL,
+            chat_started_at=NULL
+      WHERE case_id=$1::uuid`,
+    [fixtures.queue_case_id, S.LIFECYCLE_DEFAULTS.acceptance_due_minutes],
+  );
+  await client.query(
+    `UPDATE service_case.service_cases
+        SET topic_id=NULL, intent_id=NULL,
+            chat_started_at=now() - interval '1 hour',
+            response_cycle_started_at=now(),
+            response_cycle_due_at=now() + ($2::int * interval '1 minute'),
+            end_requested_at=NULL, end_requested_by=NULL,
+            appeal_deadline_at=now() + (72 * interval '1 hour'),
+            access_expires_at=NULL
+      WHERE case_id=$1::uuid`,
+    [fixtures.end_request_case_id, S.LIFECYCLE_DEFAULTS.response_due_minutes],
+  );
+
+  // A REAL pending order: status pending_acceptance, amount 0, no charge.
+  const pendingPriceSnapshot = {
+    amount_minor: S.FROZEN.SINGLE_PRICE_MINOR,
+    currency: S.FROZEN.CURRENCY,
+    provider_share_minor: null,
+    platform_share_minor: null,
+    share_decision_pending: true,
+    pricing_config_version: 2,
+    captured_at: new Date().toISOString(),
+    qa_seed: true,
+  };
+  await upsert(
+    client,
+    'consultation_commerce.consultation_orders',
+    ['case_id'],
+    ['order_id', 'case_id', 'user_id', 'method', 'service_type_key', 'status',
+      'amount_minor', 'currency', 'policy_snapshot', 'price_snapshot',
+      'idempotency_key', 'gateway_error_code', 'created_at'],
+    [
+      S.uuidFrom('order:lifecycle-queue:1'),
+      fixtures.queue_case_id,
+      lifecycleUser.user_id,
+      fixtures.pending_order_method,
+      fixtures.pending_order_service_type_key,
+      fixtures.pending_order_status,
+      0,
+      S.FROZEN.CURRENCY,
+      { ...S.QA_SEED_MARKER, lifecycle_fixture: 'pending_order', product_approval: false },
+      pendingPriceSnapshot,
+      fixtures.pending_order_idempotency_key,
+      null,
+      new Date().toISOString(),
+    ],
+  );
+
+  // A REAL pending provider end request, so the APP lifecycle panel is
+  // testable without pretending a notification or a completed workflow exists.
+  await upsert(
+    client,
+    'consultation_lifecycle.end_requests',
+    ['end_request_id'],
+    ['end_request_id', 'case_id', 'provider_user_id', 'reason_code', 'note_encrypted',
+      'status', 'patient_response', 'responded_at', 'created_at'],
+    [
+      S.uuidFrom('end-request:lifecycle:1'),
+      fixtures.end_request_case_id,
+      provider.user_id,
+      fixtures.end_request_reason_code,
+      null,
+      fixtures.end_request_status,
+      null,
+      null,
+      new Date().toISOString(),
+    ],
+  );
+}
+
 async function seedBusiness(client, cfg, plan, serviceTypeId) {
   await withBusinessTransaction(client, async () => {
     for (const scenarioPlan of plan.scenarioPlans) {
@@ -1401,6 +1531,7 @@ async function seedBusiness(client, cfg, plan, serviceTypeId) {
       await insertAttachments(client, scenarioPlan, scenarioPlan.mediaCaseId);
     }
     await insertGlobalCommerce(client);
+    await ensureLifecycleFixtures(client, cfg, serviceTypeId);
   });
 }
 
@@ -1452,8 +1583,28 @@ function writeManifest(cfg, plan, verification, invalidDb) {
       pro_case_id: S.QA_CASE_IDS.proCase,
       duplicate_order_case_id: S.QA_CASE_IDS.duplicateOrder,
       not_found_case_id: S.QA_CASE_IDS.notFound,
+      lifecycle_queue_case_id: S.QA_CASE_IDS.lifecycleQueue,
+      lifecycle_end_request_case_id: S.QA_CASE_IDS.lifecycleEndRequest,
       foreign_case_id_for_403: plan?.foreignCaseId ?? S.caseIdFor('S02-full', 'in_consultation'),
     },
+    lifecycle_fixtures: invalidDb ? [] : [
+      {
+        case_id: S.QA_CASE_IDS.lifecycleQueue,
+        case_number: S.LIFECYCLE_FIXTURES.queue_case_number,
+        owner_email: S.QA_LIFECYCLE_USER.email,
+        status: 'awaiting_assignment',
+        pending_order: S.LIFECYCLE_FIXTURES.pending_order_status,
+        purpose_fa: 'صف داروساز / پذیرش / لغو پیش از پذیرش / مصرف اتمیک',
+      },
+      {
+        case_id: S.QA_CASE_IDS.lifecycleEndRequest,
+        case_number: S.LIFECYCLE_FIXTURES.end_request_case_number,
+        owner_email: S.QA_LIFECYCLE_USER.email,
+        status: 'in_consultation',
+        pending_end_request: S.LIFECYCLE_FIXTURES.end_request_status,
+        purpose_fa: 'پنل چرخه / تأیید یا اعتراض / نظرسنجی / گزارش / دسترسی ۷۲ ساعته',
+      },
+    ],
     frozen: {
       currency: S.FROZEN.CURRENCY,
       single_price_minor: S.FROZEN.SINGLE_PRICE_MINOR,
@@ -1471,11 +1622,14 @@ function writeManifest(cfg, plan, verification, invalidDb) {
       'S18 is isolated in yara_consultation_qa_invalid and is a contract violation.',
       'S03 ends_at is a QA sentinel, not an owner-decided Pro duration.',
       'Pro prices and durations remain null; no active honest Pro plan exists.',
-      'PSP, scanner, viewer TTL, legal text, SLA numbers and notifications remain open/fail-closed.',
-      'Public catalog endpoints requiring SLA/safety policies fail closed with SLA_POLICY_NOT_CONFIGURED / SAFETY_POLICY_NOT_CONFIGURED.',
-      'Attachment metadata/signed URL fails closed with FILE_POLICY_NOT_CONFIGURED because scanner/file approvals are open.',
-      'The out-of-scope realtime route currently returns 500 instead of the documented 501 because of a backend AuditService UUID bug; this is a backend limitation, not seed data.',
-      'No audit, workflow, notification, outbox, payment or clean-attachment rows are fabricated.',
+      'Numeric SLA values (30/15/24h/60m/72h/72h) and settlement calendar 14/28 are OWNER-DECIDED and installed as active technical policies.',
+      'Legal/medical text, consent wording, emergency rules, PSP, scanner, viewer TTL, notification templates/locale, monitoring and on-call remain OPEN / fail-closed.',
+      'The QA safety policy uses ADMIN_APPROVAL_REQUIRED placeholders only; it is NOT approved legal or medical wording.',
+      'QA topics/intents are inactive and NOT product-approved (K04); deterministic lifecycle cases are free-form (topic_id/intent_id NULL).',
+      'Public catalog service-info/pricing/sla/policies return 200 from active technical SLA/safety policies; they do NOT contain invented legal text.',
+      'Attachment metadata/signed URL fails closed (ATTACHMENT_NOT_CLEAN / FILE_POLICY_NOT_CONFIGURED); no clean file or viewer grant is fabricated.',
+      'Out-of-scope capabilities return 501 CAPABILITY_OUT_OF_SCOPE; no realtime/voice/video/health-record route is served.',
+      'No audit, workflow, notification, outbox, payment, fabricated lifecycle notice or clean-attachment row is fabricated.',
       'PostgreSQL superusers bypass RLS by design; RLS was verified with a NOBYPASSRLS role.',
       'This seed is NOT production evidence and must not be migrated to Staging/Production.',
     ],
@@ -1533,7 +1687,7 @@ async function seedHonestDatabase(cfg, opts) {
   const verification = opts.verify ? await verifyDatabase(cfg) : null;
   const manifest = writeManifest(cfg, plan, verification, false);
   const envFile = writeEnvFile(cfg);
-  console.log(`[seed] honest DB=${cfg.dbName} scenarios=${plan.scenarioPlans.length} cases=${plan.cases.length}`);
+  console.log(`[seed] honest DB=${cfg.dbName} scenarios=${plan.scenarioPlans.length} cases=${plan.cases.length} lifecycle_fixture_cases=2 users=${S.ALL_USERS.length}`);
   console.log(`[seed] manifest=${path.relative(REPO_ROOT, manifest)}`);
   console.log(`[seed] env=${path.relative(REPO_ROOT, envFile)}`);
   if (verification) {

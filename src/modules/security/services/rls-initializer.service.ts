@@ -47,10 +47,17 @@ export class RlsInitializerService implements OnModuleInit {
 
     if (mode === 'owner') {
       await this.dataSource.query(MEASUREMENT_RLS_V3_SQL);
+      // BOOT-RLS-001: this is a DEPLOYMENT/ENVIRONMENT notice, not a runtime
+      // error. The policies are installed correctly; only the *process* role
+      // bypasses them. We must never claim isolation is proven here, and we
+      // must never disable RLS to silence the message.
       this.logger.warn(
-        'Measurement RLS policies applied by this process. This database role is a table ' +
-          'owner/superuser, which BYPASSES row-level security: treat database isolation as ' +
-          'unproven until the API runs under a non-owner role.',
+        'RLS_ENFORCEMENT_UNPROVEN (environment, not a runtime error): canonical ' +
+          'patient-data policies were applied, but the current database role is a ' +
+          'table owner/superuser and therefore BYPASSES row-level security. Run the ' +
+          'API with a NOSUPERUSER NOBYPASSRLS runtime role that owns no protected ' +
+          'tables (see docs/MASTER_DOCUMENTATION.md §3); the initializer then verifies ' +
+          'the policies and refuses to start if any are missing.',
       );
       return;
     }
