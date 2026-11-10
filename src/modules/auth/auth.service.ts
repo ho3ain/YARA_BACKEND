@@ -251,11 +251,15 @@ export class AuthService {
 
     this.logger.log(
       `OTP generated for ${this.redactPhone(phone)} (delivery=${
-        smsProviderConfigured ? 'PROVIDER' : 'NOT_CONFIGURED'
+        smsProviderConfigured
+          ? 'PROVIDER'
+          : otpConsolePrint
+            ? 'DEV_CONSOLE'
+            : 'NOT_CONFIGURED'
       }, devBypass=${isDevBypass}, consolePrint=${otpConsolePrint})`,
     );
 
-    if (!smsProviderConfigured) {
+    if (!smsProviderConfigured && !otpConsolePrint) {
       // Fail loudly in any environment that expects real delivery, so a
       // misconfigured staging/production deploy is visible instead of
       // silently pretending to send SMS.

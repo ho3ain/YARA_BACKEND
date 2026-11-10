@@ -1,9 +1,9 @@
-import { json } from 'express';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { configureRequestBodyParsers } from './config/request-body.config';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import {
   createCorsOriginCallback,
@@ -15,9 +15,7 @@ async function bootstrap() {
   const logger = new Logger('Bootstrap');
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
-  // Bounded full CVs may exceed Express's 100 KB default (45 nested entries).
-  // Keep the larger budget scoped to owner presentation routes, not the whole API.
-  app.use('/professionals/me', json({ limit: '512kb' }));
+  configureRequestBodyParsers(app);
 
   // PH3-SEC-01: CORS allowlist. NestJS default is `*` which is
   // dangerous for production. We require an explicit env-driven
