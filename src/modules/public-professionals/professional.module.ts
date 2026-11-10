@@ -1,3 +1,6 @@
+import { DirectoryOption } from './directory-option.entity';
+import { DirectoryOptionsController } from './directory-options.controller';
+import { DirectoryOptionsService } from './directory-options.service';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { User } from '../../entities/auth/user.entity';
@@ -17,6 +20,7 @@ import {
     AuthModule,
     AuditModule,
     TypeOrmModule.forFeature([
+      DirectoryOption,
       User,
       Doctor,
       Pharmacist,
@@ -25,7 +29,11 @@ import {
       ProfessionalMedia,
     ]),
   ],
-  controllers: [ProfessionalOwnerController, ProfessionalPublicController],
-  providers: [ProfessionalService],
+  controllers: [
+    DirectoryOptionsController,
+    ProfessionalOwnerController,
+    ProfessionalPublicController,
+  ],
+  providers: [ProfessionalService, DirectoryOptionsService],
 })
 export class ProfessionalModule {}

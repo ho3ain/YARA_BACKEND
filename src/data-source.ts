@@ -287,7 +287,10 @@ import { MedicationIndication } from './entities/medication/medication-indicatio
 
 import { PublicProfessional, ProfessionalMedia } from './modules/public-professionals/professional.entity';
 
+import { DirectoryOption } from './modules/public-professionals/directory-option.entity';
+
 export const ENTITIES = [
+  DirectoryOption,
   PublicProfessional,
   ProfessionalMedia,
   // Personalised content platform (schema `content`): editorial surface, audience
