@@ -39,7 +39,7 @@ except ImportError:
 
 
 CONTROLLER_RE = re.compile(r"@Controller\(['\"]([^'\"]+)['\"]\)")
-ROUTE_RE = re.compile(r"@(Get|Post|Put|Patch|Delete|Options|Head(?!ers))(?:\(['\"]([^'\"]*)['\"]\))?")  # Head(?!ers): @Headers is a param decorator, not a route
+ROUTE_RE = re.compile(r"@(Get|Post|Put|Patch|Delete|Options|Head)\(\s*(?:['\"]([^'\"]*)['\"])?\s*\)")  # Exact decorator calls: neither @Header nor @Headers is HEAD.
 HTTP_METHODS = {"get", "post", "put", "patch", "delete", "options", "head"}
 
 
@@ -60,10 +60,14 @@ def scan_controllers(src_dir: str) -> Dict[str, Set[str]]:
             full = os.path.join(root, f)
             with open(full, "r", encoding="utf-8") as fp:
                 content = fp.read()
-            controller_paths = CONTROLLER_RE.findall(content)
-            for base in controller_paths:
+            controllers = list(CONTROLLER_RE.finditer(content))
+            for index, controller in enumerate(controllers):
+                base = controller.group(1)
                 base = base if base.startswith("/") else "/" + base
-                for match in ROUTE_RE.finditer(content):
+                # Associate routes with their own controller, not every class in the file.
+                end = controllers[index + 1].start() if index + 1 < len(controllers) else len(content)
+                body = content[controller.end():end]
+                for match in ROUTE_RE.finditer(body):
                     method = match.group(1)
                     route = match.group(2) or ""  # empty string if no arg
                     if route.startswith("/"):

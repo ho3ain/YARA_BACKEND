@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
@@ -30,7 +34,9 @@ export class DoctorProfileService {
   ) {}
 
   async getDoctorMe(userId: string): Promise<Doctor> {
-    const doctor = await this.doctorRepo.findOne({ where: { user_id: userId } });
+    const doctor = await this.doctorRepo.findOne({
+      where: { user_id: userId },
+    });
     if (!doctor) throw new NotFoundException('Doctor profile not found');
     return doctor;
   }
@@ -106,6 +112,17 @@ export class DoctorProfileService {
     existing: Doctor,
     dto: UpdateDoctorProfileDto,
   ): Promise<Doctor> {
+    for (const field of [
+      'first_name',
+      'last_name',
+      'license_number',
+    ] as const) {
+      if (
+        dto[field] !== undefined &&
+        (typeof dto[field] !== 'string' || !dto[field]!.trim())
+      )
+        throw new BadRequestException(`${field} cannot be empty`);
+    }
     const changes: Record<string, unknown> = {};
     if (dto.first_name !== undefined) changes.first_name = dto.first_name;
     if (dto.last_name !== undefined) changes.last_name = dto.last_name;

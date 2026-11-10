@@ -75,17 +75,16 @@ function buildService(
   } as unknown as Repository<Pharmacist>;
 
   const usersRepo = {
-    findOne: jest.fn(
-      ({ where }: { where: { user_id: string } }) =>
-        Promise.resolve(
-          opts.users?.[where.user_id]
-            ? {
-                user_id: where.user_id,
-                email: opts.users[where.user_id].email,
-                phone_number: opts.users[where.user_id].phone_number,
-              }
-            : null,
-        ),
+    findOne: jest.fn(({ where }: { where: { user_id: string } }) =>
+      Promise.resolve(
+        opts.users?.[where.user_id]
+          ? {
+              user_id: where.user_id,
+              email: opts.users[where.user_id].email,
+              phone_number: opts.users[where.user_id].phone_number,
+            }
+          : null,
+      ),
     ),
   } as unknown as Repository<User>;
 
@@ -115,6 +114,23 @@ describe('PharmacistProfileService — OPS-072 create-if-absent lifecycle', () =
     const { service } = buildService();
     await expect(
       service.updatePharmacistMe('u-1', { license_number: 'PH-12345' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('requires a non-empty license at first save instead of allowing a database 500', async () => {
+    const { service } = buildService();
+    await expect(
+      service.updatePharmacistMe('u-1', {
+        first_name: 'نام',
+        last_name: 'آزمایشی',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.updatePharmacistMe('u-1', {
+        first_name: 'نام',
+        last_name: 'آزمایشی',
+        license_number: ' ',
+      }),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
@@ -182,7 +198,7 @@ describe('PharmacistProfileService — OPS-072 create-if-absent lifecycle', () =
     );
   });
 
-  it('7. PHR: GET projects the OWN contact identity (email + phone_number) read-only — never another user\'s', async () => {
+  it("7. PHR: GET projects the OWN contact identity (email + phone_number) read-only — never another user's", async () => {
     const { service } = buildService(
       {
         p1: {

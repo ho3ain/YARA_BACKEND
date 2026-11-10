@@ -56,6 +56,12 @@ const PUBLIC_ROUTE_ALLOWLIST: Array<{
   reason: string;
 }> = [
   {
+    method: 'GET',
+    pathPrefix: '/professionals',
+    reason:
+      'Explicitly opted-in, currently verified/active public presentations and sanitized images only; drafts/owner edits remain JWT + role + live permission gated, and global throttling applies',
+  },
+  {
     method: 'POST',
     pathPrefix: '/auth/login',
     reason:

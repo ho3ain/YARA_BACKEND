@@ -67,12 +67,27 @@ export class PharmacistProfileService {
       where: { user_id },
     });
 
+    for (const field of [
+      'first_name',
+      'last_name',
+      'license_number',
+    ] as const) {
+      if (
+        dto[field] !== undefined &&
+        (typeof dto[field] !== 'string' || !dto[field]!.trim())
+      )
+        throw new BadRequestException(`${field} cannot be empty`);
+    }
     if (!existing) {
       // First save == profile creation. The NOT NULL identity columns must be
       // provided by the caller; the server never fabricates placeholder names.
-      if (!dto.first_name?.trim() || !dto.last_name?.trim()) {
+      if (
+        !dto.first_name?.trim() ||
+        !dto.last_name?.trim() ||
+        !dto.license_number?.trim()
+      ) {
         throw new BadRequestException(
-          'first_name and last_name are required to create the pharmacist profile',
+          'first_name, last_name and license_number are required to create the pharmacist profile',
         );
       }
       await this.assertLicenseAvailable(dto.license_number);

@@ -22,6 +22,7 @@ import { ProgressModule } from './modules/progress/progress.module';
 import { ConnectionModule } from './modules/connection/connection.module';
 import { MedicationModule } from './modules/medication/medication.module';
 import { NotificationModule } from './modules/notification/notification.module';
+import { ProfessionalModule } from './modules/public-professionals/professional.module';
 import { UserProfileModule } from './modules/userProfile/userProfile.module';
 import { PharmacyModule } from './modules/pharmacy/pharmacy.module';
 import { DoctorModule } from './modules/doctor/doctor.module';
@@ -189,6 +190,7 @@ import { LoggingModule } from './utils/logging.module';
     MedicationModule,
     NotificationModule,
     UserProfileModule,
+    ProfessionalModule,
     PharmacyModule,
     DoctorModule,
     PrescriptionModule,

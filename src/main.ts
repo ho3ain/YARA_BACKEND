@@ -1,3 +1,4 @@
+import { json } from 'express';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
@@ -14,6 +15,9 @@ async function bootstrap() {
   const logger = new Logger('Bootstrap');
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // Bounded full CVs may exceed Express's 100 KB default (45 nested entries).
+  // Keep the larger budget scoped to owner presentation routes, not the whole API.
+  app.use('/professionals/me', json({ limit: '512kb' }));
 
   // PH3-SEC-01: CORS allowlist. NestJS default is `*` which is
   // dangerous for production. We require an explicit env-driven
@@ -55,6 +59,7 @@ async function bootstrap() {
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: [
       'Content-Type',
+      'If-Match',
       'Authorization',
       'Idempotency-Key',
       'X-Requested-With',
@@ -111,7 +116,10 @@ async function bootstrap() {
     )
     .addTag('auth', 'Authentication & user session')
     .addTag('userProfile', 'Patient, caregiver, pharmacist profile management')
-    .addTag('medication', 'Medication catalog, plans, intake, inventory, refills')
+    .addTag(
+      'medication',
+      'Medication catalog, plans, intake, inventory, refills',
+    )
     .addTag('measurement', 'Measurements: catalog, plans, records')
     .addTag('activity', 'Activity plans and logs')
     .addTag('symptom', 'Symptom plans and logs')

@@ -169,7 +169,12 @@ async function main() {
         ? (op.parameters as Array<Record<string, unknown>>)
         : [];
       op.parameters = params;
-      if (mutating.has(method)) {
+      // Public presentations use revision/If-Match concurrency, not an idempotency store.
+      // Do not advertise safe-retry semantics this domain does not implement.
+      const revisionBasedPresentation =
+        path === '/professionals/me' ||
+        path.startsWith('/professionals/me/media/');
+      if (mutating.has(method) && !revisionBasedPresentation) {
         const hasIdempotency = params.some(
           (param) =>
             param?.name === 'Idempotency-Key' && param?.in === 'header',

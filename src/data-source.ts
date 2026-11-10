@@ -285,7 +285,11 @@ dotenv.config();
 import { MedicalCondition } from './entities/medication/medical-condition.entity';
 import { MedicationIndication } from './entities/medication/medication-indication.entity';
 
+import { PublicProfessional, ProfessionalMedia } from './modules/public-professionals/professional.entity';
+
 export const ENTITIES = [
+  PublicProfessional,
+  ProfessionalMedia,
   // Personalised content platform (schema `content`): editorial surface, audience
   // rules, segments, campaigns, slots, products, journeys and reader signals.
   // Listed explicitly so `migration:generate` produces the content schema for

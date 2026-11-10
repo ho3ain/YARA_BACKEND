@@ -58,3 +58,7 @@ dump.rdb
 
 # RELEASE-VERIFICATION QA harness output: contains generated credentials
 qa/out/
+
+# Local generated QA artifacts and Python bytecode
+.arena/
+__pycache__/

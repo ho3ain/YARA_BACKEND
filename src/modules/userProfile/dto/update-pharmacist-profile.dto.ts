@@ -38,11 +38,11 @@ export class UpdatePharmacistProfileDto {
   @ApiProperty({
     description: 'Profile picture URL',
     required: false,
-    maxLength: 500,
+    maxLength: 255,
   })
   @IsOptional()
   @IsString()
-  @MaxLength(500)
+  @MaxLength(255)
   profile_picture_url?: string;
 
   // SECURITY (PHR Phase-3): `pharmacy_id` was REMOVED from this DTO.
