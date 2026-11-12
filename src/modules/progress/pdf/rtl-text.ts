@@ -90,7 +90,8 @@ const RIGHT_JOINING = new Set([
 const NON_JOINING = new Set([0x0621, 0x200c]);
 const JOIN_CAUSING = new Set([0x0640, 0x200d]);
 
-type JoiningType = 'dual' | 'right' | 'non' | 'causing' | 'transparent' | 'other';
+type JoiningType =
+  'dual' | 'right' | 'non' | 'causing' | 'transparent' | 'other';
 
 function isTransparent(code: number): boolean {
   return (
@@ -184,7 +185,9 @@ export function shapeArabicRun(run: string): string {
       const ligature = LAM_ALEF[chars[index + 1].codePointAt(0) as number];
       if (ligature) {
         out.push(
-          String.fromCodePoint(ligature[joinsFromPrevious(index, chars) ? 1 : 0]),
+          String.fromCodePoint(
+            ligature[joinsFromPrevious(index, chars) ? 1 : 0],
+          ),
         );
         index += 1;
         continue;
@@ -279,14 +282,21 @@ function reverseShapedRun(shaped: string): string {
  * Full pipeline for one logical-order string → the sequence to draw.
  * RTL runs are shaped and reversed; LTR runs pass through untouched.
  */
-export function prepareForPdf(input: string, options: { latinizeDigits?: boolean } = {}): VisualRun[] {
-  const source = options.latinizeDigits === false ? input : toLatinDigits(input);
+export function prepareForPdf(
+  input: string,
+  options: { latinizeDigits?: boolean } = {},
+): VisualRun[] {
+  const source =
+    options.latinizeDigits === false ? input : toLatinDigits(input);
   const runs = splitRuns(source);
   const visual: VisualRun[] = [];
 
   for (const run of runs) {
     if (run.direction === 'rtl') {
-      visual.push({ direction: 'rtl', text: reverseShapedRun(shapeArabicRun(run.text)) });
+      visual.push({
+        direction: 'rtl',
+        text: reverseShapedRun(shapeArabicRun(run.text)),
+      });
     } else {
       visual.push({ direction: 'ltr', text: run.text });
     }

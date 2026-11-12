@@ -54,7 +54,8 @@ describe('jalali ⇄ gregorian conversion', () => {
       expect(jalaliToDayKey(jalali)).toBe(dayKey);
 
       const parts = formatter.formatToParts(date);
-      const num = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+      const num = (type: string) =>
+        Number(parts.find((p) => p.type === type)?.value);
       expect([jalali.jy, jalali.jm, jalali.jd]).toEqual([
         num('year'),
         num('month'),
@@ -70,16 +71,26 @@ describe('jalali ⇄ gregorian conversion', () => {
     expect(jalaliToGregorian(1405, 1, 1)).toEqual({ gy: 2026, gm: 3, gd: 21 });
     // 1404 is a plain year: Esfand ends on the 29th, the day before Nowruz.
     expect(jalaliMonthLength(1404, 12)).toBe(29);
-    expect(jalaliToGregorian(1404, 12, 29)).toEqual({ gy: 2026, gm: 3, gd: 20 });
+    expect(jalaliToGregorian(1404, 12, 29)).toEqual({
+      gy: 2026,
+      gm: 3,
+      gd: 20,
+    });
     // 1403 was a leap year, so its Esfand did have a 30th day.
-    expect(jalaliToGregorian(1403, 12, 30)).toEqual({ gy: 2025, gm: 3, gd: 20 });
+    expect(jalaliToGregorian(1403, 12, 30)).toEqual({
+      gy: 2025,
+      gm: 3,
+      gd: 20,
+    });
     expect(jalaliToDayKey({ jy: 1403, jm: 1, jd: 1 })).toBe('2024-03-20');
     expect(() => jalaliToGregorian(1404, 12, 30)).not.toThrow();
   });
 
   it('keeps month lengths and puts the leap day in Esfand only', () => {
-    for (let jm = 1; jm <= 6; jm += 1) expect(jalaliMonthLength(1405, jm)).toBe(31);
-    for (let jm = 7; jm <= 11; jm += 1) expect(jalaliMonthLength(1405, jm)).toBe(30);
+    for (let jm = 1; jm <= 6; jm += 1)
+      expect(jalaliMonthLength(1405, jm)).toBe(31);
+    for (let jm = 7; jm <= 11; jm += 1)
+      expect(jalaliMonthLength(1405, jm)).toBe(30);
     expect(jalaliMonthLength(1403, 12)).toBe(30);
     expect(jalaliMonthLength(1404, 12)).toBe(29);
     expect(isJalaliLeapYear(1403)).toBe(true);
@@ -87,10 +98,9 @@ describe('jalali ⇄ gregorian conversion', () => {
 
     // A year must contain exactly as many days as its month lengths sum to.
     for (const jy of [1400, 1403, 1404, 1405]) {
-      const total = Array.from({ length: 12 }, (_, i) => jalaliMonthLength(jy, i + 1)).reduce(
-        (sum, length) => sum + length,
-        0,
-      );
+      const total = Array.from({ length: 12 }, (_, i) =>
+        jalaliMonthLength(jy, i + 1),
+      ).reduce((sum, length) => sum + length, 0);
       const expected =
         jalaliToDayNumber(jy + 1, 1, 1) - jalaliToDayNumber(jy, 1, 1);
       expect(total).toBe(expected);
@@ -146,7 +156,9 @@ describe('jalali ⇄ gregorian conversion', () => {
   });
 
   it('enumerating a capped range protects payload size', () => {
-    expect(dayKeysBetween('2000-01-01', '2030-01-01')).toHaveLength(MAX_RANGE_DAYS);
+    expect(dayKeysBetween('2000-01-01', '2030-01-01')).toHaveLength(
+      MAX_RANGE_DAYS,
+    );
     expect(dayKeysBetween('2026-08-05', '2026-08-01')).toEqual([]);
     expect(dayKeysBetween('junk', '2026-08-01')).toEqual([]);
   });

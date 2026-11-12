@@ -76,7 +76,13 @@ export class ContentJourneyStep {
   title: string;
 
   @Column({ type: 'varchar', length: 24 })
-  kind: 'ARTICLE' | 'ACTION' | 'PRODUCT' | 'TREATMENT' | 'REMINDER' | 'HEALTH_RECORD';
+  kind:
+    | 'ARTICLE'
+    | 'ACTION'
+    | 'PRODUCT'
+    | 'TREATMENT'
+    | 'REMINDER'
+    | 'HEALTH_RECORD';
 
   @Column({ type: 'uuid', nullable: true })
   article_id: string | null;

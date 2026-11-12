@@ -61,7 +61,12 @@ function buildService(opts: BuildOpts = {}) {
       queryLog.push({ kind: 'raw', sql, params });
       if (/pharmacy\.pharmacies/.test(sql)) {
         return Promise.resolve([
-          { name: opts.pharmacyName === undefined ? 'داروخانه آ' : opts.pharmacyName },
+          {
+            name:
+              opts.pharmacyName === undefined
+                ? 'داروخانه آ'
+                : opts.pharmacyName,
+          },
         ]);
       }
       if (/prescription_items/.test(sql)) {
@@ -229,11 +234,15 @@ describe('PharmacyDashboardService (OPS-070 v2 — Pharmacy Phase-1)', () => {
 
     // the SQL only ever selects the two actionable statuses, scoped + bounded
     const sql = String(
-      rawQuery.mock.calls.find((c) => /refill_requests/.test(String(c[0])))?.[0],
+      rawQuery.mock.calls.find((c) =>
+        /refill_requests/.test(String(c[0])),
+      )?.[0],
     );
     expect(sql).toContain(`rr.status IN ('PENDING', 'APPROVED')`);
     expect(sql).toContain('LIMIT 5');
-    expect(sql).not.toMatch(/p(atient)?\.(first_name|last_name|phone|email|national)/i);
+    expect(sql).not.toMatch(
+      /p(atient)?\.(first_name|last_name|phone|email|national)/i,
+    );
   });
 
   it('7. refill_center with no actionable rows is a query-derived EMPTY state (never a fake row)', async () => {
@@ -256,7 +265,9 @@ describe('PharmacyDashboardService (OPS-070 v2 — Pharmacy Phase-1)', () => {
       { name: 'Medication B', prescriptions_count: 31 },
     ]);
     const sql = String(
-      rawQuery.mock.calls.find((c) => /prescription_items/.test(String(c[0])))?.[0],
+      rawQuery.mock.calls.find((c) =>
+        /prescription_items/.test(String(c[0])),
+      )?.[0],
     );
     expect(sql).toContain('COUNT(DISTINCT pi.prescription_id)');
     expect(sql).toContain('LIMIT 5');

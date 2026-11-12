@@ -61,6 +61,7 @@ export const CONSENT_POLICY: readonly ConsentPolicyEntry[] = [
   },
 ];
 
-export const POLICY_BY_PURPOSE: ReadonlyMap<ConsentPurpose, ConsentPolicyEntry> = new Map(
-  CONSENT_POLICY.map((entry) => [entry.purpose, entry]),
-);
+export const POLICY_BY_PURPOSE: ReadonlyMap<
+  ConsentPurpose,
+  ConsentPolicyEntry
+> = new Map(CONSENT_POLICY.map((entry) => [entry.purpose, entry]));

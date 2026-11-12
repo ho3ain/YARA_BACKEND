@@ -30,13 +30,19 @@ export class OrganizationContextService {
   }
 
   /** Active memberships in organizations of the given kind. */
-  async getActiveOrganizationsByKind(userId: string, kind: string): Promise<OrganizationMember[]> {
+  async getActiveOrganizationsByKind(
+    userId: string,
+    kind: string,
+  ): Promise<OrganizationMember[]> {
     const memberships = await this.getActiveOrganizations(userId);
     return memberships.filter((m) => m.organization?.kind === kind);
   }
 
   /** Organization rows of a kind the user is an active member of. */
-  async getActiveOrganizationsOfKind(userId: string, kind: string): Promise<Organization[]> {
+  async getActiveOrganizationsOfKind(
+    userId: string,
+    kind: string,
+  ): Promise<Organization[]> {
     const memberships = await this.getActiveOrganizationsByKind(userId, kind);
     const orgIds = memberships.map((m) => m.organization_id);
     if (!orgIds.length) return [];

@@ -177,7 +177,7 @@ export class SymptomLegacyMappingService {
       status: 'quarantined',
       mood_score: null,
       reason:
-        "PatientHealthLog.mood is a free-text label and cannot be deterministically mapped to numeric mood_score [0, 10]; canonical SymptomLog.mood_score must be authored explicitly",
+        'PatientHealthLog.mood is a free-text label and cannot be deterministically mapped to numeric mood_score [0, 10]; canonical SymptomLog.mood_score must be authored explicitly',
     };
   }
 }

@@ -2,7 +2,11 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 
 /** The roadmap's verification vocabulary — nothing beyond it exists. */
-export const VERIFICATION_STATUSES = ['PENDING', 'APPROVED', 'REJECTED'] as const;
+export const VERIFICATION_STATUSES = [
+  'PENDING',
+  'APPROVED',
+  'REJECTED',
+] as const;
 export type VerificationStatus = (typeof VERIFICATION_STATUSES)[number];
 
 /** The two professional kinds that carry a verification lifecycle. */
@@ -15,7 +19,7 @@ export class VerificationQueueQueryDto {
     enum: VERIFICATION_STATUSES,
   })
   @IsOptional()
-  @IsIn(VERIFICATION_STATUSES as unknown as string[])
+  @IsIn(VERIFICATION_STATUSES)
   status?: string;
 
   /**
@@ -30,7 +34,7 @@ export class VerificationQueueQueryDto {
     enum: VERIFIABLE_ENTITY_TYPES,
   })
   @IsOptional()
-  @IsIn(VERIFIABLE_ENTITY_TYPES as unknown as string[])
+  @IsIn(VERIFIABLE_ENTITY_TYPES)
   entity_type?: string;
 }
 

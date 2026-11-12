@@ -41,13 +41,19 @@ export const STAFF_ASSIGNABLE_ROLES: UserRole[] = [
 export const SETTABLE_USER_STATUSES = ['active', 'suspended'] as const;
 
 export class CreateStaffUserDto {
-  @ApiProperty({ description: 'Given name stored on the account', example: 'Sara' })
+  @ApiProperty({
+    description: 'Given name stored on the account',
+    example: 'Sara',
+  })
   @IsString()
   @IsNotEmpty({ message: 'AUTH.NAME_REQUIRED' })
   @MaxLength(100, { message: 'AUTH.NAME_REQUIRED' })
   first_name: string;
 
-  @ApiProperty({ description: 'Family name stored on the account', example: 'Ahmadi' })
+  @ApiProperty({
+    description: 'Family name stored on the account',
+    example: 'Ahmadi',
+  })
   @IsString()
   @IsNotEmpty({ message: 'AUTH.NAME_REQUIRED' })
   @MaxLength(100, { message: 'AUTH.NAME_REQUIRED' })

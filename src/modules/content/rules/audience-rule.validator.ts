@@ -41,7 +41,12 @@ export const UNSUPPORTED_FACTS: Partial<Record<AudienceFact, string>> = {
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const TREATMENT_STAGES = ['INITIATION', 'MAINTENANCE', 'TAPERING', 'NONE'] as const;
+const TREATMENT_STAGES = [
+  'INITIATION',
+  'MAINTENANCE',
+  'TAPERING',
+  'NONE',
+] as const;
 type TreatmentStageCode = (typeof TREATMENT_STAGES)[number];
 const CAREGIVER_STATES = ['HAS_ACTIVE', 'NONE'] as const;
 const ADHERENCE_FACT = AudienceFact.ADHERENCE;
@@ -86,7 +91,10 @@ function collectIds(
   const value = node.value as Record<string, unknown>;
   const push = (table: string, ids: unknown) => {
     if (!Array.isArray(ids)) return;
-    out[table] = [...(out[table] ?? []), ...ids.filter((v): v is string => typeof v === 'string')];
+    out[table] = [
+      ...(out[table] ?? []),
+      ...ids.filter((v): v is string => typeof v === 'string'),
+    ];
   };
   switch (node.fact) {
     case AudienceFact.CONDITION:
@@ -142,8 +150,14 @@ function validatePredicate(
     errors.push(`${key}: ${UNSUPPORTED_FACTS[key]}`);
     return null;
   }
-  if (options.allow_per_user_facts !== true && ID_VALUED_FACTS.includes(key) === false && key === AudienceFact.CONTENT_ENGAGED) {
-    warnings.push(`${key} is estimated from content interactions and may be sparse for new accounts`);
+  if (
+    options.allow_per_user_facts !== true &&
+    ID_VALUED_FACTS.includes(key) === false &&
+    key === AudienceFact.CONTENT_ENGAGED
+  ) {
+    warnings.push(
+      `${key} is estimated from content interactions and may be sparse for new accounts`,
+    );
   }
 
   const payload = isRecord(value) ? value : {};
@@ -151,14 +165,17 @@ function validatePredicate(
   const idsField = (name: string, required = true): string[] | undefined => {
     const raw = payload[name];
     if (!Array.isArray(raw) || raw.length === 0) {
-      if (required) errors.push(`${key}: \`${name}\` must be a non-empty array of ids`);
+      if (required)
+        errors.push(`${key}: \`${name}\` must be a non-empty array of ids`);
       return undefined;
     }
     if (raw.length > 50) {
       errors.push(`${key}: \`${name}\` accepts at most 50 ids`);
       return undefined;
     }
-    const bad = raw.filter((v) => typeof v !== 'string' || !UUID_PATTERN.test(v));
+    const bad = raw.filter(
+      (v) => typeof v !== 'string' || !UUID_PATTERN.test(v),
+    );
     if (bad.length) {
       errors.push(
         `${key}: ids must be existing row ids (uuid), not names — got ${JSON.stringify(bad.slice(0, 3))}`,
@@ -168,15 +185,27 @@ function validatePredicate(
     return raw as string[];
   };
 
-  const numberField = (name: string, min: number, max: number, optional = false) => {
+  const numberField = (
+    name: string,
+    min: number,
+    max: number,
+    optional = false,
+  ) => {
     const raw = payload[name];
     if (raw === undefined || raw === null) {
       if (optional) return undefined;
       errors.push(`${key}: \`${name}\` is required`);
       return undefined;
     }
-    if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < min || raw > max) {
-      errors.push(`${key}: \`${name}\` must be a number between ${min} and ${max}`);
+    if (
+      typeof raw !== 'number' ||
+      !Number.isFinite(raw) ||
+      raw < min ||
+      raw > max
+    ) {
+      errors.push(
+        `${key}: \`${name}\` must be a number between ${min} and ${max}`,
+      );
       return undefined;
     }
     return raw;
@@ -190,9 +219,18 @@ function validatePredicate(
         errors.push('ROLE: `roles` must be a non-empty array');
         break;
       }
-      const bad = raw.filter((r) => typeof r !== 'string' || !allowed.includes(r.trim().toLowerCase()));
-      if (bad.length) errors.push(`ROLE: unknown role(s) ${JSON.stringify(bad.slice(0, 3))}`);
-      return { fact: key, value: { roles: raw.map((r: string) => r.trim().toLowerCase()) as UserRole[] } };
+      const bad = raw.filter(
+        (r) =>
+          typeof r !== 'string' || !allowed.includes(r.trim().toLowerCase()),
+      );
+      if (bad.length)
+        errors.push(`ROLE: unknown role(s) ${JSON.stringify(bad.slice(0, 3))}`);
+      return {
+        fact: key,
+        value: {
+          roles: raw.map((r: string) => r.trim().toLowerCase()) as UserRole[],
+        },
+      };
     }
     case AudienceFact.AGE: {
       const gte = numberField('gte', 0, 120, true);
@@ -214,14 +252,21 @@ function validatePredicate(
         break;
       }
       const bad = raw.filter(
-        (v) => typeof v !== 'string' || !(AUDIENCE_GENDER_VALUES as readonly string[]).includes(v.trim().toLowerCase()),
+        (v) =>
+          typeof v !== 'string' ||
+          !(AUDIENCE_GENDER_VALUES as readonly string[]).includes(
+            v.trim().toLowerCase(),
+          ),
       );
       if (bad.length) {
         errors.push(
           `GENDER: only ${AUDIENCE_GENDER_VALUES.join(', ')} are stored in the patient profile`,
         );
       }
-      return { fact: key, value: { values: raw.map((v: string) => v.trim().toLowerCase()) } };
+      return {
+        fact: key,
+        value: { values: raw.map((v: string) => v.trim().toLowerCase()) },
+      };
     }
     case AudienceFact.ACCOUNT_STATUS: {
       const raw = payload.value;
@@ -232,11 +277,16 @@ function validatePredicate(
       return { fact: key, value: { value: raw.trim().toLowerCase() } };
     }
     case AudienceFact.CONDITION:
-      return idsField('ids') ? { fact: key, value: { ids: idsField('ids') as string[] } } : null;
+      return idsField('ids')
+        ? { fact: key, value: { ids: idsField('ids') as string[] } }
+        : null;
     case AudienceFact.MEDICATION: {
       const ids = idsField('ids');
       if (!ids) return null;
-      return { fact: key, value: { ids, mode: payload.mode === 'ALL' ? 'ALL' : 'ANY' } };
+      return {
+        fact: key,
+        value: { ids, mode: payload.mode === 'ALL' ? 'ALL' : 'ANY' },
+      };
     }
     case AudienceFact.SYMPTOM: {
       const ids = idsField('ids');
@@ -266,14 +316,17 @@ function validatePredicate(
       // switch on these literals.
       const codes = raw
         .filter((v): v is string => typeof v === 'string')
-        .map((v) => TREATMENT_STAGES.find((stage) => stage === v.trim().toUpperCase()))
+        .map((v) =>
+          TREATMENT_STAGES.find((stage) => stage === v.trim().toUpperCase()),
+        )
         .filter((stage): stage is TreatmentStageCode => stage !== undefined);
       if (codes.length !== raw.length) {
         errors.push(
           `TREATMENT_STAGE: unknown stage(s) ${JSON.stringify(raw.filter((v) => typeof v !== 'string' || !codes.includes(String(v).trim().toUpperCase() as TreatmentStageCode)).slice(0, 3))}`,
         );
       }
-      if (!codes.length) errors.push('TREATMENT_STAGE: no usable stage in `stages`');
+      if (!codes.length)
+        errors.push('TREATMENT_STAGE: no usable stage in `stages`');
       return { fact: key, value: { stages: [...new Set(codes)] } };
     }
     case AudienceFact.HAS_ACTIVE_MEDICATION:
@@ -286,17 +339,29 @@ function validatePredicate(
     }
     case AudienceFact.CAREGIVER_STATUS: {
       const raw = payload.state;
-      if (typeof raw !== 'string' || !(CAREGIVER_STATES as readonly string[]).includes(raw.trim().toUpperCase())) {
-        errors.push(`CAREGIVER_STATUS: \`state\` must be one of ${CAREGIVER_STATES.join(', ')}`);
+      if (
+        typeof raw !== 'string' ||
+        !(CAREGIVER_STATES as readonly string[]).includes(
+          raw.trim().toUpperCase(),
+        )
+      ) {
+        errors.push(
+          `CAREGIVER_STATUS: \`state\` must be one of ${CAREGIVER_STATES.join(', ')}`,
+        );
         break;
       }
-      return { fact: key, value: { state: raw.trim().toUpperCase() as 'HAS_ACTIVE' | 'NONE' } };
+      return {
+        fact: key,
+        value: { state: raw.trim().toUpperCase() as 'HAS_ACTIVE' | 'NONE' },
+      };
     }
     case AudienceFact.PROFILE_COMPLETION: {
       const gte = numberField('gte', 0, 100, true);
       const lte = numberField('lte', 0, 100, true);
       if (gte === undefined && lte === undefined) {
-        errors.push('PROFILE_COMPLETION: at least one of `gte` / `lte` is required');
+        errors.push(
+          'PROFILE_COMPLETION: at least one of `gte` / `lte` is required',
+        );
         break;
       }
       return { fact: key, value: { gte, lte } };
@@ -305,7 +370,9 @@ function validatePredicate(
       const within = numberField('within_days', 1, 3650, true);
       const stale = numberField('stale_days', 1, 3650, true);
       if (within === undefined && stale === undefined) {
-        errors.push('LAST_ACTIVITY: at least one of `within_days` / `stale_days` is required');
+        errors.push(
+          'LAST_ACTIVITY: at least one of `within_days` / `stale_days` is required',
+        );
         break;
       }
       return { fact: key, value: { gte: within, lte: stale } };
@@ -315,9 +382,16 @@ function validatePredicate(
       if (within === undefined) return null;
       const statuses = Array.isArray(payload.statuses) ? payload.statuses : [];
       const bad = statuses.filter(
-        (s) => typeof s !== 'string' || !(REFILL_REQUEST_STATUSES as readonly string[]).includes(s.trim().toUpperCase()),
+        (s) =>
+          typeof s !== 'string' ||
+          !(REFILL_REQUEST_STATUSES as readonly string[]).includes(
+            s.trim().toUpperCase(),
+          ),
       );
-      if (bad.length) errors.push(`REFILL_REQUEST: unknown status(es) ${JSON.stringify(bad.slice(0, 3))}`);
+      if (bad.length)
+        errors.push(
+          `REFILL_REQUEST: unknown status(es) ${JSON.stringify(bad.slice(0, 3))}`,
+        );
       return {
         fact: key,
         value: {
@@ -333,10 +407,22 @@ function validatePredicate(
       const kinds = Array.isArray(payload.kinds) ? payload.kinds : [];
       if (within === undefined) return null;
       if (!kinds.length) {
-        errors.push('CONTENT_ENGAGED: `kinds` must be a non-empty array of interaction kinds');
+        errors.push(
+          'CONTENT_ENGAGED: `kinds` must be a non-empty array of interaction kinds',
+        );
         return null;
       }
-      return { fact: key, value: { kinds: [...new Set(kinds.map((k: string) => String(k).trim().toUpperCase()))], within_days: within } };
+      return {
+        fact: key,
+        value: {
+          kinds: [
+            ...new Set(
+              kinds.map((k: string) => String(k).trim().toUpperCase()),
+            ),
+          ],
+          within_days: within,
+        },
+      };
     }
     case AudienceFact.CONTENT_SAVED_TOPIC: {
       if (options.allow_per_user_facts !== true) {
@@ -356,24 +442,40 @@ function validatePredicate(
         return null;
       }
       const topics = Array.isArray(payload.topic_ids) ? payload.topic_ids : [];
-      const articles = Array.isArray(payload.article_ids) ? payload.article_ids : [];
+      const articles = Array.isArray(payload.article_ids)
+        ? payload.article_ids
+        : [];
       if (!topics.length && !articles.length) {
-        errors.push('CONTENT_LESS_LIKE: at least one of `topic_ids` / `article_ids` is required');
+        errors.push(
+          'CONTENT_LESS_LIKE: at least one of `topic_ids` / `article_ids` is required',
+        );
         return null;
       }
-      const all = [...topics, ...articles].filter((v) => typeof v !== 'string' || !UUID_PATTERN.test(v));
+      const all = [...topics, ...articles].filter(
+        (v) => typeof v !== 'string' || !UUID_PATTERN.test(v),
+      );
       if (all.length) errors.push('CONTENT_LESS_LIKE: ids must be uuids');
       return { fact: key, value: { topic_ids: topics, article_ids: articles } };
     }
     case AudienceFact.JOURNEY_ENROLLED: {
       const ids = payload.journey_ids;
       if (!Array.isArray(ids) || !ids.length) {
-        errors.push('JOURNEY_ENROLLED: `journey_ids` must be a non-empty array');
+        errors.push(
+          'JOURNEY_ENROLLED: `journey_ids` must be a non-empty array',
+        );
         break;
       }
-      const bad = ids.filter((v) => typeof v !== 'string' || !UUID_PATTERN.test(v));
-      if (bad.length) errors.push('JOURNEY_ENROLLED: journey ids must be uuids of existing journeys');
-      return { fact: key, value: { journey_ids: ids as string[], status: 'ANY' } };
+      const bad = ids.filter(
+        (v) => typeof v !== 'string' || !UUID_PATTERN.test(v),
+      );
+      if (bad.length)
+        errors.push(
+          'JOURNEY_ENROLLED: journey ids must be uuids of existing journeys',
+        );
+      return {
+        fact: key,
+        value: { journey_ids: ids as string[], status: 'ANY' },
+      };
     }
     default:
       errors.push(`fact "${key}" has no evaluator in this build`);
@@ -391,14 +493,21 @@ interface WalkState {
   facts: Set<AudienceFact>;
 }
 
-function walk(input: unknown, depth: number, options: ValidateRuleOptions, state: WalkState): AudienceRuleNode | null {
+function walk(
+  input: unknown,
+  depth: number,
+  options: ValidateRuleOptions,
+  state: WalkState,
+): AudienceRuleNode | null {
   state.max_depth = Math.max(state.max_depth, depth);
   if (!isRecord(input)) {
     state.errors.push('a rule node must be an object');
     return null;
   }
   if (depth > (options.max_depth ?? MAX_RULE_DEPTH)) {
-    state.errors.push(`rule nesting exceeds the limit of ${options.max_depth ?? MAX_RULE_DEPTH} levels`);
+    state.errors.push(
+      `rule nesting exceeds the limit of ${options.max_depth ?? MAX_RULE_DEPTH} levels`,
+    );
     return null;
   }
 
@@ -419,7 +528,9 @@ function walk(input: unknown, depth: number, options: ValidateRuleOptions, state
       return null;
     }
     if (children.length > MAX_GROUP_SIZE) {
-      state.errors.push(`${input.op} accepts at most ${MAX_GROUP_SIZE} children`);
+      state.errors.push(
+        `${input.op} accepts at most ${MAX_GROUP_SIZE} children`,
+      );
       return null;
     }
     const nodes = children
@@ -438,7 +549,13 @@ function walk(input: unknown, depth: number, options: ValidateRuleOptions, state
     }
     return null;
   }
-  const predicate = validatePredicate(input.fact, input.value, options, state.errors, state.warnings);
+  const predicate = validatePredicate(
+    input.fact,
+    input.value,
+    options,
+    state.errors,
+    state.warnings,
+  );
   if (predicate) state.facts.add(predicate.fact);
   return predicate;
 }
@@ -502,7 +619,9 @@ export function validateAudienceRule(
  * Turns a validation failure into the API error, with the offending reasons in
  * the message so the admin panel can show them without guessing.
  */
-export function assertRuleValid(result: RuleValidationResult): AudienceRuleNode {
+export function assertRuleValid(
+  result: RuleValidationResult,
+): AudienceRuleNode {
   if (result.errors.length) {
     throw new BadRequestException({
       error_code: 'AUDIENCE_RULE_INVALID',

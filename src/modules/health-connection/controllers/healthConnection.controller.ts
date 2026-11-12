@@ -48,7 +48,9 @@ export class HealthConnectionController {
   @HttpCode(200)
   @Roles(UserRole.PATIENT, UserRole.CAREGIVER, UserRole.ADMIN)
   @ApiBearerAuth('bearer')
-  @ApiOperation({ summary: 'Connector state for every provider this app supports' })
+  @ApiOperation({
+    summary: 'Connector state for every provider this app supports',
+  })
   async status(@AuthUser() actor: AuthenticatedUser) {
     return this.health.status(actor.user_id);
   }

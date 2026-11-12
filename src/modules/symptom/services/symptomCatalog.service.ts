@@ -124,9 +124,7 @@ export class SymptomCatalogService {
     query?: string | null,
     options: SymptomCatalogListOptions = {},
   ): Promise<Symptom[]> {
-    const tokens = tokenizePersianSearchText(
-      normalizePersianSearchText(query),
-    );
+    const tokens = tokenizePersianSearchText(normalizePersianSearchText(query));
     if (tokens.length === 0) return this.findAll(options);
 
     const qb = this.symptomRepo

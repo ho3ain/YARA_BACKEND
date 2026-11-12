@@ -7,6 +7,10 @@ import { randomUUID } from 'crypto';
 
 import { AppModule } from '../src/app.module';
 import { AllExceptionsFilter } from '../src/common/filters/all-exceptions.filter';
+import {
+  cleanupMutableTestUsers,
+  verifyProviderCanonically,
+} from './helpers/verified-provider.helper';
 
 /**
  * OPS-081 gate — relationship-scoped «My Patients» over REAL HTTP + rows.
@@ -75,20 +79,22 @@ describeDb(
     }, 120_000);
 
     afterAll(async () => {
-      await sql(`DELETE FROM connections WHERE id = ANY($1)`, [
-        created.connections,
-      ]);
-      await sql(
-        `DELETE FROM user_profiles.patients WHERE patient_id = ANY($1)`,
-        [created.patients],
-      );
-      await sql(`DELETE FROM user_profiles.doctors WHERE doctor_id = ANY($1)`, [
-        created.doctors,
-      ]);
-      await sql(`DELETE FROM auth.users WHERE user_id = ANY($1)`, [
-        created.users,
-      ]);
-      await app.close();
+      try {
+        await sql(`DELETE FROM connections WHERE id = ANY($1)`, [
+          created.connections,
+        ]);
+        await sql(
+          `DELETE FROM user_profiles.patients WHERE patient_id = ANY($1)`,
+          [created.patients],
+        );
+        await sql(
+          `DELETE FROM user_profiles.doctors WHERE doctor_id = ANY($1)`,
+          [created.doctors],
+        );
+        await cleanupMutableTestUsers(db, created.users);
+      } finally {
+        await app.close();
+      }
     });
 
     async function seedDoctor(
@@ -106,18 +112,28 @@ describeDb(
         )) as Array<{ user_id: string }>
       )[0].user_id;
       created.users.push(user_id);
+      const license = `MD-OPS081-${RUN}-${seq}`;
       const doctorRow = (await sql(
         `INSERT INTO user_profiles.doctors (user_id, first_name, last_name, license_number)
        VALUES ($1, 'Ops081', $2, $3) RETURNING doctor_id`,
-        [user_id, `Dr-${label}-${seq}`, `MD-OPS081-${RUN}-${seq}`],
+        [user_id, `Dr-${label}-${seq}`, license],
       )) as Array<{ doctor_id: string }>;
-      created.doctors.push(doctorRow[0]!.doctor_id);
+      created.doctors.push(doctorRow[0].doctor_id);
       const login = await request(app.getHttpServer())
         .post('/auth/login')
         .send({ email, password: PASSWORD });
       if (login.status !== 200) throw new Error(`login failed for ${email}`);
+      const token = (body(login) as { access_token: string }).access_token;
+      await verifyProviderCanonically(app, db, {
+        userId: user_id,
+        token,
+        providerType: 'doctor',
+        firstName: 'Ops081',
+        lastName: `Dr-${label}-${seq}`,
+        licenseNumber: license,
+      });
       return {
-        token: (body(login) as { access_token: string }).access_token,
+        token,
         user_id,
       };
     }
@@ -225,8 +241,9 @@ describeDb(
       expect(view.status).toBe(403);
       expect(body(view).code).toBe('HEALTH_ACCESS_DENIED');
       expect(
-      (body(view).details as Record<string, unknown> | undefined)?.reason_code,
-    ).toBe('NO_ACTIVE_CONNECTION');
+        (body(view).details as Record<string, unknown> | undefined)
+          ?.reason_code,
+      ).toBe('NO_ACTIVE_CONNECTION');
     });
 
     it('CASE B — A sees exactly its connected patients and the overview is allowed + audited', async () => {
@@ -364,6 +381,21 @@ describeDb(
         .post('/auth/login')
         .send({ email, password: PASSWORD });
       const token = (body(login) as { access_token: string }).access_token;
+      const nopermLicense = `MD-NOPERM-${RUN}-${seq}`;
+      const nopermDocRow = (await sql(
+        `INSERT INTO user_profiles.doctors (user_id, first_name, last_name, license_number)
+       VALUES ($1, 'Ops081', $2, $3) RETURNING doctor_id`,
+        [user_id, `NoPerm-${seq}`, nopermLicense],
+      )) as Array<{ doctor_id: string }>;
+      created.doctors.push(nopermDocRow[0].doctor_id);
+      await verifyProviderCanonically(app, db, {
+        userId: user_id,
+        token,
+        providerType: 'doctor',
+        firstName: 'Ops081',
+        lastName: `NoPerm-${seq}`,
+        licenseNumber: nopermLicense,
+      });
 
       // revoke the role grant PER REQUEST resolution: delete then call
       await sql(

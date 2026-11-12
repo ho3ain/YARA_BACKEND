@@ -49,8 +49,9 @@ describe('MedicationCatalogService', () => {
           // the assertion still checks the real probe.
           provide: RlsContextService,
           useValue: {
-            withService: jest.fn((_name: string, work: (manager: unknown) => unknown) =>
-              work({ getRepository: () => patientMedicationRepo }),
+            withService: jest.fn(
+              (_name: string, work: (manager: unknown) => unknown) =>
+                work({ getRepository: () => patientMedicationRepo }),
             ),
             withActor: jest.fn((work: (manager: unknown) => unknown) =>
               work({ getRepository: () => patientMedicationRepo }),
@@ -112,7 +113,7 @@ describe('MedicationCatalogService', () => {
         limit: 10,
         offset: 0,
         q: 'met',
-      } as any);
+      });
 
       expect(qb.andWhere).toHaveBeenCalled();
       expect(result.total).toBe(1);
@@ -127,7 +128,7 @@ describe('MedicationCatalogService', () => {
         limit: 20,
         offset: 0,
         q: 'سيكلوسپورين ۰.۰۵',
-      } as any);
+      });
 
       expect(qb.setParameter).toHaveBeenCalledWith(
         'medicationSearchExact',
@@ -164,7 +165,7 @@ describe('MedicationCatalogService', () => {
         limit: 20,
         offset: 0,
         q: '50%_',
-      } as any);
+      });
 
       expect(qb.andWhere.mock.calls[0][1]).toMatchObject({
         medicationSearchToken0: '%50\\%\\_%',
@@ -232,7 +233,7 @@ describe('MedicationCatalogService', () => {
       const result = await service.createMedication({
         name: 'Metformin',
         generic_name: 'Metformin',
-      } as any);
+      });
 
       expect(medicationRepo.create).toHaveBeenCalled();
       expect(medicationRepo.save).toHaveBeenCalled();

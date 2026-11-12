@@ -75,7 +75,10 @@ const repoStub = () => ({
   findAndCount: async () => [[], 0],
   count: async () => 0,
   create: (input: unknown) => input,
-  merge: (entity: unknown, patch: unknown) => ({ ...(entity as object), ...(patch as object) }),
+  merge: (entity: unknown, patch: unknown) => ({
+    ...(entity as object),
+    ...(patch as object),
+  }),
   save: async (entity: unknown) => entity,
   delete: async () => ({ affected: 0 }),
   createQueryBuilder: () => ({
@@ -91,9 +94,11 @@ describe('content module wiring', () => {
     })
       .useMocker((token) => {
         if (token === AuditService) return { log: async () => undefined };
-        if (token === ProfileCompletionService) return { percentageFor: async () => 0 };
+        if (token === ProfileCompletionService)
+          return { percentageFor: async () => 0 };
         // Repository tokens are the entity classes themselves.
-        if (typeof token === 'function' || typeof token === 'object') return repoStub();
+        if (typeof token === 'function' || typeof token === 'object')
+          return repoStub();
         return {};
       })
       .compile();
@@ -102,8 +107,12 @@ describe('content module wiring', () => {
     for (const service of SERVICES) {
       expect(moduleRef.get(service)).toBeDefined();
     }
-    expect(moduleRef.get(ContentFeedService)).toBeInstanceOf(ContentFeedService);
-    expect(moduleRef.get(ContentArticleService)).toBeInstanceOf(ContentArticleService);
+    expect(moduleRef.get(ContentFeedService)).toBeInstanceOf(
+      ContentFeedService,
+    );
+    expect(moduleRef.get(ContentArticleService)).toBeInstanceOf(
+      ContentArticleService,
+    );
   });
 
   it('declares each provider class exactly once, so no two containers own the same state', () => {
@@ -112,15 +121,24 @@ describe('content module wiring', () => {
   });
 
   it('declares every service, controller and entity in the module and the data source', () => {
-    const moduleSource = readFileSync(join(__dirname, 'content.module.ts'), 'utf8');
+    const moduleSource = readFileSync(
+      join(__dirname, 'content.module.ts'),
+      'utf8',
+    );
     for (const service of SERVICES) {
-      expect({ provider: service.name, declared: moduleSource.includes(service.name) }).toEqual({
+      expect({
+        provider: service.name,
+        declared: moduleSource.includes(service.name),
+      }).toEqual({
         provider: service.name,
         declared: true,
       });
     }
     for (const controller of CONTROLLERS) {
-      expect({ controller: controller.name, declared: moduleSource.includes(controller.name) }).toEqual({
+      expect({
+        controller: controller.name,
+        declared: moduleSource.includes(controller.name),
+      }).toEqual({
         controller: controller.name,
         declared: true,
       });
@@ -130,7 +148,10 @@ describe('content module wiring', () => {
     // `getRepository`, and one missing from the data source is invisible to
     // `migration:generate` — which is how a reviewed migration ends up without a
     // table. Both are checked from the file list rather than from a hand-kept one.
-    const dataSource = readFileSync(join(__dirname, '../../data-source.ts'), 'utf8');
+    const dataSource = readFileSync(
+      join(__dirname, '../../data-source.ts'),
+      'utf8',
+    );
     const entityFiles = readdirSync(join(__dirname, 'entities'))
       .filter((name) => name.endsWith('.entity.ts'))
       .sort();
@@ -141,11 +162,16 @@ describe('content module wiring', () => {
     });
     expect(entities.length).toBeGreaterThanOrEqual(28);
     for (const name of entities) {
-      expect({ entity: name, inModule: moduleSource.includes(name) }).toEqual({ entity: name, inModule: true });
-      expect({ entity: name, inDataSource: dataSource.includes(name) }).toEqual({
+      expect({ entity: name, inModule: moduleSource.includes(name) }).toEqual({
         entity: name,
-        inDataSource: true,
+        inModule: true,
       });
+      expect({ entity: name, inDataSource: dataSource.includes(name) }).toEqual(
+        {
+          entity: name,
+          inDataSource: true,
+        },
+      );
     }
   });
 });

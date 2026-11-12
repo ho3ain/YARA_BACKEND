@@ -57,7 +57,8 @@ export const AUDIENCE_FACTS_NOT_SUPPORTED: Readonly<Record<string, string>> = {
   CITY: 'no city or address column exists on the patient profile',
   DOCTOR_SPECIALTY: 'no doctor profile table exists in this schema',
   PHARMACY_TYPE: 'pharmacy rows carry no type column',
-  HEALTH_GOAL: 'no per-patient goal rows exist; the topic taxonomy is editorial-only',
+  HEALTH_GOAL:
+    'no per-patient goal rows exist; the topic taxonomy is editorial-only',
 };
 
 export function ruleQueryComplexity(metrics: {
@@ -65,10 +66,15 @@ export function ruleQueryComplexity(metrics: {
   joining_facts: number;
   max_depth: number;
 }): number {
-  return metrics.predicates * 3 + metrics.joining_facts * 4 + Math.max(0, metrics.max_depth - 1) * 2;
+  return (
+    metrics.predicates * 3 +
+    metrics.joining_facts * 4 +
+    Math.max(0, metrics.max_depth - 1) * 2
+  );
 }
 
-export type TreatmentStageCode = 'INITIATION' | 'MAINTENANCE' | 'TAPERING' | 'NONE';
+export type TreatmentStageCode =
+  'INITIATION' | 'MAINTENANCE' | 'TAPERING' | 'NONE';
 
 /** Values accepted for `GENDER`, normalised the way the profile stores them. */
 export const AUDIENCE_GENDER_VALUES = [
@@ -84,12 +90,15 @@ export const AUDIENCE_GENDER_VALUES = [
  * exactly those four values: a status the table never stores would silently
  * match nobody.
  */
-export const REFILL_REQUEST_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'FULFILLED'] as const;
+export const REFILL_REQUEST_STATUSES = [
+  'PENDING',
+  'APPROVED',
+  'REJECTED',
+  'FULFILLED',
+] as const;
 
 export type AudienceRuleNode =
-  | AudienceRuleGroup
-  | AudienceRuleNot
-  | AudienceRulePredicate;
+  AudienceRuleGroup | AudienceRuleNot | AudienceRulePredicate;
 
 export interface AudienceRuleGroup {
   op: 'AND' | 'OR';
@@ -107,7 +116,8 @@ export interface AudienceRulePredicate {
   value: AudienceFactValue;
 }
 
-export type AudienceRuleNodeBase = AudienceRuleGroup | AudienceRuleNot | AudienceRulePredicate;
+export type AudienceRuleNodeBase =
+  AudienceRuleGroup | AudienceRuleNot | AudienceRulePredicate;
 
 export type AudienceFactValue =
   | { roles: UserRole[] }

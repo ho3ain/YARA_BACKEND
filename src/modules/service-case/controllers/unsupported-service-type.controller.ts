@@ -1,3 +1,4 @@
+import { ProfessionalAuthorityGuard } from '../../security/guards/professional-authority.guard';
 import {
   Controller,
   Headers,
@@ -28,7 +29,12 @@ import { SubscriptionGatewayService } from '../../consultation-commerce/services
 @ApiTags('pharmacist-services-out-of-scope')
 @ApiBearerAuth('bearer')
 @ApiResponse({ status: 501, description: 'CAPABILITY_OUT_OF_SCOPE' })
-@UseGuards(JwtAccessGuard, PermissionGuard, RolesGuard)
+@UseGuards(
+  JwtAccessGuard,
+  ProfessionalAuthorityGuard,
+  PermissionGuard,
+  RolesGuard,
+)
 @Roles(...ALL_ACTORS)
 @Controller('service-catalog')
 export class UnsupportedServiceTypeController extends OutOfScopeBaseController {

@@ -61,7 +61,11 @@ export class ContentCampaign {
   @Column({ type: 'varchar', length: 24 })
   placement: ContentCampaignPlacement;
 
-  @Column({ type: 'varchar', length: 16, default: ContentCampaignChannel.IN_APP })
+  @Column({
+    type: 'varchar',
+    length: 16,
+    default: ContentCampaignChannel.IN_APP,
+  })
   channel: ContentCampaignChannel;
 
   /** The content the campaign points a reader at. Optional: a campaign can be

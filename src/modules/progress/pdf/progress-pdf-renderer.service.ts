@@ -247,10 +247,18 @@ export class ProgressPdfRendererService {
       const x = MARGIN + index * (width + gap);
       doc.roundedRect(x, y - height, width, height, 8, COLORS.surface);
       doc.rect(x, y - height, width, 2.5, TONE_COLOR[column.tone ?? 'neutral']);
-      this.textRtl(doc, column.value, x + 10, y - 20, 13, TONE_COLOR[column.tone ?? 'neutral'], {
-        bold: true,
-        boxWidth: width - 20,
-      });
+      this.textRtl(
+        doc,
+        column.value,
+        x + 10,
+        y - 20,
+        13,
+        TONE_COLOR[column.tone ?? 'neutral'],
+        {
+          bold: true,
+          boxWidth: width - 20,
+        },
+      );
       this.textRtl(doc, column.label, x + 10, y - 34, 8, COLORS.muted, {
         boxWidth: width - 20,
       });
@@ -272,7 +280,8 @@ export class ProgressPdfRendererService {
       );
     }
 
-    const totalWidth = element.columns.reduce((sum, column) => sum + column.width, 0) || 1;
+    const totalWidth =
+      element.columns.reduce((sum, column) => sum + column.width, 0) || 1;
     const scaled = element.columns.map((column) => ({
       ...column,
       width: (column.width / totalWidth) * CONTENT_WIDTH,
@@ -283,7 +292,13 @@ export class ProgressPdfRendererService {
 
     doc.beginStructure('Table');
     try {
-      doc.rect(MARGIN, cursor - rowHeight, CONTENT_WIDTH, rowHeight, COLORS.surface);
+      doc.rect(
+        MARGIN,
+        cursor - rowHeight,
+        CONTENT_WIDTH,
+        rowHeight,
+        COLORS.surface,
+      );
       doc.beginStructure('TR');
       try {
         this.drawRow(
@@ -398,7 +413,12 @@ export class ProgressPdfRendererService {
       const barHeight = Math.max(1, (item.value / max) * height);
       const x = MARGIN + index * slot + (slot - barWidth) / 2;
       doc.roundedRect(x, baseline, barWidth, barHeight, 3, COLORS.primary);
-      doc.text(String(item.value), { x: x + barWidth / 2 - 8, y: baseline + barHeight + 4 }, 7, COLORS.muted);
+      doc.text(
+        String(item.value),
+        { x: x + barWidth / 2 - 8, y: baseline + barHeight + 4 },
+        7,
+        COLORS.muted,
+      );
       this.textRtl(
         doc,
         item.label,
@@ -428,7 +448,9 @@ export class ProgressPdfRendererService {
     const series = element.series.filter((entry) => entry.points.length);
     const values = series
       .flatMap((entry) => entry.points.map((point) => point.value))
-      .filter((value): value is number => value != null && Number.isFinite(value));
+      .filter(
+        (value): value is number => value != null && Number.isFinite(value),
+      );
 
     this.textRtl(doc, element.title, MARGIN, top + 6, 9, COLORS.ink, {
       bold: true,
@@ -495,17 +517,29 @@ export class ProgressPdfRendererService {
         doc.line(points[i - 1], points[i], color, 1.4);
       }
       for (const point of points) doc.dot(point, 1.8, color);
-
     });
 
     // legend (visual order: right-most first, like the rest of the document)
     let legendX = MARGIN + CONTENT_WIDTH;
     series.forEach((entry, seriesIndex) => {
       const color = palette[seriesIndex % palette.length];
-      const width = doc.textWidth(prepareForPdf(entry.label).map((run) => run.text).join(' '), 7) + 16;
+      const width =
+        doc.textWidth(
+          prepareForPdf(entry.label)
+            .map((run) => run.text)
+            .join(' '),
+          7,
+        ) + 16;
       legendX -= width;
       doc.rect(legendX, baseline - 14, 6, 6, color);
-      this.textRtl(doc, entry.label, legendX + 9, baseline - 12, 7, COLORS.muted);
+      this.textRtl(
+        doc,
+        entry.label,
+        legendX + 9,
+        baseline - 12,
+        7,
+        COLORS.muted,
+      );
       legendX -= 6;
     });
 
@@ -597,7 +631,9 @@ export class ProgressPdfRendererService {
 
   // ----------------------------------------------------------------- font
   private maxFontBytes(): number {
-    return Number(this.config.get<string>('PROGRESS_PDF_MAX_FONT_BYTES') ?? 16_000_000);
+    return Number(
+      this.config.get<string>('PROGRESS_PDF_MAX_FONT_BYTES') ?? 16_000_000,
+    );
   }
 
   private resolveFontPath(): string | null {
@@ -639,10 +675,16 @@ export class ProgressPdfRendererService {
     return null;
   }
 
-  private findFontUnder(root: string, pattern: string, maxBytes: number): string | null {
+  private findFontUnder(
+    root: string,
+    pattern: string,
+    maxBytes: number,
+  ): string | null {
     if (!root || !existsSync(root)) return null;
 
-    const queue: Array<{ dir: string; depth: number }> = [{ dir: root, depth: 0 }];
+    const queue: Array<{ dir: string; depth: number }> = [
+      { dir: root, depth: 0 },
+    ];
     let scanned = 0;
 
     while (queue.length && scanned < 4000) {
@@ -696,10 +738,14 @@ export class ProgressPdfRendererService {
       const buffer = readFileSync(path);
       metrics = parseTtfMetrics(buffer);
       if (!metrics) {
-        this.logger.warn(`PDF font at ${path} is not a usable TrueType/cff-sfnt file`);
+        this.logger.warn(
+          `PDF font at ${path} is not a usable TrueType/cff-sfnt file`,
+        );
       }
     } catch (error) {
-      this.logger.warn(`PDF font load failed (${path}): ${(error as Error).message}`);
+      this.logger.warn(
+        `PDF font load failed (${path}): ${(error as Error).message}`,
+      );
       metrics = null;
     }
     this.cache = { path, metrics };

@@ -125,18 +125,26 @@ export class CaregiverService {
     });
   }
 
-  private async withdrawConsentOnRevoke(manager: EntityManager, connection: Connection, patientUserId: string) {
+  private async withdrawConsentOnRevoke(
+    manager: EntityManager,
+    connection: Connection,
+    patientUserId: string,
+  ) {
     const repo = manager.getRepository(RelationshipConsent);
-    const consent = await repo.findOne({ where: { relationship_id: connection.id, status: 'granted' },
-      lock: { mode: 'pessimistic_write' } });
+    const consent = await repo.findOne({
+      where: { relationship_id: connection.id, status: 'granted' },
+      lock: { mode: 'pessimistic_write' },
+    });
     if (!consent) return;
     consent.status = 'withdrawn';
     consent.revoked_at = new Date();
     consent.revoked_by = patientUserId;
     await repo.save(consent);
     await manager.getRepository(PatientCaregiverAuditLog).save({
-      patient_id: connection.target_person_id, caregiver_id: connection.acceptor_person_id,
-      action: 'CONSENT_WITHDRAWN_BY_REVOKE', performed_by: patientUserId,
+      patient_id: connection.target_person_id,
+      caregiver_id: connection.acceptor_person_id,
+      action: 'CONSENT_WITHDRAWN_BY_REVOKE',
+      performed_by: patientUserId,
     });
   }
 
@@ -164,8 +172,12 @@ export class CaregiverService {
       order: { created_at: 'DESC' },
     });
     return {
-      data: items.map((connection) => ({ caregiver_id: connection.acceptor_person_id,
-        permissions: connection.permissions, created_at: connection.created_at, source: 'connection' as const })),
+      data: items.map((connection) => ({
+        caregiver_id: connection.acceptor_person_id,
+        permissions: connection.permissions,
+        created_at: connection.created_at,
+        source: 'connection' as const,
+      })),
       meta: { total, page, last_page: Math.ceil(total / limit) },
     };
   }
@@ -203,7 +215,10 @@ export class CaregiverService {
       });
 
       if (existingConn) {
-        if (!existingConn.isActive()) throw new BadRequestException('Caregiver relationship is expired or revoked');
+        if (!existingConn.isActive())
+          throw new BadRequestException(
+            'Caregiver relationship is expired or revoked',
+          );
         // Update permissions if changed
         const existingPerms = new Set(
           Array.isArray(existingConn.permissions)
@@ -216,7 +231,7 @@ export class CaregiverService {
           [...existingPerms].some((p) => !newPerms.has(p));
 
         if (permsChanged) {
-          existingConn.permissions = normalizedPermissions as unknown as string[];
+          existingConn.permissions = normalizedPermissions;
           await connRepo.save(existingConn);
           await auditRepo.save({
             patient_id: patient.patient_id,
@@ -241,19 +256,29 @@ export class CaregiverService {
       });
 
       let connection: Connection;
-      const action: 'ADD_CAREGIVER' | 'RESTORE_CAREGIVER' = revokedConn ? 'RESTORE_CAREGIVER' : 'ADD_CAREGIVER';
+      const action: 'ADD_CAREGIVER' | 'RESTORE_CAREGIVER' = revokedConn
+        ? 'RESTORE_CAREGIVER'
+        : 'ADD_CAREGIVER';
       // A new relationship gets a new ID: old consent evidence remains tied to
       // the revoked relationship and can never silently authorize the new one.
       try {
-        connection = await connRepo.save(connRepo.create({
-          requester_person_id: patient.patient_id, acceptor_account_id: caregiver.user_id,
-          acceptor_person_id: caregiver.caregiver_id, target_person_id: patient.patient_id,
-          connection_type: ConnectionType.CAREGIVER,
-          permissions: normalizedPermissions as unknown as string[],
-          status: ConnectionStatus.ACTIVE, revoked_at: null,
-        }));
+        connection = await connRepo.save(
+          connRepo.create({
+            requester_person_id: patient.patient_id,
+            acceptor_account_id: caregiver.user_id,
+            acceptor_person_id: caregiver.caregiver_id,
+            target_person_id: patient.patient_id,
+            connection_type: ConnectionType.CAREGIVER,
+            permissions: normalizedPermissions as unknown as string[],
+            status: ConnectionStatus.ACTIVE,
+            revoked_at: null,
+          }),
+        );
       } catch (error: unknown) {
-        if (this.isUniqueViolation(error)) throw new BadRequestException('Caregiver relationship already exists');
+        if (this.isUniqueViolation(error))
+          throw new BadRequestException(
+            'Caregiver relationship already exists',
+          );
         throw error;
       }
 
@@ -331,13 +356,18 @@ export class CaregiverService {
         throw new NotFoundException('Caregiver relation not found');
       }
 
-      const old_permissions = (existing.permissions ?? []) as CaregiverPermission[];
-      existing.permissions = normalizedPermissions as unknown as string[];
+      const old_permissions = (existing.permissions ??
+        []) as CaregiverPermission[];
+      existing.permissions = normalizedPermissions;
       const saved = await connRepo.save(existing);
 
       // Sync legacy
       const legacy = await legacyRepo.findOne({
-        where: { patient_id: patient.patient_id, caregiver_id, deleted_at: IsNull() },
+        where: {
+          patient_id: patient.patient_id,
+          caregiver_id,
+          deleted_at: IsNull(),
+        },
       });
       if (legacy) {
         legacy.permissions = normalizedPermissions;
@@ -552,21 +582,38 @@ export class CaregiverService {
         order: { revoked_at: 'DESC' },
       });
 
-      if (revokedConn && (!revokedConn.revoked_at || !invite.created_at ||
-          invite.created_at.getTime() <= revokedConn.revoked_at.getTime())) {
-        throw new BadRequestException('A new invitation is required after revocation');
+      if (
+        revokedConn &&
+        (!revokedConn.revoked_at ||
+          !invite.created_at ||
+          invite.created_at.getTime() <= revokedConn.revoked_at.getTime())
+      ) {
+        throw new BadRequestException(
+          'A new invitation is required after revocation',
+        );
       }
       let connection: Connection;
-      const action = revokedConn ? 'INVITE_ACCEPTED_RESTORED' : 'INVITE_ACCEPTED';
+      const action = revokedConn
+        ? 'INVITE_ACCEPTED_RESTORED'
+        : 'INVITE_ACCEPTED';
       try {
-        connection = await connRepo.save(connRepo.create({
-          requester_person_id: invite.patient_id, acceptor_account_id: caregiver.user_id,
-          acceptor_person_id: caregiver.caregiver_id, target_person_id: invite.patient_id,
-          connection_type: ConnectionType.CAREGIVER, permissions: normalizedPermissions as unknown as string[],
-          status: ConnectionStatus.ACTIVE, revoked_at: null,
-        }));
+        connection = await connRepo.save(
+          connRepo.create({
+            requester_person_id: invite.patient_id,
+            acceptor_account_id: caregiver.user_id,
+            acceptor_person_id: caregiver.caregiver_id,
+            target_person_id: invite.patient_id,
+            connection_type: ConnectionType.CAREGIVER,
+            permissions: normalizedPermissions as unknown as string[],
+            status: ConnectionStatus.ACTIVE,
+            revoked_at: null,
+          }),
+        );
       } catch (error: unknown) {
-        if (this.isUniqueViolation(error)) throw new BadRequestException('Caregiver relationship already exists');
+        if (this.isUniqueViolation(error))
+          throw new BadRequestException(
+            'Caregiver relationship already exists',
+          );
         throw error;
       }
 
@@ -576,7 +623,10 @@ export class CaregiverService {
 
       // Sync legacy
       const existingLegacy = await legacyRepo.findOne({
-        where: { patient_id: invite.patient_id, caregiver_id: caregiver.caregiver_id },
+        where: {
+          patient_id: invite.patient_id,
+          caregiver_id: caregiver.caregiver_id,
+        },
         withDeleted: true,
       });
       if (existingLegacy) {
@@ -624,7 +674,9 @@ export class CaregiverService {
     patient_id: string,
     caregiver_id: string,
   ): Promise<CaregiverPermission[]> {
-    const caregiver = await this.caregiverRepo.findOne({ where: { caregiver_id } });
+    const caregiver = await this.caregiverRepo.findOne({
+      where: { caregiver_id },
+    });
     if (!caregiver) return [];
     const conn = await this.connectionRepo.findOne({
       where: {
@@ -639,14 +691,22 @@ export class CaregiverService {
     if (!conn || !conn.isActive()) return [];
     const patient = await this.patientRepo.findOne({ where: { patient_id } });
     if (!patient?.user_id) return [];
-    const consent = await this.connectionRepo.manager.getRepository(RelationshipConsent).findOne({
-      where: { relationship_id: conn.id, subject_user_id: patient.user_id,
-        actor_user_id: caregiver.user_id, status: 'granted', policy_version: CURRENT_POLICY_VERSION },
-    });
+    const consent = await this.connectionRepo.manager
+      .getRepository(RelationshipConsent)
+      .findOne({
+        where: {
+          relationship_id: conn.id,
+          subject_user_id: patient.user_id,
+          actor_user_id: caregiver.user_id,
+          status: 'granted',
+          policy_version: CURRENT_POLICY_VERSION,
+        },
+      });
     if (!consent) return [];
-    return Object.values(CaregiverPermission).filter((permission) =>
-      hasCaregiverPermission(conn.permissions, permission) &&
-      hasCaregiverPermission(consent.permission_snapshot, permission),
+    return Object.values(CaregiverPermission).filter(
+      (permission) =>
+        hasCaregiverPermission(conn.permissions, permission) &&
+        hasCaregiverPermission(consent.permission_snapshot, permission),
     );
   }
 

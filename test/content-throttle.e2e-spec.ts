@@ -15,20 +15,24 @@ import { AllExceptionsFilter } from '../src/common/filters/all-exceptions.filter
 const DB_READY = Boolean(process.env.DB_HOST && process.env.DB_NAME);
 const describeDb = DB_READY ? describe : describe.skip;
 /**
-     * A fixture password for a throwaway account that exists only in the test database, and
-     * only when `CONTENT_E2E_*` is pointed at one. It is not a credential: no real account,
-     * no shared secret, and it never reaches a non-test code path.
-     */
-    const PASSWORD = process.env.CONTENT_E2E_PASSWORD ?? 'Verify!2026-pass';
+ * A fixture password for a throwaway account that exists only in the test database, and
+ * only when `CONTENT_E2E_*` is pointed at one. It is not a credential: no real account,
+ * no shared secret, and it never reaches a non-test code path.
+ */
+const PASSWORD = process.env.CONTENT_E2E_PASSWORD ?? 'Verify!2026-pass';
 
 describeDb('content rate limits over HTTP', () => {
   let app: INestApplication;
   let token = '';
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
     app = moduleRef.createNestApplication();
-    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, transform: true }),
+    );
     app.useGlobalFilters(new AllExceptionsFilter());
     await app.init();
 
@@ -39,12 +43,18 @@ describeDb('content rate limits over HTTP', () => {
        VALUES ($1, $2, $3, $4, 'admin', 'active', true) -- lowercase per CHECK
        ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash
        RETURNING user_id`,
-      [`+310009999`, 'verify-throttle-admin@verify.local', await bcrypt.hash(PASSWORD + salt, 4), salt],
+      [
+        `+310009999`,
+        'verify-throttle-admin@verify.local',
+        await bcrypt.hash(PASSWORD + salt, 4),
+        salt,
+      ],
     )) as Array<{ user_id: string }>;
     expect(rows.length).toBe(1);
-    const login = await request(app.getHttpServer())
-      .post('/auth/login')
-      .send({ email: 'verify-throttle-admin@verify.local', password: PASSWORD });
+    const login = await request(app.getHttpServer()).post('/auth/login').send({
+      email: 'verify-throttle-admin@verify.local',
+      password: PASSWORD,
+    });
     expect(login.status).toBe(200);
     token = login.body.access_token;
   }, 240_000);
@@ -67,7 +77,9 @@ describeDb('content rate limits over HTTP', () => {
     const body = (await request(app.getHttpServer())
       .post('/content/admin/audience-rules/estimate')
       .set('Authorization', `Bearer ${token}`)
-      .send({ rule: { fact: 'ROLE', value: { roles: ['patient'] } } })) as unknown as { status: number };
+      .send({
+        rule: { fact: 'ROLE', value: { roles: ['patient'] } },
+      })) as unknown as { status: number };
     expect(body.status).toBe(429);
   });
 
@@ -86,7 +98,9 @@ describeDb('content rate limits over HTTP', () => {
     let throttled = 0;
     for (let i = 0; i < 40; i += 1) {
       const res = await request(app.getHttpServer())
-        .post('/content/admin/articles/00000000-0000-4000-8000-000000000000/preview-as-user')
+        .post(
+          '/content/admin/articles/00000000-0000-4000-8000-000000000000/preview-as-user',
+        )
         .set('Authorization', `Bearer ${token}`)
         .send({ user_id: '00000000-0000-4000-8000-000000000001' });
       if (res.status === 429) throttled += 1;

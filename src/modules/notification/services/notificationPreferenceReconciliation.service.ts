@@ -8,12 +8,12 @@ import { UserProfileNotificationPreferences as LegacyUserProfilePreferences } fr
  * Result of a single preference reconciliation (NOT-002).
  */
 export type PreferenceReconciliationStatus =
-  | 'created'           // canonical row did not exist; created from legacy
-  | 'updated'           // canonical row existed; merged with legacy
-  | 'unchanged'         // canonical already in sync
-  | 'quarantined'       // conflict between sources; preserved as-is
-  | 'legacy_only'       // no canonical; legacy was used as source of truth
-  | 'no_legacy';        // no legacy record existed; canonical remains canonical
+  | 'created' // canonical row did not exist; created from legacy
+  | 'updated' // canonical row existed; merged with legacy
+  | 'unchanged' // canonical already in sync
+  | 'quarantined' // conflict between sources; preserved as-is
+  | 'legacy_only' // no canonical; legacy was used as source of truth
+  | 'no_legacy'; // no legacy record existed; canonical remains canonical
 
 export interface PreferenceReconciliationResult {
   user_id: string;
@@ -70,8 +70,10 @@ export class NotificationPreferenceReconciliationService {
    * Reconciles a single user_id. Safe to call repeatedly.
    */
   async reconcileUser(userId: string): Promise<PreferenceReconciliationResult> {
-    const legacy = await this.legacyRepo.findOne({ where: { user_id: userId } });
-    let canonical = await this.canonicalRepo.findOne({
+    const legacy = await this.legacyRepo.findOne({
+      where: { user_id: userId },
+    });
+    const canonical = await this.canonicalRepo.findOne({
       where: { user_id: userId },
     });
 
@@ -199,8 +201,8 @@ export class NotificationPreferenceReconciliationService {
     //     → sms_enabled
     const anySemantic = Boolean(
       legacy.medication_reminders ||
-        legacy.refill_alerts ||
-        legacy.caregiver_alerts,
+      legacy.refill_alerts ||
+      legacy.caregiver_alerts,
     );
     return {
       email_enabled: Boolean(legacy.email_notifications) || anySemantic,
@@ -220,17 +222,27 @@ export class NotificationPreferenceReconciliationService {
 
   private detectConflict(
     canonical: CanonicalNotificationPreferences,
-    translated: { email_enabled: boolean; push_enabled: boolean; sms_enabled: boolean },
+    translated: {
+      email_enabled: boolean;
+      push_enabled: boolean;
+      sms_enabled: boolean;
+    },
   ): string | null {
     const diffs: string[] = [];
     if (canonical.email_enabled !== translated.email_enabled) {
-      diffs.push(`email (canonical=${canonical.email_enabled} vs legacy=${translated.email_enabled})`);
+      diffs.push(
+        `email (canonical=${canonical.email_enabled} vs legacy=${translated.email_enabled})`,
+      );
     }
     if (canonical.push_enabled !== translated.push_enabled) {
-      diffs.push(`push (canonical=${canonical.push_enabled} vs legacy=${translated.push_enabled})`);
+      diffs.push(
+        `push (canonical=${canonical.push_enabled} vs legacy=${translated.push_enabled})`,
+      );
     }
     if (canonical.sms_enabled !== translated.sms_enabled) {
-      diffs.push(`sms (canonical=${canonical.sms_enabled} vs legacy=${translated.sms_enabled})`);
+      diffs.push(
+        `sms (canonical=${canonical.sms_enabled} vs legacy=${translated.sms_enabled})`,
+      );
     }
     return diffs.length ? diffs.join('; ') : null;
   }

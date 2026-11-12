@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -119,9 +120,20 @@ export class DoctorProfileService {
     ] as const) {
       if (
         dto[field] !== undefined &&
-        (typeof dto[field] !== 'string' || !dto[field]!.trim())
+        (typeof dto[field] !== 'string' || !dto[field].trim())
       )
         throw new BadRequestException(`${field} cannot be empty`);
+    }
+    // Do not silently replace an approved identity/license with a declared
+    // claim. Until a separately reviewed pending-change workflow exists,
+    // both self-service and generic admin profile editing fail closed.
+    if (
+      existing.verification_status === 'APPROVED' &&
+      (['first_name', 'last_name', 'license_number'] as const).some(
+        (field) => dto[field] !== undefined && dto[field] !== existing[field],
+      )
+    ) {
+      throw new ConflictException('VERIFIED_IDENTITY_CHANGE_REQUIRES_REVIEW');
     }
     const changes: Record<string, unknown> = {};
     if (dto.first_name !== undefined) changes.first_name = dto.first_name;

@@ -70,9 +70,26 @@ const PUBLIC_ROUTES: Array<{ method: string; prefix: string; reason: string }> =
       reason: 'self-registration',
     },
     {
+      method: 'GET',
+      prefix: '/professionals',
+      reason:
+        'Explicitly opted-in, currently verified/active public presentations and sanitized images only',
+    },
+    {
+      method: 'GET',
+      prefix: '/public/providers',
+      reason:
+        'Explicit opt-in public projection: no-store, allowlisted fields, current canonical eligibility rechecked',
+    },
+    {
       method: 'POST',
       prefix: '/auth/register/pharmacist',
       reason: 'self-registration, unverified until approved',
+    },
+    {
+      method: 'POST',
+      prefix: '/auth/register/provider',
+      reason: 'PANEL professional self-registration, unverified until approved',
     },
     {
       method: 'POST',
@@ -184,7 +201,7 @@ suite(
         seen.set(key, (seen.get(key) ?? 0) + 1);
       }
       const duplicates = [...seen.entries()].filter(([, count]) => count > 1);
-      // eslint-disable-next-line no-console
+
       console.log(
         `[routes] scanned=${routes.length} unique=${seen.size} duplicates=${JSON.stringify(duplicates.slice(0, 40))}`,
       );
@@ -258,7 +275,12 @@ suite(
       expect(failures).toEqual([]);
     }, 240_000);
 
-    it('never answers a 5xx to an authenticated caller (fail closed, not crash)', async () => {
+    it('never answers a 5xx (other than contracted 501 CAPABILITY_OUT_OF_SCOPE) to an authenticated caller (fail closed, not crash)', async () => {
+      const OUT_OF_SCOPE_501_PATHS = new Set([
+        '/service-cases/:id/health-records',
+        '/service-cases/:id/health-records/:recordId',
+        '/service-cases/:id/realtime',
+      ]);
       const failures: Array<{ route: string; status: number }> = [];
       const auth = `Bearer ${token(patientUser, 'patient')}`;
 
@@ -268,7 +290,12 @@ suite(
           .get(concretePath(route.path))
           .set('Authorization', auth)
           .set('x-forwarded-for', '10.240.0.2');
-        if (response.status >= 500) {
+        const body = response.body as { code?: string } | undefined;
+        const allowedContract501 =
+          response.status === 501 &&
+          OUT_OF_SCOPE_501_PATHS.has(route.path) &&
+          body?.code === 'CAPABILITY_OUT_OF_SCOPE';
+        if (response.status >= 500 && !allowedContract501) {
           failures.push({
             route: `${route.method} ${route.path}`,
             status: response.status,

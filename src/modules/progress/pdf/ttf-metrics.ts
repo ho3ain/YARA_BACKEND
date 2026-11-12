@@ -92,11 +92,19 @@ function parse(buf: Buffer): TtfMetrics | null {
   const glyphIndex = parseCmap(buf, cmap.offset);
   if (!glyphIndex) return null;
 
-  const advances = readAdvances(buf, hmtx, loca, indexToLocFormat, numberOfHMetrics, numGlyphs);
+  const advances = readAdvances(
+    buf,
+    hmtx,
+    loca,
+    indexToLocFormat,
+    numberOfHMetrics,
+    numGlyphs,
+  );
 
   return {
     raw: buf,
-    postscriptName: readPostScriptName(buf, tables.get(TAGS.name)) ?? 'SalamatFont',
+    postscriptName:
+      readPostScriptName(buf, tables.get(TAGS.name)) ?? 'SalamatFont',
     unitsPerEm,
     ascender,
     descender,
@@ -107,7 +115,10 @@ function parse(buf: Buffer): TtfMetrics | null {
   };
 }
 
-function parseCmap(buf: Buffer, tableOffset: number): Map<number, number> | null {
+function parseCmap(
+  buf: Buffer,
+  tableOffset: number,
+): Map<number, number> | null {
   const numTables = buf.readUInt16BE(tableOffset + 2);
   const candidates: Array<{ offset: number; score: number }> = [];
 
@@ -194,9 +205,10 @@ function readAdvances(
   // Build a glyph-id → hmtx index map so glyphs past numberOfHMetrics reuse
   // the last advance (per spec).
   const advances = new Int32Array(numGlyphs);
-  const last = numberOfHMetrics > 0
-    ? buf.readUInt16BE(hmtx.offset + (numberOfHMetrics - 1) * 4)
-    : 0;
+  const last =
+    numberOfHMetrics > 0
+      ? buf.readUInt16BE(hmtx.offset + (numberOfHMetrics - 1) * 4)
+      : 0;
 
   const hmtxEntries = new Int32Array(Math.min(numberOfHMetrics, numGlyphs));
   for (let i = 0; i < hmtxEntries.length; i += 1) {
@@ -205,9 +217,10 @@ function readAdvances(
 
   for (let glyph = 0; glyph < numGlyphs; glyph += 1) {
     const hmtxIndex = glyph < numberOfHMetrics ? glyph : numberOfHMetrics - 1;
-    advances[glyph] = hmtxIndex >= 0 && hmtxEntries[hmtxIndex] !== undefined
-      ? hmtxEntries[hmtxIndex]
-      : last;
+    advances[glyph] =
+      hmtxIndex >= 0 && hmtxEntries[hmtxIndex] !== undefined
+        ? hmtxEntries[hmtxIndex]
+        : last;
   }
 
   void loca;
@@ -260,5 +273,5 @@ export function widthLookup(
     const advance = metrics.advances[glyph];
     if (advance == null) return null;
     return Math.round(advance * scale);
-  }
+  };
 }

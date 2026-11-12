@@ -11,9 +11,13 @@ import {
   OUT_OF_SCOPE_CAPABILITIES,
   type OutOfScopeCapability,
 } from '../entities/hardening.entity';
+import { ServiceCase } from '../entities/service-case.entity';
 import { OperationalMetricsService } from './operational-metrics.service';
 import { StructuredLogService } from './structured-log.service';
 import { safeMetadata, scopedKey } from './helpers';
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export const SUPPORTED_SPRINT1_SERVICE_TYPES = [
   'text_consultation',
@@ -109,17 +113,33 @@ export class CapabilityGuardService {
     const run = async (m: EntityManager): Promise<void> => {
       const repo = m.getRepository(CapabilityDenial);
       const existing = await repo.findOne({ where: { dedupe_key: dedupeKey } });
+      let persistedCaseId: string | null =
+        context.caseId && UUID_RE.test(context.caseId) ? context.caseId : null;
+      if (persistedCaseId) {
+        const serviceCase = await m
+          .getRepository(ServiceCase)
+          .findOne({ where: { case_id: persistedCaseId } });
+        if (!serviceCase) {
+          persistedCaseId = null;
+        }
+      }
+      const denialMetadata = safeMetadata({
+        ...(context.metadata ?? {}),
+        ...(context.caseId && !persistedCaseId
+          ? { requested_case_id: context.caseId }
+          : {}),
+      });
       if (!existing) {
         await repo.save(
           repo.create({
             dedupe_key: dedupeKey,
             capability,
             actor_user_id: actor.user_id,
-            case_id: context.caseId ?? null,
+            case_id: persistedCaseId,
             reason_code: 'CAPABILITY_OUT_OF_SCOPE',
             source: context.source ?? 'server_guard',
             correlation_id: context.correlationId ?? null,
-            metadata: safeMetadata(context.metadata ?? {}),
+            metadata: denialMetadata,
           }),
         );
       }
@@ -133,7 +153,10 @@ export class CapabilityGuardService {
         payload: safeMetadata({
           capability,
           reason_code: 'CAPABILITY_OUT_OF_SCOPE',
-          case_id: context.caseId ?? null,
+          case_id: persistedCaseId,
+          ...(context.caseId && !persistedCaseId
+            ? { requested_case_id: context.caseId }
+            : {}),
         }),
       });
       await this.metrics.increment(m, 'capability.denied');

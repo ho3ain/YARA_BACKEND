@@ -13,8 +13,7 @@ export class ReminderTodayQueryDto {
   patient_id?: string;
 
   @ApiProperty({
-    description:
-      'Reference date (ISO-8601 date). Defaults to server today.',
+    description: 'Reference date (ISO-8601 date). Defaults to server today.',
     example: '2026-01-15',
     required: false,
     format: 'date',

@@ -40,23 +40,33 @@ describe('SuperAdminFoundation1797000000000 — migration statements (unit)', ()
 
     const joined = statements.join('\n');
     // users.role CHECK
-    expect(joined).toContain('DROP CONSTRAINT IF EXISTS "CHK_users_role_allowed"');
+    expect(joined).toContain(
+      'DROP CONSTRAINT IF EXISTS "CHK_users_role_allowed"',
+    );
     // CONSTRAINT-NAME FIX regression: the six-role CHECKs are stored
     // LOWERCASE on a migrations-built database (unquoted CREATE TABLE names
     // are folded by PostgreSQL); dropping only the mixed-case spelling left
     // the six-role constraint in place and failed the grant INSERT.
-    expect(joined).toContain('DROP CONSTRAINT IF EXISTS chk_users_role_allowed');
+    expect(joined).toContain(
+      'DROP CONSTRAINT IF EXISTS chk_users_role_allowed',
+    );
     expect(joined).toMatch(
       /ADD CONSTRAINT "CHK_users_role_allowed"\s+CHECK \("role" IN \('admin', 'caregiver', 'doctor', 'patient', 'pharmacist', 'super_admin', 'support'\)\)/,
     );
     // role_permissions.role CHECK
-    expect(joined).toContain('DROP CONSTRAINT IF EXISTS "CHK_role_permissions_role"');
-    expect(joined).toContain('DROP CONSTRAINT IF EXISTS chk_role_permissions_role');
+    expect(joined).toContain(
+      'DROP CONSTRAINT IF EXISTS "CHK_role_permissions_role"',
+    );
+    expect(joined).toContain(
+      'DROP CONSTRAINT IF EXISTS chk_role_permissions_role',
+    );
     expect(joined).toMatch(
       /ADD CONSTRAINT "CHK_role_permissions_role"\s+CHECK \(role IN \('admin', 'caregiver', 'doctor', 'patient', 'pharmacist', 'super_admin', 'support'\)\)/,
     );
     // the grant: every admin permission, data-driven, conflict-safe
-    expect(joined).toContain("INSERT INTO auth.role_permissions (role, permission_id)");
+    expect(joined).toContain(
+      'INSERT INTO auth.role_permissions (role, permission_id)',
+    );
     expect(joined).toContain("SELECT 'super_admin', permission_id");
     expect(joined).toContain("WHERE role = 'admin'");
     expect(joined).toContain('ON CONFLICT (role, permission_id) DO NOTHING');
@@ -78,7 +88,9 @@ describe('SuperAdminFoundation1797000000000 — migration statements (unit)', ()
     await new SuperAdminFoundation1797000000000().down(queryRunner as never);
 
     const joined = statements.join('\n');
-    expect(joined).toContain("DELETE FROM auth.role_permissions WHERE role = 'super_admin'");
+    expect(joined).toContain(
+      "DELETE FROM auth.role_permissions WHERE role = 'super_admin'",
+    );
     expect(joined).toMatch(
       /CHECK \("role" IN \('admin', 'caregiver', 'doctor', 'patient', 'pharmacist', 'support'\)\)/,
     );
@@ -93,7 +105,7 @@ const describeDb = enabled ? describe : describe.skip;
 
 if (!enabled) {
   // Loud, actionable skip — not a silent green.
-  // eslint-disable-next-line no-console
+
   console.warn(
     '[super-admin-role-permissions.db.spec] DB section SKIPPED: RUN_DB_TESTS is not "1". ' +
       'It verifies the super_admin grant against a real migrated PostgreSQL. Run it with: ' +

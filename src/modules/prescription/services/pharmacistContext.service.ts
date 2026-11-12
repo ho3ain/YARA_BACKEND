@@ -68,7 +68,9 @@ export class PharmacistContextService {
     }
 
     // Tier 2 (fallback): direct ownership, the pre-OPS-012 canonical path.
-    const ownedPharmacyId = await this.findOwnedPharmacy(pharmacist.pharmacist_id);
+    const ownedPharmacyId = await this.findOwnedPharmacy(
+      pharmacist.pharmacist_id,
+    );
     if (ownedPharmacyId) {
       return { pharmacist, pharmacyId: ownedPharmacyId };
     }
@@ -91,20 +93,27 @@ export class PharmacistContextService {
    */
   private async findMembershipPharmacy(userId: string): Promise<string | null> {
     const memberships =
-      await this.organizationContext.getActiveOrganizationsByKind(userId, 'pharmacy');
+      await this.organizationContext.getActiveOrganizationsByKind(
+        userId,
+        'pharmacy',
+      );
     if (!memberships.length) return null;
 
     const orgIds = memberships.map((m) => m.organization_id);
-    const pharmacies = await this.pharmacistRepo.manager.getRepository(Pharmacy).find({
-      where: { organization_id: In(orgIds) },
-    });
+    const pharmacies = await this.pharmacistRepo.manager
+      .getRepository(Pharmacy)
+      .find({
+        where: { organization_id: In(orgIds) },
+      });
     if (!pharmacies.length) return null;
 
     const oldestFirst = memberships.sort(
       (a, b) => a.joined_at.getTime() - b.joined_at.getTime(),
     );
     for (const membership of oldestFirst) {
-      const match = pharmacies.find((p) => p.organization_id === membership.organization_id);
+      const match = pharmacies.find(
+        (p) => p.organization_id === membership.organization_id,
+      );
       if (match) return match.pharmacy_id;
     }
     return null;
@@ -124,4 +133,3 @@ export class PharmacistContextService {
     return owned?.pharmacy_id ?? null;
   }
 }
-

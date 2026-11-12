@@ -32,7 +32,6 @@ const READY =
 const suite = READY ? describe : describe.skip;
 
 if (!READY) {
-  // eslint-disable-next-line no-console
   console.warn(
     'BLOCKED_ENVIRONMENT: auth-session-security e2e did not run — set DB_HOST=127.0.0.1 and an isolated DB_NAME starting with yara_care_test.',
   );

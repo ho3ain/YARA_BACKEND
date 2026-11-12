@@ -8,7 +8,8 @@ import {
   IsEnum,
   IsIn,
   IsOptional,
-  IsNotEmpty, IsString,
+  IsNotEmpty,
+  IsString,
   MaxLength,
   ValidateNested,
 } from 'class-validator';

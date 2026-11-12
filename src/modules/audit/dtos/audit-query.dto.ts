@@ -16,7 +16,9 @@ import {
  * ISO-8601 date-range semantics as OPS-030/031.
  */
 export class AuditQueryDto {
-  @ApiPropertyOptional({ description: 'e.g. auth.user, org.verify, health.view …' })
+  @ApiPropertyOptional({
+    description: 'e.g. auth.user, org.verify, health.view …',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(100)
@@ -32,18 +34,24 @@ export class AuditQueryDto {
   @IsUUID()
   actor?: string;
 
-  @ApiPropertyOptional({ description: 'e.g. auth.user.created, users.pii.reveal …' })
+  @ApiPropertyOptional({
+    description: 'e.g. auth.user.created, users.pii.reveal …',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(100)
   action?: string;
 
-  @ApiPropertyOptional({ description: 'created_at >= from (inclusive, ISO-8601)' })
+  @ApiPropertyOptional({
+    description: 'created_at >= from (inclusive, ISO-8601)',
+  })
   @IsOptional()
   @IsISO8601({}, { message: 'from must be an ISO-8601 timestamp' })
   from?: string;
 
-  @ApiPropertyOptional({ description: 'created_at <= to (inclusive, ISO-8601)' })
+  @ApiPropertyOptional({
+    description: 'created_at <= to (inclusive, ISO-8601)',
+  })
   @IsOptional()
   @IsISO8601({}, { message: 'to must be an ISO-8601 timestamp' })
   to?: string;

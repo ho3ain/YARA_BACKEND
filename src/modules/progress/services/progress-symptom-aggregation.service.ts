@@ -13,7 +13,11 @@ import {
   ResolvedRange,
 } from '../utils/progress.types';
 import { moodTone, severityTone } from '../utils/progress-labels.util';
-import { groupEventsByDayKeys, roundTo, toMonthInfos } from '../utils/day-bucket.util';
+import {
+  groupEventsByDayKeys,
+  roundTo,
+  toMonthInfos,
+} from '../utils/day-bucket.util';
 import { toLocalDayKey, toLocalTime } from '../utils/timezone.util';
 import { allDayKeys } from '../utils/day-keys.util';
 
@@ -90,7 +94,9 @@ export class ProgressSymptomAggregationService {
       // NOTE: one row per log item; a log without items yields a single row
       // with null symptom fields — handled by `toEvents` (one event per log).
     } catch (error) {
-      this.logger.warn(`symptom aggregation skipped: ${(error as Error).message}`);
+      this.logger.warn(
+        `symptom aggregation skipped: ${(error as Error).message}`,
+      );
       return [];
     }
   }
@@ -100,7 +106,10 @@ export class ProgressSymptomAggregationService {
     range: ResolvedRange,
     limitPerDay = 50,
   ): Promise<ProgressDomainResult> {
-    const rows = await this.fetchRows(patient, { from: range.from, to: range.to });
+    const rows = await this.fetchRows(patient, {
+      from: range.from,
+      to: range.to,
+    });
     const timezone = patient.timezone;
     const events = this.toEvents(rows, timezone);
 
@@ -167,9 +176,7 @@ export class ProgressSymptomAggregationService {
         id: head.log_id,
         tab: 'symptoms',
         kind:
-          items.length || head.mood_score === null
-            ? 'symptom_log'
-            : 'mood_log',
+          items.length || head.mood_score === null ? 'symptom_log' : 'mood_log',
         title: items.length
           ? items.length === 1
             ? (items[0].symptom_name as string)
@@ -190,8 +197,12 @@ export class ProgressSymptomAggregationService {
 }
 
 /** Prefer the stored canonical day bucket; otherwise convert in the zone. */
-export function dayKeyOf(row: { log_day: string | null; logged_at: Date | string }, timezone: string): string {
-  if (row.log_day && /^\d{4}-\d{2}-\d{2}$/.test(row.log_day)) return row.log_day;
+export function dayKeyOf(
+  row: { log_day: string | null; logged_at: Date | string },
+  timezone: string,
+): string {
+  if (row.log_day && /^\d{4}-\d{2}-\d{2}$/.test(row.log_day))
+    return row.log_day;
   return toLocalDayKey(row.logged_at, timezone);
 }
 
@@ -217,7 +228,10 @@ export function buildSymptomCharts(
   }
   const moodDaily = new Map<string, number>();
   for (const [dayKey, values] of moodByDay) {
-    moodDaily.set(dayKey, roundTo(values.reduce((a, b) => a + b, 0) / values.length, 1));
+    moodDaily.set(
+      dayKey,
+      roundTo(values.reduce((a, b) => a + b, 0) / values.length, 1),
+    );
   }
   const moodValues = [...moodDaily.values()];
   const moodAvg = moodValues.length
@@ -242,7 +256,10 @@ export function buildSymptomCharts(
         id: 'mood',
         label: 'حال',
         color_key: 'primary',
-        points: dayKeys.map((day_key) => ({ day_key, value: moodDaily.get(day_key) ?? null })),
+        points: dayKeys.map((day_key) => ({
+          day_key,
+          value: moodDaily.get(day_key) ?? null,
+        })),
       },
     ],
     empty: moodDaily.size === 0,
@@ -254,14 +271,18 @@ export function buildSymptomCharts(
     if (!row.symptom_id || !row.symptom_name || row.severity === null) {
       continue;
     }
-    const entry = perSymptom.get(row.symptom_id) ?? { name: row.symptom_name, values: [] };
+    const entry = perSymptom.get(row.symptom_id) ?? {
+      name: row.symptom_name,
+      values: [],
+    };
     entry.values.push(Number(row.severity));
     perSymptom.set(row.symptom_id, entry);
   }
 
   const values: ProgressLabeledValue[] = [...perSymptom.entries()]
     .map(([id, entry]) => {
-      const avg = entry.values.reduce((a, b) => a + b, 0) / (entry.values.length || 1);
+      const avg =
+        entry.values.reduce((a, b) => a + b, 0) / (entry.values.length || 1);
       return {
         key: id,
         label: `${entry.name} (میانگین ${roundTo(avg, 1)})`,
@@ -272,7 +293,9 @@ export function buildSymptomCharts(
     .sort((a, b) => b.value - a.value)
     .slice(0, 6);
 
-  const worst = values.length ? Math.max(...values.map((value) => value.value)) : null;
+  const worst = values.length
+    ? Math.max(...values.map((value) => value.value))
+    : null;
   const distribution: ProgressChart = {
     id: SYMPTOM_SECTIONS.SEVERITY_DISTRIBUTION,
     section_id: SYMPTOM_SECTIONS.SEVERITY_DISTRIBUTION,

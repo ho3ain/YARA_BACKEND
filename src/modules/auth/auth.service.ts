@@ -399,31 +399,58 @@ export class AuthService {
     phone_number: string;
     password: string;
   }) {
+    await this.registerProvider({ ...data, provider_type: 'pharmacist' });
+    return { message: 'Pharmacist account created successfully.' };
+  }
+
+  /** PANEL-only canonical professional account registration. One auth.users
+   * row and one attributed panel channel; no duplicate identity, no profile,
+   * verification, permission or clinical authority is created here. */
+  async registerProvider(data: {
+    email: string;
+    phone_number: string;
+    password: string;
+    provider_type: 'doctor' | 'pharmacist';
+  }) {
     const existing = await this.users.findOne({
       where: [{ email: data.email }, { phone_number: data.phone_number }],
     });
-
     if (existing) {
       throw new UnauthorizedException({
         message: 'Email or phone number already in use',
         error_code: 'AUTH.DUPLICATE_ACCOUNT',
       });
     }
-
     const salt = crypto.randomBytes(16).toString('hex');
     const password_hash = await bcrypt.hash(data.password + salt, 12);
-
-    const user = this.users.create({
-      email: data.email,
-      phone_number: data.phone_number,
-      password_hash,
-      salt,
-      role: UserRole.PHARMACIST,
+    const created = await this.users.manager.transaction(async (manager) => {
+      const users = manager.getRepository(User);
+      const user = users.create({
+        email: data.email,
+        phone_number: data.phone_number,
+        password_hash,
+        salt,
+        role:
+          data.provider_type === 'doctor'
+            ? UserRole.DOCTOR
+            : UserRole.PHARMACIST,
+        onboarding_completed: false,
+      });
+      const saved = await users.save(user);
+      await manager.query(
+        "SELECT set_config('app.provider_registration','panel',true)",
+      );
+      await manager.query(
+        'INSERT INTO auth.provider_registration_channels(user_id,provider_type,channel) VALUES($1,$2,$3)',
+        [saved.user_id, data.provider_type, 'panel'],
+      );
+      return saved;
     });
-
-    await this.users.save(user);
-
-    return { message: 'Pharmacist account created successfully.' };
+    return {
+      message: 'Professional account created successfully.',
+      user_id: created.user_id,
+      provider_type: data.provider_type,
+    };
   }
 
   /**

@@ -1,6 +1,4 @@
-import {
-  ApiPropertyOptional,
-} from '@nestjs/swagger';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsArray,
   IsBoolean,
@@ -75,7 +73,9 @@ export class ProgressViewConfigQueryDto extends ProgressPatientQueryDto {}
 
 /** Body of the per-card three-dot menu action (hide / change time range). */
 export class ProgressSectionPatchDto {
-  @ApiPropertyOptional({ description: 'Hide this card (persisted, not local state).' })
+  @ApiPropertyOptional({
+    description: 'Hide this card (persisted, not local state).',
+  })
   @IsOptional()
   @IsBoolean()
   hidden?: boolean;
@@ -85,12 +85,18 @@ export class ProgressSectionPatchDto {
   @IsIn(Object.values(ProgressTimeRange))
   range?: ProgressTimeRange;
 
-  @ApiPropertyOptional({ example: '2026-05-01', description: 'YYYY-MM-DD (range=custom)' })
+  @ApiPropertyOptional({
+    example: '2026-05-01',
+    description: 'YYYY-MM-DD (range=custom)',
+  })
   @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'from must be YYYY-MM-DD' })
   from?: string | null;
 
-  @ApiPropertyOptional({ example: '2026-05-31', description: 'YYYY-MM-DD (range=custom)' })
+  @ApiPropertyOptional({
+    example: '2026-05-31',
+    description: 'YYYY-MM-DD (range=custom)',
+  })
   @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'to must be YYYY-MM-DD' })
   to?: string | null;

@@ -17,7 +17,9 @@ export class MedicationAdherenceSyncService {
 
   /** Rebuild/update projection from the authoritative operational Intake Log. */
   async syncFromIntake(intake: MedicationIntakeLog, manager?: EntityManager) {
-    const repo = manager ? manager.getRepository(MedicationAdherence) : this.adherenceRepo;
+    const repo = manager
+      ? manager.getRepository(MedicationAdherence)
+      : this.adherenceRepo;
     const existing = await repo.findOne({
       where: {
         patient_medication_id: intake.patient_medication_id,

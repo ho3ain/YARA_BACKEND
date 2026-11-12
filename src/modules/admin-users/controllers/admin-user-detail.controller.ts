@@ -7,7 +7,12 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiQuery,
+  ApiTags,
+} from '@nestjs/swagger';
 import type { Request } from 'express';
 import { Inject } from '@nestjs/common';
 import { REQUEST } from '@nestjs/core';
@@ -60,7 +65,8 @@ export class AdminUserDetailController {
   @ApiQuery({
     name: 'access_reason',
     required: true,
-    description: 'WHY this L2+ view is needed (audited, never logged with clinical payloads)',
+    description:
+      'WHY this L2+ view is needed (audited, never logged with clinical payloads)',
   })
   @ApiOperation({
     summary:
@@ -71,7 +77,13 @@ export class AdminUserDetailController {
     @Query('access_reason', new DefaultValuePipe('')) accessReason: string,
     @AuthUser() actor: AuthenticatedUser,
   ) {
-    const correlationId = (this.request.headers?.['x-request-id'] as string) ?? undefined;
-    return this.userDetail.getUserHealth(userId, actor, accessReason, correlationId);
+    const correlationId =
+      (this.request.headers?.['x-request-id'] as string) ?? undefined;
+    return this.userDetail.getUserHealth(
+      userId,
+      actor,
+      accessReason,
+      correlationId,
+    );
   }
 }

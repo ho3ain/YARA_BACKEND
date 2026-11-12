@@ -170,10 +170,7 @@ export class PrescriptionManagementService {
    *   - prescription_date
    *   - items: [{ medication_id, quantity, dosage, ... }]
    */
-  async createPrescription(
-    actorUserId: string,
-    dto: CreatePrescriptionDto,
-  ) {
+  async createPrescription(actorUserId: string, dto: CreatePrescriptionDto) {
     if (!dto.items?.length) {
       throw new BadRequestException('At least one item is required');
     }

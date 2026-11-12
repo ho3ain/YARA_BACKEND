@@ -28,9 +28,7 @@ function makePlan(overrides: Partial<MedicationPlan> = {}): MedicationPlan {
 function makeCore(overrides: Record<string, unknown> = {}) {
   return {
     cancelReminderByEntity: jest.fn().mockResolvedValue(null),
-    resolvePatientTimezone: jest
-      .fn()
-      .mockResolvedValue('Asia/Tehran'),
+    resolvePatientTimezone: jest.fn().mockResolvedValue('Asia/Tehran'),
     findActiveReminder: jest.fn().mockResolvedValue(null),
     resyncSchedule: jest.fn(),
     createReminder: jest

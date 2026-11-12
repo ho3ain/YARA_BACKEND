@@ -96,11 +96,12 @@ export class EmailProviderService implements NotificationProvider {
     );
     return {
       status: 'FAILED',
-      error_code: notConfigured ? 'PROVIDER_NOT_CONFIGURED' : 'SMTP_SEND_FAILED',
-      error_message: (result.error ?? 'mail transport refused the message').slice(
-        0,
-        500,
-      ),
+      error_code: notConfigured
+        ? 'PROVIDER_NOT_CONFIGURED'
+        : 'SMTP_SEND_FAILED',
+      error_message: (
+        result.error ?? 'mail transport refused the message'
+      ).slice(0, 500),
       metadata: { transport: result.transport },
     };
   }

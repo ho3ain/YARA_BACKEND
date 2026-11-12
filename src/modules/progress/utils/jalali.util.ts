@@ -54,8 +54,8 @@ export const PERSIAN_WEEKDAYS = [
 ];
 
 const LEAP_YEAR_BREAKS = [
-  -61, 9, 38, 199, 426, 686, 756, 818, 1111, 1181, 1210, 1635, 2060, 2097,
-  2192, 2262, 2324, 2394, 2456, 3178,
+  -61, 9, 38, 199, 426, 686, 756, 818, 1111, 1181, 1210, 1635, 2060, 2097, 2192,
+  2262, 2324, 2394, 2456, 3178,
 ];
 
 /** Truncating division, matching jalaali-js' `~~(a / b)` semantics. */
@@ -68,7 +68,11 @@ function mod(a: number, b: number): number {
 }
 
 /** Leap structure of a Jalali year: its Gregorian year and Nowruz day. */
-export function jalCal(jy: number): { leap: number; gy: number; march: number } {
+export function jalCal(jy: number): {
+  leap: number;
+  gy: number;
+  march: number;
+} {
   const bl = LEAP_YEAR_BREAKS.length;
   const gy = jy + 621;
   let leapJ = -14;
@@ -100,7 +104,11 @@ export function jalCal(jy: number): { leap: number; gy: number; march: number } 
 }
 
 /** Gregorian date → day number (jalaali-js `g2d`). */
-export function gregorianToDayNumber(gy: number, gm: number, gd: number): number {
+export function gregorianToDayNumber(
+  gy: number,
+  gm: number,
+  gd: number,
+): number {
   let d =
     div((gy + div(gm - 8, 6) + 100100) * 1461, 4) +
     div(153 * mod(gm + 9, 12) + 2, 5) +
@@ -159,11 +167,19 @@ export function dayNumberToJalali(jdn: number): JalaliDate {
   return { jy, jm, jd };
 }
 
-export function gregorianToJalali(gy: number, gm: number, gd: number): JalaliDate {
+export function gregorianToJalali(
+  gy: number,
+  gm: number,
+  gd: number,
+): JalaliDate {
   return dayNumberToJalali(gregorianToDayNumber(gy, gm, gd));
 }
 
-export function jalaliToGregorian(jy: number, jm: number, jd: number): GregorianDate {
+export function jalaliToGregorian(
+  jy: number,
+  jm: number,
+  jd: number,
+): GregorianDate {
   return dayNumberToGregorian(jalaliToDayNumber(jy, jm, jd));
 }
 

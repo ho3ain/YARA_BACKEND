@@ -499,16 +499,28 @@ describe('PharmacyStaffService — invites + membership (OPS-062)', () => {
         { user_id: 'u-1', first_name: 'سارا', last_name: 'احمدی' },
       ],
     });
-    (users.findOne as jest.Mock).mockImplementation(
+    users.findOne.mockImplementation(
       ({ where }: { where: { user_id?: string } }) =>
         Promise.resolve(
-          where.user_id ? { user_id: where.user_id, email: 'me@example.com' } : null,
+          where.user_id
+            ? { user_id: where.user_id, email: 'me@example.com' }
+            : null,
         ),
     );
     organizations.listMembers.mockResolvedValue({
       members: [
-        { member_id: 'm-1', user_id: 'u-1', role_in_org: 'owner', status: 'active' },
-        { member_id: 'm-2', user_id: 'u-2', role_in_org: 'staff', status: 'active' },
+        {
+          member_id: 'm-1',
+          user_id: 'u-1',
+          role_in_org: 'owner',
+          status: 'active',
+        },
+        {
+          member_id: 'm-2',
+          user_id: 'u-2',
+          role_in_org: 'staff',
+          status: 'active',
+        },
       ],
     });
 
@@ -539,10 +551,13 @@ describe('PharmacyStaffService — invites + membership (OPS-062)', () => {
 
   it('19. race-safe duplicate invite: a concurrent insert that hits the pending-unique index (23505) is the SAME 409 as the pre-check', async () => {
     const { service, invitesRepo } = buildService({});
-    (invitesRepo.save as jest.Mock).mockRejectedValueOnce(
-      Object.assign(new Error('duplicate key value violates unique constraint'), {
-        code: '23505',
-      }),
+    invitesRepo.save.mockRejectedValueOnce(
+      Object.assign(
+        new Error('duplicate key value violates unique constraint'),
+        {
+          code: '23505',
+        },
+      ),
     );
 
     await expect(

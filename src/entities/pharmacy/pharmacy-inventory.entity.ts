@@ -49,10 +49,7 @@ import { PharmacyBranch } from './pharmacy-branch.entity';
 @Index(['medication_id'])
 @Check('CHK_pharmacy_inventory_total_nonneg', '"total_stock" >= 0')
 @Check('CHK_pharmacy_inventory_reserved_nonneg', '"reserved_stock" >= 0')
-@Check(
-  'CHK_pharmacy_inventory_dispensed_nonneg',
-  '"dispensed_stock" >= 0',
-)
+@Check('CHK_pharmacy_inventory_dispensed_nonneg', '"dispensed_stock" >= 0')
 @Check(
   'CHK_pharmacy_inventory_reserved_le_total',
   '"reserved_stock" <= "total_stock"',
@@ -61,10 +58,7 @@ import { PharmacyBranch } from './pharmacy-branch.entity';
   'CHK_pharmacy_inventory_dispensed_le_total',
   '"dispensed_stock" <= "total_stock"',
 )
-@Check(
-  'CHK_pharmacy_inventory_threshold_nonneg',
-  '"low_stock_threshold" >= 0',
-)
+@Check('CHK_pharmacy_inventory_threshold_nonneg', '"low_stock_threshold" >= 0')
 export class PharmacyInventory {
   @PrimaryGeneratedColumn('uuid', {
     name: 'pharmacy_inventory_id',
@@ -94,7 +88,12 @@ export class PharmacyInventory {
   @Column({ type: 'date', nullable: true, name: 'expiration_date' })
   expiration_date: Date | null;
 
-  @Column({ type: 'varchar', length: 100, nullable: true, name: 'batch_number' })
+  @Column({
+    type: 'varchar',
+    length: 100,
+    nullable: true,
+    name: 'batch_number',
+  })
   batch_number: string | null;
 
   @Column({ type: 'int', default: 10, name: 'low_stock_threshold' })

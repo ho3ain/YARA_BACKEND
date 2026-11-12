@@ -1,6 +1,7 @@
 import { DirectoryOption } from './directory-option.entity';
 import { DirectoryOptionsController } from './directory-options.controller';
 import { DirectoryOptionsService } from './directory-options.service';
+import { SecurityModule } from '../security/security.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { User } from '../../entities/auth/user.entity';
@@ -17,6 +18,7 @@ import {
 } from './professional.controller';
 @Module({
   imports: [
+    SecurityModule,
     AuthModule,
     AuditModule,
     TypeOrmModule.forFeature([

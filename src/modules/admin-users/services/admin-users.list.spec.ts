@@ -53,11 +53,13 @@ describe('AdminUsersService.listStaffUsers (OPS-031)', () => {
   it('masks email/phone in the RESPONSE when the caller lacks users.pii.read', async () => {
     const { service, permissions } = build({ pii: false });
 
-    const res = await service.listStaffUsers({ page: 1, limit: 20 } as never, {
+    const res = await service.listStaffUsers({ page: 1, limit: 20 }, {
       user_id: 'actor-1',
     } as never);
 
-    expect(permissions.hasPermissions).toHaveBeenCalledWith('actor-1', ['users.pii.read']);
+    expect(permissions.hasPermissions).toHaveBeenCalledWith('actor-1', [
+      'users.pii.read',
+    ]);
     expect(res.users[0].email).toBe('a***@y***');
     expect(res.users[0].phone_number).toBe('+989***67');
     expect(JSON.stringify(res)).not.toContain('aster@yara.health');
@@ -67,34 +69,43 @@ describe('AdminUsersService.listStaffUsers (OPS-031)', () => {
     const { service, audit } = build({ pii: true });
 
     const res = await service.listStaffUsers(
-      { page: 1, limit: 20, q: 'aster' } as never,
+      { page: 1, limit: 20, q: 'aster' },
       { user_id: 'actor-1' } as never,
     );
 
     expect(res.users[0].email).toBe('aster@yara.health');
     expect(res.users[0].phone_number).toBe('+989121234567');
     expect(audit.log).toHaveBeenCalledTimes(1);
-    const call = (audit.log.mock.calls as unknown as [Array<Record<string, unknown>>])[0][0];
+    const call = (
+      audit.log.mock.calls as unknown as [Array<Record<string, unknown>>]
+    )[0][0];
     expect(call.action).toBe('users.pii.reveal');
-    expect(call.payload).toEqual({ scope: 'list.search', q_present: true, result_count: 1 });
+    expect(call.payload).toEqual({
+      scope: 'list.search',
+      q_present: true,
+      result_count: 1,
+    });
     expect(JSON.stringify(call.payload)).not.toContain('aster@yara.health');
   });
 
   it('no reveal audit without the pii permission', async () => {
     const { audit, service } = build({ pii: false });
-    await service.listStaffUsers({ page: 1, limit: 20 } as never, { user_id: 'x' } as never);
+    await service.listStaffUsers({ page: 1, limit: 20 }, {
+      user_id: 'x',
+    } as never);
     expect(audit.log).not.toHaveBeenCalled();
   });
 
   it('escapes LIKE wildcards in q and pages with stable ordering', async () => {
     const { service, qb } = build({ pii: false });
 
-    await service.listStaffUsers(
-      { page: 3, limit: 10, q: '50%_off' } as never,
-      { user_id: 'x' } as never,
-    );
+    await service.listStaffUsers({ page: 3, limit: 10, q: '50%_off' }, {
+      user_id: 'x',
+    } as never);
 
-    const whereArg = qb.andWhere.mock.calls.find((c) => String(c[0]).includes('ILIKE'));
+    const whereArg = qb.andWhere.mock.calls.find((c) =>
+      String(c[0]).includes('ILIKE'),
+    );
     expect(whereArg[0]).toContain("ESCAPE '\\'");
     expect(whereArg[1].q).toBe('%50\\%\\_off%');
     expect(qb.orderBy).toHaveBeenCalledWith('u.created_at', 'DESC');

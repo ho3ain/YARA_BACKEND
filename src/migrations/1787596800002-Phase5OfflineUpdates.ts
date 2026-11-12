@@ -17,14 +17,24 @@ export class Phase5OfflineUpdates1787596800002 implements MigrationInterface {
         CONSTRAINT "PK_user_devices" PRIMARY KEY ("device_id")
       )
     `);
-    await queryRunner.query(`CREATE INDEX "IDX_user_devices_user_id" ON "auth"."user_devices" ("user_id") `);
-    await queryRunner.query(`CREATE INDEX "IDX_user_devices_device_token" ON "auth"."user_devices" ("device_token") `);
-    await queryRunner.query(`ALTER TABLE "auth"."user_devices" ADD CONSTRAINT "FK_user_devices_user_id" FOREIGN KEY ("user_id") REFERENCES "auth"."users"("user_id") ON DELETE CASCADE ON UPDATE NO ACTION`);
+    await queryRunner.query(
+      `CREATE INDEX "IDX_user_devices_user_id" ON "auth"."user_devices" ("user_id") `,
+    );
+    await queryRunner.query(
+      `CREATE INDEX "IDX_user_devices_device_token" ON "auth"."user_devices" ("device_token") `,
+    );
+    await queryRunner.query(
+      `ALTER TABLE "auth"."user_devices" ADD CONSTRAINT "FK_user_devices_user_id" FOREIGN KEY ("user_id") REFERENCES "auth"."users"("user_id") ON DELETE CASCADE ON UPDATE NO ACTION`,
+    );
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(`ALTER TABLE "auth"."user_devices" DROP CONSTRAINT "FK_user_devices_user_id"`);
-    await queryRunner.query(`DROP INDEX "auth"."IDX_user_devices_device_token"`);
+    await queryRunner.query(
+      `ALTER TABLE "auth"."user_devices" DROP CONSTRAINT "FK_user_devices_user_id"`,
+    );
+    await queryRunner.query(
+      `DROP INDEX "auth"."IDX_user_devices_device_token"`,
+    );
     await queryRunner.query(`DROP INDEX "auth"."IDX_user_devices_user_id"`);
     await queryRunner.query(`DROP TABLE "auth"."user_devices"`);
   }

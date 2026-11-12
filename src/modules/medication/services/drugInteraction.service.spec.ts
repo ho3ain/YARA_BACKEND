@@ -180,7 +180,10 @@ describe('DrugInteractionService', () => {
     it('scopes the comparison set to the requesting patient and active rows only', async () => {
       patientMedicationRepo.find.mockResolvedValue([]);
 
-      await service.checkInteractionsForNewMedication(patientId, newMedicationId);
+      await service.checkInteractionsForNewMedication(
+        patientId,
+        newMedicationId,
+      );
 
       // Cross-patient leakage would silently widen the safety check.
       expect(patientMedicationRepo.find).toHaveBeenCalledWith({
@@ -195,9 +198,12 @@ describe('DrugInteractionService', () => {
       ] as any);
       interactionRepo.find.mockResolvedValue([]);
 
-      await service.checkInteractionsForNewMedication(patientId, newMedicationId);
+      await service.checkInteractionsForNewMedication(
+        patientId,
+        newMedicationId,
+      );
 
-      const arg = interactionRepo.find.mock.calls[0][0] as any;
+      const arg = interactionRepo.find.mock.calls[0][0];
       // Rows may be stored as (new, existing) or (existing, new); both
       // orientations are probed, otherwise a real interaction could be missed.
       expect(arg.where).toHaveLength(2);
@@ -220,9 +226,12 @@ describe('DrugInteractionService', () => {
       ] as any);
       interactionRepo.find.mockResolvedValue([]);
 
-      await service.checkInteractionsForNewMedication(patientId, newMedicationId);
+      await service.checkInteractionsForNewMedication(
+        patientId,
+        newMedicationId,
+      );
 
-      const arg = interactionRepo.find.mock.calls[0][0] as any;
+      const arg = interactionRepo.find.mock.calls[0][0];
       const comparedIds = arg.where[0].medication_b_id._value as string[];
       expect(comparedIds).toEqual([existingMedicationId]);
       expect(comparedIds).not.toContain(newMedicationId);
@@ -237,9 +246,12 @@ describe('DrugInteractionService', () => {
       ] as any);
       interactionRepo.find.mockResolvedValue([]);
 
-      await service.checkInteractionsForNewMedication(patientId, newMedicationId);
+      await service.checkInteractionsForNewMedication(
+        patientId,
+        newMedicationId,
+      );
 
-      const arg = interactionRepo.find.mock.calls[0][0] as any;
+      const arg = interactionRepo.find.mock.calls[0][0];
       expect(arg.where[0].medication_b_id._value).toEqual([
         existingMedicationId,
       ]);

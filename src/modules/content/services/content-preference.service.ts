@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 
@@ -55,7 +59,13 @@ const LESS_LIKE_REASONS = [
  * endpoint write `helpful` onto a LESS_LIKE row, and the admin view of "why are
  * readers unhappy with this article" would have been quietly wrong.
  */
-const RATING_REASONS = ['helpful', 'not_helpful', 'too_long', 'too_simple', 'not_interested'] as const;
+const RATING_REASONS = [
+  'helpful',
+  'not_helpful',
+  'too_long',
+  'too_simple',
+  'not_interested',
+] as const;
 const REASON_VOCABULARY: Record<ContentPreferenceKind, readonly string[]> = {
   SAVED: [],
   HIDDEN: [],
@@ -82,7 +92,8 @@ export class ContentPreferenceService {
     private readonly preferences: Repository<ContentUserPreference>,
     @InjectRepository(ContentUserSettings)
     private readonly settings: Repository<ContentUserSettings>,
-    @InjectRepository(ContentArticle) private readonly articles: Repository<ContentArticle>,
+    @InjectRepository(ContentArticle)
+    private readonly articles: Repository<ContentArticle>,
     @InjectRepository(ContentArticleTopic)
     private readonly articleTopics: Repository<ContentArticleTopic>,
   ) {}
@@ -160,7 +171,10 @@ export class ContentPreferenceService {
    * itself rather than trusted from the client, so a request cannot cool down a
    * topic by naming one the article is not about.
    */
-  async saveArticle(userId: string, articleId: string): Promise<ContentUserPreference> {
+  async saveArticle(
+    userId: string,
+    articleId: string,
+  ): Promise<ContentUserPreference> {
     await this.assertArticleExists(articleId);
     return this.set({
       user_id: userId,
@@ -170,7 +184,10 @@ export class ContentPreferenceService {
     });
   }
 
-  async unsaveArticle(userId: string, articleId: string): Promise<{ removed: number }> {
+  async unsaveArticle(
+    userId: string,
+    articleId: string,
+  ): Promise<{ removed: number }> {
     return this.clear({
       user_id: userId,
       kind: 'SAVED',
@@ -179,9 +196,17 @@ export class ContentPreferenceService {
     });
   }
 
-  async hideArticle(userId: string, articleId: string): Promise<ContentUserPreference> {
+  async hideArticle(
+    userId: string,
+    articleId: string,
+  ): Promise<ContentUserPreference> {
     await this.assertArticleExists(articleId);
-    return this.set({ user_id: userId, kind: 'HIDDEN', target_type: 'ARTICLE', target_id: articleId });
+    return this.set({
+      user_id: userId,
+      kind: 'HIDDEN',
+      target_type: 'ARTICLE',
+      target_id: articleId,
+    });
   }
 
   async lessLikeArticle(params: {
@@ -198,7 +223,9 @@ export class ContentPreferenceService {
       reason_code: params.reason_code ?? null,
     });
 
-    const links = await this.articleTopics.find({ where: { article_id: params.article_id } });
+    const links = await this.articleTopics.find({
+      where: { article_id: params.article_id },
+    });
     for (const link of links) {
       await this.set({
         user_id: params.user_id,
@@ -247,9 +274,18 @@ export class ContentPreferenceService {
   }> {
     const [settings, rows] = await Promise.all([
       this.settingsFor(userId),
-      this.preferences.find({ where: { user_id: userId }, order: { created_at: 'DESC' }, take: 200 }),
+      this.preferences.find({
+        where: { user_id: userId },
+        order: { created_at: 'DESC' },
+        take: 200,
+      }),
     ]);
-    const counts = { SAVED: 0, HIDDEN: 0, LESS_LIKE: 0, INTERESTED: 0 } as Record<ContentPreferenceKind, number>;
+    const counts = {
+      SAVED: 0,
+      HIDDEN: 0,
+      LESS_LIKE: 0,
+      INTERESTED: 0,
+    } as Record<ContentPreferenceKind, number>;
     for (const row of rows) counts[row.kind] += 1;
     return {
       settings,
@@ -265,7 +301,10 @@ export class ContentPreferenceService {
     };
   }
 
-  async list(userId: string, kind?: ContentPreferenceKind): Promise<ContentUserPreference[]> {
+  async list(
+    userId: string,
+    kind?: ContentPreferenceKind,
+  ): Promise<ContentUserPreference[]> {
     return this.preferences.find({
       where: kind ? { user_id: userId, kind } : { user_id: userId },
       order: { created_at: 'DESC' },
@@ -286,15 +325,23 @@ export class ContentPreferenceService {
   async listWithArticles(
     userId: string,
     kind: ContentPreferenceKind = 'SAVED',
-  ): Promise<Array<ContentUserPreference & { article: SavedArticleCard | null }>> {
+  ): Promise<
+    Array<ContentUserPreference & { article: SavedArticleCard | null }>
+  > {
     const rows = await this.list(userId, kind);
-    const articleIds = rows.filter((row) => row.target_type === 'ARTICLE').map((row) => row.target_id);
-    if (!articleIds.length) return rows.map((row) => ({ ...row, article: null }));
+    const articleIds = rows
+      .filter((row) => row.target_type === 'ARTICLE')
+      .map((row) => row.target_id);
+    if (!articleIds.length)
+      return rows.map((row) => ({ ...row, article: null }));
 
-    const articles = await this.articles.find({ where: { id: In(articleIds) } });
+    const articles = await this.articles.find({
+      where: { id: In(articleIds) },
+    });
     const byId = new Map(articles.map((article) => [article.id, article]));
     return rows.map((row) => {
-      const article = row.target_type === 'ARTICLE' ? byId.get(row.target_id) : undefined;
+      const article =
+        row.target_type === 'ARTICLE' ? byId.get(row.target_id) : undefined;
       return {
         ...row,
         article: article
@@ -306,7 +353,9 @@ export class ContentPreferenceService {
               cover_url: article.cover_url,
               reading_minutes: article.reading_minutes,
               content_type: article.content_type,
-              published_at: article.published_at ? new Date(article.published_at).toISOString() : null,
+              published_at: article.published_at
+                ? new Date(article.published_at).toISOString()
+                : null,
             }
           : null,
       };
@@ -316,21 +365,32 @@ export class ContentPreferenceService {
   /** Ids of articles this reader does not want to see again, for the feed. */
   async blockedArticleIds(userId: string): Promise<string[]> {
     const rows = await this.preferences.find({
-      where: [{ user_id: userId, kind: 'HIDDEN' as ContentPreferenceKind }],
+      where: [{ user_id: userId, kind: 'HIDDEN' }],
       select: ['target_type', 'target_id'],
     });
-    return rows.filter((row) => row.target_type === 'ARTICLE').map((row) => row.target_id);
+    return rows
+      .filter((row) => row.target_type === 'ARTICLE')
+      .map((row) => row.target_id);
   }
 
   async settingsFor(userId: string): Promise<ContentUserSettings> {
-    const existing = await this.settings.findOne({ where: { user_id: userId } });
+    const existing = await this.settings.findOne({
+      where: { user_id: userId },
+    });
     if (existing) return existing;
     return this.settings.save(this.settings.create({ user_id: userId }));
   }
 
   async updateSettings(
     userId: string,
-    patch: Partial<Pick<ContentUserSettings, 'personalization_enabled' | 'per_article_daily_cap' | 'daily_impression_cap'>>,
+    patch: Partial<
+      Pick<
+        ContentUserSettings,
+        | 'personalization_enabled'
+        | 'per_article_daily_cap'
+        | 'daily_impression_cap'
+      >
+    >,
   ): Promise<ContentUserSettings> {
     const current = await this.settingsFor(userId);
     if (patch.per_article_daily_cap !== undefined) {
@@ -345,7 +405,8 @@ export class ContentPreferenceService {
     }
     const next = this.settings.merge(current, {
       ...patch,
-      personalization_enabled: patch.personalization_enabled ?? current.personalization_enabled,
+      personalization_enabled:
+        patch.personalization_enabled ?? current.personalization_enabled,
     });
     return this.settings.save(next);
   }

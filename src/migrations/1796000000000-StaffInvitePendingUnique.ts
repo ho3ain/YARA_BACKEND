@@ -14,9 +14,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * for the same email stays possible after the old one leaves the pending
  * state. No table, column or row is modified or removed.
  */
-export class StaffInvitePendingUnique1796000000000
-  implements MigrationInterface
-{
+export class StaffInvitePendingUnique1796000000000 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(
       `CREATE UNIQUE INDEX IF NOT EXISTS UX_staff_invites_org_email_pending

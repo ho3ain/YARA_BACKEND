@@ -34,13 +34,11 @@ describe('PermissionGuard (OPS-011)', () => {
       .mockImplementation((key: string) => {
         const fromClass = metadata[`class:${key}`];
         const fromHandler = metadata[`handler:${key}`];
-        return (fromHandler ?? fromClass) as never;
+        return fromHandler ?? fromClass;
       });
     jest
       .spyOn(reflector, 'get')
-      .mockImplementation(
-        (key: string) => metadata[`handler:${String(key)}`] as never,
-      );
+      .mockImplementation((key: string) => metadata[`handler:${String(key)}`]);
     return { context, request, reflector };
   };
 

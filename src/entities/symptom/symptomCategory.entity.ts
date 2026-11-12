@@ -18,7 +18,7 @@ export class SymptomCategory {
   @Column({ nullable: true })
   description: string;
 
-  @OneToMany(() => Symptom, symptom => symptom.category)
+  @OneToMany(() => Symptom, (symptom) => symptom.category)
   symptoms: Symptom[];
 
   @CreateDateColumn()

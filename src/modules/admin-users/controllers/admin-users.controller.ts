@@ -73,13 +73,19 @@ export class AdminUsersController {
     summary:
       'Admin list of accounts — page/limit/q/role/status/date filters; email/phone masked unless the caller holds users.pii.read',
   })
-  list(@Query() query: ListUsersQueryDto, @AuthUser() actor: AuthenticatedUser) {
+  list(
+    @Query() query: ListUsersQueryDto,
+    @AuthUser() actor: AuthenticatedUser,
+  ) {
     return this.adminUsers.listStaffUsers(query, actor);
   }
 
   @Post()
   @Permissions('users.manage')
-  @ApiOperation({ summary: 'Provision a staff account (support/pharmacist/doctor/admin) with an invite' })
+  @ApiOperation({
+    summary:
+      'Provision a staff account (support/pharmacist/doctor/admin) with an invite',
+  })
   create(
     @Body() dto: CreateStaffUserDto,
     @AuthUser() actor: AuthenticatedUser,
@@ -90,26 +96,42 @@ export class AdminUsersController {
 
   @Patch(':user_id/role')
   @Permissions('users.manage')
-  @ApiOperation({ summary: 'Change a staff account role (self-lockout and last-admin guarded, audited)' })
+  @ApiOperation({
+    summary:
+      'Change a staff account role (self-lockout and last-admin guarded, audited)',
+  })
   updateRole(
     @Param('user_id', ParseUUIDPipe) userId: string,
     @Body() dto: UpdateUserRoleDto,
     @AuthUser() actor: AuthenticatedUser,
     @Req() req: Request,
   ) {
-    return this.adminUsers.updateUserRole(userId, dto, actor, requestContext(req));
+    return this.adminUsers.updateUserRole(
+      userId,
+      dto,
+      actor,
+      requestContext(req),
+    );
   }
 
   @Patch(':user_id/status')
   @Permissions('users.manage')
-  @ApiOperation({ summary: "Set an account status ('active'/'suspended'); suspended ⇒ login refused" })
+  @ApiOperation({
+    summary:
+      "Set an account status ('active'/'suspended'); suspended ⇒ login refused",
+  })
   setStatus(
     @Param('user_id', ParseUUIDPipe) userId: string,
     @Body() dto: SetUserStatusDto,
     @AuthUser() actor: AuthenticatedUser,
     @Req() req: Request,
   ) {
-    return this.adminUsers.setUserStatus(userId, dto, actor, requestContext(req));
+    return this.adminUsers.setUserStatus(
+      userId,
+      dto,
+      actor,
+      requestContext(req),
+    );
   }
 
   @Post(':user_id/password-reset')
@@ -124,7 +146,11 @@ export class AdminUsersController {
     @AuthUser() actor: AuthenticatedUser,
     @Req() req: Request,
   ) {
-    return this.adminUsers.requestPasswordReset(userId, actor, requestContext(req));
+    return this.adminUsers.requestPasswordReset(
+      userId,
+      actor,
+      requestContext(req),
+    );
   }
 
   @Post(':user_id/temporary-password')
@@ -139,6 +165,10 @@ export class AdminUsersController {
     @AuthUser() actor: AuthenticatedUser,
     @Req() req: Request,
   ) {
-    return this.adminUsers.issueTemporaryPassword(userId, actor, requestContext(req));
+    return this.adminUsers.issueTemporaryPassword(
+      userId,
+      actor,
+      requestContext(req),
+    );
   }
 }

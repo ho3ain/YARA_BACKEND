@@ -40,7 +40,7 @@ function forFeatureOf(text: string): string[] {
   for (const match of withoutComments(text).matchAll(
     /forFeature\(\[([\s\S]*?)\]\)/g,
   )) {
-    for (const token of match[1]!.split(',')) {
+    for (const token of match[1].split(',')) {
       const name = token.trim();
       if (/^[A-Z][\w]*$/.test(name)) out.push(name);
     }
@@ -57,7 +57,7 @@ function forFeatureOf(text: string): string[] {
 function availableRepositories(): Set<string> {
   const available = new Set(forFeatureOf(moduleSource));
   for (const match of moduleSource.matchAll(/^\s*([A-Z][\w]*Module),$/gm)) {
-    const name = match[1]!;
+    const name = match[1];
     const dirName = name
       .replace(/Module$/, '')
       .replace(/([A-Z])/g, '-$1')
@@ -92,7 +92,7 @@ describe('content module wiring invariants', () => {
       const pattern = /@InjectRepository\(\s*([A-Z][\w]*)\s*\)/g;
       let match: RegExpExecArray | null;
       while ((match = pattern.exec(src)) !== null) {
-        const entity = match[1]!;
+        const entity = match[1];
         if (!registered.has(entity)) {
           missing.push(`${relative(SRC_ROOT, file)} -> ${entity}`);
         }
@@ -110,8 +110,8 @@ describe('content module wiring invariants', () => {
       const pattern = /from '\.\.\/([\w-]+)\/services\/([\w.]+)\.service'/g;
       let match: RegExpExecArray | null;
       while ((match = pattern.exec(src)) !== null) {
-        const moduleName = match[1]!;
-        const serviceFile = match[2]!;
+        const moduleName = match[1];
+        const serviceFile = match[2];
         if (moduleName === 'content') continue;
         const moduleFile = join(
           SRC_ROOT,

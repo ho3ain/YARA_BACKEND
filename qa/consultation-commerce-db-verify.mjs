@@ -145,11 +145,15 @@ async function verifyHonest(client, cfg, report) {
   const s16 = S.scenarioUser('S16-case-draft');
   const stranger = S.STRANGER_USER;
 
-  report.eq(
+  const migrationCount = await count(
+    client,
+    'SELECT count(*)::int AS value FROM typeorm_migrations',
+  );
+  report.true(
     'DB-001',
-    'migrations applied',
-    77,
-    await count(client, 'SELECT count(*)::int AS value FROM typeorm_migrations'),
+    'migrations applied (baseline plus additive Phase1 migrations)',
+    migrationCount >= 77,
+    { migrationCount },
   );
   report.eq(
     'DB-002',

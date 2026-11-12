@@ -11,7 +11,8 @@ export class CreateRefillRequestDto {
   patient_medication_id: string;
 
   @ApiProperty({
-    description: 'Optional pharmacy to route the refill to. If omitted, no specific pharmacy.',
+    description:
+      'Optional pharmacy to route the refill to. If omitted, no specific pharmacy.',
     example: '550e8400-e29b-41d4-a716-446655440000',
     required: false,
     format: 'uuid',

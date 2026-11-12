@@ -459,7 +459,7 @@ suite('Patient medication RLS as the unprivileged runtime role', () => {
       `SELECT patient_medication_id FROM medication.patient_medications WHERE patient_medication_id IN ($1,$2)`,
       [ids.medicationA, ids.medicationB],
     );
-    // eslint-disable-next-line no-console
+
     console.log(
       `[rls] medication rows without fresh context: ${pooled.length}`,
     );

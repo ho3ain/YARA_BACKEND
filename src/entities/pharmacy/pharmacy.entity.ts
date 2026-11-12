@@ -67,7 +67,12 @@ export class Pharmacy {
   organization_id: string | null;
 
   /** Verification lifecycle (OPS-014): every pharmacy starts PENDING. */
-  @Column({ type: 'varchar', length: 30, default: 'PENDING', name: 'verification_status' })
+  @Column({
+    type: 'varchar',
+    length: 30,
+    default: 'PENDING',
+    name: 'verification_status',
+  })
   verification_status: string;
 
   /** Stamp set by the org.verify workflow. */
@@ -78,7 +83,12 @@ export class Pharmacy {
   verified_by: string | null;
 
   /** The admin's approve/reject reason (required on reject). */
-  @Column({ type: 'varchar', length: 500, nullable: true, name: 'verified_note' })
+  @Column({
+    type: 'varchar',
+    length: 500,
+    nullable: true,
+    name: 'verified_note',
+  })
   verified_note: string | null;
 
   @ManyToOne(() => Pharmacist, {

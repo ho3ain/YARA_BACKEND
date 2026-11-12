@@ -60,7 +60,10 @@ export function buildProgressPdfLayout(input: {
   const elements: PdfElement[] = [];
   const tabs = TAB_ORDER.filter((tab) => response.tabs[tab]);
 
-  const totalEvents = tabs.reduce((sum, tab) => sum + response.tabs[tab].event_count, 0);
+  const totalEvents = tabs.reduce(
+    (sum, tab) => sum + response.tabs[tab].event_count,
+    0,
+  );
 
   elements.push({
     kind: 'stats',
@@ -97,17 +100,17 @@ export function buildProgressPdfLayout(input: {
       elements.push(...chartElements(chart));
     }
 
-    const rows = domain.days
-      .slice(0, MAX_ROWS_PER_TAB)
-      .flatMap((day) =>
-        day.events.map((event) => ({
-          day: formatJalaliDayKey(day.day_key),
-          item: event.title,
-          detail: event.fields.map((field) => `${field.label}: ${field.value}`).join(' · '),
-          status: event.status?.label ?? '—',
-          time: event.time,
-        })),
-      );
+    const rows = domain.days.slice(0, MAX_ROWS_PER_TAB).flatMap((day) =>
+      day.events.map((event) => ({
+        day: formatJalaliDayKey(day.day_key),
+        item: event.title,
+        detail: event.fields
+          .map((field) => `${field.label}: ${field.value}`)
+          .join(' · '),
+        status: event.status?.label ?? '—',
+        time: event.time,
+      })),
+    );
 
     if (rows.length) {
       elements.push({
@@ -226,6 +229,9 @@ export function eventRowsFromDays(
   days: { day_key: string; events: ProgressEvent[] }[],
 ): Array<{ day: string; item: string }> {
   return days.flatMap((day) =>
-    day.events.map((event) => ({ day: formatJalaliDayKey(day.day_key), item: event.title })),
+    day.events.map((event) => ({
+      day: formatJalaliDayKey(day.day_key),
+      item: event.title,
+    })),
   );
 }

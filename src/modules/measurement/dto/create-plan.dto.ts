@@ -16,7 +16,8 @@ import { MeasurementFrequencyType } from '../enums/measurement-frequency-type.en
 
 export class CreateMeasurementPlanDto {
   @ApiProperty({
-    description: 'Patient ID (canonical). If omitted, resolved from actor (self).',
+    description:
+      'Patient ID (canonical). If omitted, resolved from actor (self).',
     example: '550e8400-e29b-41d4-a716-446655440000',
     required: false,
     format: 'uuid',
@@ -94,7 +95,8 @@ export class CreateMeasurementPlanDto {
   selected_unit_code: string;
 
   @ApiProperty({
-    description: 'Target configuration (e.g. {min: 60, max: 80} for systolic BP)',
+    description:
+      'Target configuration (e.g. {min: 60, max: 80} for systolic BP)',
     required: false,
     type: Object,
     additionalProperties: true,

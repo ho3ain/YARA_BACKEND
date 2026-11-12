@@ -17,7 +17,10 @@ import { HealthConnectionService } from './services/healthConnection.service';
  * `unavailable_on_build` from its own capability probe instead of pretending.
  */
 @Module({
-  imports: [TypeOrmModule.forFeature([HealthConnector, HealthObservation]), ConsentsModule],
+  imports: [
+    TypeOrmModule.forFeature([HealthConnector, HealthObservation]),
+    ConsentsModule,
+  ],
   controllers: [HealthConnectionController],
   providers: [HealthConnectionService],
   exports: [HealthConnectionService],

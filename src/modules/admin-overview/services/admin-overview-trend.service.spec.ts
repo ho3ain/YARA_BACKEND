@@ -19,7 +19,11 @@ describe('AdminOverviewTrendService (dashboard upgrade)', () => {
    * getRawMany with the configured per-day rows.
    */
   const mkRepo = (rawRows: Array<{ day: string; count: string }>) => {
-    const calls: { select?: unknown[]; where?: unknown[]; groupBy?: unknown[] } = {};
+    const calls: {
+      select?: unknown[];
+      where?: unknown[];
+      groupBy?: unknown[];
+    } = {};
     const builder: Record<string, jest.Mock> = {
       select: jest.fn().mockImplementation((...args) => {
         calls.select = args;
@@ -44,7 +48,9 @@ describe('AdminOverviewTrendService (dashboard upgrade)', () => {
     return repo;
   };
 
-  const build = (rowsByRepo: Record<string, Array<{ day: string; count: string }>>) =>
+  const build = (
+    rowsByRepo: Record<string, Array<{ day: string; count: string }>>,
+  ) =>
     new AdminOverviewTrendService(
       mkRepo(rowsByRepo.users ?? []) as never,
       mkRepo(rowsByRepo.prescriptions ?? []) as never,
@@ -97,7 +103,9 @@ describe('AdminOverviewTrendService (dashboard upgrade)', () => {
     const from = new Date(res.range.from).getTime();
     const to = new Date(res.range.to).getTime();
     expect((to - from) / (24 * 60 * 60 * 1000)).toBeCloseTo(30, 5);
-    expect(res.series.user_registrations.days.length).toBeGreaterThanOrEqual(30);
+    expect(res.series.user_registrations.days.length).toBeGreaterThanOrEqual(
+      30,
+    );
     expect(res.series.user_registrations.days.length).toBeLessThanOrEqual(31);
   });
 
@@ -111,7 +119,8 @@ describe('AdminOverviewTrendService (dashboard upgrade)', () => {
       to: '2026-08-01T23:59:59Z',
     });
 
-    const qb = (usersRepo.createQueryBuilder as jest.Mock).mock.results[0].value;
+    const qb = (usersRepo.createQueryBuilder as jest.Mock).mock.results[0]
+      .value;
     expect(qb.where).toHaveBeenCalledWith('u.created_at >= :from', {
       from: new Date('2026-08-01T00:00:00Z'),
     });
@@ -130,7 +139,10 @@ describe('AdminOverviewTrendService (dashboard upgrade)', () => {
     const service = build({
       conversations: [{ day: '2026-08-02', count: '3' }],
     });
-    await service.trend({ from: '2026-08-01T00:00:00Z', to: '2026-08-03T00:00:00Z' });
+    await service.trend({
+      from: '2026-08-01T00:00:00Z',
+      to: '2026-08-03T00:00:00Z',
+    });
 
     const qb = (service['conversations'].createQueryBuilder as jest.Mock).mock
       .results[0].value;
@@ -144,7 +156,10 @@ describe('AdminOverviewTrendService (dashboard upgrade)', () => {
     const service = build({
       interactions: [{ day: '2026-08-02', count: '9' }],
     });
-    await service.trend({ from: '2026-08-01T00:00:00Z', to: '2026-08-03T00:00:00Z' });
+    await service.trend({
+      from: '2026-08-01T00:00:00Z',
+      to: '2026-08-03T00:00:00Z',
+    });
 
     const qb = (service['interactions'].createQueryBuilder as jest.Mock).mock
       .results[0].value;
@@ -153,12 +168,18 @@ describe('AdminOverviewTrendService (dashboard upgrade)', () => {
       'day',
     );
     expect(qb.addSelect).toHaveBeenCalledWith('SUM(ci.count)', 'count');
-    expect((await qb.getRawMany())[0]).toEqual({ day: '2026-08-02', count: '9' });
+    expect((await qb.getRawMany())[0]).toEqual({
+      day: '2026-08-02',
+      count: '9',
+    });
   });
 
   it('rejects an inverted range with the stable error code, not an empty answer', async () => {
     await expect(
-      build({}).trend({ from: '2026-09-10T00:00:00Z', to: '2026-08-01T00:00:00Z' }),
+      build({}).trend({
+        from: '2026-09-10T00:00:00Z',
+        to: '2026-08-01T00:00:00Z',
+      }),
     ).rejects.toMatchObject({
       response: { error_code: 'OVERVIEW.TREND_RANGE_ORDER_INVALID' },
     });
@@ -166,13 +187,19 @@ describe('AdminOverviewTrendService (dashboard upgrade)', () => {
 
   it('rejects a range longer than 366 days (stable code, never silent truncation)', async () => {
     await expect(
-      build({}).trend({ from: '2024-01-01T00:00:00Z', to: '2026-09-01T00:00:00Z' }),
+      build({}).trend({
+        from: '2024-01-01T00:00:00Z',
+        to: '2026-09-01T00:00:00Z',
+      }),
     ).rejects.toMatchObject({
       response: { error_code: 'OVERVIEW.TREND_RANGE_TOO_LONG' },
     });
     // and it is a BadRequestException (400)
     await expect(
-      build({}).trend({ from: '2024-01-01T00:00:00Z', to: '2026-09-01T00:00:00Z' }),
+      build({}).trend({
+        from: '2024-01-01T00:00:00Z',
+        to: '2026-09-01T00:00:00Z',
+      }),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 

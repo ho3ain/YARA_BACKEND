@@ -1,3 +1,4 @@
+import { ProfessionalAuthorityGuard } from '../../security/guards/professional-authority.guard';
 import {
   Controller,
   Get,
@@ -9,7 +10,7 @@ import {
   Patch,
   UseGuards,
 } from '@nestjs/common';
-import {ApiTags, ApiBearerAuth} from '@nestjs/swagger';
+import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { RolesGuard } from '../../auth/guards/roles.guard';
@@ -17,7 +18,7 @@ import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 
 @ApiTags('medication')
 @Controller('medication')
-@UseGuards(JwtAccessGuard, RolesGuard)
+@UseGuards(JwtAccessGuard, ProfessionalAuthorityGuard, RolesGuard)
 @ApiBearerAuth('bearer')
 export class PharmacyMedicationController {
   /**

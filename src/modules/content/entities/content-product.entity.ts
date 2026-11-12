@@ -27,7 +27,10 @@ import { ContentActionSlot } from './content-action.entity';
  * commercial one.
  */
 @Entity({ schema: 'content', name: 'content_product' })
-@Unique('UQ_content_product_article_medication', ['article_id', 'medication_id'])
+@Unique('UQ_content_product_article_medication', [
+  'article_id',
+  'medication_id',
+])
 @Index(['medication_id'])
 @Index(['slot_id'])
 export class ContentProduct {

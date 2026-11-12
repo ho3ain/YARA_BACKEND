@@ -1,3 +1,5 @@
+import { ProfessionalAuthorityGuard } from '../../security/guards/professional-authority.guard';
+import { CaseConsentGuard } from '../guards/case-consent.guard';
 import {
   BadRequestException,
   Body,
@@ -53,7 +55,13 @@ import { parseIdempotencyKey } from '../services/helpers';
 @ApiTags('service-cases')
 @ApiBearerAuth('bearer')
 @Controller('service-cases')
-@UseGuards(JwtAccessGuard, PermissionGuard, RolesGuard)
+@UseGuards(
+  JwtAccessGuard,
+  ProfessionalAuthorityGuard,
+  CaseConsentGuard,
+  PermissionGuard,
+  RolesGuard,
+)
 @Roles(UserRole.PATIENT)
 export class ServiceCasesController {
   constructor(

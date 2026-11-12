@@ -25,9 +25,7 @@
  */
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class AddAccountPresentationPreferences1789000000001
-  implements MigrationInterface
-{
+export class AddAccountPresentationPreferences1789000000001 implements MigrationInterface {
   name = 'AddAccountPresentationPreferences1789000000001';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

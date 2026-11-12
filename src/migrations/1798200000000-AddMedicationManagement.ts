@@ -15,9 +15,7 @@
  */
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class AddMedicationManagement1798200000000
-  implements MigrationInterface
-{
+export class AddMedicationManagement1798200000000 implements MigrationInterface {
   name = 'AddMedicationManagement1798200000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

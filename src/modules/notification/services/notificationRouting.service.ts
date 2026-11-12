@@ -8,10 +8,7 @@ import { NotificationChannel } from '../enums/notification-channel.enum';
 
 /** دسته‌بندی‌های پیام پخش‌شونده؛ با نام سوییچ‌های تنظیمات یکی است. */
 export type BroadcastCategory =
-  | 'product_news'
-  | 'health_tips'
-  | 'rewards'
-  | 'offers';
+  'product_news' | 'health_tips' | 'rewards' | 'offers';
 
 @Injectable()
 export class NotificationRoutingService {
@@ -38,7 +35,10 @@ export class NotificationRoutingService {
     // پخش‌شونده: یک یادآوری دارو (REMINDER/ESCALATION) هرگز با خاموش‌کردن این
     // سوییچ‌ها حذف نمی‌شود، حتی اگر فرستنده دسته‌بندی را روی آن گذاشته باشد.
     // تنظیم «خاموش» در صفحهٔ «دسته‌بندی اعلان‌ها» نباید به عدم‌تحویل درمان بیانجامد.
-    if (type === NotificationType.REMINDER || type === NotificationType.ESCALATION) {
+    if (
+      type === NotificationType.REMINDER ||
+      type === NotificationType.ESCALATION
+    ) {
       // no category filter for treatment messages
     } else {
       const category = (meta?.category ?? null) as BroadcastCategory | null;

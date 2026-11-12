@@ -14,7 +14,15 @@ export class SearchPrescriptionsDto {
 
   @ApiProperty({
     description: 'Filter by prescription status',
-    enum: ['PENDING', 'ACCEPTED', 'REJECTED', 'CONVERTED', 'CANCELLED', 'EXPIRED', 'FILLED'],
+    enum: [
+      'PENDING',
+      'ACCEPTED',
+      'REJECTED',
+      'CONVERTED',
+      'CANCELLED',
+      'EXPIRED',
+      'FILLED',
+    ],
     example: 'PENDING',
     required: false,
   })

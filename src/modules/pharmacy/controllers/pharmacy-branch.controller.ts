@@ -1,11 +1,5 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Param,
-  Post,
-  UseGuards,
-} from '@nestjs/common';
+import { ProfessionalAuthorityGuard } from '../../security/guards/professional-authority.guard';
+import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 
 import { PharmacyBranchService } from '../services/pharmacyBranch.service';
@@ -21,7 +15,7 @@ import { UserRole } from '../../auth/enums/user-role.enum';
 @ApiTags('pharmacy-branch')
 @ApiBearerAuth()
 @Controller('pharmacy/branch')
-@UseGuards(JwtAccessGuard, RolesGuard)
+@UseGuards(JwtAccessGuard, ProfessionalAuthorityGuard, RolesGuard)
 export class PharmacyBranchController {
   constructor(private readonly branchService: PharmacyBranchService) {}
 
@@ -42,7 +36,12 @@ export class PharmacyBranchController {
 
   @ApiBearerAuth('bearer')
   @Get('by-pharmacy/:pharmacy_id')
-  @Roles(UserRole.PATIENT, UserRole.PHARMACIST, UserRole.ADMIN, UserRole.CAREGIVER)
+  @Roles(
+    UserRole.PATIENT,
+    UserRole.PHARMACIST,
+    UserRole.ADMIN,
+    UserRole.CAREGIVER,
+  )
   async listBranchesByPharmacy(
     @AuthUser() user: AuthenticatedUser,
     @Param('pharmacy_id') pharmacyId: string,

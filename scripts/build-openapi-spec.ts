@@ -173,7 +173,10 @@ async function main() {
       // Do not advertise safe-retry semantics this domain does not implement.
       const revisionBasedPresentation =
         path === '/professionals/me' ||
-        path.startsWith('/professionals/me/media/');
+        path.startsWith('/professionals/me/media/') ||
+        path.startsWith('/provider-registration/') ||
+        path.startsWith('/admin/provider-reviews') ||
+        path.startsWith('/admin/provider-catalog');
       if (mutating.has(method) && !revisionBasedPresentation) {
         const hasIdempotency = params.some(
           (param) =>

@@ -2,6 +2,7 @@ import 'reflect-metadata';
 
 import { PharmacyStaffController } from './pharmacy-staff.controller';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { ProfessionalAuthorityGuard } from '../../security/guards/professional-authority.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { PermissionGuard } from '../../auth/guards/permission.guard';
 import { ROLES_KEY } from '../../auth/decorators/roles.decorator';
@@ -22,7 +23,12 @@ describe('PharmacyStaffController — authorization wiring (OPS-062)', () => {
       '__guards__',
       PharmacyStaffController,
     ) as Array<new (...args: never[]) => unknown>;
-    expect(guards).toEqual([JwtAuthGuard, RolesGuard, PermissionGuard]);
+    expect(guards).toEqual([
+      JwtAuthGuard,
+      ProfessionalAuthorityGuard,
+      RolesGuard,
+      PermissionGuard,
+    ]);
 
     const roles = Reflect.getMetadata(
       ROLES_KEY,

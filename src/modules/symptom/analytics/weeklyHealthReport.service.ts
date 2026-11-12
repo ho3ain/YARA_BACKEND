@@ -9,8 +9,12 @@ export class WeeklyHealthReportService {
     const end = new Date();
     const start = new Date();
     start.setDate(end.getDate() - 7);
-    
-    const data = await this.aggregationService.getAggregationByDateRange(profileId, start, end);
+
+    const data = await this.aggregationService.getAggregationByDateRange(
+      profileId,
+      start,
+      end,
+    );
 
     return {
       summary: `You logged ${data.length} entries this week.`,

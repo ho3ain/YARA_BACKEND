@@ -34,20 +34,31 @@ import { AuditService } from '../../audit/services/audit.service';
  * Progress is computed from the stored `anchor_date`, so a step completed late is
  * still on the day it belonged to, and `on_schedule` says so honestly.
  */
-const STEP_KINDS = ['ARTICLE', 'ACTION', 'PRODUCT', 'TREATMENT', 'REMINDER', 'HEALTH_RECORD'] as const;
+const STEP_KINDS = [
+  'ARTICLE',
+  'ACTION',
+  'PRODUCT',
+  'TREATMENT',
+  'REMINDER',
+  'HEALTH_RECORD',
+] as const;
 export type JourneyStepKind = (typeof STEP_KINDS)[number];
 
 @Injectable()
 export class ContentJourneyService {
   constructor(
-    @InjectRepository(ContentJourney) private readonly journeys: Repository<ContentJourney>,
-    @InjectRepository(ContentJourneyStep) private readonly steps: Repository<ContentJourneyStep>,
+    @InjectRepository(ContentJourney)
+    private readonly journeys: Repository<ContentJourney>,
+    @InjectRepository(ContentJourneyStep)
+    private readonly steps: Repository<ContentJourneyStep>,
     @InjectRepository(ContentJourneyEnrollment)
     private readonly enrollments: Repository<ContentJourneyEnrollment>,
     @InjectRepository(ContentJourneyProgress)
     private readonly progress: Repository<ContentJourneyProgress>,
-    @InjectRepository(ContentArticle) private readonly articles: Repository<ContentArticle>,
-    @InjectRepository(ContentAction) private readonly actions: Repository<ContentAction>,
+    @InjectRepository(ContentArticle)
+    private readonly articles: Repository<ContentArticle>,
+    @InjectRepository(ContentAction)
+    private readonly actions: Repository<ContentAction>,
     private readonly audit: AuditService,
   ) {}
 
@@ -60,7 +71,11 @@ export class ContentJourneyService {
   }): Promise<ContentJourney> {
     const slug = params.slug.trim().toLowerCase();
     const clash = await this.journeys.count({ where: { slug } });
-    if (clash) throw new ConflictException({ error_code: 'JOURNEY_SLUG_TAKEN', message: slug });
+    if (clash)
+      throw new ConflictException({
+        error_code: 'JOURNEY_SLUG_TAKEN',
+        message: slug,
+      });
 
     const saved = await this.journeys.save(
       this.journeys.create({
@@ -91,7 +106,9 @@ export class ContentJourneyService {
     target?: Record<string, unknown> | null;
     actor_user_id: string;
   }): Promise<ContentJourneyStep> {
-    const journey = await this.journeys.findOne({ where: { id: params.journey_id } });
+    const journey = await this.journeys.findOne({
+      where: { id: params.journey_id },
+    });
     if (!journey) throw new NotFoundException('JOURNEY_NOT_FOUND');
     if (!STEP_KINDS.includes(params.kind)) {
       throw new BadRequestException({
@@ -102,26 +119,33 @@ export class ContentJourneyService {
     if (!Number.isInteger(params.day_offset) || params.day_offset < 0) {
       throw new BadRequestException({
         error_code: 'JOURNEY_STEP_DAY_INVALID',
-        message: 'day_offset must be a whole number of days from enrolment, 0 or later',
+        message:
+          'day_offset must be a whole number of days from enrolment, 0 or later',
       });
     }
 
-    const targetCount = [params.article_id, params.target].filter(Boolean).length;
+    const targetCount = [params.article_id, params.target].filter(
+      Boolean,
+    ).length;
     if (targetCount !== 1) {
       throw new BadRequestException({
         error_code: 'JOURNEY_STEP_TARGET_AMBIGUOUS',
-        message: 'a step points at exactly one thing: an article_id or a target reference',
+        message:
+          'a step points at exactly one thing: an article_id or a target reference',
       });
     }
 
     if (params.article_id) {
-      const found = await this.articles.count({ where: { id: In([params.article_id]) } });
+      const found = await this.articles.count({
+        where: { id: In([params.article_id]) },
+      });
       if (!found) throw new BadRequestException('JOURNEY_STEP_ARTICLE_UNKNOWN');
     }
     if (params.kind === 'ACTION' && params.target) {
-      const actionId = String((params.target as Record<string, unknown>).action_id ?? '');
+      const actionId = String(params.target.action_id ?? '');
       const found = await this.actions.count({ where: { id: In([actionId]) } });
-      if (!actionId || !found) throw new BadRequestException('JOURNEY_STEP_ACTION_UNKNOWN');
+      if (!actionId || !found)
+        throw new BadRequestException('JOURNEY_STEP_ACTION_UNKNOWN');
     }
 
     const saved = await this.steps.save(
@@ -141,15 +165,24 @@ export class ContentJourneyService {
       entityId: saved.id,
       action: 'create',
       userId: params.actor_user_id,
-      payload: { journey_id: params.journey_id, day_offset: saved.day_offset, kind: saved.kind },
+      payload: {
+        journey_id: params.journey_id,
+        day_offset: saved.day_offset,
+        kind: saved.kind,
+      },
     });
     return saved;
   }
 
-  async publish(journeyId: string, actorUserId: string): Promise<ContentJourney> {
+  async publish(
+    journeyId: string,
+    actorUserId: string,
+  ): Promise<ContentJourney> {
     const journey = await this.journeys.findOne({ where: { id: journeyId } });
     if (!journey) throw new NotFoundException('JOURNEY_NOT_FOUND');
-    const stepCount = await this.steps.count({ where: { journey_id: journeyId } });
+    const stepCount = await this.steps.count({
+      where: { journey_id: journeyId },
+    });
     if (stepCount === 0) {
       throw new BadRequestException({
         error_code: 'JOURNEY_NEEDS_STEPS',
@@ -172,7 +205,9 @@ export class ContentJourneyService {
     return this.journeys.find({ order: { created_at: 'DESC' }, take: 100 });
   }
 
-  async detail(journeyId: string): Promise<{ journey: ContentJourney; steps: ContentJourneyStep[] }> {
+  async detail(
+    journeyId: string,
+  ): Promise<{ journey: ContentJourney; steps: ContentJourneyStep[] }> {
     const journey = await this.journeys.findOne({ where: { id: journeyId } });
     if (!journey) throw new NotFoundException('JOURNEY_NOT_FOUND');
     const steps = await this.steps.find({
@@ -195,7 +230,13 @@ export class ContentJourneyService {
     journeyId: string,
     now: Date = new Date(),
   ): Promise<{
-    journey: { id: string; slug: string; name: string; description: string | null; language: string };
+    journey: {
+      id: string;
+      slug: string;
+      name: string;
+      description: string | null;
+      language: string;
+    };
     steps: Array<{
       id: string;
       day_offset: number;
@@ -205,7 +246,12 @@ export class ContentJourneyService {
       target: Record<string, unknown> | null;
       article: { id: string; slug: string; title: string } | null;
     }>;
-    enrollment: { id: string; status: string; anchor_date: Date; completed_at: Date | null } | null;
+    enrollment: {
+      id: string;
+      status: string;
+      anchor_date: Date;
+      completed_at: Date | null;
+    } | null;
     completed_step_ids: string[];
     due_step_id: string | null;
     total_steps: number;
@@ -221,7 +267,9 @@ export class ContentJourneyService {
         relations: { article: true },
         order: { day_offset: 'ASC', sort_order: 'ASC' },
       }),
-      this.enrollments.findOne({ where: { user_id: userId, journey_id: journeyId } }),
+      this.enrollments.findOne({
+        where: { user_id: userId, journey_id: journeyId },
+      }),
     ]);
     const progress = enrollment
       ? await this.progress.find({ where: { enrollment_id: enrollment.id } })
@@ -229,9 +277,15 @@ export class ContentJourneyService {
 
     const doneIds = new Set(progress.map((row) => row.step_id));
     const daysSinceAnchor = enrollment
-      ? daysBetween(startOfDay(new Date(enrollment.anchor_date)), startOfDay(now))
+      ? daysBetween(
+          startOfDay(new Date(enrollment.anchor_date)),
+          startOfDay(now),
+        )
       : -1;
-    const due = rows.find((step) => !doneIds.has(step.id) && step.day_offset <= daysSinceAnchor) ?? null;
+    const due =
+      rows.find(
+        (step) => !doneIds.has(step.id) && step.day_offset <= daysSinceAnchor,
+      ) ?? null;
 
     return {
       journey: {
@@ -249,7 +303,11 @@ export class ContentJourneyService {
         kind: step.kind,
         target: step.target ?? null,
         article: step.article
-          ? { id: step.article.id, slug: step.article.slug, title: step.article.title }
+          ? {
+              id: step.article.id,
+              slug: step.article.slug,
+              title: step.article.title,
+            }
           : null,
       })),
       enrollment: enrollment
@@ -282,9 +340,7 @@ export class ContentJourneyService {
    * Four queries total (journeys, this reader's enrolments, step counts, completed
    * steps) — never a query per journey.
    */
-  async listForUser(
-    userId: string,
-  ): Promise<
+  async listForUser(userId: string): Promise<
     Array<{
       id: string;
       slug: string;
@@ -321,8 +377,12 @@ export class ContentJourneyService {
         .getRawMany<{ journey_id: string; total: string | number }>(),
     ]);
 
-    const counts = new Map(stepCounts.map((row) => [row.journey_id, Number(row.total)]));
-    const enrolmentByJourney = new Map(enrolments.map((row) => [row.journey_id, row]));
+    const counts = new Map(
+      stepCounts.map((row) => [row.journey_id, Number(row.total)]),
+    );
+    const enrolmentByJourney = new Map(
+      enrolments.map((row) => [row.journey_id, row]),
+    );
     const completed =
       enrolments.length > 0
         ? await this.progress
@@ -366,8 +426,13 @@ export class ContentJourneyService {
     user_id: string;
     journey_id: string;
     patient_id?: string | null;
-  }): Promise<{ enrollment: ContentJourneyEnrollment; already_active: boolean }> {
-    const journey = await this.journeys.findOne({ where: { id: params.journey_id } });
+  }): Promise<{
+    enrollment: ContentJourneyEnrollment;
+    already_active: boolean;
+  }> {
+    const journey = await this.journeys.findOne({
+      where: { id: params.journey_id },
+    });
     if (!journey) throw new NotFoundException('JOURNEY_NOT_FOUND');
     if (journey.status !== 'PUBLISHED') {
       throw new ConflictException({
@@ -380,7 +445,10 @@ export class ContentJourneyService {
       where: { user_id: params.user_id, journey_id: params.journey_id },
     });
     if (existing) {
-      return { enrollment: existing, already_active: existing.status !== 'ABANDONED' };
+      return {
+        enrollment: existing,
+        already_active: existing.status !== 'ABANDONED',
+      };
     }
 
     const enrollment = await this.enrollments.save(
@@ -406,8 +474,15 @@ export class ContentJourneyService {
     user_id: string;
     enrollment_id: string;
     step_id: string;
-  }): Promise<{ progress: ContentJourneyProgress; completed_steps: number; total_steps: number; journey_completed: boolean }> {
-    const enrollment = await this.enrollments.findOne({ where: { id: params.enrollment_id } });
+  }): Promise<{
+    progress: ContentJourneyProgress;
+    completed_steps: number;
+    total_steps: number;
+    journey_completed: boolean;
+  }> {
+    const enrollment = await this.enrollments.findOne({
+      where: { id: params.enrollment_id },
+    });
     if (!enrollment || enrollment.user_id !== params.user_id) {
       throw new NotFoundException('ENROLLMENT_NOT_FOUND');
     }
@@ -415,7 +490,8 @@ export class ContentJourneyService {
     if (!step || step.journey_id !== enrollment.journey_id) {
       throw new BadRequestException({
         error_code: 'JOURNEY_STEP_NOT_IN_JOURNEY',
-        message: 'that step does not belong to the journey this enrolment is for',
+        message:
+          'that step does not belong to the journey this enrolment is for',
       });
     }
 
@@ -425,7 +501,8 @@ export class ContentJourneyService {
     const today = startOfDay(new Date());
     const anchor = startOfDay(new Date(enrollment.anchor_date));
     const daysSinceAnchor = daysBetween(anchor, today);
-    const on_schedule = existing?.on_schedule ?? daysSinceAnchor >= step.day_offset;
+    const on_schedule =
+      existing?.on_schedule ?? daysSinceAnchor >= step.day_offset;
 
     const progress =
       existing ??
@@ -438,8 +515,12 @@ export class ContentJourneyService {
         }),
       ));
 
-    const total = await this.steps.count({ where: { journey_id: enrollment.journey_id } });
-    const done = await this.progress.count({ where: { enrollment_id: enrollment.id } });
+    const total = await this.steps.count({
+      where: { journey_id: enrollment.journey_id },
+    });
+    const done = await this.progress.count({
+      where: { enrollment_id: enrollment.id },
+    });
     let journeyCompleted = false;
     if (total > 0 && done >= total && enrollment.status !== 'COMPLETED') {
       enrollment.status = 'COMPLETED';
@@ -474,16 +555,27 @@ export class ContentJourneyService {
     const journeyIds = [...new Set(enrollments.map((row) => row.journey_id))];
     const [journeys, steps, progress] = await Promise.all([
       this.journeys.find({ where: { id: In(journeyIds) } }),
-      this.steps.find({ where: { journey_id: In(journeyIds) }, order: { day_offset: 'ASC' } }),
-      this.progress.find({ where: { enrollment_id: In(enrollments.map((row) => row.id)) } }),
+      this.steps.find({
+        where: { journey_id: In(journeyIds) },
+        order: { day_offset: 'ASC' },
+      }),
+      this.progress.find({
+        where: { enrollment_id: In(enrollments.map((row) => row.id)) },
+      }),
     ]);
 
-    const journeysById = new Map(journeys.map((journey) => [journey.id, journey]));
+    const journeysById = new Map(
+      journeys.map((journey) => [journey.id, journey]),
+    );
     const today = startOfDay(new Date());
 
     return enrollments.map((enrollment) => {
-      const journeySteps = steps.filter((step) => step.journey_id === enrollment.journey_id);
-      const done = progress.filter((row) => row.enrollment_id === enrollment.id);
+      const journeySteps = steps.filter(
+        (step) => step.journey_id === enrollment.journey_id,
+      );
+      const done = progress.filter(
+        (row) => row.enrollment_id === enrollment.id,
+      );
       const doneIds = new Set(done.map((row) => row.step_id));
       const anchor = startOfDay(new Date(enrollment.anchor_date));
       const due = dueStepOf(journeySteps, doneIds, daysBetween(anchor, today));
@@ -499,7 +591,15 @@ export class ContentJourneyService {
 }
 
 function startOfDay(when: Date): Date {
-  return new Date(when.getFullYear(), when.getMonth(), when.getDate(), 0, 0, 0, 0);
+  return new Date(
+    when.getFullYear(),
+    when.getMonth(),
+    when.getDate(),
+    0,
+    0,
+    0,
+    0,
+  );
 }
 
 /** Whole days elapsed from `start` to `end`; a step on day 2 unlocks on day 2. */
@@ -517,5 +617,9 @@ function dueStepOf(
   doneIds: Set<string>,
   daysSinceAnchor: number,
 ): ContentJourneyStep | null {
-  return steps.find((step) => !doneIds.has(step.id) && step.day_offset <= daysSinceAnchor) ?? null;
+  return (
+    steps.find(
+      (step) => !doneIds.has(step.id) && step.day_offset <= daysSinceAnchor,
+    ) ?? null
+  );
 }

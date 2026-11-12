@@ -78,6 +78,11 @@ const PNG = Buffer.from([
 
 async function buildContext(): Promise<SprintContext> {
   const harness = createInMemoryHarness();
+  // Unit SQL boundary double, not PostgreSQL/authorization acceptance evidence.
+  harness.queryImpl.current = (sql) =>
+    Promise.resolve(
+      sql.includes('provider_is_eligible') ? [{ allowed: true }] : [],
+    );
   const tempDir = await fs.mkdtemp(join(tmpdir(), 'yara-sprint1-'));
   const auditLog = jest.fn().mockResolvedValue(undefined);
   const outboxEnqueue = jest.fn().mockResolvedValue(undefined);
@@ -453,6 +458,18 @@ describe('Sprint 1 backend — REAL domain services, end-to-end pharmacist consu
       ).rejects.toThrow('PROVIDER_NOT_ASSIGNED');
 
       await ctx.workspace.accept(draft.case_id, pharmacist);
+      await expect(
+        ctx.workspace.sendMessage(
+          draft.case_id,
+          pharmacist,
+          'must not send after withdrawal',
+        ),
+      ).rejects.toThrow('CURRENT_CASE_SCOPED_CONSENT_REQUIRED');
+      await ctx.cases.grantConsent(draft.case_id, patient, {
+        purpose: 'case_messaging',
+        scopes: ['case_messaging'],
+        requestedTtlMinutes: 60,
+      });
       await ctx.workspace.sendMessage(
         draft.case_id,
         pharmacist,

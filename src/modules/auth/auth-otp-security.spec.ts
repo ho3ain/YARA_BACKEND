@@ -87,7 +87,7 @@ describe('AuthService.requestOtp — OTP security contract (SEC-01/02/03, TRUTH-
       delete: jest.fn().mockResolvedValue(undefined),
       create: jest.fn().mockImplementation((x: CapturedToken) => {
         captured.push(x);
-        return x as unknown as UserVerificationToken;
+        return x;
       }),
       save: jest.fn().mockImplementation(async (x) => x),
     };

@@ -49,7 +49,6 @@ const ENABLED =
 const suite = ENABLED ? describe : describe.skip;
 
 if (!ENABLED) {
-  // eslint-disable-next-line no-console
   console.warn(
     'BLOCKED_ENVIRONMENT: rls-runtime-role e2e did not run — it needs DB_USERNAME=yara_runtime and RUN_RLS_RESTRICTED_E2E=1.',
   );

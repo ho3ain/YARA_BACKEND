@@ -75,14 +75,21 @@ export class ContentAudienceRuleService {
   constructor(
     @InjectRepository(ContentAudienceRule)
     private readonly rules: Repository<ContentAudienceRule>,
-    @InjectRepository(ContentArticle) private readonly articles: Repository<ContentArticle>,
-    @InjectRepository(ContentCampaign) private readonly campaigns: Repository<ContentCampaign>,
-    @InjectRepository(ContentSegment) private readonly segments: Repository<ContentSegment>,
-    @InjectRepository(Medication) private readonly medications: Repository<Medication>,
-    @InjectRepository(MedicalCondition) private readonly conditions: Repository<MedicalCondition>,
+    @InjectRepository(ContentArticle)
+    private readonly articles: Repository<ContentArticle>,
+    @InjectRepository(ContentCampaign)
+    private readonly campaigns: Repository<ContentCampaign>,
+    @InjectRepository(ContentSegment)
+    private readonly segments: Repository<ContentSegment>,
+    @InjectRepository(Medication)
+    private readonly medications: Repository<Medication>,
+    @InjectRepository(MedicalCondition)
+    private readonly conditions: Repository<MedicalCondition>,
     @InjectRepository(Symptom) private readonly symptoms: Repository<Symptom>,
-    @InjectRepository(ContentTopic) private readonly topics: Repository<ContentTopic>,
-    @InjectRepository(ContentJourney) private readonly journeys: Repository<ContentJourney>,
+    @InjectRepository(ContentTopic)
+    private readonly topics: Repository<ContentTopic>,
+    @InjectRepository(ContentJourney)
+    private readonly journeys: Repository<ContentJourney>,
     private readonly audit: AuditService,
     private readonly estimates: ContentAudienceEstimateService,
     private readonly dataSource: DataSource,
@@ -137,7 +144,9 @@ export class ContentAudienceRuleService {
         article.id,
         composeAudienceRules({
           own: rulesByArticle.get(article.id) ?? [],
-          segment: article.segment_id ? (segments.get(article.segment_id) ?? null) : null,
+          segment: article.segment_id
+            ? (segments.get(article.segment_id) ?? null)
+            : null,
           origin: 'ARTICLE',
         }),
       );
@@ -151,7 +160,9 @@ export class ContentAudienceRuleService {
    * false when the article has no segment, which is what the admin quality report
    * shows as "untargeted".
    */
-  async effectiveForArticle(article: ContentArticle): Promise<EffectiveAudienceRule[]> {
+  async effectiveForArticle(
+    article: ContentArticle,
+  ): Promise<EffectiveAudienceRule[]> {
     const [own, segment] = await Promise.all([
       this.listForSubject('CONTENT_ARTICLE', article.id),
       article.segment_id
@@ -161,7 +172,9 @@ export class ContentAudienceRuleService {
     return composeAudienceRules({ own, segment, origin: 'ARTICLE' });
   }
 
-  async effectiveForCampaign(campaign: ContentCampaign): Promise<EffectiveAudienceRule[]> {
+  async effectiveForCampaign(
+    campaign: ContentCampaign,
+  ): Promise<EffectiveAudienceRule[]> {
     const [own, segment] = await Promise.all([
       this.listForSubject('CAMPAIGN', campaign.id),
       campaign.segment_id
@@ -184,7 +197,9 @@ export class ContentAudienceRuleService {
     referenced_ids: Record<string, string[]>;
     metrics: ReturnType<typeof validateAudienceRule>['metrics'];
   } {
-    const result = validateAudienceRule(payload, { allow_per_user_facts: true });
+    const result = validateAudienceRule(payload, {
+      allow_per_user_facts: true,
+    });
     return {
       valid: result.errors.length === 0,
       errors: result.errors,
@@ -208,9 +223,7 @@ export class ContentAudienceRuleService {
     return { ...base, estimate };
   }
 
-  async upsert(
-    params: AudienceRuleUpsertParams,
-  ): Promise<{
+  async upsert(params: AudienceRuleUpsertParams): Promise<{
     rule: ContentAudienceRule;
     estimate: AudienceEstimate;
   }> {
@@ -259,7 +272,11 @@ export class ContentAudienceRuleService {
     if (params.rule_id && !existing) {
       throw new NotFoundException('AUDIENCE_RULE_NOT_FOUND');
     }
-    if (existing && (existing.subject_type !== params.subject_type || existing.subject_id !== params.subject_id)) {
+    if (
+      existing &&
+      (existing.subject_type !== params.subject_type ||
+        existing.subject_id !== params.subject_id)
+    ) {
       throw new BadRequestException({
         error_code: 'AUDIENCE_RULE_SUBJECT_MISMATCH',
         message:
@@ -283,7 +300,8 @@ export class ContentAudienceRuleService {
         priority: params.priority ?? existing?.priority ?? 100,
         enabled: params.enabled ?? true,
         validated_at: new Date(),
-        created_by_user_id: existing?.created_by_user_id ?? params.actor_user_id,
+        created_by_user_id:
+          existing?.created_by_user_id ?? params.actor_user_id,
       });
       const persisted = await repo.save(row);
 
@@ -311,7 +329,10 @@ export class ContentAudienceRuleService {
     return { rule: saved, estimate };
   }
 
-  async remove(ruleId: string, actorUserId: string): Promise<{ deleted: true }> {
+  async remove(
+    ruleId: string,
+    actorUserId: string,
+  ): Promise<{ deleted: true }> {
     const row = await this.rules.findOne({ where: { id: ruleId } });
     if (!row) throw new NotFoundException('AUDIENCE_RULE_NOT_FOUND');
     await this.dataSource.transaction(async (manager) => {
@@ -365,7 +386,9 @@ export class ContentAudienceRuleService {
       valid: base.valid && unresolved.length === 0,
       errors: [
         ...base.errors,
-        ...unresolved.map((entry) => `${entry.table}: no row for ${entry.ids.join(', ')}`),
+        ...unresolved.map(
+          (entry) => `${entry.table}: no row for ${entry.ids.join(', ')}`,
+        ),
       ],
       unresolved_ids: unresolved,
     };
@@ -379,12 +402,15 @@ export class ContentAudienceRuleService {
    * different table, or a name typed into an id field, fails here instead of
    * producing an audience that silently matches nobody.
    */
-  private async assertIdsExist(referenced: Record<string, string[]>): Promise<void> {
+  private async assertIdsExist(
+    referenced: Record<string, string[]>,
+  ): Promise<void> {
     const unresolved = await this.findUnresolvedIds(referenced);
     if (!unresolved.length) return;
     throw new BadRequestException({
       error_code: 'AUDIENCE_IDS_UNRESOLVED',
-      message: 'the rule references ids that do not exist in the table that owns them',
+      message:
+        'the rule references ids that do not exist in the table that owns them',
       details: unresolved,
     });
   }
@@ -394,7 +420,11 @@ export class ContentAudienceRuleService {
   ): Promise<Array<{ table: string; ids: string[] }>> {
     const specs = [
       { table: 'medications', repo: this.medications, field: 'medication_id' },
-      { table: 'medical_conditions', repo: this.conditions, field: 'condition_id' },
+      {
+        table: 'medical_conditions',
+        repo: this.conditions,
+        field: 'condition_id',
+      },
       { table: 'symptoms', repo: this.symptoms, field: 'id' },
       { table: 'content_topics', repo: this.topics, field: 'id' },
       { table: 'content_journeys', repo: this.journeys, field: 'id' },
@@ -409,10 +439,13 @@ export class ContentAudienceRuleService {
         select: [spec.field] as never,
       });
       const found = new Set(
-        rows.map((row) => String((row as unknown as Record<string, unknown>)[spec.field])),
+        rows.map((row) =>
+          String((row as unknown as Record<string, unknown>)[spec.field]),
+        ),
       );
       const missing = [...new Set(spec.ids.filter((id) => !found.has(id)))];
-      if (missing.length) unresolved.push({ table: spec.table, ids: missing.slice(0, 10) });
+      if (missing.length)
+        unresolved.push({ table: spec.table, ids: missing.slice(0, 10) });
     }
     return unresolved;
   }

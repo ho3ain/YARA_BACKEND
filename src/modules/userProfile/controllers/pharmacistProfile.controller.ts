@@ -1,3 +1,5 @@
+import { ProfessionalAuthorityGuard } from '../../security/guards/professional-authority.guard';
+import { ProfessionalOwnerSurface } from '../../security/decorators/professional-owner-surface.decorator';
 import { Body, Controller, Get, Patch, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
@@ -14,8 +16,9 @@ import { UpdateNotificationPreferencesDto } from '../../notification/dto/update-
 @ApiTags('pharmacist-profile')
 @ApiBearerAuth()
 @Controller('pharmacist/profile') // مسیر اصلاح شده برای داروساز
-@UseGuards(JwtAccessGuard, RolesGuard)
+@UseGuards(JwtAccessGuard, ProfessionalAuthorityGuard, RolesGuard)
 @Roles('pharmacist')
+@ProfessionalOwnerSurface()
 export class PharmacistProfileController {
   constructor(
     private readonly pharmacistService: PharmacistProfileService,

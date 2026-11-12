@@ -152,7 +152,10 @@ describe('SymptomLegacyMappingService', () => {
 
   it('quarantines PatientHealthLog.mood that is a free-text label', async () => {
     const { service } = buildService({
-      healthLog: { health_log_id: 'hl-1', mood: 'good' } as Partial<PatientHealthLog>,
+      healthLog: {
+        health_log_id: 'hl-1',
+        mood: 'good',
+      },
     });
     const result = await service.reconcileHealthLogMood('hl-1');
     expect(result.status).toBe('quarantined');
@@ -164,20 +167,25 @@ describe('SymptomLegacyMappingService', () => {
   it('quarantines an unmappable mood label rather than inventing a score', async () => {
     for (const mood of ['bad', 'okay', 'خیلی خوب', 'MIXED', 'n/a']) {
       const { service } = buildService({
-        healthLog: { health_log_id: 'hl-1', mood } as Partial<PatientHealthLog>,
+        healthLog: { health_log_id: 'hl-1', mood },
       });
       const result = await service.reconcileHealthLogMood('hl-1');
-      expect({ mood, status: result.status, score: result.mood_score }).toEqual({
-        mood,
-        status: 'quarantined',
-        score: null,
-      });
+      expect({ mood, status: result.status, score: result.mood_score }).toEqual(
+        {
+          mood,
+          status: 'quarantined',
+          score: null,
+        },
+      );
     }
   });
 
   it('maps a genuinely absent mood to ok/null without quarantining', async () => {
     const { service } = buildService({
-      healthLog: { health_log_id: 'hl-1', mood: null } as Partial<PatientHealthLog>,
+      healthLog: {
+        health_log_id: 'hl-1',
+        mood: null,
+      },
     });
     const result = await service.reconcileHealthLogMood('hl-1');
     expect(result.status).toBe('ok');

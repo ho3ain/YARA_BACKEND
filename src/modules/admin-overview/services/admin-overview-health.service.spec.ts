@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { AdminOverviewHealthService } from './admin-overview-health.service';
 
 /**
@@ -28,7 +27,11 @@ describe('AdminOverviewHealthService (dashboard upgrade)', () => {
   let dataSource: { query: jest.Mock };
   let attempts: { createQueryBuilder: jest.Mock };
 
-  const setNotificationCounts = (total: number, failed: number, dead: number) => {
+  const setNotificationCounts = (
+    total: number,
+    failed: number,
+    dead: number,
+  ) => {
     let call = 0;
     attempts.createQueryBuilder.mockImplementation(() => {
       const current = call++;
@@ -132,16 +135,19 @@ describe('AdminOverviewHealthService (dashboard upgrade)', () => {
     process.env.REDIS_HOST = 'redis.internal';
     (Queue as unknown as jest.Mock).mockImplementation((name: string) => ({
       name,
-      getJobCounts: jest
-        .fn()
-        .mockImplementation(async (...types: string[]) => {
-          const counts: Record<string, number> = {
-            'notification-queue': { failed: 2, waiting: 5, delayed: 0, active: 1 },
-          }[name]!;
-          const out: Record<string, number> = {};
-          types.forEach((t) => (out[t] = counts[t] ?? 0));
-          return out;
-        }),
+      getJobCounts: jest.fn().mockImplementation(async (...types: string[]) => {
+        const counts: Record<string, number> = {
+          'notification-queue': {
+            failed: 2,
+            waiting: 5,
+            delayed: 0,
+            active: 1,
+          },
+        }[name]!;
+        const out: Record<string, number> = {};
+        types.forEach((t) => (out[t] = counts[t] ?? 0));
+        return out;
+      }),
       close: jest.fn().mockResolvedValue(undefined),
     }));
 
@@ -155,7 +161,13 @@ describe('AdminOverviewHealthService (dashboard upgrade)', () => {
     );
     expect(res.checks.background_jobs.status).toBe('ATTENTION');
     expect(res.checks.background_jobs.queues).toEqual([
-      { name: 'notification-queue', failed: 2, waiting: 5, delayed: 0, active: 1 },
+      {
+        name: 'notification-queue',
+        failed: 2,
+        waiting: 5,
+        delayed: 0,
+        active: 1,
+      },
     ]);
   });
 
@@ -163,7 +175,9 @@ describe('AdminOverviewHealthService (dashboard upgrade)', () => {
     process.env.REDIS_HOST = 'redis.internal';
     (Queue as unknown as jest.Mock).mockImplementation((name: string) => ({
       name,
-      getJobCounts: jest.fn().mockResolvedValue({ failed: 0, waiting: 3, delayed: 0, active: 0 }),
+      getJobCounts: jest
+        .fn()
+        .mockResolvedValue({ failed: 0, waiting: 3, delayed: 0, active: 0 }),
       close: jest.fn().mockResolvedValue(undefined),
     }));
 
@@ -205,7 +219,9 @@ describe('AdminOverviewHealthService (dashboard upgrade)', () => {
       const builder: Record<string, jest.Mock> = {
         where: jest.fn().mockReturnThis(),
         andWhere: jest.fn().mockReturnThis(),
-        getCount: jest.fn().mockRejectedValue(new Error('relation does not exist')),
+        getCount: jest
+          .fn()
+          .mockRejectedValue(new Error('relation does not exist')),
       };
       return builder;
     });
@@ -256,7 +272,9 @@ describe('AdminOverviewHealthService (dashboard upgrade)', () => {
     }));
     (Queue as unknown as jest.Mock).mockImplementation((name: string) => ({
       name,
-      getJobCounts: jest.fn().mockResolvedValue({ failed: 0, waiting: 0, delayed: 0, active: 0 }),
+      getJobCounts: jest
+        .fn()
+        .mockResolvedValue({ failed: 0, waiting: 0, delayed: 0, active: 0 }),
       close: jest.fn().mockResolvedValue(undefined),
     }));
 

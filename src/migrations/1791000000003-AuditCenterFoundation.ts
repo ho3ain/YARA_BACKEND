@@ -54,8 +54,12 @@ export class AuditCenterFoundation1791000000003 implements MigrationInterface {
     await queryRunner.query(`
       DELETE FROM auth.permissions WHERE code IN ('audit.read', 'audit.export')
     `);
-    await queryRunner.query(`DROP INDEX IF EXISTS audit.IX_audit_performed_by_created_at`);
-    await queryRunner.query(`DROP INDEX IF EXISTS audit.IX_audit_entity_type_created_at`);
+    await queryRunner.query(
+      `DROP INDEX IF EXISTS audit.IX_audit_performed_by_created_at`,
+    );
+    await queryRunner.query(
+      `DROP INDEX IF EXISTS audit.IX_audit_entity_type_created_at`,
+    );
     await queryRunner.query(`
       ALTER TABLE audit.medical_audit_log
         DROP COLUMN IF EXISTS organization_id,

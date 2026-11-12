@@ -24,7 +24,8 @@ export const SYNC_ERROR_CODES = {
   REVISION_CONFLICT: 'REVISION_CONFLICT',
 } as const;
 
-export type SyncErrorCode = (typeof SYNC_ERROR_CODES)[keyof typeof SYNC_ERROR_CODES];
+export type SyncErrorCode =
+  (typeof SYNC_ERROR_CODES)[keyof typeof SYNC_ERROR_CODES];
 
 /**
  * Result of sync-time validation.
@@ -122,7 +123,10 @@ export class ConnectionSyncValidationService {
     }
 
     // 1. Revocation check
-    if (connection.status !== ConnectionStatus.ACTIVE || connection.revoked_at) {
+    if (
+      connection.status !== ConnectionStatus.ACTIVE ||
+      connection.revoked_at
+    ) {
       await this.audit.log({
         entityType: 'connection',
         entityId: connection.id,
@@ -200,12 +204,8 @@ export class ConnectionSyncValidationService {
     }
 
     // 4. Revision conflict — client's known revision predates a change
-    const connectionRevision =
-      connection.updated_at ?? connection.created_at;
-    if (
-      clientRevisionAt &&
-      connectionRevision > clientRevisionAt
-    ) {
+    const connectionRevision = connection.updated_at ?? connection.created_at;
+    if (clientRevisionAt && connectionRevision > clientRevisionAt) {
       await this.audit.log({
         entityType: 'connection',
         entityId: connection.id,
@@ -221,7 +221,8 @@ export class ConnectionSyncValidationService {
       return {
         allowed: false,
         errorCode: SYNC_ERROR_CODES.REVISION_CONFLICT,
-        detail: 'The relationship has changed since your last sync. Please refresh and retry.',
+        detail:
+          'The relationship has changed since your last sync. Please refresh and retry.',
         revisionAt: connectionRevision,
         retryable: true, // client should refresh relationship state then retry
       };

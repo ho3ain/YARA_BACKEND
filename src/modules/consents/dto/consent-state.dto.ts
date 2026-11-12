@@ -12,13 +12,21 @@ export class ConsentStateDto {
   @ApiProperty({ description: 'Can the user toggle this at all.' })
   user_controlled!: boolean;
 
-  @ApiProperty({ description: 'Version of the policy text the state refers to.' })
+  @ApiProperty({
+    description: 'Version of the policy text the state refers to.',
+  })
   policy_version!: string;
 
-  @ApiProperty({ nullable: true, description: 'ISO timestamp of the last change.' })
+  @ApiProperty({
+    nullable: true,
+    description: 'ISO timestamp of the last change.',
+  })
   changed_at!: string | null;
 
-  @ApiProperty({ nullable: true, enum: ['settings', 'onboarding', 'system_migration'] })
+  @ApiProperty({
+    nullable: true,
+    enum: ['settings', 'onboarding', 'system_migration'],
+  })
   source!: string | null;
 
   @ApiProperty({

@@ -139,10 +139,12 @@ const makeCaller = (target: () => string | request.Test): HttpCaller => {
         : // an http.Server must be WRAPPED by supertest before the method
           // dispatch (request(server).get/post/...) - the pre-Phase-9 harness
           // dispatched on the raw Test object, which has no path methods.
-          (request(base as never) as unknown as Record<
-            string,
-            (p: string) => request.Test
-          >)[method](path);
+          (
+            request(base as never) as unknown as Record<
+              string,
+              (p: string) => request.Test
+            >
+          )[method](path);
     return r;
   };
   return (token) => ({
@@ -180,10 +182,7 @@ describeDb(
     // LAZY by design: at describe-body time the app does not exist yet
     // (beforeAll boots it) - eager evaluation could never run in-process.
     const server = (): request.Test | undefined =>
-      (BASE_URL
-        ? undefined
-        : (app as INestApplication).getHttpServer()) as unknown as
-        request.Test | undefined;
+      BASE_URL ? undefined : (app as INestApplication).getHttpServer();
     const call = makeCaller((): string | request.Test => {
       if (BASE_URL) return BASE_URL;
       const s = server();

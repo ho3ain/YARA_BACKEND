@@ -18,16 +18,12 @@ function setup(duplicate = false) {
     ),
     save: jest.fn((value: unknown) => Promise.resolve(value)),
     findOne: jest.fn().mockResolvedValue(null),
-    getRepository: jest
-      .fn()
-      .mockReturnValue({
-        findOne: jest
-          .fn()
-          .mockResolvedValue({
-            plan_id: 'plan1',
-            patient_medication_id: 'pm1',
-          }),
+    getRepository: jest.fn().mockReturnValue({
+      findOne: jest.fn().mockResolvedValue({
+        plan_id: 'plan1',
+        patient_medication_id: 'pm1',
       }),
+    }),
   };
   const intakeRepo = {
     manager: {

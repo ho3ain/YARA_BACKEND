@@ -4,10 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { HealthConnectionService } from './healthConnection.service';
-import {
-  HealthConnectorStatus,
-  HealthProvider,
-} from '../health-provider.enum';
+import { HealthConnectorStatus, HealthProvider } from '../health-provider.enum';
 import type { HealthConnector } from '../entities/health-connector.entity';
 import type { DataSource, Repository } from 'typeorm';
 
@@ -72,9 +69,9 @@ describe('health connector state', () => {
       granted_types: [],
       device_timezone: 'Asia/Tehran',
       error_code: 'SDK_NOT_INSTALLED',
-    } as never);
+    });
 
-    const saved = connectors.save.mock.calls[0]![0] as HealthConnector;
+    const saved = connectors.save.mock.calls[0][0];
     expect(saved.status).toBe(HealthConnectorStatus.UNAVAILABLE_ON_BUILD);
     expect(saved.last_error_code).toBe('SDK_NOT_INSTALLED');
     // No sync is stamped for a connector that never synced.
@@ -100,7 +97,7 @@ describe('health observation ingestion', () => {
 
   it('refuses samples for a connector the device says is disconnected', async () => {
     const { service } = setup({
-      connector: { status: HealthConnectorStatus.DISCONNECTED } as never,
+      connector: { status: HealthConnectorStatus.DISCONNECTED },
     });
     await expect(
       service.ingest('u1', HealthProvider.HEALTH_CONNECT, {
@@ -117,7 +114,7 @@ describe('health observation ingestion', () => {
 
   it('inserts idempotently per native id and counts duplicates as skipped', async () => {
     const { service, queries } = setup({
-      connector: { status: HealthConnectorStatus.CONNECTED } as never,
+      connector: { status: HealthConnectorStatus.CONNECTED },
       queryResults: [[{ observation_id: 'o1' }], []],
     });
 
@@ -140,9 +137,11 @@ describe('health observation ingestion', () => {
     } as never);
 
     expect(result).toMatchObject({ inserted: 1, skipped: 1 });
-    expect(queries[0]!.sql).toContain('ON CONFLICT (connector_id, native_id) DO NOTHING');
+    expect(queries[0].sql).toContain(
+      'ON CONFLICT (connector_id, native_id) DO NOTHING',
+    );
     // The row is owned by the calling account, never by a client-supplied id.
-    expect(queries[0]!.params[0]).toBe('u1');
+    expect(queries[0].params[0]).toBe('u1');
   });
 });
 
@@ -151,7 +150,7 @@ describe('health observation reads and deletion', () => {
     const { service, queries } = setup({ connector: null });
     await service.list('u1', { dataTypes: ['weight', 'height'], limit: 5 });
 
-    const { sql, params } = queries[0]!;
+    const { sql, params } = queries[0];
     expect(sql).toContain('WHERE o.user_id = $1');
     expect(sql).toContain('o.data_type = ANY($2::text[])');
     expect(params).toEqual(['u1', ['weight', 'height'], 5]);
@@ -160,18 +159,21 @@ describe('health observation reads and deletion', () => {
   it('clamps a caller-supplied limit instead of dumping the whole record', async () => {
     const { service, queries } = setup({ connector: null });
     await service.list('u1', { limit: 100_000 });
-    expect(queries[0]!.params[1]).toBe(500);
+    expect(queries[0].params[1]).toBe(500);
   });
 
   it('deletes the samples when the connector is disconnected', async () => {
     const { service, connectors, queries } = setup({
-      connector: { status: HealthConnectorStatus.CONNECTED } as never,
+      connector: { status: HealthConnectorStatus.CONNECTED },
       queryResults: [[{ observation_id: 'o1' }, { observation_id: 'o2' }]],
     });
 
-    const result = await service.disconnect('u1', HealthProvider.HEALTH_CONNECT);
+    const result = await service.disconnect(
+      'u1',
+      HealthProvider.HEALTH_CONNECT,
+    );
 
-    expect(queries[0]!.sql).toContain('DELETE FROM health.health_observations');
+    expect(queries[0].sql).toContain('DELETE FROM health.health_observations');
     expect(result.observations_removed).toBe(2);
     expect(result.status).toBe(HealthConnectorStatus.DISCONNECTED);
     expect(connectors.remove).toHaveBeenCalled();

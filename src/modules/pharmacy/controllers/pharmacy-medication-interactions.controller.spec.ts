@@ -53,16 +53,17 @@ describe('PharmacyMedicationInteractionsController — GET /pharmacy/medication-
 
     const out = await controller.check(PHARMACIST, 'p-1', 'med-new');
 
-    expect(
-      pharmacistContext.getPharmacistWithPharmacy,
-    ).toHaveBeenCalledWith('user-p');
+    expect(pharmacistContext.getPharmacistWithPharmacy).toHaveBeenCalledWith(
+      'user-p',
+    );
     expect(connectionQuery.assertConnectedPatient).toHaveBeenCalledWith(
       'pharmacy-a',
       'p-1',
     );
-    expect(
-      interactions.checkInteractionsForNewMedication,
-    ).toHaveBeenCalledWith('p-1', 'med-new');
+    expect(interactions.checkInteractionsForNewMedication).toHaveBeenCalledWith(
+      'p-1',
+      'med-new',
+    );
     expect(out.state).toBe('ok');
     expect(out.patient_ref).toBe('90ab1234');
     expect(out.interactions).toEqual([

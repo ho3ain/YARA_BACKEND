@@ -65,7 +65,7 @@ describe('RoutineSchedulerService date bounds', () => {
       } as unknown as ScheduleResolverService,
       {
         build: jest.fn((items: unknown[]) => items),
-      } as unknown as TimelineBuilderService,
+      },
     );
 
     const timeline = await service.buildTodayTimeline('user-1');

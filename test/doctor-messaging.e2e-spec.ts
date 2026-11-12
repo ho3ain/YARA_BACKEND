@@ -7,6 +7,10 @@ import * as bcrypt from 'bcrypt';
 
 import { AppModule } from '../src/app.module';
 import { AllExceptionsFilter } from '../src/common/filters/all-exceptions.filter';
+import {
+  cleanupMutableTestUsers,
+  verifyProviderCanonically,
+} from './helpers/verified-provider.helper';
 
 /**
  * OPS-082 gate — the doctor↔patient messaging matrix over REAL HTTP + rows.
@@ -82,44 +86,50 @@ describeDb('OPS-082 doctor messaging matrix (real HTTP)', () => {
   }, 120_000);
 
   afterAll(async () => {
-    await sql(
-      `DELETE FROM communication.chat_messages WHERE conversation_id IN
-      (SELECT conversation_id FROM communication.chat_conversations WHERE opened_by = ANY($1))`,
-      [created.patients],
-    );
-    await sql(
-      `DELETE FROM communication.conversation_participants WHERE conversation_id IN
-      (SELECT conversation_id FROM communication.chat_conversations WHERE opened_by = ANY($1))`,
-      [created.patients],
-    );
-    await sql(
-      `DELETE FROM communication.chat_conversations WHERE opened_by = ANY($1)`,
-      [created.patients],
-    );
-    await sql(
-      `DELETE FROM notification.notifications WHERE user_id = ANY($1)`,
-      [created.users],
-    );
-    await sql(`DELETE FROM connections WHERE id = ANY($1)`, [
-      created.connections,
-    ]);
-    await sql(`DELETE FROM user_profiles.patients WHERE patient_id = ANY($1)`, [
-      created.patients,
-    ]);
-    await sql(`DELETE FROM user_profiles.doctors WHERE doctor_id = ANY($1)`, [
-      created.doctors,
-    ]);
-    await sql(
-      `DELETE FROM organization.organization_member WHERE member_id = ANY($1)`,
-      [created.memberships],
-    );
-    await sql(`DELETE FROM organization.organization WHERE org_id = ANY($1)`, [
-      created.orgs,
-    ]);
-    await sql(`DELETE FROM auth.users WHERE user_id = ANY($1)`, [
-      created.users,
-    ]);
-    await app.close();
+    try {
+      await sql(
+        `DELETE FROM communication.chat_messages WHERE conversation_id IN
+        (SELECT conversation_id FROM communication.chat_conversations WHERE opened_by = ANY($1))`,
+        [created.patients],
+      );
+      await sql(
+        `DELETE FROM communication.conversation_participants WHERE conversation_id IN
+        (SELECT conversation_id FROM communication.chat_conversations WHERE opened_by = ANY($1))`,
+        [created.patients],
+      );
+      await sql(
+        `DELETE FROM communication.chat_conversations WHERE opened_by = ANY($1)`,
+        [created.patients],
+      );
+      await sql(
+        `DELETE FROM notification.notifications WHERE user_id = ANY($1)`,
+        [created.users],
+      );
+      await sql(`DELETE FROM connections WHERE id = ANY($1)`, [
+        created.connections,
+      ]);
+      await sql(
+        `DELETE FROM user_profiles.patients WHERE patient_id = ANY($1)`,
+        [created.patients],
+      );
+      await sql(`DELETE FROM user_profiles.doctors WHERE doctor_id = ANY($1)`, [
+        created.doctors,
+      ]);
+      await sql(
+        `DELETE FROM user_profiles.pharmacists WHERE user_id = ANY($1)`,
+        [created.users],
+      );
+      await sql(
+        `DELETE FROM organization.organization_member WHERE member_id = ANY($1)`,
+        [created.memberships],
+      );
+      await sql(`DELETE FROM organization.organization WHERE org_id = ANY($1)`, [
+        created.orgs,
+      ]);
+      await cleanupMutableTestUsers(db, created.users);
+    } finally {
+      await app.close();
+    }
   });
 
   async function mkUser(
@@ -151,12 +161,21 @@ describeDb('OPS-082 doctor messaging matrix (real HTTP)', () => {
 
   async function mkDoctor(label: string) {
     const d = await mkUser('doctor', label);
+    const license = `MD-OPS082-${RUN}-${seq}`;
     const doctorRow = (await sql(
       `INSERT INTO user_profiles.doctors (user_id, first_name, last_name, license_number)
        VALUES ($1, 'Ops082', $2, $3) RETURNING doctor_id`,
-      [d.user_id, `Dr-${label}-${seq}`, `MD-OPS082-${RUN}-${seq}`],
+      [d.user_id, `Dr-${label}-${seq}`, license],
     )) as Array<{ doctor_id: string }>;
     created.doctors.push(doctorRow[0].doctor_id);
+    await verifyProviderCanonically(app, db, {
+      userId: d.user_id,
+      token: d.token,
+      providerType: 'doctor',
+      firstName: 'Ops082',
+      lastName: `Dr-${label}-${seq}`,
+      licenseNumber: license,
+    });
     return d;
   }
 
@@ -261,6 +280,20 @@ describeDb('OPS-082 doctor messaging matrix (real HTTP)', () => {
     SUP = await mkSupportStaff('SUP');
     ADM = await mkUser('admin', 'ADM');
     PH = await mkUser('pharmacist', 'PH');
+    const phLicense = `PH-OPS082-${RUN}-${seq}`;
+    await sql(
+      `INSERT INTO user_profiles.pharmacists (user_id, first_name, last_name, license_number)
+       VALUES ($1, 'Ops082', 'Pharm-PH', $2)`,
+      [PH.user_id, phLicense],
+    );
+    await verifyProviderCanonically(app, db, {
+      userId: PH.user_id,
+      token: PH.token,
+      providerType: 'pharmacist',
+      firstName: 'Ops082',
+      lastName: 'Pharm-PH',
+      licenseNumber: phLicense,
+    });
     await connect(D1.user_id, P1.patient_id);
   }, 120_000);
 

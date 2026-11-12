@@ -29,14 +29,15 @@ export enum MedicationInventoryEventType {
  */
 @Entity({ schema: 'medication', name: 'medication_inventory_events' })
 @Index(['patient_medication_id', 'created_at'])
-@Index('UQ_medication_inventory_events_client_event', ['inventory_id', 'client_event_id'], {
-  unique: true,
-  where: '"client_event_id" IS NOT NULL',
-})
-@Check(
-  'CHK_medication_inventory_events_delta_nonzero',
-  '"quantity_delta" <> 0',
+@Index(
+  'UQ_medication_inventory_events_client_event',
+  ['inventory_id', 'client_event_id'],
+  {
+    unique: true,
+    where: '"client_event_id" IS NOT NULL',
+  },
 )
+@Check('CHK_medication_inventory_events_delta_nonzero', '"quantity_delta" <> 0')
 @Check(
   'CHK_medication_inventory_events_result_nonnegative',
   '"resulting_remaining_count" >= 0',
@@ -52,7 +53,12 @@ export class MedicationInventoryEvent {
   patient_medication_id: string;
 
   /** Stable client identity for an offline-created stock change. */
-  @Column({ type: 'varchar', length: 128, nullable: true, name: 'client_event_id' })
+  @Column({
+    type: 'varchar',
+    length: 128,
+    nullable: true,
+    name: 'client_event_id',
+  })
   client_event_id: string | null;
 
   @Column({

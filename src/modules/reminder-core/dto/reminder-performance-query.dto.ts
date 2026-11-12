@@ -2,7 +2,11 @@ import { ApiProperty } from '@nestjs/swagger';
 import { IsDateString, IsOptional, IsUUID } from 'class-validator';
 
 export class ReminderPerformanceQueryDto {
-  @ApiProperty({ description: 'Patient ID to get performance for', format: 'uuid', required: false })
+  @ApiProperty({
+    description: 'Patient ID to get performance for',
+    format: 'uuid',
+    required: false,
+  })
   @IsOptional()
   @IsUUID()
   patient_id?: string;

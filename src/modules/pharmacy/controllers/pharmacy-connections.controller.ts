@@ -1,3 +1,4 @@
+import { ProfessionalAuthorityGuard } from '../../security/guards/professional-authority.guard';
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
@@ -55,7 +56,7 @@ export class PharmacyConnectionsQueryDto {
 @ApiTags('pharmacy')
 @ApiBearerAuth()
 @Controller('pharmacy/connections')
-@UseGuards(JwtAccessGuard, RolesGuard)
+@UseGuards(JwtAccessGuard, ProfessionalAuthorityGuard, RolesGuard)
 @Roles(UserRole.PHARMACIST)
 export class PharmacyConnectionsController {
   constructor(

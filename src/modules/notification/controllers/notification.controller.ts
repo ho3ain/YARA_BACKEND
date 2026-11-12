@@ -42,14 +42,26 @@ export class NotificationController {
 
   @ApiBearerAuth('bearer')
   @Get('unread-count')
-  @Roles(UserRole.PATIENT, UserRole.CAREGIVER, UserRole.SUPPORT, UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @Roles(
+    UserRole.PATIENT,
+    UserRole.CAREGIVER,
+    UserRole.SUPPORT,
+    UserRole.ADMIN,
+    UserRole.SUPER_ADMIN,
+  )
   async getUnreadCount(@AuthUser() actor: AuthenticatedUser) {
     return this.queryService.getUnreadCount(actor.user_id);
   }
 
   @ApiBearerAuth('bearer')
   @Get()
-  @Roles(UserRole.PATIENT, UserRole.CAREGIVER, UserRole.SUPPORT, UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @Roles(
+    UserRole.PATIENT,
+    UserRole.CAREGIVER,
+    UserRole.SUPPORT,
+    UserRole.ADMIN,
+    UserRole.SUPER_ADMIN,
+  )
   async findAll(
     @Query() filterDto: FilterNotificationDto,
     @AuthUser() actor: AuthenticatedUser,
@@ -60,7 +72,12 @@ export class NotificationController {
   }
 
   @Get(':id')
-  @Roles(UserRole.PATIENT, UserRole.CAREGIVER, UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @Roles(
+    UserRole.PATIENT,
+    UserRole.CAREGIVER,
+    UserRole.ADMIN,
+    UserRole.SUPER_ADMIN,
+  )
   async findOne(
     // B-FIX: a non-uuid path segment used to reach the query builder and
     // crash as a 500 (Postgres "invalid input syntax for type uuid").
@@ -70,9 +87,7 @@ export class NotificationController {
   ): Promise<NotificationEntity> {
     const notification = await this.queryService.findOne(id);
 
-    if (
-      notification.user_id !== actor.user_id
-    ) {
+    if (notification.user_id !== actor.user_id) {
       throw new ForbiddenException(
         'You are not authorized to access this notification.',
       );
@@ -82,7 +97,12 @@ export class NotificationController {
   }
 
   @Put(':id/status')
-  @Roles(UserRole.PATIENT, UserRole.CAREGIVER, UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @Roles(
+    UserRole.PATIENT,
+    UserRole.CAREGIVER,
+    UserRole.ADMIN,
+    UserRole.SUPER_ADMIN,
+  )
   async updateStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() updateDto: UpdateNotificationStatusDto,
@@ -90,31 +110,34 @@ export class NotificationController {
   ): Promise<NotificationEntity> {
     const notification = await this.queryService.findOne(id);
 
-    if (
-      notification.user_id !== actor.user_id
-    ) {
+    if (notification.user_id !== actor.user_id) {
       throw new ForbiddenException(
         'You are not authorized to update this notification.',
       );
     }
 
     if (updateDto.status !== NotificationStatus.READ) {
-      throw new BadRequestException('Only the read state can be set by a client');
+      throw new BadRequestException(
+        'Only the read state can be set by a client',
+      );
     }
     return this.statusService.markAsRead(id);
   }
 
   @Put(':id/read')
-  @Roles(UserRole.PATIENT, UserRole.CAREGIVER, UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @Roles(
+    UserRole.PATIENT,
+    UserRole.CAREGIVER,
+    UserRole.ADMIN,
+    UserRole.SUPER_ADMIN,
+  )
   async markAsRead(
     @Param('id', ParseUUIDPipe) id: string,
     @AuthUser() actor: AuthenticatedUser,
   ): Promise<NotificationEntity> {
     const notification = await this.queryService.findOne(id);
 
-    if (
-      notification.user_id !== actor.user_id
-    ) {
+    if (notification.user_id !== actor.user_id) {
       throw new ForbiddenException(
         'You are not authorized to mark this notification as read.',
       );

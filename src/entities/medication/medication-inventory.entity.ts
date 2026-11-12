@@ -14,10 +14,7 @@ import { PatientMedication } from './patient-medication.entity';
 
 @Entity({ schema: 'medication', name: 'medication_inventory' })
 @Index(['patient_medication_id'])
-@Check(
-  'CHK_medication_inventory_initial_nonnegative',
-  '"initial_count" >= 0',
-)
+@Check('CHK_medication_inventory_initial_nonnegative', '"initial_count" >= 0')
 @Check(
   'CHK_medication_inventory_remaining_range',
   '"remaining_count" >= 0 AND "remaining_count" <= "initial_count"',

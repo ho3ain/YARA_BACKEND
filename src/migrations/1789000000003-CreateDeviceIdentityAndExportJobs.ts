@@ -16,9 +16,7 @@
  */
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class CreateDeviceIdentityAndExportJobs1789000000003
-  implements MigrationInterface
-{
+export class CreateDeviceIdentityAndExportJobs1789000000003 implements MigrationInterface {
   name = 'CreateDeviceIdentityAndExportJobs1789000000003';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

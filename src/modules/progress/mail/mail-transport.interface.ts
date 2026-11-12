@@ -67,5 +67,8 @@ export function maskEmail(email: string): string {
  */
 export function hashIp(ip: string | undefined | null): string | null {
   if (!ip) return null;
-  return createHash('sha256').update(`salamat-ip:${ip}`).digest('hex').slice(0, 32);
+  return createHash('sha256')
+    .update(`salamat-ip:${ip}`)
+    .digest('hex')
+    .slice(0, 32);
 }

@@ -159,7 +159,7 @@ export class RefillManagementService {
       medication_name:
         r.patientMedication?.custom_name ??
         (r.patientMedication?.medication_id
-          ? medicationNames.get(r.patientMedication.medication_id) ?? null
+          ? (medicationNames.get(r.patientMedication.medication_id) ?? null)
           : null),
       status: r.status,
       note: r.note ?? null,

@@ -177,8 +177,12 @@ export class OrganizationFoundation1790000000002 implements MigrationInterface {
     await queryRunner.query(
       `ALTER TABLE pharmacy.pharmacies DROP COLUMN IF EXISTS organization_id`,
     );
-    await queryRunner.query(`DROP TABLE IF EXISTS organization.organization_unit`);
-    await queryRunner.query(`DROP TABLE IF EXISTS organization.organization_member`);
+    await queryRunner.query(
+      `DROP TABLE IF EXISTS organization.organization_unit`,
+    );
+    await queryRunner.query(
+      `DROP TABLE IF EXISTS organization.organization_member`,
+    );
     await queryRunner.query(`DROP TABLE IF EXISTS organization.organization`);
     await queryRunner.query(`DROP SCHEMA IF EXISTS organization`);
   }

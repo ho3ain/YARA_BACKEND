@@ -23,20 +23,28 @@ const estimate = {
   facts_used: [AudienceFact.MEDICATION],
 };
 
-function make(params: {
-  existing?: Record<string, unknown> | null;
-  articleExists?: boolean;
-  campaignExists?: boolean;
-  knownIds?: string[];
-} = {}) {
+function make(
+  params: {
+    existing?: Record<string, unknown> | null;
+    articleExists?: boolean;
+    campaignExists?: boolean;
+    knownIds?: string[];
+  } = {},
+) {
   const rules = repoStub({
     findOne: jest.fn(async () => params.existing ?? null),
     find: jest.fn(async () => []),
   });
-  const articles = repoStub({ exist: jest.fn(async () => params.articleExists ?? true) });
-  const campaigns = repoStub({ exist: jest.fn(async () => params.campaignExists ?? true) });
+  const articles = repoStub({
+    exist: jest.fn(async () => params.articleExists ?? true),
+  });
+  const campaigns = repoStub({
+    exist: jest.fn(async () => params.campaignExists ?? true),
+  });
   const segments = repoStub({ findOne: jest.fn(async () => null) });
-  const medicationRows = (params.knownIds ?? [MEDICATION_ID]).map((id) => ({ medication_id: id }));
+  const medicationRows = (params.knownIds ?? [MEDICATION_ID]).map((id) => ({
+    medication_id: id,
+  }));
   const medications = repoStub({
     find: jest.fn(async () => medicationRows),
     exist: jest.fn(async () => true),
@@ -58,15 +66,20 @@ function make(params: {
   // unit of work did - a fresh double per getRepository() call would hide a
   // second write or a write that skipped the transaction.
   const managerRepo = repoStub({
-    save: jest.fn(async (row: Record<string, unknown>) => ({ id: 'rule-1', ...row })),
+    save: jest.fn(async (row: Record<string, unknown>) => ({
+      id: 'rule-1',
+      ...row,
+    })),
   });
   const dataSource = {
-    transaction: jest.fn(async (work: (manager: unknown) => Promise<unknown>) => {
-      txCalls.push('begin');
-      const result = await work({ getRepository: () => managerRepo });
-      txCalls.push('commit');
-      return result;
-    }),
+    transaction: jest.fn(
+      async (work: (manager: unknown) => Promise<unknown>) => {
+        txCalls.push('begin');
+        const result = await work({ getRepository: () => managerRepo });
+        txCalls.push('commit');
+        return result;
+      },
+    ),
   };
 
   const service = new ContentAudienceRuleService(
@@ -83,11 +96,25 @@ function make(params: {
     asRepo(estimates),
     asRepo(dataSource),
   );
-  return { service, rules, audit, auditPayloads, estimates, txCalls, articles, campaigns, medications, managerRepo };
+  return {
+    service,
+    rules,
+    audit,
+    auditPayloads,
+    estimates,
+    txCalls,
+    articles,
+    campaigns,
+    medications,
+    managerRepo,
+  };
 }
 
 const ageRule = { fact: AudienceFact.AGE, value: { gte: 18 } };
-const medicationRule = { fact: AudienceFact.MEDICATION, value: { ids: [MEDICATION_ID] } };
+const medicationRule = {
+  fact: AudienceFact.MEDICATION,
+  value: { ids: [MEDICATION_ID] },
+};
 
 describe('audience rule writing', () => {
   it('requires a reason for an exclusion, for a campaign exactly as for an article', async () => {
@@ -97,8 +124,16 @@ describe('audience rule writing', () => {
     ]) {
       const { service, txCalls } = make();
       await expect(
-        service.upsert({ ...subject, name: 'hide', effect: 'EXCLUDE', rule: ageRule, actor_user_id: 'admin-1' } as never),
-      ).rejects.toMatchObject({ response: { error_code: 'EXCLUSION_REASON_REQUIRED' } });
+        service.upsert({
+          ...subject,
+          name: 'hide',
+          effect: 'EXCLUDE',
+          rule: ageRule,
+          actor_user_id: 'admin-1',
+        } as never),
+      ).rejects.toMatchObject({
+        response: { error_code: 'EXCLUSION_REASON_REQUIRED' },
+      });
       expect(txCalls).toEqual([]);
     }
   });
@@ -114,7 +149,9 @@ describe('audience rule writing', () => {
         rule: ageRule,
         actor_user_id: 'admin-1',
       } as never),
-    ).rejects.toMatchObject({ response: { error_code: 'AUDIENCE_SUBJECT_TYPE_INVALID' } });
+    ).rejects.toMatchObject({
+      response: { error_code: 'AUDIENCE_SUBJECT_TYPE_INVALID' },
+    });
   });
 
   it('refuses to attach a rule to an id that does not exist, on either subject', async () => {
@@ -128,7 +165,9 @@ describe('audience rule writing', () => {
         rule: ageRule,
         actor_user_id: 'admin-1',
       } as never),
-    ).rejects.toMatchObject({ response: { error_code: 'AUDIENCE_SUBJECT_NOT_FOUND' } });
+    ).rejects.toMatchObject({
+      response: { error_code: 'AUDIENCE_SUBJECT_NOT_FOUND' },
+    });
 
     const missingCampaign = make({ campaignExists: false });
     await expect(
@@ -140,7 +179,9 @@ describe('audience rule writing', () => {
         rule: ageRule,
         actor_user_id: 'admin-1',
       } as never),
-    ).rejects.toMatchObject({ response: { error_code: 'AUDIENCE_SUBJECT_NOT_FOUND' } });
+    ).rejects.toMatchObject({
+      response: { error_code: 'AUDIENCE_SUBJECT_NOT_FOUND' },
+    });
     // The lookup went to the table that owns the id, not to both of them.
     expect(missingCampaign.articles.exist).not.toHaveBeenCalled();
     expect(missingCampaign.campaigns.exist).toHaveBeenCalled();
@@ -166,7 +207,9 @@ describe('audience rule writing', () => {
         rule: ageRule,
         actor_user_id: 'admin-1',
       } as never),
-    ).rejects.toMatchObject({ response: { error_code: 'AUDIENCE_RULE_SUBJECT_MISMATCH' } });
+    ).rejects.toMatchObject({
+      response: { error_code: 'AUDIENCE_RULE_SUBJECT_MISMATCH' },
+    });
   });
 
   it('rejects an id that is not a row in the table that owns it, naming the table', async () => {
@@ -197,7 +240,10 @@ describe('audience rule writing', () => {
         rule: medicationRule,
         actor_user_id: 'admin-1',
       } as never),
-    ).resolves.toMatchObject({ rule: { subject_type: 'CONTENT_ARTICLE' }, estimate: { estimated_count: 7 } });
+    ).resolves.toMatchObject({
+      rule: { subject_type: 'CONTENT_ARTICLE' },
+      estimate: { estimated_count: 7 },
+    });
   });
 
   it('writes the rule and its audit entry in one transaction', async () => {
@@ -227,22 +273,36 @@ describe('audience rule writing', () => {
       }),
     );
     // The estimate is recorded, the people are not.
-    expect(JSON.stringify(auditPayloads)).not.toMatch(/phone_number|date_of_birth|user_ids/);
+    expect(JSON.stringify(auditPayloads)).not.toMatch(
+      /phone_number|date_of_birth|user_ids/,
+    );
   });
 
   it('deletes through the same transaction discipline', async () => {
-    const row = { id: 'rule-1', subject_type: 'CAMPAIGN', subject_id: 'c1', effect: 'EXCLUDE', name: 'x' };
+    const row = {
+      id: 'rule-1',
+      subject_type: 'CAMPAIGN',
+      subject_id: 'c1',
+      effect: 'EXCLUDE',
+      name: 'x',
+    };
     const { service, managerRepo, audit, auditPayloads, txCalls } = make();
     (service as unknown as { rules: { findOne: unknown } }).rules = asRepo(
       repoStub({ findOne: jest.fn(async () => row) }),
     );
-    await expect(service.remove('rule-1', 'admin-1')).resolves.toEqual({ deleted: true });
+    await expect(service.remove('rule-1', 'admin-1')).resolves.toEqual({
+      deleted: true,
+    });
     expect(managerRepo.remove).toHaveBeenCalledWith(row);
     expect(txCalls).toEqual(['begin', 'commit']);
     expect(audit.log).toHaveBeenCalledWith(
       expect.objectContaining({
         action: 'delete',
-        payload: expect.objectContaining({ subject_type: 'CAMPAIGN', subject_id: 'c1', effect: 'EXCLUDE' }),
+        payload: expect.objectContaining({
+          subject_type: 'CAMPAIGN',
+          subject_id: 'c1',
+          effect: 'EXCLUDE',
+        }),
       }),
     );
     // The audit entry names the rule that went away, which is all a later reviewer
@@ -252,7 +312,9 @@ describe('audience rule writing', () => {
 
   it('refuses to delete a rule that is not there', async () => {
     const { service } = make({ existing: null });
-    await expect(service.remove('nope', 'admin-1')).rejects.toThrow('AUDIENCE_RULE_NOT_FOUND');
+    await expect(service.remove('nope', 'admin-1')).rejects.toThrow(
+      'AUDIENCE_RULE_NOT_FOUND',
+    );
   });
 });
 
@@ -263,11 +325,21 @@ describe('audience rule validation for the visual builder', () => {
       op: 'AND',
       // AGE only takes a range, so a builder that wants "under 18" writes NOT over
       // a gte - the vocabulary is deliberately narrow and does not accept `lt`.
-      children: [ageRule, { op: 'NOT', child: { fact: AudienceFact.AGE, value: { gte: 18 } } }],
+      children: [
+        ageRule,
+        { op: 'NOT', child: { fact: AudienceFact.AGE, value: { gte: 18 } } },
+      ],
     });
     expect(result.valid).toBe(true);
-    expect(result.metrics).toMatchObject({ predicates: 2, groups: 1, max_depth: 3, budget: 100 });
-    expect(result.metrics.complexity).toBeLessThanOrEqual(result.metrics.budget);
+    expect(result.metrics).toMatchObject({
+      predicates: 2,
+      groups: 1,
+      max_depth: 3,
+      budget: 100,
+    });
+    expect(result.metrics.complexity).toBeLessThanOrEqual(
+      result.metrics.budget,
+    );
     expect(result.facts_used).toEqual([AudienceFact.AGE]);
     // Validation never costs a population query.
     expect(estimates.estimateRule).not.toHaveBeenCalled();
@@ -286,9 +358,14 @@ describe('audience rule validation for the visual builder', () => {
 
   it('dry-run names the ids it could not resolve, and writes nothing', async () => {
     const { service, txCalls, estimates } = make({ knownIds: [] });
-    const result = await service.dryRun({ fact: AudienceFact.MEDICATION, value: { ids: [GHOST_ID] } });
+    const result = await service.dryRun({
+      fact: AudienceFact.MEDICATION,
+      value: { ids: [GHOST_ID] },
+    });
     expect(result.valid).toBe(false);
-    expect(result.unresolved_ids).toEqual([{ table: 'medications', ids: [GHOST_ID] }]);
+    expect(result.unresolved_ids).toEqual([
+      { table: 'medications', ids: [GHOST_ID] },
+    ]);
     expect(result.errors.join(' ')).toMatch(/no row for/);
     expect(txCalls).toEqual([]);
     // A dry run that could not resolve its ids does not go and count a population.
@@ -298,11 +375,17 @@ describe('audience rule validation for the visual builder', () => {
   it('the admin "validate" button resolves ids and returns an aggregate estimate', async () => {
     const { service, estimates } = make();
     const result = await service.validateAgainstDatabase(medicationRule);
-    expect(result).toMatchObject({ valid: true, estimate: { estimated_count: 7 } });
+    expect(result).toMatchObject({
+      valid: true,
+      estimate: { estimated_count: 7 },
+    });
     expect(result).not.toHaveProperty('estimate.user_ids');
     expect(estimates.estimateRule).toHaveBeenCalledTimes(1);
 
-    const broken = await service.validateAgainstDatabase({ fact: AudienceFact.AGE, value: {} });
+    const broken = await service.validateAgainstDatabase({
+      fact: AudienceFact.AGE,
+      value: {},
+    });
     expect(broken).toMatchObject({ valid: false, estimate: null });
   });
 });
@@ -310,20 +393,38 @@ describe('audience rule validation for the visual builder', () => {
 describe('audience rule loading', () => {
   it('reads a whole page of subjects in one query and groups the rows', async () => {
     const rows = [
-      { subject_id: 'a1', subject_type: 'CONTENT_ARTICLE', effect: 'INCLUDE', priority: 10 },
-      { subject_id: 'a2', subject_type: 'CONTENT_ARTICLE', effect: 'EXCLUDE', priority: 5 },
-      { subject_id: 'a1', subject_type: 'CONTENT_ARTICLE', effect: 'EXCLUDE', priority: 20 },
+      {
+        subject_id: 'a1',
+        subject_type: 'CONTENT_ARTICLE',
+        effect: 'INCLUDE',
+        priority: 10,
+      },
+      {
+        subject_id: 'a2',
+        subject_type: 'CONTENT_ARTICLE',
+        effect: 'EXCLUDE',
+        priority: 5,
+      },
+      {
+        subject_id: 'a1',
+        subject_type: 'CONTENT_ARTICLE',
+        effect: 'EXCLUDE',
+        priority: 20,
+      },
     ];
     const rules = repoStub({ find: jest.fn(async () => rows) });
     const { service } = make();
     (service as unknown as { rules: unknown }).rules = asRepo(rules);
 
-    const grouped = await service.listForSubjects('CONTENT_ARTICLE', ['a1', 'a2', 'a3']);
-    expect(rules.find).toHaveBeenCalledTimes(1);
-    expect(grouped.get('a1')?.map((row: { effect: string }) => row.effect)).toEqual([
-      'INCLUDE',
-      'EXCLUDE',
+    const grouped = await service.listForSubjects('CONTENT_ARTICLE', [
+      'a1',
+      'a2',
+      'a3',
     ]);
+    expect(rules.find).toHaveBeenCalledTimes(1);
+    expect(
+      grouped.get('a1')?.map((row: { effect: string }) => row.effect),
+    ).toEqual(['INCLUDE', 'EXCLUDE']);
     expect(grouped.get('a2')).toHaveLength(1);
     expect(grouped.has('a3')).toBe(false);
   });

@@ -87,7 +87,9 @@ describe('PrescriptionManagementService (PRE-002, PRE-003, PRE-004, PRE-005)', (
           items: [],
         } as any),
       ).rejects.toBeInstanceOf(BadRequestException);
-      expect(pharmacistContext.getPharmacistWithPharmacy).not.toHaveBeenCalled();
+      expect(
+        pharmacistContext.getPharmacistWithPharmacy,
+      ).not.toHaveBeenCalled();
     });
 
     it('rejects when prescription_date is missing', async () => {
@@ -110,9 +112,7 @@ describe('PrescriptionManagementService (PRE-002, PRE-003, PRE-004, PRE-005)', (
         service.createPrescription('u1', {
           patient_id: 'p1',
           prescription_date: '2026-08-24',
-          items: [
-            { medication_id: 'm1', quantity: 0, dosage: '1 tab' },
-          ],
+          items: [{ medication_id: 'm1', quantity: 0, dosage: '1 tab' }],
         } as any),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
@@ -124,9 +124,7 @@ describe('PrescriptionManagementService (PRE-002, PRE-003, PRE-004, PRE-005)', (
         pharmacist: { pharmacist_id: 'ph-canonical' },
         pharmacyId: 'pc-1',
       });
-      medicationRepo.find.mockResolvedValue([
-        { medication_id: 'm1' },
-      ]);
+      medicationRepo.find.mockResolvedValue([{ medication_id: 'm1' }]);
       let captured: any = null;
       prescriptionRepo.create.mockImplementation((v: any) => {
         captured = v;
@@ -148,7 +146,7 @@ describe('PrescriptionManagementService (PRE-002, PRE-003, PRE-004, PRE-005)', (
             instructions: 'with food',
           },
         ],
-      } as any);
+      });
 
       expect(captured.pharmacist_id).toBe('ph-canonical');
       expect(captured.pharmacy_id).toBe('pc-1');
@@ -158,8 +156,13 @@ describe('PrescriptionManagementService (PRE-002, PRE-003, PRE-004, PRE-005)', (
     });
 
     it('is idempotent via idempotency_key (PRE-005)', async () => {
-      const { service, prescriptionRepo, medicationRepo, pharmacistContext, connectionQuery } =
-        build();
+      const {
+        service,
+        prescriptionRepo,
+        medicationRepo,
+        pharmacistContext,
+        connectionQuery,
+      } = build();
       pharmacistContext.getPharmacistWithPharmacy.mockResolvedValue({
         pharmacist: { pharmacist_id: 'ph-1' },
         pharmacyId: 'pc-1',
@@ -172,10 +175,8 @@ describe('PrescriptionManagementService (PRE-002, PRE-003, PRE-004, PRE-005)', (
         patient_id: 'p1',
         prescription_date: '2026-08-24',
         idempotency_key: 'idem-1',
-        items: [
-          { medication_id: 'm1', quantity: 5, dosage: '1 tab' },
-        ],
-      } as any);
+        items: [{ medication_id: 'm1', quantity: 5, dosage: '1 tab' }],
+      });
       // The replay returns the EXISTING prescription (projected to the
       // pharmacy-facing safe row) — never a second creation.
       expect(result?.prescription_id).toBe('r-existing');
@@ -186,8 +187,13 @@ describe('PrescriptionManagementService (PRE-002, PRE-003, PRE-004, PRE-005)', (
     });
 
     it('Phase-2 gate: a patient without an ACTIVE pharmacy connection is rejected (404) before anything is written', async () => {
-      const { service, prescriptionRepo, pharmacistContext, connectionQuery, audit } =
-        build();
+      const {
+        service,
+        prescriptionRepo,
+        pharmacistContext,
+        connectionQuery,
+        audit,
+      } = build();
       pharmacistContext.getPharmacistWithPharmacy.mockResolvedValue({
         pharmacist: { pharmacist_id: 'ph-1' },
         pharmacyId: 'pc-1',
@@ -236,8 +242,13 @@ describe('PrescriptionManagementService (PRE-002, PRE-003, PRE-004, PRE-005)', (
     });
 
     it('Phase-2 audit: a successful create writes pharmacy.prescription.create IN the transaction, with counts/refs only (no PII)', async () => {
-      const { service, prescriptionRepo, medicationRepo, pharmacistContext, audit } =
-        build();
+      const {
+        service,
+        prescriptionRepo,
+        medicationRepo,
+        pharmacistContext,
+        audit,
+      } = build();
       pharmacistContext.getPharmacistWithPharmacy.mockResolvedValue({
         pharmacist: { pharmacist_id: 'ph-1' },
         pharmacyId: 'pc-1',
@@ -259,7 +270,7 @@ describe('PrescriptionManagementService (PRE-002, PRE-003, PRE-004, PRE-005)', (
           { medication_id: 'm1', quantity: 5, dosage: '1 tab' },
           { medication_id: 'm2', quantity: 2, dosage: '2 tab' },
         ],
-      } as any);
+      });
 
       expect(audit.log).toHaveBeenCalledTimes(1);
       const call = audit.log.mock.calls[0][0];
@@ -313,10 +324,7 @@ describe('PrescriptionManagementService (PRE-002, PRE-003, PRE-004, PRE-005)', (
         new Map([['p-1', 'abcd1234']]),
       );
 
-      const result = await service.searchPharmacistPrescriptions(
-        'u1',
-        {} as any,
-      );
+      const result = await service.searchPharmacistPrescriptions('u1', {});
 
       expect(Array.isArray(result)).toBe(true);
       expect(result).toHaveLength(1);
@@ -349,9 +357,9 @@ describe('PrescriptionManagementService (PRE-002, PRE-003, PRE-004, PRE-005)', (
         pharmacist_id: 'ph-1',
       });
       prescriptionRepo.findOne.mockResolvedValue(null);
-      await expect(service.transition('u1', 'r-1', 'ACCEPTED')).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
+      await expect(
+        service.transition('u1', 'r-1', 'ACCEPTED'),
+      ).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 });

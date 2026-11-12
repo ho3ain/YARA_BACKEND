@@ -67,9 +67,7 @@ describe('data-source CLI entity registry (DB-01 regression)', () => {
   });
 
   const metadataFor = (table: string) => {
-    const md = ds.entityMetadatas.find(
-      (m) => m.tableName === table,
-    );
+    const md = ds.entityMetadatas.find((m) => m.tableName === table);
     if (!md) {
       throw new Error(
         `entity for table "${table}" is NOT registered in data-source ENTITIES`,
@@ -101,9 +99,7 @@ describe('data-source CLI entity registry (DB-01 regression)', () => {
       'user_devices',
       'doctors',
     ];
-    const registered = new Set(
-      ds.entityMetadatas.map((m) => m.tableName),
-    );
+    const registered = new Set(ds.entityMetadatas.map((m) => m.tableName));
     const missing = required.filter((t) => !registered.has(t));
     expect(missing).toEqual([]);
   });
@@ -128,12 +124,9 @@ describe('data-source CLI entity registry (DB-01 regression)', () => {
       ['reminder_occurrences', 'UQ_reminder_occurrence_due'],
     ];
 
-    it.each(cases)(
-      '%s declares %s',
-      (table, index) => {
-        expect(indexNames(table)).toContain(index);
-      },
-    );
+    it.each(cases)('%s declares %s', (table, index) => {
+      expect(indexNames(table)).toContain(index);
+    });
 
     it('marks each of them UNIQUE — a non-unique declaration would not stop duplicates', () => {
       for (const [table, index] of cases) {

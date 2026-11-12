@@ -8,6 +8,10 @@ import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { AllExceptionsFilter } from '../src/common/filters/all-exceptions.filter';
+import {
+  cleanupMutableTestUsers,
+  verifyProviderCanonically,
+} from './helpers/verified-provider.helper';
 import { CURRENT_POLICY_VERSION } from '../src/modules/consents/consent.policy';
 import { NotificationDispatcherService } from '../src/modules/notification/services/notificationDispatcher.service';
 import { PushProviderService } from '../src/modules/notification/providers/pushProvider.service';
@@ -155,6 +159,14 @@ suite('Care Circle real HTTP, JWT and PostgreSQL', () => {
       VALUES ($1,$2,'Doctor','Test',$3)`,
       [ids.doctor, ids.doctorUser, `test-${suffix}`],
     );
+    await verifyProviderCanonically(app, db, {
+      userId: ids.doctorUser,
+      token: token(ids.doctorUser, 'doctor'),
+      providerType: 'doctor',
+      firstName: 'Doctor',
+      lastName: 'Test',
+      licenseNumber: `test-${suffix}`,
+    });
     await db.query(
       `INSERT INTO connections (id,requester_person_id,target_person_id,acceptor_person_id,
       acceptor_account_id,connection_type,permissions,status)
@@ -374,20 +386,15 @@ suite('Care Circle real HTTP, JWT and PostgreSQL', () => {
             ],
           ],
         );
-        await db.query(
-          `DELETE FROM auth.users WHERE user_id = ANY($1::uuid[])`,
-          [
-            [
-              ids.patientUser,
-              ids.otherPatientUser,
-              ids.thirdUser,
-              ids.caregiverUser,
-              ids.caregiver2User,
-              ids.caregiver3User,
-              ids.doctorUser,
-            ],
-          ],
-        );
+        await cleanupMutableTestUsers(db, [
+          ids.patientUser,
+          ids.otherPatientUser,
+          ids.thirdUser,
+          ids.caregiverUser,
+          ids.caregiver2User,
+          ids.caregiver3User,
+          ids.doctorUser,
+        ]);
       }
     } finally {
       if (app) await app.close();

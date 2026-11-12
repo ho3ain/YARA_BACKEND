@@ -6,7 +6,12 @@ import {
   UseGuards,
   BadRequestException,
 } from '@nestjs/common';
-import { ApiTags, ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiBearerAuth,
+  ApiOperation,
+  ApiQuery,
+} from '@nestjs/swagger';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
@@ -31,7 +36,11 @@ export class MeasurementAnalyticsController {
   @ApiBearerAuth('bearer')
   @Get('trend')
   @ApiOperation({ summary: 'Get measurement trend data for charts' })
-  @ApiQuery({ name: 'component_key', required: true, description: 'e.g. value, systolic, diastolic' })
+  @ApiQuery({
+    name: 'component_key',
+    required: true,
+    description: 'e.g. value, systolic, diastolic',
+  })
   @ApiQuery({ name: 'from', required: false, description: 'ISO 8601 Date' })
   @ApiQuery({ name: 'to', required: false, description: 'ISO 8601 Date' })
   @ApiQuery({ name: 'limit', required: false, type: Number })
@@ -66,16 +75,20 @@ export class MeasurementAnalyticsController {
     // Real implementation would ideally enhance MeasurementAnalyticsService.trend to take from/to natively,
     // but we follow the contract constraint to reuse as much as possible without breaking existing implementations.
     const limit = limitStr ? parseInt(limitStr, 10) : 30;
-    
+
     // The native trend returns MeasurementRecordComponent array inner joined to MeasurementRecord.
-    const components = await this.analyticsService.trend(patient.patient_id, componentKey, limit);
-    
+    const components = await this.analyticsService.trend(
+      patient.patient_id,
+      componentKey,
+      limit,
+    );
+
     // We map it to a simple chart-friendly DTO.
-    return components.map(c => ({
+    return components.map((c) => ({
       id: c.id,
       recorded_at: c.record?.recorded_at,
       normalized_value: c.normalized_value,
-      value: c.value
+      value: c.value,
     }));
   }
 }

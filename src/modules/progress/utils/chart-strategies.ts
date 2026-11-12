@@ -35,7 +35,10 @@ export interface MeasurementStrategy {
   id: string;
   /** Lower number wins when several strategies match a definition. */
   priority: number;
-  matches(definition: MeasurementDefinitionLike, componentKeys: string[]): boolean;
+  matches(
+    definition: MeasurementDefinitionLike,
+    componentKeys: string[],
+  ): boolean;
   /** Sections published for this definition (id pattern: `${slug}__${name}`). */
   sections(definition: MeasurementDefinitionLike): Array<{
     section_id: string;
@@ -43,7 +46,9 @@ export interface MeasurementStrategy {
   }>;
   series(definition: MeasurementDefinitionLike): MeasurementSeriesSpec[];
   chart_type: ProgressChartType;
-  reference?(definition: MeasurementDefinitionLike): ProgressChartAxis['reference'];
+  reference?(
+    definition: MeasurementDefinitionLike,
+  ): ProgressChartAxis['reference'];
   axis_unit(definition: MeasurementDefinitionLike): string | null;
   /** True when a reading below `reference.min` should be surfaced as a flag. */
   flag_out_of_range?: boolean;
@@ -62,13 +67,20 @@ export abstract class BaseMeasurementStrategy implements MeasurementStrategy {
     definition: MeasurementDefinitionLike,
     componentKeys: string[],
   ): boolean;
-  abstract series(definition: MeasurementDefinitionLike): MeasurementSeriesSpec[];
+  abstract series(
+    definition: MeasurementDefinitionLike,
+  ): MeasurementSeriesSpec[];
 
   sections(definition: MeasurementDefinitionLike): Array<{
     section_id: string;
     title: string;
   }> {
-    return [{ section_id: `${definition.slug}__trend`, title: definition.display_name }];
+    return [
+      {
+        section_id: `${definition.slug}__trend`,
+        title: definition.display_name,
+      },
+    ];
   }
 
   axis_unit(definition: MeasurementDefinitionLike): string | null {
@@ -81,20 +93,30 @@ export class BloodPressureStrategy extends BaseMeasurementStrategy {
   priority = 10;
   chart_type: ProgressChartType = 'line';
 
-  matches(definition: MeasurementDefinitionLike, componentKeys: string[]): boolean {
+  matches(
+    definition: MeasurementDefinitionLike,
+    componentKeys: string[],
+  ): boolean {
     const slug = definition.slug.toLowerCase();
     return (
       slug.includes('blood-pressure') ||
       slug.includes('blood_pressure') ||
       slug === 'bp' ||
-      (componentKeys.includes('systolic') && componentKeys.includes('diastolic'))
+      (componentKeys.includes('systolic') &&
+        componentKeys.includes('diastolic'))
     );
   }
 
   sections(definition: MeasurementDefinitionLike) {
     return [
-      { section_id: `${definition.slug}__trend`, title: 'فشار خون (سیستولیک/دیاستولیک)' },
-      { section_id: `${definition.slug}__distribution`, title: 'توزیع فشار خون' },
+      {
+        section_id: `${definition.slug}__trend`,
+        title: 'فشار خون (سیستولیک/دیاستولیک)',
+      },
+      {
+        section_id: `${definition.slug}__distribution`,
+        title: 'توزیع فشار خون',
+      },
     ];
   }
 
@@ -118,7 +140,11 @@ export class HeartRateStrategy extends BaseMeasurementStrategy {
 
   matches(definition: MeasurementDefinitionLike): boolean {
     const slug = definition.slug.toLowerCase();
-    return slug.includes('heart-rate') || slug.includes('pulse') || slug.includes('bpm');
+    return (
+      slug.includes('heart-rate') ||
+      slug.includes('pulse') ||
+      slug.includes('bpm')
+    );
   }
 
   series(): MeasurementSeriesSpec[] {
@@ -146,7 +172,11 @@ export class GlucoseStrategy extends BaseMeasurementStrategy {
 
   matches(definition: MeasurementDefinitionLike): boolean {
     const slug = definition.slug.toLowerCase();
-    return definition.category === 'glucose' || slug.includes('glucose') || slug.includes('sugar');
+    return (
+      definition.category === 'glucose' ||
+      slug.includes('glucose') ||
+      slug.includes('sugar')
+    );
   }
 
   series(): MeasurementSeriesSpec[] {
@@ -212,11 +242,15 @@ export class OxygenSaturationStrategy extends BaseMeasurementStrategy {
 
   matches(definition: MeasurementDefinitionLike): boolean {
     const slug = definition.slug.toLowerCase();
-    return slug.includes('oxygen') || slug.includes('spo2') || slug.includes('sao2');
+    return (
+      slug.includes('oxygen') || slug.includes('spo2') || slug.includes('sao2')
+    );
   }
 
   series(): MeasurementSeriesSpec[] {
-    return [{ component_key: 'value', label: 'اشباع اکسیژن', color_key: 'info' }];
+    return [
+      { component_key: 'value', label: 'اشباع اکسیژن', color_key: 'info' },
+    ];
   }
 
   reference(): ProgressChartAxis['reference'] {
@@ -241,11 +275,22 @@ export class GenericMeasurementStrategy extends BaseMeasurementStrategy {
   }
 
   sections(definition: MeasurementDefinitionLike) {
-    return [{ section_id: `${definition.slug}__trend`, title: definition.display_name }];
+    return [
+      {
+        section_id: `${definition.slug}__trend`,
+        title: definition.display_name,
+      },
+    ];
   }
 
   series(definition: MeasurementDefinitionLike): MeasurementSeriesSpec[] {
-    return [{ component_key: 'value', label: definition.display_name, color_key: 'primary' }];
+    return [
+      {
+        component_key: 'value',
+        label: definition.display_name,
+        color_key: 'primary',
+      },
+    ];
   }
 }
 

@@ -10,7 +10,10 @@ import { Repository } from 'typeorm';
 import { Medication } from '../../../entities/medication/medication.entity';
 import { MeasurementDefinition } from '../../../entities/measurement/measurement-definition.entity';
 import { ContentArticle } from '../entities/content-article.entity';
-import { ContentAction, ContentActionSlot } from '../entities/content-action.entity';
+import {
+  ContentAction,
+  ContentActionSlot,
+} from '../entities/content-action.entity';
 import { ContentJourney } from '../entities/content-journey.entity';
 import { ContentProduct } from '../entities/content-product.entity';
 import {
@@ -22,7 +25,10 @@ import {
 } from '../enums/content-slot.enum';
 import { evaluateRule } from '../rules/rule-evaluator';
 import { validateAudienceRule } from '../rules/audience-rule.validator';
-import type { AudienceRuleNode, AudienceSubject } from '../rules/audience-rule.types';
+import type {
+  AudienceRuleNode,
+  AudienceSubject,
+} from '../rules/audience-rule.types';
 import { AuditService } from '../../audit/services/audit.service';
 import { ContentProductService } from './content-product.service';
 import { ContentRankingService } from './content-ranking.service';
@@ -75,20 +81,27 @@ export interface ResolvedSlot {
   target: Record<string, unknown> | null;
   fallback_used: boolean;
   /** Why a fallback replaced the primary offer, for the interaction log. */
-  fallback_reason: 'DISPLAY_CONDITION' | 'PRODUCT_UNAVAILABLE' | 'ACTION_DISABLED' | null;
+  fallback_reason:
+    'DISPLAY_CONDITION' | 'PRODUCT_UNAVAILABLE' | 'ACTION_DISABLED' | null;
 }
 
 @Injectable()
 export class ContentSlotService {
   constructor(
-    @InjectRepository(ContentActionSlot) private readonly slots: Repository<ContentActionSlot>,
-    @InjectRepository(ContentAction) private readonly actions: Repository<ContentAction>,
-    @InjectRepository(ContentArticle) private readonly articles: Repository<ContentArticle>,
-    @InjectRepository(Medication) private readonly medications: Repository<Medication>,
-    @InjectRepository(ContentJourney) private readonly journeys: Repository<ContentJourney>,
+    @InjectRepository(ContentActionSlot)
+    private readonly slots: Repository<ContentActionSlot>,
+    @InjectRepository(ContentAction)
+    private readonly actions: Repository<ContentAction>,
+    @InjectRepository(ContentArticle)
+    private readonly articles: Repository<ContentArticle>,
+    @InjectRepository(Medication)
+    private readonly medications: Repository<Medication>,
+    @InjectRepository(ContentJourney)
+    private readonly journeys: Repository<ContentJourney>,
     @InjectRepository(MeasurementDefinition)
     private readonly definitions: Repository<MeasurementDefinition>,
-    @InjectRepository(ContentProduct) private readonly products: Repository<ContentProduct>,
+    @InjectRepository(ContentProduct)
+    private readonly products: Repository<ContentProduct>,
     private readonly productEligibility: ContentProductService,
     private readonly ranking: ContentRankingService,
     private readonly dataSource: DataSource,
@@ -107,7 +120,9 @@ export class ContentSlotService {
     enabled?: boolean;
     actor_user_id: string;
   }): Promise<ContentActionSlot> {
-    const article = await this.articles.findOne({ where: { id: params.article_id } });
+    const article = await this.articles.findOne({
+      where: { id: params.article_id },
+    });
     if (!article) throw new NotFoundException('ARTICLE_NOT_FOUND');
 
     if (!SLOT_POSITIONS.includes(params.position)) {
@@ -117,7 +132,9 @@ export class ContentSlotService {
       });
     }
 
-    const action = await this.actions.findOne({ where: { id: params.action_id } });
+    const action = await this.actions.findOne({
+      where: { id: params.action_id },
+    });
     if (!action) throw new NotFoundException('CONTENT_ACTION_NOT_FOUND');
     if (!CONTENT_ACTION_KINDS.includes(action.kind)) {
       throw new BadRequestException({
@@ -128,7 +145,9 @@ export class ContentSlotService {
     await this.assertTarget(action);
 
     if (params.fallback_action_id) {
-      const fallback = await this.actions.findOne({ where: { id: params.fallback_action_id } });
+      const fallback = await this.actions.findOne({
+        where: { id: params.fallback_action_id },
+      });
       if (!fallback) throw new NotFoundException('FALLBACK_ACTION_NOT_FOUND');
       if (!CONTENT_FALLBACK_ACTIONS.includes(fallback.kind)) {
         throw new BadRequestException({
@@ -153,17 +172,20 @@ export class ContentSlotService {
     const existing = params.slot_id
       ? await this.slots.findOne({ where: { id: params.slot_id } })
       : null;
-    if (params.slot_id && !existing) throw new NotFoundException('SLOT_NOT_FOUND');
+    if (params.slot_id && !existing)
+      throw new NotFoundException('SLOT_NOT_FOUND');
 
     const enabled = params.enabled ?? true;
     // The ceiling is read from the stored ranking configuration, so the product
     // team can move the limit without a deploy and the backend still enforces it.
-    const { max_active_slots: maxActiveSlots } = await this.ranking.resolveWeights();
+    const { max_active_slots: maxActiveSlots } =
+      await this.ranking.resolveWeights();
     if (enabled) {
       const others = await this.slots.count({
         where: { article_id: params.article_id, enabled: true },
       });
-      const countsTowardLimit = existing?.enabled === true ? others - 1 : others;
+      const countsTowardLimit =
+        existing?.enabled === true ? others - 1 : others;
       if (countsTowardLimit >= maxActiveSlots) {
         throw new BadRequestException({
           error_code: 'SLOT_LIMIT_EXCEEDED',
@@ -176,16 +198,17 @@ export class ContentSlotService {
       const repo = manager.getRepository(ContentActionSlot);
       const persisted = await repo.save(
         repo.create({
-        ...(existing ?? {}),
-        article_id: params.article_id,
-        action_id: action.id,
-        position: params.position,
-        sort_order: params.sort_order ?? existing?.sort_order ?? 1,
-        display_condition:
-          params.display_condition === undefined
-            ? existing?.display_condition ?? null
-            : (params.display_condition as Record<string, unknown> | null),
-        fallback_action_id: params.fallback_action_id ?? existing?.fallback_action_id ?? null,
+          ...(existing ?? {}),
+          article_id: params.article_id,
+          action_id: action.id,
+          position: params.position,
+          sort_order: params.sort_order ?? existing?.sort_order ?? 1,
+          display_condition:
+            params.display_condition === undefined
+              ? (existing?.display_condition ?? null)
+              : (params.display_condition as Record<string, unknown> | null),
+          fallback_action_id:
+            params.fallback_action_id ?? existing?.fallback_action_id ?? null,
           required: params.required ?? existing?.required ?? false,
           enabled,
         }),
@@ -240,7 +263,10 @@ export class ContentSlotService {
   }
 
   listActions(): Promise<ContentAction[]> {
-    return this.actions.find({ where: { enabled: true }, order: { code: 'ASC' } });
+    return this.actions.find({
+      where: { enabled: true },
+      order: { code: 'ASC' },
+    });
   }
 
   listForArticle(articleId: string): Promise<ContentActionSlot[]> {
@@ -251,7 +277,10 @@ export class ContentSlotService {
     });
   }
 
-  async remove(slotId: string, actorUserId: string): Promise<{ deleted: true }> {
+  async remove(
+    slotId: string,
+    actorUserId: string,
+  ): Promise<{ deleted: true }> {
     const row = await this.slots.findOne({ where: { id: slotId } });
     if (!row) throw new NotFoundException('SLOT_NOT_FOUND');
     await this.slots.remove(row);
@@ -290,10 +319,15 @@ export class ContentSlotService {
     for (const slot of slots) {
       if (!slot.enabled || !slot.action || !slot.action.enabled) continue;
 
-      const condition = slot.display_condition as unknown as AudienceRuleNode | null;
-      const conditionAllows = condition ? evaluateRule(condition, subject, now) : true;
+      const condition =
+        slot.display_condition as unknown as AudienceRuleNode | null;
+      const conditionAllows = condition
+        ? evaluateRule(condition, subject, now)
+        : true;
 
-      const slotProducts = products.filter((product) => product.slot_id === slot.id);
+      const slotProducts = products.filter(
+        (product) => product.slot_id === slot.id,
+      );
       const productAvailable =
         slot.action.kind !== ContentActionKind.PRODUCT ||
         slotProducts.some((product) => eligibility.get(product.id)?.eligible);
@@ -320,7 +354,12 @@ export class ContentSlotService {
       }
 
       const fallback = slot.fallback_action;
-      if (!fallback || !fallback.enabled || fallback.kind === ContentActionKind.NONE) continue;
+      if (
+        !fallback ||
+        !fallback.enabled ||
+        fallback.kind === ContentActionKind.NONE
+      )
+        continue;
       resolved.push({
         slot_id: slot.id,
         position: slot.position as ContentSlotPosition,
@@ -348,7 +387,10 @@ export class ContentSlotService {
    * instead of quietly pretending it worked.
    */
   resolveActionForReader(
-    action: Pick<ContentAction, 'kind' | 'code' | 'title' | 'description' | 'target' | 'enabled'>,
+    action: Pick<
+      ContentAction,
+      'kind' | 'code' | 'title' | 'description' | 'target' | 'enabled'
+    >,
     _subject: AudienceSubject,
   ): ResolvedSlot | null {
     if (!action.enabled || action.kind === ContentActionKind.NONE) return null;
@@ -356,7 +398,7 @@ export class ContentSlotService {
       throw new BadRequestException({
         error_code: 'CAMPAIGN_PRODUCT_CTA_NOT_SUPPORTED',
         message:
-          'a campaign CTA cannot point straight at a product; attach the product to a slot on the campaign\'s article, where stock and eligibility are checked',
+          "a campaign CTA cannot point straight at a product; attach the product to a slot on the campaign's article, where stock and eligibility are checked",
       });
     }
     return {
@@ -373,13 +415,15 @@ export class ContentSlotService {
   }
 
   /** The per-kind target check, shared by slot creation and action creation. */
-  private async assertTarget(action: Pick<ContentAction, 'kind' | 'target'>): Promise<void> {
+  private async assertTarget(
+    action: Pick<ContentAction, 'kind' | 'target'>,
+  ): Promise<void> {
     const required = TARGET_REQUIREMENTS[action.kind];
-    const target = (action.target ?? {}) as Record<string, unknown>;
+    const target = action.target ?? {};
 
     if (required) {
       const missing = required.filter(
-        (key) => typeof target[key] !== 'string' || !(target[key] as string).trim(),
+        (key) => typeof target[key] !== 'string' || !target[key].trim(),
       );
       if (missing.length) {
         throw new BadRequestException({
@@ -393,11 +437,14 @@ export class ContentSlotService {
 
     if (action.kind === ContentActionKind.PRODUCT) {
       const medicationId = String(target.medication_id);
-      const found = await this.medications.findOne({ where: { medication_id: medicationId } });
+      const found = await this.medications.findOne({
+        where: { medication_id: medicationId },
+      });
       if (!found) {
         throw new BadRequestException({
           error_code: 'SLOT_MEDICATION_UNKNOWN',
-          message: 'the slot points at a medication that is not in the catalogue',
+          message:
+            'the slot points at a medication that is not in the catalogue',
         });
       }
     }
@@ -410,9 +457,11 @@ export class ContentSlotService {
 
     if (action.kind === ContentActionKind.HEALTH_RECORD) {
       const definitionId = String(target.measurement_definition_id);
-      const found = await this.definitions.findOne({ where: { id: definitionId } });
-      if (!found) throw new BadRequestException('SLOT_MEASUREMENT_DEFINITION_UNKNOWN');
+      const found = await this.definitions.findOne({
+        where: { id: definitionId },
+      });
+      if (!found)
+        throw new BadRequestException('SLOT_MEASUREMENT_DEFINITION_UNKNOWN');
     }
-
   }
 }

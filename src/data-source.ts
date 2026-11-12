@@ -39,6 +39,8 @@
  *     schema re-introduction of legacy tables.
  */
 import 'reflect-metadata';
+import { PROVIDER_ENTITIES } from './modules/provider-foundation/provider.entities';
+import { CareHandover } from './modules/care-handover/entities/care-handover.entity';
 import * as dotenv from 'dotenv';
 import { readdirSync } from 'fs';
 import { join } from 'path';
@@ -285,11 +287,16 @@ dotenv.config();
 import { MedicalCondition } from './entities/medication/medical-condition.entity';
 import { MedicationIndication } from './entities/medication/medication-indication.entity';
 
-import { PublicProfessional, ProfessionalMedia } from './modules/public-professionals/professional.entity';
+import {
+  PublicProfessional,
+  ProfessionalMedia,
+} from './modules/public-professionals/professional.entity';
 
 import { DirectoryOption } from './modules/public-professionals/directory-option.entity';
 
 export const ENTITIES = [
+  ...PROVIDER_ENTITIES,
+  CareHandover,
   DirectoryOption,
   PublicProfessional,
   ProfessionalMedia,

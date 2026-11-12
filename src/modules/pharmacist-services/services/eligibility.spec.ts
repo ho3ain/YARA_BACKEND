@@ -12,6 +12,7 @@ const NOW = new Date('2026-11-06T10:00:00Z');
 function caseRow(overrides: Partial<ServiceCase> = {}): ServiceCase {
   return {
     case_id: 'case-1',
+    service_type_id: 'service-1',
     topic_id: 'topic-1',
     intent_id: 'intent-1',
     priority: 'standard',
@@ -42,6 +43,11 @@ function profile(overrides: Record<string, unknown> = {}) {
 
 function eligibleHarness(profileOverrides: Record<string, unknown> = {}) {
   const harness = createInMemoryHarness();
+  // Unit SQL boundary double, not PostgreSQL/authorization acceptance evidence.
+  harness.queryImpl.current = (sql) =>
+    Promise.resolve(
+      sql.includes('provider_is_eligible') ? [{ allowed: true }] : [],
+    );
   const weekday = DateTime.fromJSDate(NOW).setZone('Asia/Tehran').weekday % 7;
   harness.add('ServicePolicy', {
     domain: 'pharmacist_services',
@@ -58,6 +64,8 @@ function eligibleHarness(profileOverrides: Record<string, unknown> = {}) {
       priority_weights: { standard: 1, priority: 3, guaranteed: 5 },
     },
   });
+  harness.add('User', { user_id: 'ph1', status: 'active', role: 'pharmacist' });
+  harness.add('Pharmacist', { pharmacist_id: 'canonical-1', user_id: 'ph1' });
   harness.add('PharmacistServiceProfile', profile(profileOverrides));
   harness.add('PharmacistCredential', {
     provider_profile_id: 'profile-1',
@@ -81,11 +89,46 @@ function eligibleHarness(profileOverrides: Record<string, unknown> = {}) {
 describe('PharmacistEligibilityService — professional scope is not a role', () => {
   it('fails closed when the assignment policy is absent', async () => {
     const harness = createInMemoryHarness();
+    // Unit SQL boundary double, not PostgreSQL/authorization acceptance evidence.
+    harness.queryImpl.current = (sql) =>
+      Promise.resolve(
+        sql.includes('provider_is_eligible') ? [{ allowed: true }] : [],
+      );
     await expect(
       service.assignmentConfig(harness.manager),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 
+  it('denies stale or revoked canonical service authority despite verified legacy credentials', async () => {
+    const harness = eligibleHarness();
+    harness.queryImpl.current = (sql) =>
+      Promise.resolve(
+        sql.includes('provider_is_eligible') ? [{ allowed: false }] : [],
+      );
+    const result = await service.evaluate(
+      harness.manager,
+      caseRow(),
+      asProfile(harness.repository('PharmacistServiceProfile')[0]),
+      await service.assignmentConfig(harness.manager),
+      NOW,
+    );
+    expect(result.disqualificationCode).toBe(
+      'CURRENT_SERVICE_AUTHORIZATION_REQUIRED',
+    );
+  });
+  it('never substitutes general provider approval when the service identity is missing', async () => {
+    const harness = eligibleHarness();
+    const result = await service.evaluate(
+      harness.manager,
+      caseRow({ service_type_id: undefined }),
+      asProfile(harness.repository('PharmacistServiceProfile')[0]),
+      await service.assignmentConfig(harness.manager),
+      NOW,
+    );
+    expect(result.disqualificationCode).toBe(
+      'CURRENT_SERVICE_AUTHORIZATION_REQUIRED',
+    );
+  });
   it('rejects an unverified, suspended or non-accepting provider', async () => {
     for (const status of ['pending', 'rejected', 'suspended']) {
       const harness = eligibleHarness({ verification_status: status });
@@ -222,5 +265,49 @@ describe('PharmacistEligibilityService — professional scope is not a role', ()
     await expect(service.assignmentConfig(harness.manager)).rejects.toThrow(
       'ASSIGNMENT_TIMEZONE_INVALID',
     );
+  });
+  it.each(['suspended', 'inactive'])(
+    'denies %s accounts independently from the verified profile',
+    async (status) => {
+      const harness = eligibleHarness();
+      harness.repository('User')[0].status = status;
+      const result = await service.evaluate(
+        harness.manager,
+        caseRow(),
+        asProfile(harness.repository('PharmacistServiceProfile')[0]),
+        await service.assignmentConfig(harness.manager),
+        NOW,
+      );
+      expect(result.disqualificationCode).toBe(
+        'ACTIVE_PHARMACIST_ACCOUNT_REQUIRED',
+      );
+    },
+  );
+  it('denies a wrong live account role', async () => {
+    const harness = eligibleHarness();
+    harness.repository('User')[0].role = 'patient';
+    const result = await service.evaluate(
+      harness.manager,
+      caseRow(),
+      asProfile(harness.repository('PharmacistServiceProfile')[0]),
+      await service.assignmentConfig(harness.manager),
+      NOW,
+    );
+    expect(result.eligible).toBe(false);
+    expect(result.disqualificationCode).toBe(
+      'ACTIVE_PHARMACIST_ACCOUNT_REQUIRED',
+    );
+  });
+  it('denies a canonical identity belonging to another user', async () => {
+    const harness = eligibleHarness();
+    harness.repository('Pharmacist')[0].user_id = 'other-user';
+    const result = await service.evaluate(
+      harness.manager,
+      caseRow(),
+      asProfile(harness.repository('PharmacistServiceProfile')[0]),
+      await service.assignmentConfig(harness.manager),
+      NOW,
+    );
+    expect(result.disqualificationCode).toBe('PHARMACIST_IDENTITY_NOT_FOUND');
   });
 });

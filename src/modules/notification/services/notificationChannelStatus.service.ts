@@ -94,7 +94,9 @@ export class NotificationChannelStatusService {
         channel: 'email',
         configured: emailConfigured,
         provider: emailConfigured ? 'SMTP' : 'NONE',
-        ...(emailConfigured ? {} : { reason: 'PROVIDER_NOT_CONFIGURED' as const }),
+        ...(emailConfigured
+          ? {}
+          : { reason: 'PROVIDER_NOT_CONFIGURED' as const }),
         attempts_by_status: attemptsBy.email ?? {},
         notifications_by_status: notificationsBy.email ?? {},
       },

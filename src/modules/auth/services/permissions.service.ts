@@ -1,9 +1,15 @@
+import {
+  PROFESSIONAL_OWNER_ONLY_PERMISSIONS,
+  ProviderAuthorityService,
+} from '../../security/services/provider-authority.service';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 
 import { RolePermission } from '../../../entities/auth/role-permission.entity';
 import { User } from '../../../entities/auth/user.entity';
+import { Doctor } from '../../../entities/user-profiles/doctor.entity';
+import { UserRole } from '../enums/user-role.enum';
 
 /**
  * OPS-011 — the resolver behind the permission gate.
@@ -24,6 +30,9 @@ export class PermissionsService {
     private readonly rolePermissions: Repository<RolePermission>,
     @InjectRepository(User)
     private readonly users: Repository<User>,
+    @InjectRepository(Doctor)
+    private readonly doctors: Repository<Doctor>,
+    private readonly providerAuthority: ProviderAuthorityService,
   ) {}
 
   /** Current permission codes for the user — resolved live, fail closed. */
@@ -42,9 +51,41 @@ export class PermissionsService {
       relations: { permission: true },
     });
 
-    return rows
+    let codes = rows
       .map((row) => row.permission?.code)
       .filter((code): code is string => typeof code === 'string');
+
+    if ([UserRole.ADMIN, UserRole.SUPPORT].includes(user.role)) {
+      codes = [
+        ...new Set([
+          ...codes,
+          ...(await this.providerAuthority.delegatedCodes(userId)),
+        ]),
+      ];
+    }
+
+    // F-001: canonical current identity/credential/expiry/revocation authority.
+    // A role grant is not professional verification for EITHER professional
+    // role. Re-read on every call so the same JWT cannot preserve clinical
+    // capabilities after approval is withdrawn. Only allowlisted owner-only
+    // onboarding/presentation permissions remain available to an applicant.
+    // Service-specific operations additionally re-check the service authority
+    // inside their transaction.
+    if (user.role === UserRole.DOCTOR || user.role === UserRole.PHARMACIST) {
+      const doctor =
+        user.role === UserRole.DOCTOR
+          ? await this.doctors.findOne({
+              where: { user_id: userId },
+              select: ['doctor_id', 'verification_status'],
+            })
+          : { doctor_id: userId };
+      if (!doctor || !(await this.providerAuthority.isEligible(userId))) {
+        return codes.filter((code) =>
+          PROFESSIONAL_OWNER_ONLY_PERMISSIONS.has(code),
+        );
+      }
+    }
+    return codes;
   }
 
   /** Whether every one of `required` is currently granted. */

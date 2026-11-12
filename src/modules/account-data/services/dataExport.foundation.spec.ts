@@ -182,7 +182,7 @@ describe('DataExportService', () => {
     // The row is kept and marked FAILED: it must appear in the account's export
     // history as a failure, and it must not spend the allowance (see countSpendable).
     const savedFailed = jobRepo.save.mock.calls
-      .map(([entity]) => entity as Record<string, unknown>)
+      .map(([entity]) => entity)
       .some(
         (entity) =>
           entity.status === DataExportStatus.FAILED &&

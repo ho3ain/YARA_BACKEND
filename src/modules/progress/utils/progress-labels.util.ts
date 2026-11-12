@@ -11,7 +11,10 @@ import { dayKeyToJalali, JALALI_MONTH_NAMES } from './jalali.util';
  * client-side from an enum name. Keep these maps total — an unmapped code
  * falls back to the raw value instead of rendering "undefined".
  */
-export const ADHERENCE_LABELS: Record<AdherenceStatus, { label: string; tone: ProgressFieldTone }> = {
+export const ADHERENCE_LABELS: Record<
+  AdherenceStatus,
+  { label: string; tone: ProgressFieldTone }
+> = {
   [AdherenceStatus.TAKEN]: { label: 'مصرف شد', tone: 'positive' },
   [AdherenceStatus.LATE]: { label: 'با تأخیر مصرف شد', tone: 'warning' },
   [AdherenceStatus.MISSED]: { label: 'فراموش شد', tone: 'danger' },
@@ -19,28 +22,41 @@ export const ADHERENCE_LABELS: Record<AdherenceStatus, { label: string; tone: Pr
   [AdherenceStatus.PENDING]: { label: 'در انتظار', tone: 'info' },
 };
 
-export const ACTIVITY_LABELS: Record<ActivityLogStatus, { label: string; tone: ProgressFieldTone }> = {
+export const ACTIVITY_LABELS: Record<
+  ActivityLogStatus,
+  { label: string; tone: ProgressFieldTone }
+> = {
   [ActivityLogStatus.DONE]: { label: 'انجام شد', tone: 'positive' },
   [ActivityLogStatus.SKIPPED]: { label: 'رد شد', tone: 'neutral' },
   [ActivityLogStatus.MISSED]: { label: 'انجام نشد', tone: 'danger' },
 };
 
-export function adherenceLabel(status: string): { label: string; tone: ProgressFieldTone } {
-  const key = String(status ?? '').trim().toLowerCase() as AdherenceStatus;
+export function adherenceLabel(status: string): {
+  label: string;
+  tone: ProgressFieldTone;
+} {
+  const key = String(status ?? '')
+    .trim()
+    .toLowerCase() as AdherenceStatus;
   return (
     ADHERENCE_LABELS[key] ?? {
       label: String(status ?? '—'),
-      tone: 'neutral' as ProgressFieldTone,
+      tone: 'neutral',
     }
   );
 }
 
-export function activityLabel(status: string): { label: string; tone: ProgressFieldTone } {
-  const key = String(status ?? '').trim().toLowerCase() as ActivityLogStatus;
+export function activityLabel(status: string): {
+  label: string;
+  tone: ProgressFieldTone;
+} {
+  const key = String(status ?? '')
+    .trim()
+    .toLowerCase() as ActivityLogStatus;
   return (
     ACTIVITY_LABELS[key] ?? {
       label: String(status ?? '—'),
-      tone: 'neutral' as ProgressFieldTone,
+      tone: 'neutral',
     }
   );
 }
@@ -59,7 +75,9 @@ export function moodTone(mood: number): ProgressFieldTone {
 }
 
 /** Human "1h 20m" from minutes, with a safe fallback for null/NaN. */
-export function formatDurationMinutes(value: number | null | undefined): string | null {
+export function formatDurationMinutes(
+  value: number | null | undefined,
+): string | null {
   if (value == null || Number.isNaN(value)) return null;
   const total = Math.round(value);
   const hours = Math.floor(total / 60);
@@ -92,7 +110,10 @@ export function jalaliMonthName(gregorianMonthKey: string): string {
  * date, a run prints "1405/06/09 – 1405/06/15". Used by chart card subtitles,
  * where the raw range is long but the span is what the user cares about.
  */
-export function formatJalaliDayRange(fromDayKey: string, toDayKey: string): string {
+export function formatJalaliDayRange(
+  fromDayKey: string,
+  toDayKey: string,
+): string {
   const from = formatJalaliDayKey(fromDayKey);
   if (fromDayKey === toDayKey) return from;
   return `${from} – ${formatJalaliDayKey(toDayKey)}`;

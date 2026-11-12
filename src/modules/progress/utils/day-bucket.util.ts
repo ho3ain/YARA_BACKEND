@@ -1,4 +1,8 @@
-import { ProgressDayGroup, ProgressEvent, ProgressMonthInfo } from './progress.types';
+import {
+  ProgressDayGroup,
+  ProgressEvent,
+  ProgressMonthInfo,
+} from './progress.types';
 import { toLocalDayKey, toLocalMonthKey } from './timezone.util';
 
 /**
@@ -21,15 +25,22 @@ export function groupEventsByDay(
 
   const groups: ProgressDayGroup[] = [...buckets.entries()]
     .map(([day_key, list]) => {
-      const sorted = [...list].sort((a, b) => (a.time < b.time ? 1 : a.time > b.time ? -1 : 0));
+      const sorted = [...list].sort((a, b) =>
+        a.time < b.time ? 1 : a.time > b.time ? -1 : 0,
+      );
       const limit = options.limitPerDay;
       return {
         day_key,
         event_count: sorted.length,
-        events: typeof limit === 'number' && limit > 0 ? sorted.slice(0, limit) : sorted,
+        events:
+          typeof limit === 'number' && limit > 0
+            ? sorted.slice(0, limit)
+            : sorted,
       };
     })
-    .sort((a, b) => (a.day_key < b.day_key ? 1 : a.day_key > b.day_key ? -1 : 0));
+    .sort((a, b) =>
+      a.day_key < b.day_key ? 1 : a.day_key > b.day_key ? -1 : 0,
+    );
 
   return groups;
 }
@@ -93,7 +104,10 @@ export function toMonthInfos(
   perTab: Array<{ tab: string; timestamps: Array<Date | string> }>,
   timezone: string,
 ): ProgressMonthInfo[] {
-  const merged = new Map<string, { total: number; by_tab: Record<string, number> }>();
+  const merged = new Map<
+    string,
+    { total: number; by_tab: Record<string, number> }
+  >();
 
   for (const { tab, timestamps } of perTab) {
     const counts = monthsFromEvents(timestamps, timezone);

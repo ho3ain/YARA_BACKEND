@@ -17,6 +17,7 @@ import { MedicationCatalogService } from '../services/medicationCatalog.service'
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
+import { ProfessionalAuthorityGuard } from '../../security/guards/professional-authority.guard';
 
 import { ListMedicationsQueryDto } from '../dto/list-medications-query.dto';
 import { CreateMedicationDto } from '../dto/create-medication.dto';
@@ -51,12 +52,14 @@ export class MedicationCatalogController {
 
   @ApiBearerAuth('bearer')
   @Post()
+  @UseGuards(ProfessionalAuthorityGuard)
   @Roles('pharmacist')
   createMedication(@Body() dto: CreateMedicationDto) {
     return this.catalogService.createMedication(dto);
   }
 
   @Patch(':medicationId')
+  @UseGuards(ProfessionalAuthorityGuard)
   @Roles('pharmacist')
   updateMedication(
     @Param('medicationId', ParseUUIDPipe) medicationId: string,
@@ -66,6 +69,7 @@ export class MedicationCatalogController {
   }
 
   @Delete(':medicationId')
+  @UseGuards(ProfessionalAuthorityGuard)
   @Roles('pharmacist')
   deleteMedication(@Param('medicationId', ParseUUIDPipe) medicationId: string) {
     return this.catalogService.deleteMedication(medicationId);

@@ -27,10 +27,7 @@ import { Pharmacy } from '../pharmacy/pharmacy.entity';
 @Entity({ schema: 'user_profiles', name: 'pharmacists' })
 @Index(['user_id'], { unique: true })
 @Index(['pharmacy_id'])
-@Check(
-  'CHK_pharmacist_license_nonempty',
-  'LENGTH("license_number") > 0',
-)
+@Check('CHK_pharmacist_license_nonempty', 'LENGTH("license_number") > 0')
 export class Pharmacist {
   @PrimaryGeneratedColumn('uuid', {
     name: 'pharmacist_id',

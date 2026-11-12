@@ -377,7 +377,7 @@ export class SlaPolicy {
 @Check('CHK_service_policies_version', '"version" > 0')
 @Check(
   'CHK_service_policies_approval_status',
-  `"approval_status" IN ('awaiting_product_approval','engineering_validated','product_approved','rejected')`,
+  `"approval_status" IN ('awaiting_product_approval','engineering_validated','product_approved','rejected') OR ("key"='consent' AND "approval_status" IN ('awaiting_legal_approval','legal_approved'))`,
 )
 export class ServicePolicy {
   @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })

@@ -18,10 +18,13 @@ type Row = Record<string, unknown>;
 function makeService(rows: Row[] = []) {
   const grants = {
     find: jest.fn(async () => rows),
-    findOne: jest.fn(async ({ where }: { where: Record<string, unknown> }) =>
-      rows.find(
-        (row) => row.purpose === where.purpose && row.granted === where.granted ? row : undefined,
-      ) ?? rows.find((row) => row.purpose === where.purpose),
+    findOne: jest.fn(
+      async ({ where }: { where: Record<string, unknown> }) =>
+        rows.find((row) =>
+          row.purpose === where.purpose && row.granted === where.granted
+            ? row
+            : undefined,
+        ) ?? rows.find((row) => row.purpose === where.purpose),
     ),
     create: jest.fn((input: Row) => ({ ...input })),
     save: jest.fn(async (entity: Row) => {
@@ -32,7 +35,10 @@ function makeService(rows: Row[] = []) {
     }),
   };
 
-  const audit = { save: jest.fn(async (entity: Row) => entity), create: jest.fn((e: Row) => e) };
+  const audit = {
+    save: jest.fn(async (entity: Row) => entity),
+    create: jest.fn((e: Row) => e),
+  };
 
   const service = new ConsentService(grants as never, audit as never);
   return { service, grants, audit, rows };
@@ -49,8 +55,13 @@ describe('ConsentService', () => {
       ConsentPurpose.SURVEY,
       ConsentPurpose.HEALTH_DATA,
     ]);
-    expect(list.find((entry) => entry.purpose === ConsentPurpose.ANALYTICS)?.granted).toBe(false);
-    expect(list.find((entry) => entry.purpose === ConsentPurpose.ANALYTICS)?.changed_at).toBeNull();
+    expect(
+      list.find((entry) => entry.purpose === ConsentPurpose.ANALYTICS)?.granted,
+    ).toBe(false);
+    expect(
+      list.find((entry) => entry.purpose === ConsentPurpose.ANALYTICS)
+        ?.changed_at,
+    ).toBeNull();
   });
 
   it('reports ESSENTIAL as granted and locked, and never reads a row for it', async () => {
@@ -76,7 +87,7 @@ describe('ConsentService', () => {
             policy_version: CURRENT_POLICY_VERSION,
           },
         ],
-      } as never),
+      }),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(grants.save).not.toHaveBeenCalled();
   });
@@ -85,13 +96,20 @@ describe('ConsentService', () => {
     const { service, audit } = makeService([]);
     await service.update('u1', {
       changes: [
-        { purpose: ConsentPurpose.ANALYTICS, granted: true, policy_version: 'v1.1' },
+        {
+          purpose: ConsentPurpose.ANALYTICS,
+          granted: true,
+          policy_version: 'v1.1',
+        },
       ],
       source: 'settings',
     } as never);
 
     expect(audit.create).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'consent.granted', entity_type: 'consent_grant' }),
+      expect.objectContaining({
+        action: 'consent.granted',
+        entity_type: 'consent_grant',
+      }),
     );
   });
 
@@ -118,8 +136,14 @@ describe('ConsentService', () => {
     const { service, grants } = makeService([]);
     grants.findOne.mockResolvedValueOnce({ granted: true });
 
-    await expect(service.isGranted('u1', ConsentPurpose.ESSENTIAL)).resolves.toBe(true);
-    await expect(service.isGranted('u1', ConsentPurpose.HEALTH_DATA)).resolves.toBe(true);
-    await expect(service.isGranted('u1', ConsentPurpose.SURVEY)).resolves.toBe(false);
+    await expect(
+      service.isGranted('u1', ConsentPurpose.ESSENTIAL),
+    ).resolves.toBe(true);
+    await expect(
+      service.isGranted('u1', ConsentPurpose.HEALTH_DATA),
+    ).resolves.toBe(true);
+    await expect(service.isGranted('u1', ConsentPurpose.SURVEY)).resolves.toBe(
+      false,
+    );
   });
 });

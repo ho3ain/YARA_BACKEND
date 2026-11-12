@@ -3,11 +3,7 @@ import { Notification } from '../../../entities/notification/notification.entity
 import { NotificationStatus } from '../enums/notification-status.enum';
 
 type AttemptStatus =
-  | 'PROVIDER_ACCEPTED'
-  | 'DELIVERED'
-  | 'REJECTED'
-  | 'FAILED'
-  | 'DEAD_LETTERED';
+  'PROVIDER_ACCEPTED' | 'DELIVERED' | 'REJECTED' | 'FAILED' | 'DEAD_LETTERED';
 
 /**
  * Tests the canonical status mapping logic (NOT-006) without

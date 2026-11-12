@@ -29,9 +29,7 @@ export function normalizeProgressTimeRange(
   if (typeof value !== 'string') return null;
   const normalized = value.trim().toLowerCase();
   const known: string[] = PROGRESS_TIME_RANGES;
-  return known.includes(normalized)
-    ? (normalized as ProgressTimeRange)
-    : null;
+  return known.includes(normalized) ? (normalized as ProgressTimeRange) : null;
 }
 
 /** Ranges selectable per chart card (MONTH/CUSTOM are aggregate-level only). */

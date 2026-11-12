@@ -6,9 +6,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import {
-  ConnectionRequestStatus,
-} from '../enums/connection-request-status.enum';
+import { ConnectionRequestStatus } from '../enums/connection-request-status.enum';
 import {
   ConnectionTargetType,
   ConnectionType,

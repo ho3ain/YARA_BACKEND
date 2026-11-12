@@ -13,9 +13,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * those health records must be reviewed explicitly rather than deleted or
  * backfilled with fabricated plan/severity values during rollback.
  */
-export class SupportManualMoodSymptomEntries1798700000000
-  implements MigrationInterface
-{
+export class SupportManualMoodSymptomEntries1798700000000 implements MigrationInterface {
   name = 'SupportManualMoodSymptomEntries1798700000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

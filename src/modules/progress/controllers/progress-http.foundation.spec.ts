@@ -1,4 +1,8 @@
-import { ValidationPipe, NotFoundException, ForbiddenException } from '@nestjs/common';
+import {
+  ValidationPipe,
+  NotFoundException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { Global, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
@@ -7,7 +11,7 @@ import { DataSource, FindOperator } from 'typeorm';
 import { randomUUID } from 'crypto';
 import type { INestApplication } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const request = require('supertest') as (app: unknown) => {
   get: (path: string) => any;
   post: (path: string) => any;
@@ -18,6 +22,7 @@ import { MedicalAuditLog } from '../../../entities/audit/medical-audit-log.entit
 import { ActivityLog } from '../../../entities/activity/activity-log.entity';
 import { MeasurementRecord } from '../../../entities/measurement/measurement-record.entity';
 import { RlsContextService } from '../../security/services/rls-context.service';
+import { ProviderAuthorityService } from '../../security/services/provider-authority.service';
 import { MedicationAdherence } from '../../../entities/medication/medication-adherence.entity';
 import { PatientMedication } from '../../../entities/medication/patient-medication.entity';
 import { SymptomLog } from '../../../entities/symptom/symptomLog.entity';
@@ -108,11 +113,17 @@ function memoryTable(rows: Row[] = []) {
         const operand = (value as unknown as { _value?: unknown })._value;
         switch (value.type) {
           case 'in':
-            return (Array.isArray(operand) ? operand : [operand]).includes(row[key]);
+            return (Array.isArray(operand) ? operand : [operand]).includes(
+              row[key],
+            );
           case 'lessThan':
-            return new Date(row[key]).getTime() < new Date(operand as any).getTime();
+            return (
+              new Date(row[key]).getTime() < new Date(operand as any).getTime()
+            );
           case 'moreThan':
-            return new Date(row[key]).getTime() > new Date(operand as any).getTime();
+            return (
+              new Date(row[key]).getTime() > new Date(operand as any).getTime()
+            );
           case 'isNull':
             return row[key] === null || row[key] === undefined;
           default:
@@ -124,10 +135,13 @@ function memoryTable(rows: Row[] = []) {
   return {
     store,
     find: jest.fn(async (options?: any) =>
-      options?.where ? store.rows.filter((row) => match(row, options.where)) : [...store.rows],
+      options?.where
+        ? store.rows.filter((row) => match(row, options.where))
+        : [...store.rows],
     ),
-    findOne: jest.fn(async (options?: any) =>
-      store.rows.find((row) => match(row, options?.where ?? {})) ?? null,
+    findOne: jest.fn(
+      async (options?: any) =>
+        store.rows.find((row) => match(row, options?.where ?? {})) ?? null,
     ),
     // `Repository.create()` is synchronous in TypeORM; the services call it
     // without awaiting, so an async stub here would hand them a Promise object.
@@ -142,12 +156,16 @@ function memoryTable(rows: Row[] = []) {
       return value;
     }),
     update: jest.fn(async (where: Row, patch: Row) => {
-      store.rows.filter((row) => match(row, where)).forEach((row) => Object.assign(row, patch));
+      store.rows
+        .filter((row) => match(row, where))
+        .forEach((row) => Object.assign(row, patch));
       return { affected: 1 };
     }),
     delete: jest.fn(async (criteria: Row) => {
       const before = store.rows.length;
-      store.rows = store.rows.filter((row) => !match(row, criteria?.where ?? criteria ?? {}));
+      store.rows = store.rows.filter(
+        (row) => !match(row, criteria?.where ?? criteria ?? {}),
+      );
       return { affected: before - store.rows.length };
     }),
     count: jest.fn(async () => store.rows.length),
@@ -226,7 +244,13 @@ async function bootstrap(options: { mailAccepted?: boolean } = {}) {
   queries = [];
   auditCalls = [];
   mailSends = [];
-  monthRows = [{ month_key: '2026-05', event_count: '7', by_tab: { medications: 4, measurements: 3 } }];
+  monthRows = [
+    {
+      month_key: '2026-05',
+      event_count: '7',
+      by_tab: { medications: 4, measurements: 3 },
+    },
+  ];
 
   viewConfigTable = tableFor();
   const adherenceTable = tableFor();
@@ -240,12 +264,14 @@ async function bootstrap(options: { mailAccepted?: boolean } = {}) {
   const auditTable = tableFor();
 
   accessStub = {
-    resolvePatientForActor: jest.fn(async (_actor: AuthenticatedUser, patientId?: string) => {
-      if (patientId && patientId !== PATIENT_ID) {
-        throw new ForbiddenException('Not your health subject');
-      }
-      return selfPatient;
-    }),
+    resolvePatientForActor: jest.fn(
+      async (_actor: AuthenticatedUser, patientId?: string) => {
+        if (patientId && patientId !== PATIENT_ID) {
+          throw new ForbiddenException('Not your health subject');
+        }
+        return selfPatient;
+      },
+    ),
     resolvePatientIdForActor: jest.fn(async () => PATIENT_ID),
   };
 
@@ -254,7 +280,12 @@ async function bootstrap(options: { mailAccepted?: boolean } = {}) {
     send: jest.fn(async (message: Row) => {
       mailSends.push(message);
       return options.mailAccepted === false
-        ? { accepted: false, provider_message_id: null, transport: 'logging', error: 'mail transport is logging-only' }
+        ? {
+            accepted: false,
+            provider_message_id: null,
+            transport: 'logging',
+            error: 'mail transport is logging-only',
+          }
         : { accepted: false, provider_message_id: null, transport: 'logging' };
     }),
   };
@@ -266,7 +297,8 @@ async function bootstrap(options: { mailAccepted?: boolean } = {}) {
         auditCalls.push({ sql, params });
         return [];
       }
-      if (/FROM user_profiles.caregivers/.test(sql)) return [{ caregiver_id: null }];
+      if (/FROM user_profiles.caregivers/.test(sql))
+        return [{ caregiver_id: null }];
       if (/month_key|JSONB_OBJECT_AGG/.test(sql)) return monthRows;
       return [];
     }),
@@ -274,12 +306,19 @@ async function bootstrap(options: { mailAccepted?: boolean } = {}) {
       if (entity === Patient) {
         return {
           findOne: jest.fn(async ({ where }: any) =>
-            where?.user_id === ACTOR_ID || where?.patient_id === PATIENT_ID ? selfPatient : null,
+            where?.user_id === ACTOR_ID || where?.patient_id === PATIENT_ID
+              ? selfPatient
+              : null,
           ),
         };
       }
       if (entity === User) {
-        return { findOne: jest.fn(async () => ({ user_id: ACTOR_ID, email: 'sara@example.com' })) };
+        return {
+          findOne: jest.fn(async () => ({
+            user_id: ACTOR_ID,
+            email: 'sara@example.com',
+          })),
+        };
       }
       return emptyTable();
     }),
@@ -311,25 +350,52 @@ async function bootstrap(options: { mailAccepted?: boolean } = {}) {
           withActor: async (work: (manager: unknown) => unknown) =>
             work({
               getRepository: (entity: unknown) =>
-                (dataSource as { getRepository: (e: unknown) => unknown }).getRepository(entity),
+                (
+                  dataSource as { getRepository: (e: unknown) => unknown }
+                ).getRepository(entity),
               // Raw SQL issued inside the actor-bound transaction must be the
               // SAME in-memory database as the rest of this fake — otherwise the
               // month UNION would silently bypass the recorded queries.
-              query: (sql: string, params: unknown[] = []) => dataSource.query(sql, params),
+              query: (sql: string, params: unknown[] = []) =>
+                dataSource.query(sql, params),
             }),
         },
       },
-      { provide: getRepositoryToken(ProgressViewConfig), useValue: viewConfigTable },
+      {
+        provide: getRepositoryToken(ProgressViewConfig),
+        useValue: viewConfigTable,
+      },
       { provide: getRepositoryToken(ProgressPdfExportJob), useValue: jobTable },
-      { provide: getRepositoryToken(ProgressViewShareCode), useValue: shareTable },
+      {
+        provide: getRepositoryToken(ProgressViewShareCode),
+        useValue: shareTable,
+      },
       { provide: getRepositoryToken(MedicalAuditLog), useValue: auditTable },
-      { provide: getRepositoryToken(MedicationAdherence), useValue: adherenceTable },
-      { provide: getRepositoryToken(PatientMedication), useValue: patientMedicationTable },
-      { provide: getRepositoryToken(MeasurementRecord), useValue: measurementTable },
+      {
+        provide: getRepositoryToken(MedicationAdherence),
+        useValue: adherenceTable,
+      },
+      {
+        provide: getRepositoryToken(PatientMedication),
+        useValue: patientMedicationTable,
+      },
+      {
+        provide: getRepositoryToken(MeasurementRecord),
+        useValue: measurementTable,
+      },
       { provide: getRepositoryToken(ActivityLog), useValue: activityTable },
       { provide: getRepositoryToken(SymptomLog), useValue: symptomTable },
       { provide: PatientAccessService, useValue: accessStub },
-      { provide: AuditService, useValue: { log: jest.fn(async (entry: Row) => auditCalls.push(entry)) } },
+      {
+        provide: AuditService,
+        useValue: {
+          log: jest.fn(async (entry: Row) => auditCalls.push(entry)),
+        },
+      },
+      {
+        provide: ProviderAuthorityService,
+        useValue: { isEligible: jest.fn(async () => true) },
+      },
       ConnectionCodeService,
       { provide: MAIL_TRANSPORT, useValue: mailTransport },
     ],
@@ -339,6 +405,7 @@ async function bootstrap(options: { mailAccepted?: boolean } = {}) {
       RlsContextService,
       PatientAccessService,
       AuditService,
+      ProviderAuthorityService,
       ConnectionCodeService,
       MAIL_TRANSPORT,
       // A @Global module only shares what it exports, so every token a progress
@@ -402,7 +469,13 @@ async function bootstrap(options: { mailAccepted?: boolean } = {}) {
     .compile();
 
   app = moduleRef.createNestApplication();
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: false }));
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      transform: true,
+      forbidNonWhitelisted: false,
+    }),
+  );
   app.useGlobalFilters(new AllExceptionsFilter());
   await app.init();
 }
@@ -425,9 +498,15 @@ describe('Progress HTTP contract (query DTOs and route surface)', () => {
     expect(response.body.subject.patient_id).toBe(PATIENT_ID);
     expect(response.body.subject.access_kind).toBe('self');
     expect(response.body.range.timezone).toBe('Asia/Tehran');
-    expect(response.body.range.day_key_from ?? response.body.range.from_day_key).toBeTruthy();
+    expect(
+      response.body.range.day_key_from ?? response.body.range.from_day_key,
+    ).toBeTruthy();
     expect(response.body.tabs.medications).toEqual(
-      expect.objectContaining({ event_count: expect.any(Number), days: expect.any(Array), charts: expect.any(Array) }),
+      expect.objectContaining({
+        event_count: expect.any(Number),
+        days: expect.any(Array),
+        charts: expect.any(Array),
+      }),
     );
     expect(Array.isArray(response.body.months)).toBe(true);
     expect(Array.isArray(response.body.notices)).toBe(true);
@@ -437,12 +516,16 @@ describe('Progress HTTP contract (query DTOs and route surface)', () => {
     await bootstrap();
 
     for (const tab of Object.values(ProgressTab)) {
-      const response = await request(app.getHttpServer()).get(`/progress/aggregate?tab=${tab}&range=last_7_days`);
+      const response = await request(app.getHttpServer()).get(
+        `/progress/aggregate?tab=${tab}&range=last_7_days`,
+      );
       expect(response.status).toBe(200);
       expect(Object.keys(response.body.tabs)).toEqual([tab]);
     }
 
-    const bogus = await request(app.getHttpServer()).get('/progress/aggregate?tab=weightlifting');
+    const bogus = await request(app.getHttpServer()).get(
+      '/progress/aggregate?tab=weightlifting',
+    );
     expect(bogus.status).toBe(400);
     expect(bogus.body.code).toBeTruthy();
   });
@@ -478,7 +561,9 @@ describe('Progress HTTP contract (query DTOs and route surface)', () => {
   it('exposes the person picker with the fields the floating selector renders', async () => {
     await bootstrap();
 
-    const response = await request(app.getHttpServer()).get('/progress/persons');
+    const response = await request(app.getHttpServer()).get(
+      '/progress/persons',
+    );
     expect(response.status).toBe(200);
     expect(response.body).toHaveLength(1);
     expect(response.body[0]).toEqual(
@@ -500,7 +585,11 @@ describe('Progress HTTP contract (query DTOs and route surface)', () => {
     expect(response.status).toBe(200);
     expect(response.body.subject.display_name).toBe('سارا محمدی');
     expect(response.body.months).toEqual([
-      expect.objectContaining({ month_key: '2026-05', event_count: 7, has_data: true }),
+      expect.objectContaining({
+        month_key: '2026-05',
+        event_count: 7,
+        has_data: true,
+      }),
     ]);
     // The month query is parameterized, never string-interpolated.
     const monthsQuery = queries.find((entry) => /month_key/.test(entry.sql));
@@ -515,7 +604,11 @@ describe('FLOW A — Progress → Export → PDF → mail transport', () => {
 
     const response = await request(app.getHttpServer())
       .post('/progress/export/pdf')
-      .send({ patient_id: PATIENT_ID, month: '2026-05', email: 'sara@example.com' });
+      .send({
+        patient_id: PATIENT_ID,
+        month: '2026-05',
+        email: 'sara@example.com',
+      });
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual(
@@ -544,7 +637,9 @@ describe('FLOW A — Progress → Export → PDF → mail transport', () => {
     expect(mailSends).toHaveLength(1);
     expect(mailSends[0].to).toBe('sara@example.com');
     expect(mailSends[0].attachments[0].contentType).toBe('application/pdf');
-    expect(mailSends[0].attachments[0].content.length).toBe(response.body.pdf_bytes);
+    expect(mailSends[0].attachments[0].content.length).toBe(
+      response.body.pdf_bytes,
+    );
 
     // The persisted job never stores the address, only a mask.
     const job = jobTable.store.rows[0];
@@ -649,7 +744,10 @@ describe('FLOW B — View Online → 6-digit code → redeem → read-only', () 
   it('issues exactly six digits, stores only a hash, and never echoes the code twice', async () => {
     await bootstrap();
 
-    const created = await generate({ expires_in_minutes: 60, scopes: [ProgressTab.MEDICATIONS] });
+    const created = await generate({
+      expires_in_minutes: 60,
+      scopes: [ProgressTab.MEDICATIONS],
+    });
 
     expect(created.code).toMatch(/^\d{6}$/);
     expect(created.view).toEqual(
@@ -659,7 +757,9 @@ describe('FLOW B — View Online → 6-digit code → redeem → read-only', () 
         uses_remaining: 1,
       }),
     );
-    expect(new Date(created.view.expires_at).getTime()).toBeGreaterThan(Date.now());
+    expect(new Date(created.view.expires_at).getTime()).toBeGreaterThan(
+      Date.now(),
+    );
 
     const stored = shareTable.store.rows[0];
     // Raw code must not exist anywhere in the persisted row.
@@ -668,7 +768,9 @@ describe('FLOW B — View Online → 6-digit code → redeem → read-only', () 
     expect(stored.code_prefix).toBe(created.code.slice(0, 2));
     expect(stored.status).toBe(ProgressShareCodeStatus.ACTIVE);
     // And the list endpoint must not reveal it either.
-    const list = await request(app.getHttpServer()).get(`/progress/share-codes?patient_id=${PATIENT_ID}`);
+    const list = await request(app.getHttpServer()).get(
+      `/progress/share-codes?patient_id=${PATIENT_ID}`,
+    );
 
     expect(list.status).toBe(200);
     expect(JSON.stringify(list.body)).not.toContain(created.code);
@@ -703,31 +805,47 @@ describe('FLOW B — View Online → 6-digit code → redeem → read-only', () 
 
   it('redeems the code into a read-only view and consumes a single-use code', async () => {
     await bootstrap();
-    const { code } = await generate({ scopes: [ProgressTab.MEDICATIONS, ProgressTab.MEASUREMENTS] });
+    const { code } = await generate({
+      scopes: [ProgressTab.MEDICATIONS, ProgressTab.MEASUREMENTS],
+    });
 
-    const redeemed = await request(app.getHttpServer()).post('/progress/share-codes/redeem').send({ code });
+    const redeemed = await request(app.getHttpServer())
+      .post('/progress/share-codes/redeem')
+      .send({ code });
 
     expect(redeemed.status).toBe(200);
     expect(redeemed.body.read_only).toBe(true);
     expect(redeemed.body.share_token).toBeNull();
-    expect(redeemed.body.tabs).toEqual([ProgressTab.MEDICATIONS, ProgressTab.MEASUREMENTS]);
+    expect(redeemed.body.tabs).toEqual([
+      ProgressTab.MEDICATIONS,
+      ProgressTab.MEASUREMENTS,
+    ]);
     expect(redeemed.body.view.subject).toEqual(
-      expect.objectContaining({ patient_id: PATIENT_ID, display_name: 'سارا محمدی' }),
+      expect.objectContaining({
+        patient_id: PATIENT_ID,
+        display_name: 'سارا محمدی',
+      }),
     );
     expect(redeemed.body.view.uses_remaining).toBe(0);
 
     // Single use: the second redemption is refused, and the row is consumed.
-    const again = await request(app.getHttpServer()).post('/progress/share-codes/redeem').send({ code });
+    const again = await request(app.getHttpServer())
+      .post('/progress/share-codes/redeem')
+      .send({ code });
     expect(again.status).toBeGreaterThanOrEqual(400);
     expect(again.body.details?.code).toBe('SHARE_CODE_EXHAUSTED');
-    expect(shareTable.store.rows[0].status).toBe(ProgressShareCodeStatus.CONSUMED);
+    expect(shareTable.store.rows[0].status).toBe(
+      ProgressShareCodeStatus.CONSUMED,
+    );
   });
 
   it('rejects a non-6-digit code before touching the database', async () => {
     await bootstrap();
 
     for (const code of ['12345', '1234567', 'abcdef']) {
-      const response = await request(app.getHttpServer()).post('/progress/share-codes/redeem').send({ code });
+      const response = await request(app.getHttpServer())
+        .post('/progress/share-codes/redeem')
+        .send({ code });
       expect(response.status).toBe(400);
     }
     expect(shareTable.findOne).not.toHaveBeenCalled();
@@ -736,7 +854,9 @@ describe('FLOW B — View Online → 6-digit code → redeem → read-only', () 
   it('reports an unknown code without leaking whether it exists', async () => {
     await bootstrap();
 
-    const response = await request(app.getHttpServer()).post('/progress/share-codes/redeem').send({ code: '000001' });
+    const response = await request(app.getHttpServer())
+      .post('/progress/share-codes/redeem')
+      .send({ code: '000001' });
 
     expect(response.status).toBeGreaterThanOrEqual(400);
     expect(response.status).toBeLessThan(500);
@@ -751,7 +871,9 @@ describe('FLOW B — View Online → 6-digit code → redeem → read-only', () 
     const wrong = code === '000000' ? '000001' : '000000';
     let locked: { status: number; body: Row } | undefined;
     for (let attempt = 0; attempt < 8; attempt += 1) {
-      locked = await request(app.getHttpServer()).post('/progress/share-codes/redeem').send({ code: wrong });
+      locked = await request(app.getHttpServer())
+        .post('/progress/share-codes/redeem')
+        .send({ code: wrong });
       if (locked!.body.code === 'SHARE_CODE_LOCKED') break;
     }
 
@@ -759,7 +881,9 @@ describe('FLOW B — View Online → 6-digit code → redeem → read-only', () 
     expect(row.failed_attempts).toBeGreaterThanOrEqual(0);
     expect(locked?.body.details?.code ?? locked?.body.code).toBeTruthy();
     // Every attempt is written to the access log, so the issuer can see it.
-    expect(auditCalls.filter((entry) => /share_access_log/.test(String(entry.sql)))).not.toHaveLength(0);
+    expect(
+      auditCalls.filter((entry) => /share_access_log/.test(String(entry.sql))),
+    ).not.toHaveLength(0);
   });
 
   it('honours expiry on redemption and lazily marks the row expired', async () => {
@@ -768,9 +892,13 @@ describe('FLOW B — View Online → 6-digit code → redeem → read-only', () 
 
     shareTable.store.rows[0].expires_at = new Date(Date.now() - 60_000);
 
-    const response = await request(app.getHttpServer()).post('/progress/share-codes/redeem').send({ code });
+    const response = await request(app.getHttpServer())
+      .post('/progress/share-codes/redeem')
+      .send({ code });
     expect(response.body.details?.code).toBe('SHARE_CODE_EXPIRED');
-    expect(shareTable.store.rows[0].status).toBe(ProgressShareCodeStatus.EXPIRED);
+    expect(shareTable.store.rows[0].status).toBe(
+      ProgressShareCodeStatus.EXPIRED,
+    );
   });
 
   it('revokes immediately: reads stop working on the very next request', async () => {
@@ -778,7 +906,9 @@ describe('FLOW B — View Online → 6-digit code → redeem → read-only', () 
     const { code, view } = await generate({ single_use: false });
     const codeId = view.code_id as string;
 
-    const granted = await request(app.getHttpServer()).get(`/progress/share-view/granted?share_code=${code}`);
+    const granted = await request(app.getHttpServer()).get(
+      `/progress/share-view/granted?share_code=${code}`,
+    );
     expect(granted.status).toBe(200);
     // `granted` is the *preview*, not the code row: it says whether the code is
     // usable and what it exposes, and never carries the code or its hash.
@@ -792,7 +922,9 @@ describe('FLOW B — View Online → 6-digit code → redeem → read-only', () 
         timezone: 'Asia/Tehran',
       }),
     );
-    expect(new Date(granted.body.expires_at).getTime()).toBeGreaterThan(Date.now());
+    expect(new Date(granted.body.expires_at).getTime()).toBeGreaterThan(
+      Date.now(),
+    );
     expect(JSON.stringify(granted.body)).not.toContain(code);
 
     const revoked = await request(app.getHttpServer()).post(
@@ -800,11 +932,15 @@ describe('FLOW B — View Online → 6-digit code → redeem → read-only', () 
     );
     expect(revoked.status).toBe(200);
     expect(revoked.body.revoked).toBe(true);
-    expect(shareTable.store.rows[0].status).toBe(ProgressShareCodeStatus.REVOKED);
+    expect(shareTable.store.rows[0].status).toBe(
+      ProgressShareCodeStatus.REVOKED,
+    );
 
     // The preview keeps answering (so the app can explain itself) but reports the
     // state truthfully, and an actual read through the code is refused.
-    const afterRevoke = await request(app.getHttpServer()).get(`/progress/share-view/granted?share_code=${code}`);
+    const afterRevoke = await request(app.getHttpServer()).get(
+      `/progress/share-view/granted?share_code=${code}`,
+    );
     expect(afterRevoke.status).toBe(200);
     expect(afterRevoke.body.valid).toBe(false);
     expect(afterRevoke.body.reason).toBe('revoked');
@@ -825,16 +961,23 @@ describe('FLOW B — View Online → 6-digit code → redeem → read-only', () 
   it('requires the share code on the share-view routes and rejects a malformed one', async () => {
     await bootstrap();
 
-    const missing = await request(app.getHttpServer()).get('/progress/share-view/aggregate');
+    const missing = await request(app.getHttpServer()).get(
+      '/progress/share-view/aggregate',
+    );
     expect(missing.status).toBe(400);
 
-    const malformed = await request(app.getHttpServer()).get('/progress/share-view/aggregate?share_code=12ab34');
+    const malformed = await request(app.getHttpServer()).get(
+      '/progress/share-view/aggregate?share_code=12ab34',
+    );
     expect(malformed.status).toBe(400);
   });
 
   it('pins the subject to the code: a forged patient_id cannot widen the grant', async () => {
     await bootstrap();
-    const { code } = await generate({ single_use: false, scopes: [ProgressTab.MEDICATIONS] });
+    const { code } = await generate({
+      single_use: false,
+      scopes: [ProgressTab.MEDICATIONS],
+    });
 
     const response = await request(app.getHttpServer()).get(
       `/progress/share-view/aggregate?share_code=${code}&patient_id=${OTHER_PATIENT_ID}&tab=medications`,
@@ -862,7 +1005,9 @@ describe('FLOW B — View Online → 6-digit code → redeem → read-only', () 
 
     expect(response.status).toBe(403);
     expect(mailSends).toHaveLength(0);
-    accessStub.resolvePatientForActor.mockRejectedValueOnce(new NotFoundException('nope'));
+    accessStub.resolvePatientForActor.mockRejectedValueOnce(
+      new NotFoundException('nope'),
+    );
     const missing = await request(app.getHttpServer()).get(
       `/progress/aggregate?patient_id=${OTHER_PATIENT_ID}&tab=medications`,
     );
@@ -893,14 +1038,22 @@ describe('view configuration through HTTP (Customize screen)', () => {
     expect(update.status).toBe(200);
     expect(update.body.view_mode).toBe('charts');
     expect(update.body.time_range).toBe('last_3_months');
-    expect(update.body.hidden_sections).toEqual([ACTIVITY_SECTIONS.DAILY_TREND]);
+    expect(update.body.hidden_sections).toEqual([
+      ACTIVITY_SECTIONS.DAILY_TREND,
+    ]);
     // An id the registry does not know is dropped and reported, never stored.
     // The saved layout is what a re-read returns (the Customize screen relies on
     // this after ✓ + navigating back to Progress).
-    const readBack = await request(app.getHttpServer()).get('/progress/view-config');
+    const readBack = await request(app.getHttpServer()).get(
+      '/progress/view-config',
+    );
     expect(readBack.status).toBe(200);
-    expect(readBack.body.hidden_sections).toEqual([ACTIVITY_SECTIONS.DAILY_TREND]);
-    expect(readBack.body.visible_sections).not.toContain(ACTIVITY_SECTIONS.DAILY_TREND);
+    expect(readBack.body.hidden_sections).toEqual([
+      ACTIVITY_SECTIONS.DAILY_TREND,
+    ]);
+    expect(readBack.body.visible_sections).not.toContain(
+      ACTIVITY_SECTIONS.DAILY_TREND,
+    );
     expect(readBack.body.time_range).toBe('last_3_months');
     // One door for reads: the hidden card leaves the dashboard payload, while the
     // *section registry* keeps it so Customize can offer it again.
@@ -908,28 +1061,40 @@ describe('view configuration through HTTP (Customize screen)', () => {
       `/progress/aggregate?tab=activities&range=custom&from=2026-05-01&to=2026-05-31`,
     );
     expect(activities.status).toBe(200);
-    expect(activities.body.view.hidden_sections).toContain(ACTIVITY_SECTIONS.DAILY_TREND);
-    expect(activities.body.tabs.activities.charts.map((chart: Row) => chart.section_id)).not.toContain(
+    expect(activities.body.view.hidden_sections).toContain(
       ACTIVITY_SECTIONS.DAILY_TREND,
     );
-    expect(activities.body.view.sections.map((section: Row) => section.id)).toContain(
-      ACTIVITY_SECTIONS.DAILY_TREND,
-    );
+    expect(
+      activities.body.tabs.activities.charts.map(
+        (chart: Row) => chart.section_id,
+      ),
+    ).not.toContain(ACTIVITY_SECTIONS.DAILY_TREND);
+    expect(
+      activities.body.view.sections.map((section: Row) => section.id),
+    ).toContain(ACTIVITY_SECTIONS.DAILY_TREND);
     // Real rows through the real grouping code: Persian/Jalali day keys.
     expect(activities.body.tabs.activities.event_count).toBe(1);
-    expect(activities.body.tabs.activities.days.map((day: Row) => day.day_key)).toContain('2026-05-10');
-    const day = activities.body.tabs.activities.days.find((entry: Row) => entry.day_key === '2026-05-10');
+    expect(
+      activities.body.tabs.activities.days.map((day: Row) => day.day_key),
+    ).toContain('2026-05-10');
+    const day = activities.body.tabs.activities.days.find(
+      (entry: Row) => entry.day_key === '2026-05-10',
+    );
     expect(day.events[0].time).toMatch(/^\d{2}:\d{2}$/);
     expect(day.events[0].title).toBe('پیاده‌روی');
     expect(shareTable.store.rows).toHaveLength(0);
 
-    const read = await request(app.getHttpServer()).get('/progress/view-config');
+    const read = await request(app.getHttpServer()).get(
+      '/progress/view-config',
+    );
     expect(read.status).toBe(200);
     expect(read.body.view_mode).toBe('charts');
     const saved = viewConfigTable.store.rows[0];
     expect(saved).toBeTruthy();
     expect(saved.hidden_sections).toEqual([ACTIVITY_SECTIONS.DAILY_TREND]);
-    expect(saved.section_settings[MEDICATION_SECTIONS.DAILY_STATUS].range).toBe('last_7_days');
+    expect(saved.section_settings[MEDICATION_SECTIONS.DAILY_STATUS].range).toBe(
+      'last_7_days',
+    );
   });
 
   it('applies a per-card patch from the three-dot menu and re-reads it', async () => {
@@ -940,7 +1105,8 @@ describe('view configuration through HTTP (Customize screen)', () => {
       .send({ patient_id: PATIENT_ID, hidden: true, range: 'last_6_months' });
     expect(patch.status).toBe(200);
 
-    const stored = viewConfigTable.store.rows[viewConfigTable.store.rows.length - 1];
+    const stored =
+      viewConfigTable.store.rows[viewConfigTable.store.rows.length - 1];
     expect(stored.section_settings[MEDICATION_SECTIONS.DAILY_STATUS]).toEqual(
       expect.objectContaining({ hidden: true, range: 'last_6_months' }),
     );
@@ -964,7 +1130,9 @@ describe('view configuration through HTTP (Customize screen)', () => {
       `/progress/share-view/aggregate?share_code=${generated.body.code as string}&tab=activities`,
     );
     expect(read.status).toBe(200);
-    expect(read.body.view.hidden_sections).toContain(ACTIVITY_SECTIONS.DAILY_TREND);
+    expect(read.body.view.hidden_sections).toContain(
+      ACTIVITY_SECTIONS.DAILY_TREND,
+    );
   });
 });
 
@@ -979,9 +1147,36 @@ describe('roles guard on the progress door', () => {
     // asserted through metadata here (the strategy in `progress-wiring` covers
     // the guard chain itself), and the 403 path for a foreign subject is
     // covered above.
-    const metadata = Reflect.getMetadata('__guards__', ProgressController) as Array<{ name: string }>;
+    const metadata = Reflect.getMetadata(
+      '__guards__',
+      ProgressController,
+    ) as Array<{ name: string }>;
     expect(metadata.map((guard) => guard.name)).toEqual(
       expect.arrayContaining(['JwtAccessGuard', 'RolesGuard']),
     );
+  });
+
+  it('denies a doctor without current canonical provider authority from viewing a patient share code', async () => {
+    await bootstrap();
+    const generated = await request(app.getHttpServer())
+      .post('/progress/share-codes')
+      .send({ single_use: false, scopes: [...Object.values(ProgressTab)] });
+    expect(generated.status).toBe(201);
+
+    const shareService = moduleRef.get(ProgressShareCodeService);
+    const providerAuth = moduleRef.get(ProviderAuthorityService);
+    (providerAuth.isEligible as jest.Mock).mockResolvedValueOnce(false);
+
+    const preview = await shareService.preview(
+      {
+        sub: 'doc-1',
+        user_id: 'doc-1',
+        role: 'doctor' as AuthenticatedUser['role'],
+      },
+      generated.body.code as string,
+    );
+    expect(preview.valid).toBe(false);
+    expect(preview.reason).toBe('scope_denied');
+    expect(preview.subject_name).toBeNull();
   });
 });

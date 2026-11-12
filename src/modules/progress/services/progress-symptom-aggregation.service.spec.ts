@@ -117,7 +117,11 @@ describe('ProgressSymptomAggregationService — missing Mood & Symptoms data', (
   });
 
   it('keeps a day with no recorded mood as a null trend point', () => {
-    const charts = buildSymptomCharts([row({ mood_score: null })], range, 'UTC');
+    const charts = buildSymptomCharts(
+      [row({ mood_score: null })],
+      range,
+      'UTC',
+    );
     const moodChart = charts.find((chart) => chart.id === 'symptom_mood_trend');
 
     expect(moodChart?.summary.value).toBeNull();

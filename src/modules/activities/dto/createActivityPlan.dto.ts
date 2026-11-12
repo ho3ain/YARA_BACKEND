@@ -12,7 +12,8 @@ import { ActivityFrequencyType } from '../enums/activity-frequency-type.enum';
 
 export class CreateActivityPlanDto {
   @ApiProperty({
-    description: 'Patient ID (canonical). If omitted, resolved from actor (self).',
+    description:
+      'Patient ID (canonical). If omitted, resolved from actor (self).',
     example: '550e8400-e29b-41d4-a716-446655440000',
     required: false,
     format: 'uuid',
@@ -62,7 +63,8 @@ export class CreateActivityPlanDto {
   frequency_type: ActivityFrequencyType;
 
   @ApiProperty({
-    description: 'Frequency configuration (structure depends on frequency_type)',
+    description:
+      'Frequency configuration (structure depends on frequency_type)',
     required: false,
     type: Object,
     additionalProperties: true,

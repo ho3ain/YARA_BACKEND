@@ -63,28 +63,32 @@ export class ContentInteractionService {
   constructor(
     @InjectRepository(ContentInteraction)
     private readonly interactions: Repository<ContentInteraction>,
-    @InjectRepository(ContentArticle) private readonly articles: Repository<ContentArticle>,
-    @InjectRepository(ContentCampaign) private readonly campaigns: Repository<ContentCampaign>,
+    @InjectRepository(ContentArticle)
+    private readonly articles: Repository<ContentArticle>,
+    @InjectRepository(ContentCampaign)
+    private readonly campaigns: Repository<ContentCampaign>,
   ) {}
 
-  static dedupeKey(input: {
-    kind: ContentInteractionKind;
-    article_id?: string | null;
-    campaign_id?: string | null;
-    slot_id?: string | null;
-    step_id?: string | null;
-    enrollment_id?: string | null;
-  }, when: Date = new Date()): string {
+  static dedupeKey(
+    input: {
+      kind: ContentInteractionKind;
+      article_id?: string | null;
+      campaign_id?: string | null;
+      slot_id?: string | null;
+      step_id?: string | null;
+      enrollment_id?: string | null;
+    },
+    when: Date = new Date(),
+  ): string {
     // A campaign signal keys on the campaign, so "dismissed" means dismissed for
     // this campaign and not for the article it happens to point at.
-    const target =
-      input.campaign_id
-        ? `campaign:${input.campaign_id}`
-        : (input.step_id ??
-          input.article_id ??
-          input.slot_id ??
-          input.enrollment_id ??
-          'none');
+    const target = input.campaign_id
+      ? `campaign:${input.campaign_id}`
+      : (input.step_id ??
+        input.article_id ??
+        input.slot_id ??
+        input.enrollment_id ??
+        'none');
 
     if (STATEFUL_KINDS.has(input.kind)) {
       return `state:${input.kind}:${target}`;
@@ -113,20 +117,26 @@ export class ContentInteractionService {
     if (!isCampaignKind && input.campaign_id) {
       throw new BadRequestException({
         error_code: 'CAMPAIGN_ID_NOT_ALLOWED',
-        message: 'only CAMPAIGN_IMPRESSION, CAMPAIGN_CLICK and CAMPAIGN_DISMISS carry a campaign_id',
+        message:
+          'only CAMPAIGN_IMPRESSION, CAMPAIGN_CLICK and CAMPAIGN_DISMISS carry a campaign_id',
       });
     }
     if (isCampaignKind && input.campaign_id) {
-      const campaign = await this.campaigns.findOne({ where: { id: input.campaign_id } });
+      const campaign = await this.campaigns.findOne({
+        where: { id: input.campaign_id },
+      });
       if (!campaign) throw new BadRequestException('CAMPAIGN_NOT_FOUND');
     }
 
     if (input.article_id && input.role !== 'admin') {
-      const article = await this.articles.findOne({ where: { id: input.article_id } });
+      const article = await this.articles.findOne({
+        where: { id: input.article_id },
+      });
       if (!article || article.status !== 'PUBLISHED') {
         throw new BadRequestException({
           error_code: 'ARTICLE_NOT_PUBLISHED',
-          message: 'interactions can only be recorded against published content',
+          message:
+            'interactions can only be recorded against published content',
         });
       }
     }
@@ -143,7 +153,12 @@ export class ContentInteractionService {
       existing.reason_code = input.reason_code ?? existing.reason_code;
       existing.position = input.position ?? existing.position;
       const saved = await this.interactions.save(existing);
-      return { id: saved.id, kind: saved.kind, count: Number(saved.count), deduplicated: true };
+      return {
+        id: saved.id,
+        kind: saved.kind,
+        count: Number(saved.count),
+        deduplicated: true,
+      };
     }
 
     const row = this.interactions.create({
@@ -168,7 +183,11 @@ export class ContentInteractionService {
     } catch (error) {
       // A concurrent write won the unique index; fold this one into it instead of
       // failing the request, which is what makes retries invisible to the reader.
-      if (!/UQ_content_interaction_dedupe|duplicate key/i.test(String((error as Error)?.message))) {
+      if (
+        !/UQ_content_interaction_dedupe|duplicate key/i.test(
+          String((error as Error)?.message),
+        )
+      ) {
         throw error;
       }
       const winner = await this.interactions.findOne({
@@ -178,7 +197,12 @@ export class ContentInteractionService {
       winner.count = Number(winner.count ?? 1) + 1;
       winner.last_occurred_at = now;
       const saved = await this.interactions.save(winner);
-      return { id: saved.id, kind: saved.kind, count: Number(saved.count), deduplicated: true };
+      return {
+        id: saved.id,
+        kind: saved.kind,
+        count: Number(saved.count),
+        deduplicated: true,
+      };
     }
   }
 
@@ -196,10 +220,17 @@ export class ContentInteractionService {
     let total = 0;
     for (const row of rows) {
       if (!row.article_id) continue;
-      if (new Date(row.occurred_at).getTime() < startOfUtcDay(new Date()).getTime()) continue;
+      if (
+        new Date(row.occurred_at).getTime() <
+        startOfUtcDay(new Date()).getTime()
+      )
+        continue;
       const count = Number(row.count ?? 1);
       total += count;
-      by_article.set(row.article_id, (by_article.get(row.article_id) ?? 0) + count);
+      by_article.set(
+        row.article_id,
+        (by_article.get(row.article_id) ?? 0) + count,
+      );
     }
     return { total, by_article };
   }
@@ -213,7 +244,10 @@ export class ContentInteractionService {
    * indexed range scan per feed request — not per candidate — which is why the
    * capping step is affordable at all.
    */
-  async recentlySeenArticleIds(userId: string, days: number): Promise<Set<string>> {
+  async recentlySeenArticleIds(
+    userId: string,
+    days: number,
+  ): Promise<Set<string>> {
     const since = new Date(Date.now() - Math.max(1, days) * 86_400_000);
     const rows = await this.interactions
       .createQueryBuilder('interaction')
@@ -231,7 +265,10 @@ export class ContentInteractionService {
   /** Campaign impressions per campaign today, for the campaign frequency cap. */
   async campaignImpressionsToday(userId: string): Promise<Map<string, number>> {
     const rows = await this.interactions.find({
-      where: { user_id: userId, kind: ContentInteractionKind.CAMPAIGN_IMPRESSION },
+      where: {
+        user_id: userId,
+        kind: ContentInteractionKind.CAMPAIGN_IMPRESSION,
+      },
       select: ['campaign_id', 'count', 'occurred_at'],
       take: 500,
     });
@@ -253,7 +290,11 @@ export class ContentInteractionService {
       select: ['campaign_id'],
       take: 500,
     });
-    return new Set(rows.map((row) => row.campaign_id).filter((id): id is string => Boolean(id)));
+    return new Set(
+      rows
+        .map((row) => row.campaign_id)
+        .filter((id): id is string => Boolean(id)),
+    );
   }
 
   /**
@@ -280,9 +321,12 @@ export class ContentInteractionService {
       take: 5000,
     });
     const sum = (kind: ContentInteractionKind) =>
-      rows.filter((row) => row.kind === kind).reduce((total, row) => total + Number(row.count ?? 1), 0);
+      rows
+        .filter((row) => row.kind === kind)
+        .reduce((total, row) => total + Number(row.count ?? 1), 0);
     const readers = (kind: ContentInteractionKind) =>
-      new Set(rows.filter((row) => row.kind === kind).map((row) => row.user_id)).size;
+      new Set(rows.filter((row) => row.kind === kind).map((row) => row.user_id))
+        .size;
 
     const surfaces = new Map<string, number>();
     for (const row of rows) {
@@ -298,12 +342,17 @@ export class ContentInteractionService {
       clicks: sum(ContentInteractionKind.CAMPAIGN_CLICK),
       dismissals: sum(ContentInteractionKind.CAMPAIGN_DISMISS),
       click_through_readers: readers(ContentInteractionKind.CAMPAIGN_CLICK),
-      by_surface: [...surfaces.entries()].map(([surface, impressions]) => ({ surface, impressions })),
+      by_surface: [...surfaces.entries()].map(([surface, impressions]) => ({
+        surface,
+        impressions,
+      })),
       evaluated_at: new Date().toISOString(),
     };
   }
 
-  async recordBatch(inputs: RecordInteractionInput[]): Promise<RecordedInteraction[]> {
+  async recordBatch(
+    inputs: RecordInteractionInput[],
+  ): Promise<RecordedInteraction[]> {
     const out: RecordedInteraction[] = [];
     for (const input of inputs) {
       out.push(await this.record(input));
@@ -319,11 +368,18 @@ export class ContentInteractionService {
    * that would only restate an existing one disappears. `NONE`-style kinds and
    * editorial-only kinds are not offered to readers at all.
    */
-  allowedFor(state: { saved: boolean; less_liked: boolean; helpful: boolean | null }): Array<{
+  allowedFor(state: {
+    saved: boolean;
+    less_liked: boolean;
+    helpful: boolean | null;
+  }): Array<{
     kind: ContentInteractionKind;
     enabled: boolean;
   }> {
-    const offer = (kind: ContentInteractionKind, enabled: boolean) => ({ kind, enabled });
+    const offer = (kind: ContentInteractionKind, enabled: boolean) => ({
+      kind,
+      enabled,
+    });
     return [
       offer(ContentInteractionKind.OPEN, true),
       offer(ContentInteractionKind.READ, true),
@@ -363,12 +419,18 @@ export class ContentInteractionService {
       })),
     };
   }
-
 }
-
 
 function startOfUtcDay(when: Date): Date {
   return new Date(
-    Date.UTC(when.getUTCFullYear(), when.getUTCMonth(), when.getUTCDate(), 0, 0, 0, 0),
+    Date.UTC(
+      when.getUTCFullYear(),
+      when.getUTCMonth(),
+      when.getUTCDate(),
+      0,
+      0,
+      0,
+      0,
+    ),
   );
 }

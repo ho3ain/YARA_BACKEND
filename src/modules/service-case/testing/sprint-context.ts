@@ -206,6 +206,7 @@ export class CatalogueFixture {
             requires_explicit_grant: true,
           },
         },
+        clinical_operation_scopes: { messages: 'case_messaging' },
         approved_scopes: ['case_messaging'],
       },
     });

@@ -55,7 +55,9 @@ export class ConsentService {
         granted,
         user_controlled: policy.user_controlled,
         policy_version: version,
-        changed_at: row ? (row.updated_at ?? row.created_at).toISOString() : null,
+        changed_at: row
+          ? (row.updated_at ?? row.created_at).toISOString()
+          : null,
         source: row?.source ?? null,
         // A grant recorded against an older text must be re-confirmed.
         needs_reask:
@@ -73,7 +75,10 @@ export class ConsentService {
     for (const change of dto.changes) {
       const policy = POLICY_BY_PURPOSE.get(change.purpose);
       if (!policy) {
-        throw new BadRequestException({ code: 'UNKNOWN_PURPOSE', purpose: change.purpose });
+        throw new BadRequestException({
+          code: 'UNKNOWN_PURPOSE',
+          purpose: change.purpose,
+        });
       }
       if (!policy.user_controlled) {
         // Refusing is the only correct answer: accepting `granted:false` for a
@@ -124,7 +129,9 @@ export class ConsentService {
   /** The gate other services call. Unknown purpose ⇒ not granted. */
   async isGranted(userId: string, purpose: ConsentPurpose): Promise<boolean> {
     if (purpose === ConsentPurpose.ESSENTIAL) return true;
-    const row = await this.grants.findOne({ where: { user_id: userId, purpose } });
+    const row = await this.grants.findOne({
+      where: { user_id: userId, purpose },
+    });
     return !!row?.granted;
   }
 
@@ -149,7 +156,9 @@ export class ConsentService {
     } catch (error) {
       // An audit write must never roll back the user's own decision, but it
       // must not disappear quietly either.
-      this.logger.error(`consent audit write failed: ${(error as Error).message}`);
+      this.logger.error(
+        `consent audit write failed: ${(error as Error).message}`,
+      );
     }
   }
 }

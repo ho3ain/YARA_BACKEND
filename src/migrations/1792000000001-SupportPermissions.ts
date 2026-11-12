@@ -9,17 +9,35 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * NO L3 context permission exists (OPS-004 #4 — L3 is forbidden).
  */
 const SUPPORT_PERMISSIONS: Array<[string, string]> = [
-  ['support.ticket.read', 'Read support tickets within the own organization scope'],
+  [
+    'support.ticket.read',
+    'Read support tickets within the own organization scope',
+  ],
   ['support.ticket.create', 'Open support tickets'],
-  ['support.ticket.reply', 'Reply to support tickets (customer-visible messages)'],
+  [
+    'support.ticket.reply',
+    'Reply to support tickets (customer-visible messages)',
+  ],
   ['support.ticket.assign', 'Assign/reassign support tickets'],
-  ['support.ticket.status', 'Change support ticket status (lifecycle state machine)'],
+  [
+    'support.ticket.status',
+    'Change support ticket status (lifecycle state machine)',
+  ],
   ['support.ticket.priority', 'Change support ticket priority'],
   ['support.ticket.category', 'Change support ticket category'],
   ['support.ticket.note_internal', 'Write INTERNAL (team-only) notes'],
-  ['support.ticket.escalate', 'Escalate / supervisor-level lifecycle operations'],
-  ['support.context.read_basic', 'Read customer account/product context (L0/L1)'],
-  ['support.context.read_care', 'Read the minimum-necessary care summary (L2-band, audited)'],
+  [
+    'support.ticket.escalate',
+    'Escalate / supervisor-level lifecycle operations',
+  ],
+  [
+    'support.context.read_basic',
+    'Read customer account/product context (L0/L1)',
+  ],
+  [
+    'support.context.read_care',
+    'Read the minimum-necessary care summary (L2-band, audited)',
+  ],
 ];
 
 export class SupportPermissions1792000000001 implements MigrationInterface {
@@ -46,6 +64,8 @@ export class SupportPermissions1792000000001 implements MigrationInterface {
       `DELETE FROM auth.role_permissions
        WHERE permission_id IN (SELECT permission_id FROM auth.permissions WHERE code LIKE 'support.%')`,
     );
-    await queryRunner.query(`DELETE FROM auth.permissions WHERE code LIKE 'support.%'`);
+    await queryRunner.query(
+      `DELETE FROM auth.permissions WHERE code LIKE 'support.%'`,
+    );
   }
 }

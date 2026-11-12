@@ -34,8 +34,17 @@ const OWNER_SCHEMAS = [
 const OWNER_TABLES_EXCLUDED = new Set([
   'user_profiles.patients',
   'user_profiles.caregivers',
+  'user_profiles.doctors',
   'user_profiles.pharmacists',
   'user_profiles.caregiver_invites',
+  'user_profiles.provider_applications',
+  'user_profiles.provider_submissions',
+  'user_profiles.provider_documents',
+  'user_profiles.provider_claims',
+  'user_profiles.provider_reviews',
+  'user_profiles.provider_service_authorizations',
+  'user_profiles.provider_public_profiles',
+  'user_profiles.provider_public_profile_revisions',
   'auth.users',
 ]);
 

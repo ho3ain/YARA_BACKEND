@@ -18,7 +18,8 @@ export class LogActivityDto {
   activity_plan_id: string;
 
   @ApiProperty({
-    description: 'Patient ID (canonical). If omitted, resolved from actor (self).',
+    description:
+      'Patient ID (canonical). If omitted, resolved from actor (self).',
     example: '550e8400-e29b-41d4-a716-446655440000',
     required: false,
     format: 'uuid',

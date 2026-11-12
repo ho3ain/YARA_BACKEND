@@ -1,3 +1,4 @@
+import { ProfessionalAuthorityGuard } from '../../security/guards/professional-authority.guard';
 import {
   Body,
   Controller,
@@ -22,7 +23,7 @@ import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user
 @ApiTags('prescription')
 @ApiBearerAuth('bearer')
 @Controller('pharmacist/refills')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, ProfessionalAuthorityGuard, RolesGuard)
 @Roles('pharmacist')
 export class PharmacistRefillController {
   constructor(

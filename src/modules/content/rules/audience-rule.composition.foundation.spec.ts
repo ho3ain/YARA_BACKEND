@@ -4,7 +4,10 @@ import {
   effectiveFromSegment,
   sortEffectiveRules,
 } from './audience-rule.composition';
-import { MAX_QUERY_COMPLEXITY, ruleQueryComplexity } from './audience-rule.types';
+import {
+  MAX_QUERY_COMPLEXITY,
+  ruleQueryComplexity,
+} from './audience-rule.types';
 import { validateAudienceRule } from './audience-rule.validator';
 import type { ContentAudienceRule } from '../entities/content-audience-rule.entity';
 import type { ContentSegment } from '../entities/content-segment.entity';
@@ -61,9 +64,17 @@ describe('audience rule composition', () => {
   });
 
   it('inherits the segment as an include, and drops it when it is disabled', () => {
-    const withSegment = composeAudienceRules({ own: [], segment: segment({}), origin: 'ARTICLE' });
+    const withSegment = composeAudienceRules({
+      own: [],
+      segment: segment({}),
+      origin: 'ARTICLE',
+    });
     expect(withSegment).toHaveLength(1);
-    expect(withSegment[0]).toMatchObject({ id: 'segment:seg-1', effect: 'INCLUDE', origin: 'SEGMENT' });
+    expect(withSegment[0]).toMatchObject({
+      id: 'segment:seg-1',
+      effect: 'INCLUDE',
+      origin: 'SEGMENT',
+    });
 
     const disabled = composeAudienceRules({
       own: [],
@@ -82,12 +93,23 @@ describe('audience rule composition', () => {
       origin: 'ARTICLE',
     });
     const asCampaign = composeAudienceRules({
-      own: [rule({ id: 'inc', subject_type: 'CAMPAIGN', subject_id: 'c1', priority: 10 })],
+      own: [
+        rule({
+          id: 'inc',
+          subject_type: 'CAMPAIGN',
+          subject_id: 'c1',
+          priority: 10,
+        }),
+      ],
       segment: segment({}),
       origin: 'CAMPAIGN',
     });
-    expect(asCampaign.map((entry) => entry.id)).toEqual(asArticle.map((entry) => entry.id));
-    expect(asCampaign.map((entry) => entry.origin)).toEqual(['SEGMENT', 'ARTICLE'].map(() => expect.any(String)));
+    expect(asCampaign.map((entry) => entry.id)).toEqual(
+      asArticle.map((entry) => entry.id),
+    );
+    expect(asCampaign.map((entry) => entry.origin)).toEqual(
+      ['SEGMENT', 'ARTICLE'].map(() => expect.any(String)),
+    );
   });
 
   it('orders the shared segment and the article rule by priority, not by origin', () => {
@@ -113,8 +135,16 @@ describe('audience rule composition', () => {
 
 describe('audience rule complexity budget', () => {
   it('counts a joining fact as more expensive than a comparison', () => {
-    const cheap = ruleQueryComplexity({ predicates: 4, joining_facts: 0, max_depth: 2 });
-    const expensive = ruleQueryComplexity({ predicates: 4, joining_facts: 4, max_depth: 2 });
+    const cheap = ruleQueryComplexity({
+      predicates: 4,
+      joining_facts: 0,
+      max_depth: 2,
+    });
+    const expensive = ruleQueryComplexity({
+      predicates: 4,
+      joining_facts: 4,
+      max_depth: 2,
+    });
     expect(expensive).toBeGreaterThan(cheap);
     expect(cheap).toBeLessThan(MAX_QUERY_COMPLEXITY);
   });
@@ -129,7 +159,12 @@ describe('audience rule complexity budget', () => {
       children: [
         { fact: AudienceFact.MEDICATION, value: { ids: [MEDICATION_ID] } },
         { fact: AudienceFact.CONDITION, value: { ids: [CONDITION_ID] } },
-        { fact: AudienceFact.SYMPTOM, value: { ids: [`33333333-3333-4333-8333-${String(index).padStart(12, '0')}`] } },
+        {
+          fact: AudienceFact.SYMPTOM,
+          value: {
+            ids: [`33333333-3333-4333-8333-${String(index).padStart(12, '0')}`],
+          },
+        },
         { fact: AudienceFact.ADHERENCE, value: { gte: 0.4, window_days: 30 } },
       ],
     }));
@@ -150,7 +185,13 @@ describe('audience rule complexity budget', () => {
       op: 'AND',
       children: [
         { fact: AudienceFact.AGE, value: { gte: 40 } },
-        { op: 'NOT', child: { fact: AudienceFact.MEDICATION, value: { ids: [MEDICATION_ID] } } },
+        {
+          op: 'NOT',
+          child: {
+            fact: AudienceFact.MEDICATION,
+            value: { ids: [MEDICATION_ID] },
+          },
+        },
       ],
     });
     expect(result.errors).toEqual([]);

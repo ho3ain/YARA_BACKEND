@@ -129,10 +129,7 @@ export function assertCorsOriginsAllowed(decision: CorsOriginDecision): void {
 }
 
 /** Express/CORS origin callback signature used by `app.enableCors({ origin })`. */
-export type CorsOriginCallback = (
-  error: Error | null,
-  allow?: boolean,
-) => void;
+export type CorsOriginCallback = (error: Error | null, allow?: boolean) => void;
 
 export type CorsOriginResolver = (
   origin: string | undefined,

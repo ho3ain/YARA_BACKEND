@@ -169,7 +169,12 @@ def lint(spec: Dict[str, Any], strict: bool = False) -> Tuple[List[str], List[st
             errors.append(f"R-LINT-11: path '{path}' must start with /")
         if path != "/" and path.endswith("/"):
             errors.append(f"R-LINT-11: path '{path}' must not have trailing /")
-        if not PATH_RE.match(path):
+        # Parameter identifiers are not literal URI segments. Existing
+        # camelCase identifiers are case-sensitive OpenAPI names and cannot be
+        # lowercased without breaking parameter bindings. Validate them as
+        # identifiers, while keeping literal route segments lowercase.
+        literal_path = re.sub(r"\{[A-Za-z_][A-Za-z0-9_-]*\}", "{param}", path)
+        if not PATH_RE.match(literal_path):
             warnings.append(f"R-LINT-11: path '{path}' contains unusual characters")
 
         if not isinstance(path_item, dict):
@@ -299,7 +304,13 @@ def lint(spec: Dict[str, Any], strict: bool = False) -> Tuple[List[str], List[st
                         )
                     continue
                 ref_name = resp["$ref"].split("/")[-1]
-                if ref_name not in canonical_error_responses:
+                # ServerError is the spec's defined canonical 5xx envelope,
+                # not an arbitrary whitelist exemption. Do not accept it for
+                # a 4xx response (and still require all refs to resolve).
+                canonical_server_error = (str(resp_status).startswith("5") and
+                                          resp["$ref"] == "#/components/responses/ServerError" and
+                                          "ServerError" in (spec.get("components", {}).get("responses") or {}))
+                if ref_name not in canonical_error_responses and not canonical_server_error:
                     warnings.append(
                         f"R-LINT-16: {method.upper()} {path} {resp_status}: "
                         f"uses non-canonical error response ref '{ref_name}' "

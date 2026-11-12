@@ -5,7 +5,6 @@ import { JwtModule, JwtService } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { json } from 'express';
-import type { Server } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import * as bcrypt from 'bcrypt';
@@ -159,7 +158,7 @@ describe('production bootstrap JSON parsing + real OTP/JWT services (in-memory r
     warns.mockRestore();
     process.env = originalEnv;
   });
-  const server = (instance = app) => instance.getHttpServer<Server>();
+  const server = (instance = app) => instance.getHttpServer();
   it('reproduces the reported 304-byte OTP 400 with the OLD scoped-only parser despite a valid phone payload', async () => {
     const result = await request(server(legacy))
       .post('/auth/phone/request-otp')

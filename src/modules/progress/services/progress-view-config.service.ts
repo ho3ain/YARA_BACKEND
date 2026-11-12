@@ -13,9 +13,7 @@ import {
   normalizeProgressViewMode,
 } from '../enums/progress-view-mode.enum';
 import { UpdateProgressViewConfigDto } from '../dto/progress-view-config.dto';
-import {
-  ProgressSectionSetting,
-} from '../utils/section-setting.types';
+import { ProgressSectionSetting } from '../utils/section-setting.types';
 
 export interface ResolvedProgressView {
   view_mode: ProgressViewMode;
@@ -87,7 +85,10 @@ export class ProgressViewConfigService {
     }
 
     if (Array.isArray(dto.hidden_sections)) {
-      merged.hidden_sections = this.onlyKnown(dto.hidden_sections, knownSections);
+      merged.hidden_sections = this.onlyKnown(
+        dto.hidden_sections,
+        knownSections,
+      );
     }
     if (Array.isArray(dto.section_order)) {
       // Ordering may legitimately hide sections in the future, so the order
@@ -115,7 +116,9 @@ export class ProgressViewConfigService {
       merged.custom_to = null;
     }
 
-    const saved = await this.repo.save(this.repo.create(merged as ProgressViewConfig));
+    const saved = await this.repo.save(
+      this.repo.create(merged as ProgressViewConfig),
+    );
     return this.resolve(saved, knownSections);
   }
 
@@ -141,15 +144,16 @@ export class ProgressViewConfigService {
     if (knownSections.includes(sectionId)) {
       const section: ProgressSectionSetting = {
         hidden: settings[sectionId]?.hidden ?? false,
-        range:
-          settings[sectionId]?.range ?? ProgressTimeRange.LAST_30_DAYS,
+        range: settings[sectionId]?.range ?? ProgressTimeRange.LAST_30_DAYS,
       };
       if (typeof patch.hidden === 'boolean') section.hidden = patch.hidden;
       const range = normalizeProgressTimeRange(patch.range);
       if (range) section.range = range;
       // Explicit null/'' clears the custom window; undefined leaves it alone.
-      if (patch.from !== undefined) section.from = this.dayOrNull(patch.from) ?? undefined;
-      if (patch.to !== undefined) section.to = this.dayOrNull(patch.to) ?? undefined;
+      if (patch.from !== undefined)
+        section.from = this.dayOrNull(patch.from) ?? undefined;
+      if (patch.to !== undefined)
+        section.to = this.dayOrNull(patch.to) ?? undefined;
       settings[sectionId] = section;
     }
 
@@ -196,8 +200,14 @@ export class ProgressViewConfigService {
     stored: ProgressViewConfig | null,
     knownSections: string[],
   ): ResolvedProgressView {
-    const savedHidden = this.onlyKnown(stored?.hidden_sections ?? [], knownSections);
-    const savedOrder = this.onlyKnown(stored?.section_order ?? [], knownSections);
+    const savedHidden = this.onlyKnown(
+      stored?.hidden_sections ?? [],
+      knownSections,
+    );
+    const savedOrder = this.onlyKnown(
+      stored?.section_order ?? [],
+      knownSections,
+    );
     const rawSettings = stored?.section_settings ?? {};
     const settings = this.sanitizeSectionSettings(rawSettings, knownSections);
 
@@ -205,14 +215,20 @@ export class ProgressViewConfigService {
       .filter(([, value]) => value.hidden)
       .map(([key]) => key);
     const hidden = [
-      ...new Set([...savedHidden, ...hiddenFromSettings].filter((id) => knownSections.includes(id))),
+      ...new Set(
+        [...savedHidden, ...hiddenFromSettings].filter((id) =>
+          knownSections.includes(id),
+        ),
+      ),
     ];
 
     // Sections missing from the saved order are appended in registry order,
     // so shipping a new metric never requires a data migration.
     const ordered = [
       ...savedOrder.filter((id) => !hidden.includes(id)),
-      ...knownSections.filter((id) => !savedOrder.includes(id) && !hidden.includes(id)),
+      ...knownSections.filter(
+        (id) => !savedOrder.includes(id) && !hidden.includes(id),
+      ),
     ];
 
     const ignored = [
@@ -263,7 +279,13 @@ export class ProgressViewConfigService {
 
   private onlyKnown(ids: unknown, known: string[]): string[] {
     if (!Array.isArray(ids)) return [];
-    return [...new Set(ids.filter((id): id is string => typeof id === 'string' && known.includes(id)))];
+    return [
+      ...new Set(
+        ids.filter(
+          (id): id is string => typeof id === 'string' && known.includes(id),
+        ),
+      ),
+    ];
   }
 
   /** Saved ids that are no longer offered by the registry. */

@@ -1,7 +1,11 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 
 import { ContentSlotService } from './content-slot.service';
-import { ContentActionKind, ContentSlotPosition, MAX_ACTIVE_SLOTS_PER_ARTICLE } from '../enums/content-slot.enum';
+import {
+  ContentActionKind,
+  ContentSlotPosition,
+  MAX_ACTIVE_SLOTS_PER_ARTICLE,
+} from '../enums/content-slot.enum';
 import { repoStub, asRepo, subjectFixture } from '../spec-fixtures';
 
 /**
@@ -24,7 +28,13 @@ function makeService(overrides: Record<string, Record<string, unknown>> = {}) {
     target: { medication_id: 'med-1' },
     enabled: true,
   };
-  const fallback = { id: 'act-2', code: 'complete-profile', kind: ContentActionKind.PROFILE, title: 'Finish your profile', enabled: true };
+  const fallback = {
+    id: 'act-2',
+    code: 'complete-profile',
+    kind: ContentActionKind.PROFILE,
+    title: 'Finish your profile',
+    enabled: true,
+  };
 
   const slots = repoStub({
     count: jest.fn(async () => 0),
@@ -38,9 +48,15 @@ function makeService(overrides: Record<string, Record<string, unknown>> = {}) {
     ),
     ...overrides.actions,
   });
-  const articles = repoStub({ findOne: jest.fn(async () => article), ...overrides.articles });
+  const articles = repoStub({
+    findOne: jest.fn(async () => article),
+    ...overrides.articles,
+  });
   const medications = repoStub({
-    findOne: jest.fn(async () => ({ medication_id: 'med-1', name: 'Metformin' })),
+    findOne: jest.fn(async () => ({
+      medication_id: 'med-1',
+      name: 'Metformin',
+    })),
     count: jest.fn(async () => 1),
     find: jest.fn(async () => [{ medication_id: 'med-1' }]),
     ...overrides.medications,
@@ -49,7 +65,10 @@ function makeService(overrides: Record<string, Record<string, unknown>> = {}) {
   const definitions = repoStub(overrides.definitions ?? {});
   const products = repoStub(overrides.products ?? {});
   const productEligibility = {
-    eligibilityFor: jest.fn(async (rows: Array<{ id: string }>) => new Map(rows.map((row) => [row.id, { eligible: true }]))),
+    eligibilityFor: jest.fn(
+      async (rows: Array<{ id: string }>) =>
+        new Map(rows.map((row) => [row.id, { eligible: true }])),
+    ),
     assertMedicationsExist: jest.fn(async () => []),
     ...overrides.productEligibility,
   };
@@ -58,7 +77,9 @@ function makeService(overrides: Record<string, Record<string, unknown>> = {}) {
   // it instead of trusting a constant; the e2e suite proves the stored value is
   // what the service enforces.
   const ranking = {
-    resolveWeights: jest.fn(async () => ({ max_active_slots: (overrides as Record<string, unknown>).max_slots ?? 3 })),
+    resolveWeights: jest.fn(async () => ({
+      max_active_slots: (overrides as Record<string, unknown>).max_slots ?? 3,
+    })),
   };
   const dataSource = {
     transaction: jest.fn(async (work: (manager: unknown) => Promise<unknown>) =>
@@ -79,12 +100,25 @@ function makeService(overrides: Record<string, Record<string, unknown>> = {}) {
     asRepo(dataSource),
     asRepo(audit),
   );
-  return { service, slots, actions, articles, medications, audit, action, fallback };
+  return {
+    service,
+    slots,
+    actions,
+    articles,
+    medications,
+    audit,
+    action,
+    fallback,
+  };
 }
 
 function errorCodeOf(rejection: unknown): string | undefined {
-  const response = (rejection as { getResponse?: () => unknown })?.getResponse?.();
-  return typeof response === 'object' && response && 'error_code' in (response as Record<string, unknown>)
+  const response = (
+    rejection as { getResponse?: () => unknown }
+  )?.getResponse?.();
+  return typeof response === 'object' &&
+    response &&
+    'error_code' in (response as Record<string, unknown>)
     ? ((response as Record<string, unknown>).error_code as string)
     : undefined;
 }
@@ -132,16 +166,26 @@ describe('slot resolution for a reader', () => {
   function serviceFor(productEligible: boolean) {
     return makeService({
       slots: { find: jest.fn(async () => slotRow(productEligible)) },
-      products: { find: jest.fn(async () => [{ id: 'p1', slot_id: 'slot-1', enabled: true }]) },
+      products: {
+        find: jest.fn(async () => [
+          { id: 'p1', slot_id: 'slot-1', enabled: true },
+        ]),
+      },
       productEligibility: {
-        eligibilityFor: jest.fn(async () => new Map([['p1', { eligible: productEligible }]])),
+        eligibilityFor: jest.fn(
+          async () => new Map([['p1', { eligible: productEligible }]]),
+        ),
       },
     });
   }
 
   it('hands the client the action code, so a slot can open the flow it belongs to', async () => {
     const { service } = serviceFor(true);
-    const [resolved] = await service.resolveForReader('a1', subjectFixture(), new Date('2026-09-06'));
+    const [resolved] = await service.resolveForReader(
+      'a1',
+      subjectFixture(),
+      new Date('2026-09-06'),
+    );
     // `kind` alone cannot tell an app which screen to open: two ACTION slots are the
     // same kind and different journeys. The catalogue code is the routing key.
     expect(resolved).toMatchObject({
@@ -154,7 +198,11 @@ describe('slot resolution for a reader', () => {
 
   it('reports the fallback code, not the original one, when the product cannot be shown', async () => {
     const { service } = serviceFor(false);
-    const [resolved] = await service.resolveForReader('a1', subjectFixture(), new Date('2026-09-06'));
+    const [resolved] = await service.resolveForReader(
+      'a1',
+      subjectFixture(),
+      new Date('2026-09-06'),
+    );
     expect(resolved).toMatchObject({
       kind: ContentActionKind.PROFILE,
       code: 'complete-profile',
@@ -170,7 +218,10 @@ describe('content action slots', () => {
       slots: {
         count: jest.fn(async () => MAX_ACTIVE_SLOTS_PER_ARTICLE),
         find: jest.fn(async () =>
-          Array.from({ length: MAX_ACTIVE_SLOTS_PER_ARTICLE }, (_unused, index) => ({ id: `s${index}`, enabled: true })),
+          Array.from(
+            { length: MAX_ACTIVE_SLOTS_PER_ARTICLE },
+            (_unused, index) => ({ id: `s${index}`, enabled: true }),
+          ),
         ),
       },
     });
@@ -188,11 +239,20 @@ describe('content action slots', () => {
   it('refuses to place an action the platform has no renderer for', async () => {
     const { service, actions } = makeService({
       actions: {
-        findOne: jest.fn(async () => ({ id: 'act-1', kind: 'SEND_PUSH', enabled: true })),
+        findOne: jest.fn(async () => ({
+          id: 'act-1',
+          kind: 'SEND_PUSH',
+          enabled: true,
+        })),
       },
     });
     await expect(
-      service.upsert({ article_id: 'a1', action_id: 'act-1', position: ContentSlotPosition.END, actor_user_id: 'a' }),
+      service.upsert({
+        article_id: 'a1',
+        action_id: 'act-1',
+        position: ContentSlotPosition.END,
+        actor_user_id: 'a',
+      }),
     ).rejects.toThrow(/unknown kind/);
     expect(actions.findOne).toHaveBeenCalled();
   });
@@ -214,7 +274,12 @@ describe('content action slots', () => {
     });
 
     await expect(
-      service.upsert({ article_id: 'a1', action_id: 'act-1', position: ContentSlotPosition.END, actor_user_id: 'a' }),
+      service.upsert({
+        article_id: 'a1',
+        action_id: 'act-1',
+        position: ContentSlotPosition.END,
+        actor_user_id: 'a',
+      }),
     ).rejects.toThrow(BadRequestException);
   });
 
@@ -223,8 +288,18 @@ describe('content action slots', () => {
       actions: {
         findOne: jest.fn(async ({ where }: { where: { id?: string } }) =>
           where?.id === 'act-bad'
-            ? { id: 'act-bad', kind: ContentActionKind.PRODUCT, enabled: true, target: {} }
-            : { id: 'act-1', kind: ContentActionKind.PRODUCT, target: { medication_id: 'med-1' }, enabled: true },
+            ? {
+                id: 'act-bad',
+                kind: ContentActionKind.PRODUCT,
+                enabled: true,
+                target: {},
+              }
+            : {
+                id: 'act-1',
+                kind: ContentActionKind.PRODUCT,
+                target: { medication_id: 'med-1' },
+                enabled: true,
+              },
         ),
       },
     });
@@ -242,9 +317,16 @@ describe('content action slots', () => {
   });
 
   it('refuses a placement for an article that does not exist', async () => {
-    const { service } = makeService({ articles: { findOne: jest.fn(async () => null) } });
+    const { service } = makeService({
+      articles: { findOne: jest.fn(async () => null) },
+    });
     await expect(
-      service.upsert({ article_id: 'nope', action_id: 'act-1', position: ContentSlotPosition.END, actor_user_id: 'a' }),
+      service.upsert({
+        article_id: 'nope',
+        action_id: 'act-1',
+        position: ContentSlotPosition.END,
+        actor_user_id: 'a',
+      }),
     ).rejects.toThrow(NotFoundException);
   });
 
@@ -255,7 +337,10 @@ describe('content action slots', () => {
         article_id: 'a1',
         action_id: 'act-1',
         position: ContentSlotPosition.END,
-        display_condition: { op: 'AND', children: [{ fact: 'CITY', value: { values: ['Tehran'] } }] },
+        display_condition: {
+          op: 'AND',
+          children: [{ fact: 'CITY', value: { values: ['Tehran'] } }],
+        },
         actor_user_id: 'a',
       }),
     );

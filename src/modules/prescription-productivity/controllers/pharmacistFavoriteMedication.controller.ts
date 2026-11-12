@@ -1,3 +1,4 @@
+import { ProfessionalAuthorityGuard } from '../../security/guards/professional-authority.guard';
 import {
   Body,
   Controller,
@@ -34,7 +35,7 @@ import { AddFavoriteMedicationDto } from '../dto/add-favorite-medication.dto';
 @ApiTags('prescription')
 @ApiBearerAuth('bearer')
 @Controller('pharmacist/favorite-medications')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, ProfessionalAuthorityGuard, RolesGuard)
 @Roles('pharmacist')
 export class PharmacistFavoriteMedicationController {
   constructor(private readonly favorites: FavoriteMedicationService) {}

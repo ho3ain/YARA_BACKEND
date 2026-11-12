@@ -30,7 +30,10 @@ import { ContentEligibilityService } from './content-eligibility.service';
 import { ContentInteractionService } from './content-interaction.service';
 import { ContentPreferenceService } from './content-preference.service';
 import { ContentProductService } from './content-product.service';
-import { ContentRankingService, type RankingCandidate } from './content-ranking.service';
+import {
+  ContentRankingService,
+  type RankingCandidate,
+} from './content-ranking.service';
 import { ContentSlotService, type ResolvedSlot } from './content-slot.service';
 import { ContentArticleService } from './content-article.service';
 
@@ -95,7 +98,7 @@ const FEED_CANDIDATE_WINDOW = 120;
  */
 export function toReaderArticlePayload<A extends { author?: unknown }>(
   article: A,
-): Omit<A, "author"> {
+): Omit<A, 'author'> {
   const { author: _author, ...rest } = article;
   return rest;
 }
@@ -177,12 +180,17 @@ export interface FeedPage {
 @Injectable()
 export class ContentFeedService {
   constructor(
-    @InjectRepository(ContentArticle) private readonly articles: Repository<ContentArticle>,
+    @InjectRepository(ContentArticle)
+    private readonly articles: Repository<ContentArticle>,
     private readonly articlesService: ContentArticleService,
-    @InjectRepository(ContentAudienceRule) private readonly rules: Repository<ContentAudienceRule>,
-    @InjectRepository(ContentSegment) private readonly segments: Repository<ContentSegment>,
-    @InjectRepository(ContentArticleTopic) private readonly topicLinks: Repository<ContentArticleTopic>,
-    @InjectRepository(ContentArticleTag) private readonly tagLinks: Repository<ContentArticleTag>,
+    @InjectRepository(ContentAudienceRule)
+    private readonly rules: Repository<ContentAudienceRule>,
+    @InjectRepository(ContentSegment)
+    private readonly segments: Repository<ContentSegment>,
+    @InjectRepository(ContentArticleTopic)
+    private readonly topicLinks: Repository<ContentArticleTopic>,
+    @InjectRepository(ContentArticleTag)
+    private readonly tagLinks: Repository<ContentArticleTag>,
     @InjectRepository(ContentArticleCondition)
     private readonly conditionLinks: Repository<ContentArticleCondition>,
     @InjectRepository(ContentArticleMedication)
@@ -197,7 +205,8 @@ export class ContentFeedService {
     private readonly stageTaxonomy: Repository<ContentTreatmentStage>,
     @InjectRepository(ContentArticleJourney)
     private readonly journeyLinks: Repository<ContentArticleJourney>,
-    @InjectRepository(ContentProduct) private readonly products: Repository<ContentProduct>,
+    @InjectRepository(ContentProduct)
+    private readonly products: Repository<ContentProduct>,
     private readonly subjects: ContentAudienceSubjectService,
     private readonly eligibility: ContentEligibilityService,
     private readonly ranking: ContentRankingService,
@@ -220,7 +229,10 @@ export class ContentFeedService {
     const readerId = params.as_user_id ?? params.user_id;
     const now = new Date();
     const page = Math.max(1, Number(params.page ?? 1));
-    const limit = Math.min(FEED_MAX_LIMIT, Math.max(FEED_MIN_LIMIT, Number(params.limit ?? FEED_DEFAULT_LIMIT)));
+    const limit = Math.min(
+      FEED_MAX_LIMIT,
+      Math.max(FEED_MIN_LIMIT, Number(params.limit ?? FEED_DEFAULT_LIMIT)),
+    );
 
     const [subject, settings, blocked, impressions] = await Promise.all([
       this.subjects.build(readerId),
@@ -250,7 +262,9 @@ export class ContentFeedService {
     });
 
     const languagePreferred = subject.user.preferred_language ?? 'fa';
-    const inLanguage = candidates.filter((article) => article.language === languagePreferred);
+    const inLanguage = candidates.filter(
+      (article) => article.language === languagePreferred,
+    );
     const langPool = inLanguage.length ? inLanguage : candidates;
     // Hidden-by-the-reader content leaves the candidate set entirely: it is not
     // an eligibility question to answer per article, and evaluating rules against
@@ -287,22 +301,33 @@ export class ContentFeedService {
       stageRows,
       journeyRows,
       productRows,
-    ] =
-      await Promise.all([
-        this.rules.find({
-          where: { subject_type: 'CONTENT_ARTICLE', subject_id: In(ids) },
-        }),
-        this.loadSegments(pool),
-        this.topicLinks.find({ where: { article_id: In(ids) }, relations: { topic: true } }),
-        this.tagLinks.find({ where: { article_id: In(ids) }, relations: { tag: true } }),
-        this.conditionLinks.find({ where: { article_id: In(ids) } }),
-        this.medicationLinks.find({ where: { article_id: In(ids) } }),
-        this.symptomLinks.find({ where: { article_id: In(ids) } }),
-        this.goalLinks.find({ where: { article_id: In(ids) } }),
-        this.stageLinks.find({ where: { article_id: In(ids) }, relations: { stage: true } }),
-        this.journeyLinks.find({ where: { article_id: In(ids) }, relations: { journey: true } }),
-        this.products.find({ where: { article_id: In(ids), enabled: true } }),
-      ] as const);
+    ] = await Promise.all([
+      this.rules.find({
+        where: { subject_type: 'CONTENT_ARTICLE', subject_id: In(ids) },
+      }),
+      this.loadSegments(pool),
+      this.topicLinks.find({
+        where: { article_id: In(ids) },
+        relations: { topic: true },
+      }),
+      this.tagLinks.find({
+        where: { article_id: In(ids) },
+        relations: { tag: true },
+      }),
+      this.conditionLinks.find({ where: { article_id: In(ids) } }),
+      this.medicationLinks.find({ where: { article_id: In(ids) } }),
+      this.symptomLinks.find({ where: { article_id: In(ids) } }),
+      this.goalLinks.find({ where: { article_id: In(ids) } }),
+      this.stageLinks.find({
+        where: { article_id: In(ids) },
+        relations: { stage: true },
+      }),
+      this.journeyLinks.find({
+        where: { article_id: In(ids) },
+        relations: { journey: true },
+      }),
+      this.products.find({ where: { article_id: In(ids), enabled: true } }),
+    ] as const);
 
     // One pass per link table, keyed by article, so assembling a page of five
     // cards costs a dozen queries instead of a hundred and twenty.
@@ -317,13 +342,18 @@ export class ContentFeedService {
     const journeyLinks = byArticle(journeyRows);
     const products = productRows;
 
-    const eligibilityByArticle = new Map<string, ReturnType<ContentEligibilityService['evaluate']>>();
+    const eligibilityByArticle = new Map<
+      string,
+      ReturnType<ContentEligibilityService['evaluate']>
+    >();
     for (const article of pool) {
       // The audience is the article's own rules plus the segment it inherits,
       // composed by the shared helper — the same call a campaign makes.
       const audience = composeAudienceRules({
         own: rulesByArticle.get(article.id) ?? [],
-        segment: article.segment_id ? segmentRows.get(article.segment_id) ?? null : null,
+        segment: article.segment_id
+          ? (segmentRows.get(article.segment_id) ?? null)
+          : null,
         origin: 'ARTICLE',
       });
       // `article_id` is part of the subject for facts that only mean something
@@ -331,19 +361,29 @@ export class ContentFeedService {
       eligibilityByArticle.set(
         article.id,
         this.eligibility.evaluate(
-          { ...subject, content: { ...subject.content, article_id: article.id } },
+          {
+            ...subject,
+            content: { ...subject.content, article_id: article.id },
+          },
           audience,
           now,
         ),
       );
     }
 
-    const eligibilityMap = await this.productEligibility.eligibilityFor(products);
+    const eligibilityMap =
+      await this.productEligibility.eligibilityFor(products);
     const stageCodes = new Map(
-      (await this.stageTaxonomy.find()).map((stage) => [stage.id, stage.code.toUpperCase()]),
+      (await this.stageTaxonomy.find()).map((stage) => [
+        stage.id,
+        stage.code.toUpperCase(),
+      ]),
     );
     const journeyIds = new Map(
-      ids.map((id) => [id, (journeyLinks.get(id) ?? []).map((link) => link.journey_id)]),
+      ids.map((id) => [
+        id,
+        (journeyLinks.get(id) ?? []).map((link) => link.journey_id),
+      ]),
     );
 
     const scored: Array<RankingCandidate & { article: ContentArticle }> = [];
@@ -360,20 +400,28 @@ export class ContentFeedService {
       const candidate: RankingCandidate & { article: ContentArticle } = {
         article_id: article.id,
         topic_ids: articleTopicLinks.map((link) => link.topic_id),
-        medication_ids: (medicationLinks.get(article.id) ?? []).map((link) => link.medication_id),
-        condition_ids: (conditionLinks.get(article.id) ?? []).map((link) => link.condition_id),
-        symptom_ids: (symptomLinks.get(article.id) ?? []).map((link) => link.symptom_id),
+        medication_ids: (medicationLinks.get(article.id) ?? []).map(
+          (link) => link.medication_id,
+        ),
+        condition_ids: (conditionLinks.get(article.id) ?? []).map(
+          (link) => link.condition_id,
+        ),
+        symptom_ids: (symptomLinks.get(article.id) ?? []).map(
+          (link) => link.symptom_id,
+        ),
         treatment_stage_codes: (stageLinks.get(article.id) ?? [])
           .map((link) => stageCodes.get(link.stage_id))
           .filter((code): code is string => Boolean(code)),
-        health_goal_ids: (goalLinks.get(article.id) ?? []).map((link) => link.health_goal_id),
+        health_goal_ids: (goalLinks.get(article.id) ?? []).map(
+          (link) => link.health_goal_id,
+        ),
         journey_ids: journeyIds.get(article.id) ?? [],
         content_type: article.content_type,
         behavior_contexts: article.behavior_context ?? [],
         in_season: inSeasonalWindow(article, now),
-        has_eligible_product: (productsByArticle(products).get(article.id) ?? []).some(
-          (product) => eligibilityMap.get(product.id)?.eligible,
-        ),
+        has_eligible_product: (
+          productsByArticle(products).get(article.id) ?? []
+        ).some((product) => eligibilityMap.get(product.id)?.eligible),
         language: article.language,
         published_at: article.published_at,
         editorial_boost: 0,
@@ -414,24 +462,35 @@ export class ContentFeedService {
       { recently_seen_ids: recentlySeen },
     );
     const cappedIds = new Set(capped.map((entry) => entry.article_id));
-    const afterCap = ranked.filter((row) => cappedIds.has(row.entry.article_id));
+    const afterCap = ranked.filter((row) =>
+      cappedIds.has(row.entry.article_id),
+    );
     const heldBack = ranked.length - afterCap.length;
 
-    const diverseEntries = this.ranking.applyDiversity(afterCap.map((row) => row.entry), {
-      max_per_topic: policy.diversity_max_per_topic,
-      max_per_content_type: policy.diversity_max_per_content_type,
-      max_per_journey: 1,
-    });
+    const diverseEntries = this.ranking.applyDiversity(
+      afterCap.map((row) => row.entry),
+      {
+        max_per_topic: policy.diversity_max_per_topic,
+        max_per_content_type: policy.diversity_max_per_content_type,
+        max_per_journey: 1,
+      },
+    );
     const diverseIds = new Set(diverseEntries.map((entry) => entry.article_id));
     // The ranked wrapper objects survive; diversity only decides which survive.
-    const diverse = afterCap.filter((row) => diverseIds.has(row.entry.article_id));
+    const diverse = afterCap.filter((row) =>
+      diverseIds.has(row.entry.article_id),
+    );
 
     const picked = diverse.slice((page - 1) * limit, page * limit);
 
     // One campaign pass for the whole page, not one per card: a campaign that
     // points at one of these articles decorates that card, and no article gets a
     // campaign label the reader is not actually eligible for.
-    const campaignViews = await this.campaigns.forReader({ user_id: readerId, limit: 10, now });
+    const campaignViews = await this.campaigns.forReader({
+      user_id: readerId,
+      limit: 10,
+      now,
+    });
     const campaignByArticle = new Map(
       campaignViews.items
         .filter((item) => item.content)
@@ -444,8 +503,10 @@ export class ContentFeedService {
       const score = row.score;
       const articleTopics = topicLinks.get(article.id) ?? [];
       const articleTopic =
-        articleTopics.find((link) => link.is_primary)?.topic ?? articleTopics[0]?.topic;
-      const articleProduct = (productsByArticle(products).get(article.id) ?? [])[0];
+        articleTopics.find((link) => link.is_primary)?.topic ??
+        articleTopics[0]?.topic;
+      const articleProduct = (productsByArticle(products).get(article.id) ??
+        [])[0];
       const productInfo = articleProduct
         ? {
             medication_id: articleProduct.medication_id,
@@ -454,8 +515,15 @@ export class ContentFeedService {
         : null;
       const journey = (journeyLinks.get(article.id) ?? [])[0]?.journey;
 
-      const readerSubject = { ...subject, content: { ...subject.content, article_id: article.id } };
-      const slots = await this.slots.resolveForReader(article.id, readerSubject, now);
+      const readerSubject = {
+        ...subject,
+        content: { ...subject.content, article_id: article.id },
+      };
+      const slots = await this.slots.resolveForReader(
+        article.id,
+        readerSubject,
+        now,
+      );
       const campaign = campaignByArticle.get(article.id) ?? null;
 
       items.push({
@@ -470,7 +538,11 @@ export class ContentFeedService {
           reading_minutes: article.reading_minutes,
           published_at: article.published_at,
           topic: articleTopic
-            ? { id: articleTopic.id, name: articleTopic.name, slug: articleTopic.slug }
+            ? {
+                id: articleTopic.id,
+                name: articleTopic.name,
+                slug: articleTopic.slug,
+              }
             : null,
           tags: (tagLinks.get(article.id) ?? [])
             .map((link) => link.tag?.name)
@@ -479,7 +551,10 @@ export class ContentFeedService {
         content_type: article.content_type,
         reason_code: score.reason_codes[0] ?? ContentReasonCode.DISCOVERY,
         reason_codes: campaign
-          ? dedupeCodes([ContentReasonCode.CAMPAIGN_RELEVANT, ...score.reason_codes])
+          ? dedupeCodes([
+              ContentReasonCode.CAMPAIGN_RELEVANT,
+              ...score.reason_codes,
+            ])
           : score.reason_codes,
         actions: slots.map((slot) => ({
           slot_id: slot.slot_id,
@@ -492,7 +567,9 @@ export class ContentFeedService {
         })),
         slots,
         product: productInfo,
-        journey: journey ? { id: journey.id, name: journey.name, next_step_day: null } : null,
+        journey: journey
+          ? { id: journey.id, name: journey.name, next_step_day: null }
+          : null,
         campaign: campaign
           ? {
               campaign_id: campaign.campaign_id,
@@ -504,7 +581,8 @@ export class ContentFeedService {
           enabled: personalization,
           score: score.score,
           factors: score.components,
-          matched_rule_ids: eligibilityByArticle.get(article.id)?.matched_rule_ids ?? [],
+          matched_rule_ids:
+            eligibilityByArticle.get(article.id)?.matched_rule_ids ?? [],
           candidate_position: (page - 1) * limit + position,
           diversity_group: {
             topic_id: articleTopic?.id ?? null,
@@ -552,8 +630,16 @@ export class ContentFeedService {
   }
 
   /** Segments referenced by the candidate page, in one query. */
-  private async loadSegments(pool: readonly ContentArticle[]): Promise<Map<string, ContentSegment>> {
-    const segmentIds = [...new Set(pool.map((article) => article.segment_id).filter((id): id is string => Boolean(id)))];
+  private async loadSegments(
+    pool: readonly ContentArticle[],
+  ): Promise<Map<string, ContentSegment>> {
+    const segmentIds = [
+      ...new Set(
+        pool
+          .map((article) => article.segment_id)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
     if (!segmentIds.length) return new Map();
     const rows = await this.segments.find({ where: { id: In(segmentIds) } });
     return new Map(rows.map((row) => [row.id, row]));
@@ -585,7 +671,11 @@ export class ContentFeedService {
     return { ...assembled, article: toReaderArticlePayload(assembled.article) };
   }
 
-  async detailForUser(params: { user_id: string; role: string; article_id: string }): Promise<{
+  async detailForUser(params: {
+    user_id: string;
+    role: string;
+    article_id: string;
+  }): Promise<{
     content: ReaderContentAssembly;
     why_this: {
       reason_codes: ContentReasonCode[];
@@ -609,16 +699,21 @@ export class ContentFeedService {
       throw new NotFoundException('ARTICLE_NOT_FOUND');
     }
 
-    const [subject, rules, segment, settings, preferences, productRows] = await Promise.all([
-      this.subjects.build(params.user_id),
-      this.rules.find({ where: { subject_type: 'CONTENT_ARTICLE', subject_id: article.id } }),
-      article.segment_id
-        ? this.segments.findOne({ where: { id: article.segment_id } })
-        : Promise.resolve(null),
-      this.preferences.settingsFor(params.user_id),
-      this.preferences.list(params.user_id),
-      this.products.find({ where: { article_id: article.id, enabled: true } }),
-    ]);
+    const [subject, rules, segment, settings, preferences, productRows] =
+      await Promise.all([
+        this.subjects.build(params.user_id),
+        this.rules.find({
+          where: { subject_type: 'CONTENT_ARTICLE', subject_id: article.id },
+        }),
+        article.segment_id
+          ? this.segments.findOne({ where: { id: article.segment_id } })
+          : Promise.resolve(null),
+        this.preferences.settingsFor(params.user_id),
+        this.preferences.list(params.user_id),
+        this.products.find({
+          where: { article_id: article.id, enabled: true },
+        }),
+      ]);
 
     const decision = this.eligibility.evaluate(
       { ...subject, content: { ...subject.content, article_id: article.id } },
@@ -626,7 +721,8 @@ export class ContentFeedService {
     );
     if (!decision.eligible) throw new NotFoundException('ARTICLE_NOT_FOUND');
 
-    const eligibilityMap = await this.productEligibility.eligibilityFor(productRows);
+    const eligibilityMap =
+      await this.productEligibility.eligibilityFor(productRows);
     const candidate: RankingCandidate = {
       article_id: article.id,
       content_type: article.content_type,
@@ -639,22 +735,29 @@ export class ContentFeedService {
       symptom_ids: [],
       treatment_stage_codes: [],
       health_goal_ids: [],
-      has_eligible_product: productRows.some((product) => eligibilityMap.get(product.id)?.eligible),
+      has_eligible_product: productRows.some(
+        (product) => eligibilityMap.get(product.id)?.eligible,
+      ),
       language: article.language,
       published_at: article.published_at,
       editorial_boost: 0,
     };
-    const { weights, recency_half_life_days } = await this.ranking.resolveWeights();
+    const { weights, recency_half_life_days } =
+      await this.ranking.resolveWeights();
     const score = this.ranking.score(candidate, subject, weights, {
       recency_half_life_days,
       personalization_enabled: settings.personalization_enabled,
     });
 
-    const saved = preferences.some((row) => row.kind === 'SAVED' && row.target_id === article.id);
+    const saved = preferences.some(
+      (row) => row.kind === 'SAVED' && row.target_id === article.id,
+    );
     const lessLiked = preferences.some(
       (row) => row.kind === 'LESS_LIKE' && row.target_id === article.id,
     );
-    const hidden = preferences.some((row) => row.kind === 'HIDDEN' && row.target_id === article.id);
+    const hidden = preferences.some(
+      (row) => row.kind === 'HIDDEN' && row.target_id === article.id,
+    );
 
     return {
       // The reader projection: everything needed to read the article, nothing that
@@ -697,7 +800,9 @@ export class ContentFeedService {
  * its own entity array back rather than a structural subset it must re-narrow.
  */
 /** Index audience rules by the subject that owns them. */
-function bySubject(rows: ContentAudienceRule[]): Map<string, ContentAudienceRule[]> {
+function bySubject(
+  rows: ContentAudienceRule[],
+): Map<string, ContentAudienceRule[]> {
   const map = new Map<string, ContentAudienceRule[]>();
   for (const row of rows) {
     const list = map.get(row.subject_id) ?? [];
@@ -717,8 +822,12 @@ function inSeasonalWindow(
   now: Date,
 ): boolean {
   if (!article.seasonal_from && !article.seasonal_to) return true;
-  const from = article.seasonal_from ? new Date(article.seasonal_from).getTime() : -Infinity;
-  const to = article.seasonal_to ? new Date(article.seasonal_to).getTime() : Infinity;
+  const from = article.seasonal_from
+    ? new Date(article.seasonal_from).getTime()
+    : -Infinity;
+  const to = article.seasonal_to
+    ? new Date(article.seasonal_to).getTime()
+    : Infinity;
   const at = now.getTime();
   return at >= from && at < to;
 }
@@ -727,7 +836,9 @@ function dedupeCodes(codes: ContentReasonCode[]): ContentReasonCode[] {
   return [...new Set(codes)];
 }
 
-function byArticle<T extends { article_id: string | null }>(rows: T[]): Map<string, T[]> {
+function byArticle<T extends { article_id: string | null }>(
+  rows: T[],
+): Map<string, T[]> {
   const map = new Map<string, T[]>();
   for (const row of rows) {
     if (!row.article_id) continue;
@@ -738,7 +849,9 @@ function byArticle<T extends { article_id: string | null }>(rows: T[]): Map<stri
   return map;
 }
 
-function productsByArticle(rows: ContentProduct[]): Map<string, ContentProduct[]> {
+function productsByArticle(
+  rows: ContentProduct[],
+): Map<string, ContentProduct[]> {
   const map = new Map<string, ContentProduct[]>();
   for (const row of rows) {
     const list = map.get(row.article_id) ?? [];

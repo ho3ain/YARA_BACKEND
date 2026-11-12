@@ -12,7 +12,10 @@ import {
 
 import { ContentArticle } from './content-article.entity';
 import { ContentCampaign } from './content-campaign.entity';
-import { ContentJourneyEnrollment, ContentJourneyStep } from './content-journey.entity';
+import {
+  ContentJourneyEnrollment,
+  ContentJourneyStep,
+} from './content-journey.entity';
 import { ContentActionSlot } from './content-action.entity';
 import { ContentInteractionKind } from '../enums/content-interaction.enum';
 
@@ -68,7 +71,10 @@ export class ContentInteraction {
   @Column({ type: 'uuid', nullable: true })
   enrollment_id: string | null;
 
-  @ManyToOne(() => ContentJourneyEnrollment, { nullable: true, onDelete: 'CASCADE' })
+  @ManyToOne(() => ContentJourneyEnrollment, {
+    nullable: true,
+    onDelete: 'CASCADE',
+  })
   @JoinColumn({ name: 'enrollment_id' })
   enrollment: ContentJourneyEnrollment | null;
 

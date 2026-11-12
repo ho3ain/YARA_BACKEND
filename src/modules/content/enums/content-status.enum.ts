@@ -125,7 +125,5 @@ export const CONTENT_VISIBLE_STATUSES: readonly ContentArticleStatus[] = [
 ];
 
 /** Editing is refused while an article is live; it must be un-published first. */
-export const CONTENT_LOCKED_FOR_EDIT_STATUSES: readonly ContentArticleStatus[] = [
-  ContentArticleStatus.PUBLISHED,
-  ContentArticleStatus.SCHEDULED,
-];
+export const CONTENT_LOCKED_FOR_EDIT_STATUSES: readonly ContentArticleStatus[] =
+  [ContentArticleStatus.PUBLISHED, ContentArticleStatus.SCHEDULED];

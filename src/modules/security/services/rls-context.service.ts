@@ -166,10 +166,9 @@ export class RlsContextService {
   ): Promise<T> {
     const actor = this.assertActor(actorUserId ?? this.currentActorUserId());
     return this.dataSource.transaction(async (manager) => {
-      await manager.query(
-        `SELECT set_config('${RLS_ACTOR_SETTING}', $1, true)`,
-        [actor],
-      );
+      // Reset every authority setting, including session defaults left by
+      // an earlier pool borrower. SET LOCAL user_id alone is insufficient.
+      await this.applyActor(manager, actor);
       return work(manager);
     });
   }

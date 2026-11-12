@@ -449,7 +449,10 @@ describe('RefillManagementService — queue projection (Phase-2, PII minimizatio
       custom_name: 'قرص قند شبانه',
       medication_id: 'med-1',
     };
-    const withoutName = refill({ id: 'r-unknown', patient_medication_id: 'pm-x' });
+    const withoutName = refill({
+      id: 'r-unknown',
+      patient_medication_id: 'pm-x',
+    });
     (withoutName as any).patientMedication = {
       custom_name: null,
       medication_id: 'med-unknown',

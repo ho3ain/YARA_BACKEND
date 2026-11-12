@@ -65,12 +65,13 @@ export const CAMPAIGN_INTERACTION_KINDS: readonly ContentInteractionKind[] = [
 ];
 
 /** Kinds the frequency capping and personalisation logic reads back. */
-export const SUPPRESSION_INTERACTION_KINDS: readonly ContentInteractionKind[] = [
-  ContentInteractionKind.IMPRESSION,
-  ContentInteractionKind.READ,
-  ContentInteractionKind.HIDE,
-  ContentInteractionKind.LESS_LIKE_THIS,
-];
+export const SUPPRESSION_INTERACTION_KINDS: readonly ContentInteractionKind[] =
+  [
+    ContentInteractionKind.IMPRESSION,
+    ContentInteractionKind.READ,
+    ContentInteractionKind.HIDE,
+    ContentInteractionKind.LESS_LIKE_THIS,
+  ];
 
 /** Kinds that describe a state, not an event. */
 export const STATEFUL_INTERACTIONS: readonly ContentInteractionKind[] = [

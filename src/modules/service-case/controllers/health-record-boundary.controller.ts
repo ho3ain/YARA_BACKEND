@@ -1,3 +1,5 @@
+import { ProfessionalAuthorityGuard } from '../../security/guards/professional-authority.guard';
+import { CaseConsentGuard } from '../guards/case-consent.guard';
 import {
   Controller,
   Get,
@@ -24,6 +26,10 @@ import {
   ALL_ACTORS,
   OutOfScopeBaseController,
 } from './out-of-scope-base.controller';
+import {
+  CapabilityGuardService,
+  HealthRecordBoundaryService,
+} from '../services/capability-guard.service';
 
 /**
  * D-10: there is intentionally NO Health Record API or clinical model. These
@@ -33,10 +39,23 @@ import {
 @ApiTags('pharmacist-services-out-of-scope')
 @ApiBearerAuth('bearer')
 @ApiResponse({ status: 501, description: 'CAPABILITY_OUT_OF_SCOPE' })
-@UseGuards(JwtAccessGuard, PermissionGuard, RolesGuard)
+@UseGuards(
+  JwtAccessGuard,
+  ProfessionalAuthorityGuard,
+  CaseConsentGuard,
+  PermissionGuard,
+  RolesGuard,
+)
 @Roles(...ALL_ACTORS)
 @Controller('service-cases')
 export class HealthRecordBoundaryController extends OutOfScopeBaseController {
+  constructor(
+    capabilities: CapabilityGuardService,
+    healthRecords: HealthRecordBoundaryService,
+  ) {
+    super(capabilities, healthRecords);
+  }
+
   @Get(':id/health-records')
   @ApiOperation({ summary: 'Denied: Health Record list is out of scope' })
   async list(

@@ -16,9 +16,7 @@
  */
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class PartialOccurrenceUniqueIndex1788000000001
-  implements MigrationInterface
-{
+export class PartialOccurrenceUniqueIndex1788000000001 implements MigrationInterface {
   name = 'PartialOccurrenceUniqueIndex1788000000001';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

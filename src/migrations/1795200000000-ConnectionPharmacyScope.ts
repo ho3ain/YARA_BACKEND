@@ -15,9 +15,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * lives in the public schema and the pharmacy row may legitimately disappear
  * (deactivation) without cascading into connection history.
  */
-export class ConnectionPharmacyScope1795200000000
-  implements MigrationInterface
-{
+export class ConnectionPharmacyScope1795200000000 implements MigrationInterface {
   name = 'ConnectionPharmacyScope1795200000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
@@ -30,9 +28,7 @@ export class ConnectionPharmacyScope1795200000000
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(
-      `DROP INDEX IF EXISTS "IX_connection_pharmacy"`,
-    );
+    await queryRunner.query(`DROP INDEX IF EXISTS "IX_connection_pharmacy"`);
     await queryRunner.query(
       `ALTER TABLE "connections" DROP COLUMN IF EXISTS "pharmacy_id"`,
     );

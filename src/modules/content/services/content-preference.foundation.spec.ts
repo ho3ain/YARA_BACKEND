@@ -16,7 +16,10 @@ function makeService(overrides: Record<string, Record<string, unknown>> = {}) {
   const preferenceRepo = repoStub({
     find: jest.fn(async () => preferences),
     findOne: jest.fn(async () => preferences[0] ?? null),
-    create: jest.fn((input: Record<string, unknown>) => ({ id: `p${preferences.length + 1}`, ...input })),
+    create: jest.fn((input: Record<string, unknown>) => ({
+      id: `p${preferences.length + 1}`,
+      ...input,
+    })),
     save: jest.fn(async (entity: Record<string, unknown>) => {
       preferences.push(entity);
       return entity;
@@ -48,7 +51,10 @@ function makeService(overrides: Record<string, Record<string, unknown>> = {}) {
     ...overrides.articles,
   });
   const articleTopics = repoStub({
-    find: jest.fn(async () => [{ article_id: 'a1', topic_id: 't1' }, { article_id: 'a1', topic_id: 't2' }]),
+    find: jest.fn(async () => [
+      { article_id: 'a1', topic_id: 't1' },
+      { article_id: 'a1', topic_id: 't2' },
+    ]),
     ...overrides.articleTopics,
   });
 
@@ -64,9 +70,27 @@ function makeService(overrides: Record<string, Record<string, unknown>> = {}) {
 describe('the saved list the app renders', () => {
   it('carries the article fields a card needs, and says so when the content is gone', async () => {
     const rows = [
-      { id: 'p1', user_id: 'u1', kind: 'SAVED', target_type: 'ARTICLE', target_id: 'a1' },
-      { id: 'p2', user_id: 'u1', kind: 'SAVED', target_type: 'ARTICLE', target_id: 'a-deleted' },
-      { id: 'p3', user_id: 'u1', kind: 'SAVED', target_type: 'TOPIC', target_id: 't1' },
+      {
+        id: 'p1',
+        user_id: 'u1',
+        kind: 'SAVED',
+        target_type: 'ARTICLE',
+        target_id: 'a1',
+      },
+      {
+        id: 'p2',
+        user_id: 'u1',
+        kind: 'SAVED',
+        target_type: 'ARTICLE',
+        target_id: 'a-deleted',
+      },
+      {
+        id: 'p3',
+        user_id: 'u1',
+        kind: 'SAVED',
+        target_type: 'TOPIC',
+        target_id: 't1',
+      },
     ];
     const { service } = makeService({
       preferences: { find: jest.fn(async () => rows) },
@@ -89,10 +113,17 @@ describe('the saved list the app renders', () => {
     const hydrated = await service.listWithArticles('u1');
     // The reader keeps the row they created even when the article has gone: dropping
     // it silently would look like the app lost their library.
-    expect(hydrated.map((row) => row.target_id)).toEqual(['a1', 'a-deleted', 't1']);
-    expect(hydrated[0]!.article).toMatchObject({ id: 'a1', title: 'What to expect in the first week' });
-    expect(hydrated[1]!.article).toBeNull();
-    expect(hydrated[2]!.article).toBeNull();
+    expect(hydrated.map((row) => row.target_id)).toEqual([
+      'a1',
+      'a-deleted',
+      't1',
+    ]);
+    expect(hydrated[0].article).toMatchObject({
+      id: 'a1',
+      title: 'What to expect in the first week',
+    });
+    expect(hydrated[1].article).toBeNull();
+    expect(hydrated[2].article).toBeNull();
   });
 });
 
@@ -101,16 +132,29 @@ describe('reader content preferences', () => {
     const { service, preferences } = makeService();
     await service.saveArticle('u1', 'a1');
     expect(preferences).toHaveLength(1);
-    expect(preferences[0]).toMatchObject({ kind: 'SAVED', target_type: 'ARTICLE', target_id: 'a1', user_id: 'u1' });
+    expect(preferences[0]).toMatchObject({
+      kind: 'SAVED',
+      target_type: 'ARTICLE',
+      target_id: 'a1',
+      user_id: 'u1',
+    });
   });
 
   it('cools the article and each of its topics when asked to show less', async () => {
     const { service, preferences } = makeService();
-    const result = await service.lessLikeArticle({ user_id: 'u1', article_id: 'a1', reason_code: 'wrong_time' });
+    const result = await service.lessLikeArticle({
+      user_id: 'u1',
+      article_id: 'a1',
+      reason_code: 'wrong_time',
+    });
 
     expect(result.topics).toBe(2);
     const kinds = preferences.map((row) => `${row.kind}:${row.target_type}`);
-    expect(kinds).toEqual(['LESS_LIKE:ARTICLE', 'LESS_LIKE:TOPIC', 'LESS_LIKE:TOPIC']);
+    expect(kinds).toEqual([
+      'LESS_LIKE:ARTICLE',
+      'LESS_LIKE:TOPIC',
+      'LESS_LIKE:TOPIC',
+    ]);
     // Hiding an article is permanent; cooling a topic is not. That asymmetry is
     // the difference between "not this piece" and "never speak of this again".
     const [article, ...topics] = preferences;
@@ -120,9 +164,14 @@ describe('reader content preferences', () => {
 
   it('refuses to cool an article that does not exist', async () => {
     const { service } = makeService({
-      articles: { findOne: jest.fn(async () => null), count: jest.fn(async () => 0) },
+      articles: {
+        findOne: jest.fn(async () => null),
+        count: jest.fn(async () => 0),
+      },
     });
-    await expect(service.hideArticle('u1', 'nope')).rejects.toThrow(/ARTICLE_NOT_FOUND/);
+    await expect(service.hideArticle('u1', 'nope')).rejects.toThrow(
+      /ARTICLE_NOT_FOUND/,
+    );
   });
 
   it('keeps only article targets in the feed block list', async () => {
@@ -131,7 +180,9 @@ describe('reader content preferences', () => {
       { kind: 'HIDDEN', target_type: 'ARTICLE', target_id: 'a1' },
       { kind: 'HIDDEN', target_type: 'TOPIC', target_id: 't9' },
     );
-    (service as unknown as { preferences: { find: jest.Mock } }).preferences.find.mockResolvedValueOnce([
+    (
+      service as unknown as { preferences: { find: jest.Mock } }
+    ).preferences.find.mockResolvedValueOnce([
       { kind: 'HIDDEN', target_type: 'ARTICLE', target_id: 'a1' },
       { kind: 'HIDDEN', target_type: 'TOPIC', target_id: 't9' },
     ]);
@@ -142,7 +193,10 @@ describe('reader content preferences', () => {
   it('records a helpful rating as a reason on the article, not as a new kind', async () => {
     const { service, preferences } = makeService();
     await service.feedback({ user_id: 'u1', article_id: 'a1', helpful: true });
-    expect(preferences[0]).toMatchObject({ kind: 'INTERESTED', reason_code: 'helpful' });
+    expect(preferences[0]).toMatchObject({
+      kind: 'INTERESTED',
+      reason_code: 'helpful',
+    });
   });
 
   it('honours the personalisation opt-out as a stored switch', async () => {
@@ -153,12 +207,12 @@ describe('reader content preferences', () => {
 
   it('refuses a cap that would make the feed useless', async () => {
     const { service } = makeService();
-    await expect(service.updateSettings('u1', { per_article_daily_cap: -1 })).rejects.toThrow(
-      /PER_ARTICLE_CAP_OUT_OF_RANGE/,
-    );
-    await expect(service.updateSettings('u1', { daily_impression_cap: 0 })).rejects.toThrow(
-      /DAILY_IMPRESSION_CAP_OUT_OF_RANGE/,
-    );
+    await expect(
+      service.updateSettings('u1', { per_article_daily_cap: -1 }),
+    ).rejects.toThrow(/PER_ARTICLE_CAP_OUT_OF_RANGE/);
+    await expect(
+      service.updateSettings('u1', { daily_impression_cap: 0 }),
+    ).rejects.toThrow(/DAILY_IMPRESSION_CAP_OUT_OF_RANGE/);
   });
 
   it('rejects an unknown preference kind instead of writing a row nobody reads', async () => {
@@ -178,8 +232,17 @@ describe('reader content preference reason codes', () => {
   it('accepts a rating reason on a rating, and a push-away reason on a less-like', async () => {
     const { service, preferences } = makeService();
     await service.feedback({ user_id: 'u1', article_id: 'a1', helpful: false });
-    await service.lessLikeArticle({ user_id: 'u1', article_id: 'a1', reason_code: 'too_long' });
-    expect(preferences.map((row) => row.reason_code)).toEqual(['not_helpful', 'too_long', 'too_long', 'too_long']);
+    await service.lessLikeArticle({
+      user_id: 'u1',
+      article_id: 'a1',
+      reason_code: 'too_long',
+    });
+    expect(preferences.map((row) => row.reason_code)).toEqual([
+      'not_helpful',
+      'too_long',
+      'too_long',
+      'too_long',
+    ]);
   });
 
   it('rejects a reason that belongs to the other kind', async () => {

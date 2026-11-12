@@ -74,7 +74,7 @@ export class PharmacistProfileService {
     ] as const) {
       if (
         dto[field] !== undefined &&
-        (typeof dto[field] !== 'string' || !dto[field]!.trim())
+        (typeof dto[field] !== 'string' || !dto[field].trim())
       )
         throw new BadRequestException(`${field} cannot be empty`);
     }

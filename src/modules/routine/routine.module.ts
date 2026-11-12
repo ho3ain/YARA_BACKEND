@@ -37,12 +37,7 @@ import { UserProfileModule } from '../userProfile/userProfile.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([
-      Routine,
-      RoutineBlock,
-      RoutineItem,
-      RoutineTask,
-    ]),
+    TypeOrmModule.forFeature([Routine, RoutineBlock, RoutineItem, RoutineTask]),
     ReminderCoreModule,
     UserProfileModule,
   ],
@@ -84,10 +79,6 @@ import { UserProfileModule } from '../userProfile/userProfile.module';
     RoutineValidatorService,
   ],
 
-  exports: [
-    RoutineSchedulerService,
-    ReminderSyncService,
-    TaskGeneratorService,
-  ],
+  exports: [RoutineSchedulerService, ReminderSyncService, TaskGeneratorService],
 })
 export class RoutineModule {}

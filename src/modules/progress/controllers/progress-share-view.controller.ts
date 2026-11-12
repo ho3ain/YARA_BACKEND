@@ -46,7 +46,8 @@ export class ProgressShareViewController {
   @Get('granted')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @ApiOperation({
-    summary: 'Inspect a share code without consuming it (banner + expiry display)',
+    summary:
+      'Inspect a share code without consuming it (banner + expiry display)',
   })
   granted(
     @AuthUser() actor: AuthenticatedUser,
@@ -63,7 +64,7 @@ export class ProgressShareViewController {
       'The payload shape is identical to `GET /progress/aggregate` so the app ' +
       'reuses one renderer; `subject.access_kind` is `share-code`, which is what ' +
       'the read-only banner keys on. Hidden cards and per-card ranges come from ' +
-      'the issuer\'s saved layout, so the reader sees what the issuer sees.',
+      "the issuer's saved layout, so the reader sees what the issuer sees.",
   })
   aggregate(
     @AuthUser() actor: AuthenticatedUser,

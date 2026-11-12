@@ -45,7 +45,7 @@ export function monthEndDayKey(monthKey: string): string {
   if (!start.isValid) {
     throw new BadRequestException('`month` must be a valid YYYY-MM key');
   }
-  return start.endOf('month').toISODate() as string;
+  return start.endOf('month').toISODate();
 }
 
 /**
@@ -98,7 +98,9 @@ export function resolveRange(input: {
       throw new BadRequestException('`to` must not be earlier than `from`');
     }
     if (days.length > maxDays) {
-      throw new BadRequestException(`custom range is limited to ${maxDays} days`);
+      throw new BadRequestException(
+        `custom range is limited to ${maxDays} days`,
+      );
     }
     return finalize(input.from, input.to, timezone, range);
   }
@@ -116,6 +118,9 @@ export function resolveRange(input: {
 }
 
 /** True when `monthKey` is not in the future relative to the subject. */
-export function isPastOrCurrentMonth(monthKey: string, timezone: string): boolean {
+export function isPastOrCurrentMonth(
+  monthKey: string,
+  timezone: string,
+): boolean {
   return monthKey <= todayDayKey(timezone).slice(0, 7);
 }

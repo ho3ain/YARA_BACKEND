@@ -75,7 +75,9 @@ describe('cors origin policy (CORSCFG-001 / RV-B017)', () => {
     it('treats an unknown or empty NODE_ENV as production', () => {
       // A stray `staging`/`qa`/unset environment must not inherit the
       // development wildcard.
-      expect(resolveCorsOrigins({ nodeEnv: 'staging' }).isProduction).toBe(true);
+      expect(resolveCorsOrigins({ nodeEnv: 'staging' }).isProduction).toBe(
+        true,
+      );
       expect(resolveCorsOrigins({ nodeEnv: '' }).isProduction).toBe(true);
       expect(resolveCorsOrigins({}).isProduction).toBe(true);
       expect(resolveCorsOrigins({ nodeEnv: 'development' }).isProduction).toBe(
@@ -119,9 +121,12 @@ describe('cors origin policy (CORSCFG-001 / RV-B017)', () => {
       });
       expect(decision.wildcardAllowed).toBe(true);
       expect(
-        run(createCorsOriginCallback(decision), 'https://anything.example').allow,
+        run(createCorsOriginCallback(decision), 'https://anything.example')
+          .allow,
       ).toBe(true);
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('allows EVERY origin'));
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('allows EVERY origin'),
+      );
       warn.mockRestore();
     });
   });
@@ -129,7 +134,8 @@ describe('cors origin policy (CORSCFG-001 / RV-B017)', () => {
   describe('an explicit allowlist matches exactly', () => {
     const decision = resolveCorsOrigins({
       nodeEnv: 'production',
-      corsOrigins: ' https://panel.example.com , https://panel.example.com,https://app.example.com ',
+      corsOrigins:
+        ' https://panel.example.com , https://panel.example.com,https://app.example.com ',
     });
 
     it('trims whitespace and de-duplicates entries', () => {
@@ -161,9 +167,15 @@ describe('cors origin policy (CORSCFG-001 / RV-B017)', () => {
 
     it('does not prefix-match or wildcard subdomains', () => {
       const resolver = createCorsOriginCallback(decision);
-      expect(run(resolver, 'https://panel.example.com.evil.example').error).toBeInstanceOf(Error);
-      expect(run(resolver, 'https://panel.example.co').error).toBeInstanceOf(Error);
-      expect(run(resolver, 'http://panel.example.com').error).toBeInstanceOf(Error);
+      expect(
+        run(resolver, 'https://panel.example.com.evil.example').error,
+      ).toBeInstanceOf(Error);
+      expect(run(resolver, 'https://panel.example.co').error).toBeInstanceOf(
+        Error,
+      );
+      expect(run(resolver, 'http://panel.example.com').error).toBeInstanceOf(
+        Error,
+      );
     });
   });
 

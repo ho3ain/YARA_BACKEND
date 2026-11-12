@@ -19,7 +19,8 @@ import { Type } from 'class-transformer';
  */
 export class AdminOverviewQueryDto {
   @ApiPropertyOptional({
-    description: 'Range start (inclusive, ISO-8601 timestamp). Default: now − 30 days.',
+    description:
+      'Range start (inclusive, ISO-8601 timestamp). Default: now − 30 days.',
     example: '2026-08-11T00:00:00Z',
   })
   @IsOptional()

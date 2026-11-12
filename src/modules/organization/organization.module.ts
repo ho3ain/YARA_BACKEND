@@ -20,7 +20,12 @@ import { OrganizationContextService } from './services/organization-context.serv
  */
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Organization, OrganizationMember, OrganizationUnit, User]),
+    TypeOrmModule.forFeature([
+      Organization,
+      OrganizationMember,
+      OrganizationUnit,
+      User,
+    ]),
     AuditModule,
     AuthModule,
     NotificationModule,

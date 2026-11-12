@@ -12,9 +12,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  *
  * Additive, backward-compatible: existing connections keep NULL expiry.
  */
-export class AddExpiresAtToConnections1799200000001
-  implements MigrationInterface
-{
+export class AddExpiresAtToConnections1799200000001 implements MigrationInterface {
   name = 'AddExpiresAtToConnections1799200000001';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

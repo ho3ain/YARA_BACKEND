@@ -19,22 +19,7 @@ export class ConsentBoundaryService {
   constructor(private readonly capabilities: CapabilityGuardService) {}
 
   isActive(consent: CaseConsent, now = new Date()): boolean {
-    if (consent.status !== 'granted') return false;
-    if (consent.revoked_at) return false;
-    if (consent.expires_at.getTime() <= now.getTime()) return false;
-    if (
-      process.env.NODE_ENV === 'production' &&
-      consent.approval_status !== 'legal_approved'
-    ) {
-      return false;
-    }
-    if (
-      consent.scopes.some((scope) => /health.?record/i.test(scope)) ||
-      /health.?record/i.test(consent.purpose)
-    ) {
-      return false;
-    }
-    return true;
+    return isActiveCaseConsent(consent, now);
   }
 
   assertActive(
@@ -92,4 +77,36 @@ export class ConsentBoundaryService {
     );
     throw new ForbiddenException('HEALTH_RECORD_ACCESS_OUT_OF_SCOPE');
   }
+}
+
+/** Shared validity predicate; no caller may treat assignment as consent. */
+export function isActiveCaseConsent(
+  consent: CaseConsent,
+  now = new Date(),
+): boolean {
+  if (consent.status !== 'granted' || consent.revoked_at) return false;
+  const expires = new Date(consent.expires_at).getTime();
+  const granted = new Date(consent.granted_at).getTime();
+  if (
+    !Number.isFinite(expires) ||
+    !Number.isFinite(granted) ||
+    expires <= now.getTime() ||
+    granted > now.getTime()
+  )
+    return false;
+  if (
+    process.env.NODE_ENV === 'production' &&
+    consent.approval_status !== 'legal_approved'
+  )
+    return false;
+  if (
+    !Array.isArray(consent.scopes) ||
+    consent.scopes.some(
+      (scope) => typeof scope !== 'string' || /health.?record/i.test(scope),
+    ) ||
+    typeof consent.purpose !== 'string' ||
+    /health.?record/i.test(consent.purpose)
+  )
+    return false;
+  return true;
 }

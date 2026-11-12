@@ -30,6 +30,7 @@ describe('ConnectionService.getActivity (spec §10.1)', () => {
       } as never,
       {} as never,
       { notify: jest.fn(() => Promise.resolve()) } as never,
+      { within: jest.fn().mockResolvedValue(true) } as never,
     );
     return { service, auditRepo };
   }

@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 
 import { AuditService } from '../../audit/services/audit.service';
 import { Connection } from '../../connection/entities/connection.entity';
@@ -95,19 +95,31 @@ export class DoctorConversationPolicy {
     return row?.patient_id ?? null;
   }
 
+  private isConnectionActive(conn: Connection | null): conn is Connection {
+    if (!conn) return false;
+    if (typeof conn.isActive === 'function') return conn.isActive();
+    if (conn.status !== ConnectionStatus.ACTIVE) return false;
+    if (conn.revoked_at) return false;
+    if (conn.expires_at && conn.expires_at.getTime() <= Date.now())
+      return false;
+    return true;
+  }
+
   private async activeDoctorConnection(
     doctorUserId: string,
     patientId: string,
   ): Promise<Connection | null> {
     if (!doctorUserId || !patientId) return null; // never query with '' (uuid)
-    return this.connections.findOne({
+    const conn = await this.connections.findOne({
       where: {
         acceptor_account_id: doctorUserId,
         target_person_id: patientId,
         connection_type: ConnectionType.DOCTOR,
         status: ConnectionStatus.ACTIVE,
+        revoked_at: IsNull(),
       },
     });
+    return this.isConnectionActive(conn) ? conn : null;
   }
 
   private async deny(
@@ -255,10 +267,11 @@ export class DoctorConversationPolicy {
         target_person_id: patientProfileId,
         connection_type: ConnectionType.DOCTOR,
         status: ConnectionStatus.ACTIVE,
+        revoked_at: IsNull(),
       },
       order: { created_at: 'DESC' },
     });
-    return row?.acceptor_account_id ?? '';
+    return this.isConnectionActive(row) ? row.acceptor_account_id : '';
   }
 
   /**

@@ -173,11 +173,16 @@ export class SupportTicketQueriesService {
     const isDoctor = actor.role === UserRole.DOCTOR;
     // (status/type values go through bound parameters — no literals here)
     const DOCTOR_CONNECTION_EXISTS =
-      'EXISTS (SELECT 1 FROM connections c ' +
+      "t.type = 'doctor_patient' AND EXISTS (" +
+      'SELECT 1 FROM connections c ' +
+      'JOIN user_profiles.patients p ON p.patient_id = c.target_person_id ' +
       'WHERE c.acceptor_account_id = :actor_id ' +
-      'AND c.target_person_id = t.opened_by ' +
+      'AND p.user_id = t.opened_by ' +
       'AND c.connection_type = :doctor_conn_type ' +
-      'AND c.status = :doctor_conn_status)';
+      'AND c.status = :doctor_conn_status ' +
+      'AND c.revoked_at IS NULL ' +
+      'AND (c.expires_at IS NULL OR c.expires_at > now()) ' +
+      'AND user_profiles.provider_is_eligible(:actor_id, NULL))';
     const CUSTOMER_PARTICIPANT_EXISTS =
       'EXISTS (SELECT 1 FROM communication.conversation_participants cp ' +
       'WHERE cp.conversation_id = t.conversation_id AND cp.user_id = :actor_id ' +

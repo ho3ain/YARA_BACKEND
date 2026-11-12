@@ -19,18 +19,23 @@ const makeOccurrence = (id: string, reminderId: string) =>
 describe('ReminderSchedulerService', () => {
   function setup(triggerImpl?: (o: ReminderOccurrence) => Promise<unknown>) {
     const reminderRepo = {
-      find: jest
-        .fn()
-        .mockResolvedValue([
-          { reminder_id: 'r1', status: ReminderStatus.ACTIVE, next_trigger_at: null, created_at: new Date() },
-        ]),
+      find: jest.fn().mockResolvedValue([
+        {
+          reminder_id: 'r1',
+          status: ReminderStatus.ACTIVE,
+          next_trigger_at: null,
+          created_at: new Date(),
+        },
+      ]),
     };
     const occurrences = {
       generateRange: jest.fn().mockResolvedValue(0),
-      claimDue: jest.fn().mockResolvedValue([
-        makeOccurrence('o1', 'r1'),
-        makeOccurrence('o2', 'r1'),
-      ]),
+      claimDue: jest
+        .fn()
+        .mockResolvedValue([
+          makeOccurrence('o1', 'r1'),
+          makeOccurrence('o2', 'r1'),
+        ]),
       cancelOccurrence: jest.fn().mockResolvedValue(undefined),
     };
     const reminderCore = {

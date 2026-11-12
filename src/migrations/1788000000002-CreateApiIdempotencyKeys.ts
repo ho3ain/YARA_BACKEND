@@ -16,9 +16,7 @@
  */
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class CreateApiIdempotencyKeys1788000000002
-  implements MigrationInterface
-{
+export class CreateApiIdempotencyKeys1788000000002 implements MigrationInterface {
   name = 'CreateApiIdempotencyKeys1788000000002';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
@@ -40,8 +38,6 @@ export class CreateApiIdempotencyKeys1788000000002
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(
-      `DROP TABLE IF EXISTS public.api_idempotency_keys`,
-    );
+    await queryRunner.query(`DROP TABLE IF EXISTS public.api_idempotency_keys`);
   }
 }

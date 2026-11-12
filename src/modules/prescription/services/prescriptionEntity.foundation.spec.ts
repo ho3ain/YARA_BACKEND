@@ -32,10 +32,7 @@ describe('Prescription entity constants (PRE-004)', () => {
   });
 
   it('non-terminal states have at least one valid transition', () => {
-    const nonTerminal: PrescriptionStatus[] = [
-      'PENDING',
-      'ACCEPTED',
-    ];
+    const nonTerminal: PrescriptionStatus[] = ['PENDING', 'ACCEPTED'];
     for (const s of nonTerminal) {
       expect(PRESCRIPTION_TRANSITIONS[s].length).toBeGreaterThan(0);
     }
@@ -51,7 +48,9 @@ describe('Prescription entity constants (PRE-004)', () => {
       'EXPIRED',
       'FILLED',
     ]);
-    for (const from of Object.keys(PRESCRIPTION_TRANSITIONS) as PrescriptionStatus[]) {
+    for (const from of Object.keys(
+      PRESCRIPTION_TRANSITIONS,
+    ) as PrescriptionStatus[]) {
       for (const to of PRESCRIPTION_TRANSITIONS[from]) {
         expect(allStatuses.has(to)).toBe(true);
       }

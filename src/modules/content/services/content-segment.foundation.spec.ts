@@ -27,19 +27,29 @@ const estimate = {
   facts_used: [AudienceFact.MEDICATION, AudienceFact.AGE],
 };
 
-function make(params: {
-  segment?: Record<string, unknown> | null;
-  articles?: number;
-  campaigns?: number;
-} = {}) {
+function make(
+  params: {
+    segment?: Record<string, unknown> | null;
+    articles?: number;
+    campaigns?: number;
+  } = {},
+) {
   const segments = repoStub({
     findOne: jest.fn(async (query: { where: Record<string, unknown> }) =>
-      'slug' in query.where ? null : (params.segment === undefined ? segmentFixture() : params.segment),
+      'slug' in query.where
+        ? null
+        : params.segment === undefined
+          ? segmentFixture()
+          : params.segment,
     ),
     count: jest.fn(async () => 0),
   });
-  const articles = repoStub({ count: jest.fn(async () => params.articles ?? 0) });
-  const campaigns = repoStub({ count: jest.fn(async () => params.campaigns ?? 0) });
+  const articles = repoStub({
+    count: jest.fn(async () => params.articles ?? 0),
+  });
+  const campaigns = repoStub({
+    count: jest.fn(async () => params.campaigns ?? 0),
+  });
   // The stub captures the payload it was handed, so the assertions below read a
   // typed value instead of indexing into jest's call tuples.
   const auditPayloads: Record<string, unknown>[] = [];
@@ -73,7 +83,16 @@ function make(params: {
     asRepo(estimates),
     asRepo(dataSource),
   );
-  return { service, audit, auditPayloads, estimates, saved, segments, articles, campaigns };
+  return {
+    service,
+    audit,
+    auditPayloads,
+    estimates,
+    saved,
+    segments,
+    articles,
+    campaigns,
+  };
 }
 
 function segmentFixture(patch: Record<string, unknown> = {}) {
@@ -103,7 +122,7 @@ describe('segment definition', () => {
           name: 'x',
           rule: { fact: AudienceFact.AGE, value: { gte: 18 } },
           actor_user_id: 'admin-1',
-        } as never),
+        }),
       ).rejects.toBeInstanceOf(BadRequestException);
     }
   });
@@ -116,8 +135,10 @@ describe('segment definition', () => {
         name: 'Broken',
         rule: { fact: 'CITY', value: 'Tehran' },
         actor_user_id: 'admin-1',
-      } as never),
-    ).rejects.toMatchObject({ response: { error_code: 'AUDIENCE_RULE_INVALID' } });
+      }),
+    ).rejects.toMatchObject({
+      response: { error_code: 'AUDIENCE_RULE_INVALID' },
+    });
     expect(saved).toEqual([]);
   });
 
@@ -127,7 +148,14 @@ describe('segment definition', () => {
       op: 'AND',
       children: [
         { fact: AudienceFact.MEDICATION, value: { ids: [MEDICATION_ID] } },
-        { fact: AudienceFact.CONDITION, value: { ids: [`2${String(index).padStart(4, '2')}-2222-4222-8222-222222222222`] } },
+        {
+          fact: AudienceFact.CONDITION,
+          value: {
+            ids: [
+              `2${String(index).padStart(4, '2')}-2222-4222-8222-222222222222`,
+            ],
+          },
+        },
         { fact: AudienceFact.AGE, value: { gte: 18 + index } },
         { fact: AudienceFact.PROFILE_COMPLETION, value: { complete: true } },
       ],
@@ -136,11 +164,17 @@ describe('segment definition', () => {
       service.upsert({
         slug: 'huge-segment',
         name: 'Huge',
-        rule: { op: 'OR', children: Array.from({ length: 12 }, (_u, index) => group(index)) },
+        rule: {
+          op: 'OR',
+          children: Array.from({ length: 12 }, (_u, index) => group(index)),
+        },
         actor_user_id: 'admin-1',
-      } as never),
+      }),
     ).rejects.toMatchObject({
-      response: { error_code: 'AUDIENCE_RULE_INVALID', details: expect.arrayContaining([expect.stringMatching(/budget/i)]) },
+      response: {
+        error_code: 'AUDIENCE_RULE_INVALID',
+        details: expect.arrayContaining([expect.stringMatching(/budget/i)]),
+      },
     });
   });
 
@@ -169,7 +203,9 @@ describe('segment definition', () => {
       estimated_count: 12,
       query_complexity: expect.any(Number),
     });
-    expect(JSON.stringify(auditPayloads)).not.toMatch(/phone|patient_id|user_ids/);
+    expect(JSON.stringify(auditPayloads)).not.toMatch(
+      /phone|patient_id|user_ids/,
+    );
   });
 
   it('refreshes the snapshot as a side effect of an explicit estimate, and says who asked', async () => {
@@ -181,13 +217,19 @@ describe('segment definition', () => {
       expect.objectContaining({ last_estimate_count: 12 }),
     );
     expect(audit.log).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'estimate', userId: 'admin-7', entityId: 'seg-1' }),
+      expect.objectContaining({
+        action: 'estimate',
+        userId: 'admin-7',
+        entityId: 'seg-1',
+      }),
     );
   });
 
   it('refuses to delete a segment that content or a campaign still points at', async () => {
     const { service } = make({ articles: 2, campaigns: 1 });
-    await expect(service.remove('seg-1', 'admin-1')).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.remove('seg-1', 'admin-1')).rejects.toBeInstanceOf(
+      ConflictException,
+    );
     await expect(service.remove('seg-1', 'admin-1')).rejects.toMatchObject({
       response: {
         error_code: 'CONTENT_SEGMENT_IN_USE',
@@ -196,9 +238,14 @@ describe('segment definition', () => {
     });
 
     const free = make();
-    await expect(free.service.remove('seg-1', 'admin-1')).resolves.toEqual({ deleted: true });
+    await expect(free.service.remove('seg-1', 'admin-1')).resolves.toEqual({
+      deleted: true,
+    });
     expect(free.audit.log).toHaveBeenCalledWith(
-      expect.objectContaining({ entityType: 'content.segment', action: 'delete' }),
+      expect.objectContaining({
+        entityType: 'content.segment',
+        action: 'delete',
+      }),
     );
   });
 

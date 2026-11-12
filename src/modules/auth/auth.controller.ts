@@ -17,6 +17,7 @@ import { AuthService } from './auth.service';
 import { PermissionsService } from './services/permissions.service';
 import { workspacesForRole } from './workspaces';
 import { RegisterDto } from './dtos/register.dto';
+import { RegisterProviderDto } from './dtos/register-provider.dto';
 import { LoginDto } from './dtos/login.dto';
 import { RefreshTokenDto } from './dtos/refresh-token.dto';
 import { LogoutDto } from './dtos/logout.dto';
@@ -76,6 +77,12 @@ export class AuthController {
   @HttpCode(201)
   registerPatient(@Body() dto: RegisterDto & { preferred_language?: string }) {
     return this.service.registerPatient(dto);
+  }
+
+  @Post('register/provider')
+  @HttpCode(201)
+  registerProvider(@Body() dto: RegisterProviderDto) {
+    return this.service.registerProvider(dto);
   }
 
   @Post('register/pharmacist')

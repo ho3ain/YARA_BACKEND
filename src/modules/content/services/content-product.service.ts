@@ -40,9 +40,12 @@ export interface ProductEligibility {
 @Injectable()
 export class ContentProductService {
   constructor(
-    @InjectRepository(ContentProduct) private readonly products: Repository<ContentProduct>,
-    @InjectRepository(Medication) private readonly medications: Repository<Medication>,
-    @InjectRepository(ContentArticle) private readonly articles: Repository<ContentArticle>,
+    @InjectRepository(ContentProduct)
+    private readonly products: Repository<ContentProduct>,
+    @InjectRepository(Medication)
+    private readonly medications: Repository<Medication>,
+    @InjectRepository(ContentArticle)
+    private readonly articles: Repository<ContentArticle>,
     private readonly audit: AuditService,
   ) {}
 
@@ -54,7 +57,9 @@ export class ContentProductService {
     enabled?: boolean;
     actor_user_id: string;
   }): Promise<ContentProduct> {
-    const article = await this.articles.findOne({ where: { id: params.article_id } });
+    const article = await this.articles.findOne({
+      where: { id: params.article_id },
+    });
     if (!article) throw new NotFoundException('ARTICLE_NOT_FOUND');
 
     const medication = await this.medications.findOne({
@@ -69,7 +74,10 @@ export class ContentProductService {
     }
 
     const existing = await this.products.findOne({
-      where: { article_id: params.article_id, medication_id: medication.medication_id },
+      where: {
+        article_id: params.article_id,
+        medication_id: medication.medication_id,
+      },
     });
 
     const row = this.products.create({
@@ -105,7 +113,10 @@ export class ContentProductService {
     });
   }
 
-  async remove(productId: string, actorUserId: string): Promise<{ deleted: true }> {
+  async remove(
+    productId: string,
+    actorUserId: string,
+  ): Promise<{ deleted: true }> {
     const row = await this.products.findOne({ where: { id: productId } });
     if (!row) throw new NotFoundException('PRODUCT_MAPPING_NOT_FOUND');
     await this.products.remove(row);
@@ -128,11 +139,16 @@ export class ContentProductService {
     products: readonly ContentProduct[],
   ): Promise<Map<string, ProductEligibility>> {
     const out = new Map<string, ProductEligibility>();
-    const medicationIds = [...new Set(products.map((product) => product.medication_id))];
+    const medicationIds = [
+      ...new Set(products.map((product) => product.medication_id)),
+    ];
     if (!medicationIds.length) return out;
 
     const rows = await this.dataSourceStock(medicationIds);
-    const byMedication = new Map<string, { units: number; pharmacies: number }>();
+    const byMedication = new Map<
+      string,
+      { units: number; pharmacies: number }
+    >();
     for (const row of rows) {
       const key = String(row.medication_id);
       const current = byMedication.get(key) ?? { units: 0, pharmacies: 0 };
@@ -143,7 +159,10 @@ export class ContentProductService {
     }
 
     for (const product of products) {
-      const stock = byMedication.get(product.medication_id) ?? { units: 0, pharmacies: 0 };
+      const stock = byMedication.get(product.medication_id) ?? {
+        units: 0,
+        pharmacies: 0,
+      };
       out.set(product.id, {
         product_id: product.id,
         medication_id: product.medication_id,
@@ -158,39 +177,60 @@ export class ContentProductService {
   /** One grouped query instead of N, and it never selects reader data. */
   private async dataSourceStock(
     medicationIds: string[],
-  ): Promise<Array<{ medication_id: string; available_units: string | number }>> {
-    return this.products
-      .createQueryBuilder('cp')
-      .select('inv.medication_id', 'medication_id')
-      .addSelect('SUM(GREATEST(inv.total_stock - inv.reserved_stock, 0))', 'available_units')
-      // The joined tables are named by their entity classes, not by a
-      // `schema.table` string: a QueryBuilder reads the first argument of a join as
-      // an alias path, so `'pharmacy.pharmacy_inventory'` fails with
-      // `"pharmacy" alias was not found` before the statement is ever sent. FROM
-      // accepts a table name; JOIN does not.
-      .innerJoin(PharmacyInventory, 'inv', 'inv."medication_id" = cp."medication_id"')
-      .innerJoin(Pharmacy, 'ph', 'ph."pharmacy_id" = inv."pharmacy_id"')
-      .where('cp."medication_id" IN (:...ids)', { ids: medicationIds })
-      .andWhere('ph."is_active" = TRUE')
-      .groupBy('inv.medication_id')
-      .getRawMany<{ medication_id: string; available_units: string | number }>();
+  ): Promise<
+    Array<{ medication_id: string; available_units: string | number }>
+  > {
+    return (
+      this.products
+        .createQueryBuilder('cp')
+        .select('inv.medication_id', 'medication_id')
+        .addSelect(
+          'SUM(GREATEST(inv.total_stock - inv.reserved_stock, 0))',
+          'available_units',
+        )
+        // The joined tables are named by their entity classes, not by a
+        // `schema.table` string: a QueryBuilder reads the first argument of a join as
+        // an alias path, so `'pharmacy.pharmacy_inventory'` fails with
+        // `"pharmacy" alias was not found` before the statement is ever sent. FROM
+        // accepts a table name; JOIN does not.
+        .innerJoin(
+          PharmacyInventory,
+          'inv',
+          'inv."medication_id" = cp."medication_id"',
+        )
+        .innerJoin(Pharmacy, 'ph', 'ph."pharmacy_id" = inv."pharmacy_id"')
+        .where('cp."medication_id" IN (:...ids)', { ids: medicationIds })
+        .andWhere('ph."is_active" = TRUE')
+        .groupBy('inv.medication_id')
+        .getRawMany<{
+          medication_id: string;
+          available_units: string | number;
+        }>()
+    );
   }
 
   /** Ids of the products that are currently offerable, for the publish gate. */
-  async eligibleProductIds(products: readonly ContentProduct[]): Promise<string[]> {
+  async eligibleProductIds(
+    products: readonly ContentProduct[],
+  ): Promise<string[]> {
     const map = await this.eligibilityFor(products);
-    return [...map.values()].filter((entry) => entry.eligible).map((entry) => entry.product_id);
+    return [...map.values()]
+      .filter((entry) => entry.eligible)
+      .map((entry) => entry.product_id);
   }
 
   async assertMedicationsExist(ids: readonly string[]): Promise<Medication[]> {
     if (!ids.length) return [];
-    const rows = await this.medications.find({ where: { medication_id: In([...ids]) } });
+    const rows = await this.medications.find({
+      where: { medication_id: In([...ids]) },
+    });
     const found = new Set(rows.map((row) => row.medication_id));
     const missing = ids.filter((id) => !found.has(id));
     if (missing.length) {
       throw new BadRequestException({
         error_code: 'ARTICLE_MEDICATION_UNKNOWN',
-        message: 'one or more medication ids are not in the medication catalogue',
+        message:
+          'one or more medication ids are not in the medication catalogue',
         details: [...new Set(missing)].slice(0, 10),
       });
     }

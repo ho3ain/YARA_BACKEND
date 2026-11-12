@@ -1,3 +1,5 @@
+import { ProviderAuthorityService } from './services/provider-authority.service';
+import { ProfessionalAuthorityGuard } from './guards/professional-authority.guard';
 import { Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -44,6 +46,8 @@ import { UserSecuritySettings } from '../../entities/auth/user-security-settings
   ],
   controllers: [AppLockController],
   providers: [
+    ProviderAuthorityService,
+    ProfessionalAuthorityGuard,
     EncryptionService,
     RlsInitializerService,
     RlsContextService,
@@ -59,6 +63,8 @@ import { UserSecuritySettings } from '../../entities/auth/user-security-settings
     IdempotencyRetentionService,
   ],
   exports: [
+    ProviderAuthorityService,
+    ProfessionalAuthorityGuard,
     EncryptionService,
     RlsContextService,
     IdempotencyMiddleware,

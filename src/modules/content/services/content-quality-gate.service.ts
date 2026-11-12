@@ -97,7 +97,15 @@ const MEDICATION_MENTION = /دارو|مصرف|قرص|دوز|medication|dose/i;
 @Injectable()
 export class ContentQualityGateService {
   evaluate(input: QualityGateInput): QualityGateResult {
-    const { article, links, sources, slots, products, audience, eligible_product_ids } = input;
+    const {
+      article,
+      links,
+      sources,
+      slots,
+      products,
+      audience,
+      eligible_product_ids,
+    } = input;
     const checks: QualityGateCheck[] = [];
     const add = (
       id: string,
@@ -125,11 +133,15 @@ export class ContentQualityGateService {
     add(
       'SOURCE_TITLE_REQUIRED',
       'REQUIRED',
-      sources.length > 0 && sources.every((source) => !missing(source.title, 3)),
+      sources.length > 0 &&
+        sources.every((source) => !missing(source.title, 3)),
     );
 
     const hasHealthContext =
-      links.condition_ids.length + links.medication_ids.length + links.symptom_ids.length > 0;
+      links.condition_ids.length +
+        links.medication_ids.length +
+        links.symptom_ids.length >
+      0;
     add('HEALTH_CONTEXT_REQUIRED', 'REQUIRED', hasHealthContext);
 
     // An article about medication that no reviewer has signed off is the case the
@@ -157,7 +169,9 @@ export class ContentQualityGateService {
     // that product must exist *and* be eligible for this reader, otherwise the
     // article is offering a purchase the pharmacy cannot honour.
     for (const slot of enabledSlots.filter(
-      (candidate) => candidate.required && candidate.action_kind === ContentActionKind.PRODUCT,
+      (candidate) =>
+        candidate.required &&
+        candidate.action_kind === ContentActionKind.PRODUCT,
     )) {
       const attached = products.filter(
         (product) => product.slot_id === slot.id && product.enabled,
@@ -178,8 +192,16 @@ export class ContentQualityGateService {
       }
     }
 
-    add('HEALTH_GOAL_RECOMMENDED', 'RECOMMENDED', links.health_goal_ids.length > 0);
-    add('TREATMENT_STAGE_RECOMMENDED', 'RECOMMENDED', links.treatment_stage_ids.length > 0);
+    add(
+      'HEALTH_GOAL_RECOMMENDED',
+      'RECOMMENDED',
+      links.health_goal_ids.length > 0,
+    );
+    add(
+      'TREATMENT_STAGE_RECOMMENDED',
+      'RECOMMENDED',
+      links.treatment_stage_ids.length > 0,
+    );
     add('CALL_TO_ACTION_RECOMMENDED', 'RECOMMENDED', enabledSlots.length > 0);
     add('PRODUCT_RECOMMENDED', 'RECOMMENDED', products.length > 0);
     add('JOURNEY_RECOMMENDED', 'RECOMMENDED', links.journey_ids.length > 0);
@@ -234,7 +256,9 @@ function derive(checks: QualityGateCheck[]): QualityGateResult {
 
   return {
     can_publish: required.every((check) => check.passed),
-    blocking: required.filter((check) => !check.passed).map((check) => check.id),
+    blocking: required
+      .filter((check) => !check.passed)
+      .map((check) => check.id),
     warnings: recommended
       .filter((check) => !check.passed)
       .map((check) => (check.note ? `${check.id}: ${check.note}` : check.id)),

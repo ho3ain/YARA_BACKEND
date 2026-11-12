@@ -39,10 +39,14 @@ import { ProgressShareCodeStatus } from '../enums/progress-share-code-status.enu
 @Index('UQ_progress_share_code_hash', ['code_hash'], { unique: true })
 // At most one live code per (issuer, subject): "generate" twice in a row should
 // rotate, not accumulate grants the user has lost track of.
-@Index('UQ_progress_share_active_per_issuer', ['issued_by_user_id', 'patient_id'], {
-  unique: true,
-  where: `"status" = 'active'`,
-})
+@Index(
+  'UQ_progress_share_active_per_issuer',
+  ['issued_by_user_id', 'patient_id'],
+  {
+    unique: true,
+    where: `"status" = 'active'`,
+  },
+)
 export class ProgressViewShareCode {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -60,7 +64,12 @@ export class ProgressViewShareCode {
   issued_to_user_id: string | null;
 
   /** Display-only label of the intended recipient (never used for authZ). */
-  @Column({ type: 'varchar', length: 160, nullable: true, name: 'recipient_label' })
+  @Column({
+    type: 'varchar',
+    length: 160,
+    nullable: true,
+    name: 'recipient_label',
+  })
   recipient_label: string | null;
 
   @Column({ type: 'varchar', length: 64, name: 'code_hash' })

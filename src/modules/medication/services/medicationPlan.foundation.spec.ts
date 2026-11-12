@@ -38,7 +38,13 @@ describe('MedicationPlanService (schedule + reminder sync wiring)', () => {
       patientMedicationService as unknown as PatientMedicationService,
       reminderSync as unknown as MedicationPlanReminderSyncService,
     );
-    return { repository, patientRepo, patientMedicationService, reminderSync, service };
+    return {
+      repository,
+      patientRepo,
+      patientMedicationService,
+      reminderSync,
+      service,
+    };
   };
 
   it('creates a plan and links it to the reminder engine', async () => {

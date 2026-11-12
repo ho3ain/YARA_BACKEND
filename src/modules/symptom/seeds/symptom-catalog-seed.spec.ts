@@ -77,8 +77,7 @@ class InMemoryCatalogStore {
           for (const row of rows) {
             const existing = this.categories.find(
               (candidate) =>
-                candidate.id === row.id ||
-                candidate.name === row.name,
+                candidate.id === row.id || candidate.name === row.name,
             );
             if (existing) {
               existing.name = row.name;
@@ -109,7 +108,8 @@ class InMemoryCatalogStore {
           const saved: StoredSymptom[] = [];
           for (const row of rows) {
             const existing = this.symptoms.find(
-              (candidate) => candidate.id === row.id || candidate.name === row.name,
+              (candidate) =>
+                candidate.id === row.id || candidate.name === row.name,
             );
             if (existing) {
               existing.category = row.category ?? existing.category;
@@ -135,7 +135,9 @@ class InMemoryCatalogStore {
             saved.push(created);
           }
           for (const name of new Set(this.symptoms.map((row) => row.name))) {
-            const count = this.symptoms.filter((row) => row.name === name).length;
+            const count = this.symptoms.filter(
+              (row) => row.name === name,
+            ).length;
             if (count > 1) throw new Error('unique symptom name violated');
           }
           return saved;
@@ -149,7 +151,8 @@ class InMemoryCatalogStore {
           for (const row of rows) {
             if (
               this.aliases.some(
-                (candidate) => candidate.alias === row.alias && candidate.id !== row.id,
+                (candidate) =>
+                  candidate.alias === row.alias && candidate.id !== row.id,
               )
             ) {
               throw new Error('unique alias violated');
@@ -220,9 +223,9 @@ describe('symptom catalog seed — reviewed source file', () => {
       seed.categories.map((category) => symptomCatalogSeedKey(category.name)),
     );
     for (const symptom of seed.symptoms) {
-      expect(categoryKeys.has(symptomCatalogSeedKey(symptom.category_name))).toBe(
-        true,
-      );
+      expect(
+        categoryKeys.has(symptomCatalogSeedKey(symptom.category_name)),
+      ).toBe(true);
     }
   });
 
@@ -395,9 +398,7 @@ describe('symptom catalog seed — application', () => {
   it('refreshes a system catalog symptom whose category drifted', async () => {
     const store = new InMemoryCatalogStore();
     await applySymptomCatalogSeed(store.asRepositories(), seed, {});
-    const headache = store.symptoms.find(
-      (symptom) => symptom.name === 'سردرد',
-    );
+    const headache = store.symptoms.find((symptom) => symptom.name === 'سردرد');
     expect(headache).toBeDefined();
     const wrongCategory = store.categories.find(
       (category) => category.name === 'گوارشی',
@@ -412,7 +413,7 @@ describe('symptom catalog seed — application', () => {
     );
 
     expect(result.symptoms.updated).toBe(1);
-    expect(headache!.category!.name).toBe(
+    expect(headache!.category.name).toBe(
       seed.symptoms.find((symptom) => symptom.name === 'سردرد')!.category_name,
     );
     // A null seeded description never erases existing (human) text.
@@ -443,7 +444,11 @@ describe('symptom catalog seed — application', () => {
 
   it('writes nothing when the target database has ambiguous rows', async () => {
     const store = new InMemoryCatalogStore();
-    const category: StoredCategory = { id: 'cat', name: 'عمومی', description: null };
+    const category: StoredCategory = {
+      id: 'cat',
+      name: 'عمومی',
+      description: null,
+    };
     store.categories.push(category);
     store.symptoms.push(
       {
@@ -488,7 +493,10 @@ describe('symptom catalog seed — invalid files are rejected loudly', () => {
   };
   const validCategory = { name: 'عمومی', description: null };
 
-  const build = (symptoms: unknown[], categories: unknown[] = [validCategory]) =>
+  const build = (
+    symptoms: unknown[],
+    categories: unknown[] = [validCategory],
+  ) =>
     buildSymptomCatalogSeedData({
       symptom_categories: categories,
       symptoms,
@@ -512,7 +520,9 @@ describe('symptom catalog seed — invalid files are rejected loudly', () => {
 
   it('rejects a missing required field', () => {
     const { medical_code: _omitted, ...withoutCode } = validRow;
-    expect(() => build([withoutCode])).toThrow(/missing required fields: medical_code/);
+    expect(() => build([withoutCode])).toThrow(
+      /missing required fields: medical_code/,
+    );
   });
 
   it('rejects an empty string standing in for null', () => {
@@ -541,19 +551,13 @@ describe('symptom catalog seed — invalid files are rejected loudly', () => {
 
   it('rejects duplicate aliases across symptoms', () => {
     expect(() =>
-      build([
-        validRow,
-        { ...validRow, name: 'میگرن', aliases: ['headache'] },
-      ]),
+      build([validRow, { ...validRow, name: 'میگرن', aliases: ['headache'] }]),
     ).toThrow(/is already an alias of "سردرد"/);
   });
 
   it('rejects an alias that collides with another symptom name', () => {
     expect(() =>
-      build([
-        validRow,
-        { ...validRow, name: 'میگرن', aliases: ['سردرد'] },
-      ]),
+      build([validRow, { ...validRow, name: 'میگرن', aliases: ['سردرد'] }]),
     ).toThrow(/which is the name of symptom "سردرد"/);
   });
 
@@ -563,7 +567,9 @@ describe('symptom catalog seed — invalid files are rejected loudly', () => {
     );
     expect(() =>
       build([{ ...validRow, medical_code: 'C'.repeat(101) }]),
-    ).toThrow(/symptoms\[0\]\.medical_code exceeds the canonical 100-character limit/);
+    ).toThrow(
+      /symptoms\[0\]\.medical_code exceeds the canonical 100-character limit/,
+    );
   });
 
   it('rejects non-array aliases and non-string aliases', () => {

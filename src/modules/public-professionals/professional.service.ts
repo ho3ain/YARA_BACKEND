@@ -1,3 +1,5 @@
+import { RlsContextService } from '../security/services/rls-context.service';
+import { currentProviderAuthorityWithin } from '../security/services/provider-authority.service';
 import {
   ConflictException,
   ForbiddenException,
@@ -62,6 +64,7 @@ export class ProfessionalService {
     private readonly providers: Repository<PharmacistServiceProfile>,
     private readonly db: DataSource,
     private readonly audit: AuditService,
+    private readonly rls: RlsContextService,
   ) {}
 
   private async identity(owner: string): Promise<Identity> {
@@ -132,6 +135,16 @@ export class ProfessionalService {
     };
   }
 
+  private async phase1Application(
+    manager: EntityManager,
+    owner: string,
+  ): Promise<boolean> {
+    const [row] = await manager.query<Array<{ exists: boolean }>>(
+      'SELECT EXISTS(SELECT 1 FROM user_profiles.provider_applications WHERE user_id=$1) AS exists',
+      [owner],
+    );
+    return row?.exists === true;
+  }
   async me(actor: AuthenticatedUser) {
     const identity = await this.identity(actor.user_id);
     const row = await this.profiles.findOneBy({ owner_user_id: actor.user_id });
@@ -164,7 +177,12 @@ export class ProfessionalService {
       ...this.project(base, identity),
       revision: base.revision,
       published: base.published,
-      can_publish: identity.verified,
+      can_publish:
+        identity.verified &&
+        !(await this.rls.withActor(
+          (m) => this.phase1Application(m, actor.user_id),
+          actor.user_id,
+        )),
       previews: Object.fromEntries(
         media.map((item) => [
           item.slot,
@@ -190,9 +208,15 @@ export class ProfessionalService {
   async save(actor: AuthenticatedUser, dto: SaveProfessionalDto) {
     const identity = await this.identity(actor.user_id);
     await this.db.transaction(async (manager) => {
+      await this.rls.applyActor(manager, actor.user_id);
       const row = await this.locked(manager, actor);
       if ((row.revision ?? 0) !== dto.revision)
         throw new ConflictException('PROFILE_CHANGED_RELOAD');
+      if (
+        (await this.phase1Application(manager, actor.user_id)) &&
+        (dto.published === true || (row.published && dto.published !== false))
+      )
+        throw new ForbiddenException('PHASE1_PRIVATE_PUBLICATION_DISABLED');
       if (dto.published === true && !identity.verified)
         throw new ForbiddenException('IDENTITY_VERIFICATION_REQUIRED');
       for (const key of EDITABLE)
@@ -225,9 +249,16 @@ export class ProfessionalService {
   ) {
     await this.identity(actor.user_id);
     await this.db.transaction(async (manager) => {
+      await this.rls.applyActor(manager, actor.user_id);
       const row = await this.locked(manager, actor);
       if ((row.revision ?? 0) !== expectedRevision)
         throw new ConflictException('PROFILE_CHANGED_RELOAD');
+      if (
+        bytes &&
+        row.published &&
+        (await this.phase1Application(manager, actor.user_id))
+      )
+        throw new ForbiddenException('PHASE1_PRIVATE_PUBLICATION_DISABLED');
       row.revision = (row.revision ?? 0) + 1;
       if (slot === 'avatar') row.has_avatar = bytes !== null;
       else row.has_banner = bytes !== null;
@@ -261,6 +292,19 @@ export class ProfessionalService {
     const identity = await this.identity(row.owner_user_id);
     if (!identity.verified || row.published_role !== identity.role)
       throw new NotFoundException('PROFESSIONAL_UNAVAILABLE');
+    const phase1Blocked = await this.rls.withActor(async (manager) => {
+      const hasPhase1 = await this.phase1Application(
+        manager,
+        row.owner_user_id,
+      );
+      if (!hasPhase1) return false;
+      return !(await currentProviderAuthorityWithin(
+        manager,
+        row.owner_user_id,
+        null,
+      ));
+    }, row.owner_user_id);
+    if (phase1Blocked) throw new NotFoundException('PROFESSIONAL_UNAVAILABLE');
     return this.project(row, identity);
   }
 
@@ -298,6 +342,9 @@ export class ProfessionalService {
       .andWhere('profile.published_role = account.role')
       .andWhere(
         "((account.role = 'doctor' AND doctor.verification_status = 'APPROVED') OR (account.role = 'pharmacist' AND pharmacist.pharmacist_id IS NOT NULL AND provider.pharmacist_id = pharmacist.pharmacist_id AND provider.verification_status = 'verified'))",
+      )
+      .andWhere(
+        '(NOT EXISTS(SELECT 1 FROM user_profiles.provider_applications pa WHERE pa.user_id = account.user_id) OR user_profiles.provider_is_eligible(account.user_id, NULL))',
       );
     if (query.role) qb.andWhere('account.role = :role', { role: query.role });
     if (query.specialty)

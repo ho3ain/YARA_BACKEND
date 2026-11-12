@@ -6,9 +6,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * acceptance the Connection's `expires_at` is set to accepted_at + days.
  * Nullable and additive: existing rows keep "no expiry" semantics.
  */
-export class ConnectionRequestDuration1799900000000
-  implements MigrationInterface
-{
+export class ConnectionRequestDuration1799900000000 implements MigrationInterface {
   name = 'ConnectionRequestDuration1799900000000';
 
   async up(queryRunner: QueryRunner): Promise<void> {

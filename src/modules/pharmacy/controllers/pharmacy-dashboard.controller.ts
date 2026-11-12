@@ -1,3 +1,4 @@
+import { ProfessionalAuthorityGuard } from '../../security/guards/professional-authority.guard';
 import { Controller, Get, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 
@@ -29,7 +30,7 @@ import { PharmacyDashboardService } from '../services/pharmacyDashboard.service'
 @ApiTags('pharmacy')
 @ApiBearerAuth()
 @Controller('pharmacy/dashboard')
-@UseGuards(JwtAccessGuard, RolesGuard)
+@UseGuards(JwtAccessGuard, ProfessionalAuthorityGuard, RolesGuard)
 @Roles(UserRole.PHARMACIST)
 export class PharmacyDashboardController {
   constructor(private readonly dashboard: PharmacyDashboardService) {}

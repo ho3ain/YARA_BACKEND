@@ -31,20 +31,26 @@ function article(id: string, patch: Record<string, unknown> = {}) {
   };
 }
 
-function makeFeed(params: {
-  articles?: Record<string, unknown>[];
-  eligible?: (articleId: string) => boolean;
-  settings?: Record<string, unknown>;
-  blocked?: string[];
-  campaigns?: Record<string, unknown>;
-  /** Resolved slot rows for every article, as the slot engine would return them. */
-  slots?: Record<string, unknown>[];
-  /** The row `findOneOrFail` answers with, for the reader detail surface. */
-  detail?: Record<string, unknown>;
-  /** Preference rows the detail surface reads back as the reader's own state. */
-  preferences?: Record<string, unknown>[];
-} = {}) {
-  const articles = params.articles ?? [article('a1'), article('a2'), article('a3')];
+function makeFeed(
+  params: {
+    articles?: Record<string, unknown>[];
+    eligible?: (articleId: string) => boolean;
+    settings?: Record<string, unknown>;
+    blocked?: string[];
+    campaigns?: Record<string, unknown>;
+    /** Resolved slot rows for every article, as the slot engine would return them. */
+    slots?: Record<string, unknown>[];
+    /** The row `findOneOrFail` answers with, for the reader detail surface. */
+    detail?: Record<string, unknown>;
+    /** Preference rows the detail surface reads back as the reader's own state. */
+    preferences?: Record<string, unknown>[];
+  } = {},
+) {
+  const articles = params.articles ?? [
+    article('a1'),
+    article('a2'),
+    article('a3'),
+  ];
 
   const articlesRepo = repoStub({ find: jest.fn(async () => articles) });
   const articlesService = {
@@ -60,22 +66,51 @@ function makeFeed(params: {
     repoStub({
       find: jest.fn(async () =>
         articles.flatMap((row) => [
-          { article_id: row.id, [field]: `${field}-1`, is_primary: true, topic: { id: 't1', name: 'Topic', slug: 'topic' }, tag: { name: 'Tag' }, stage: { id: 's1', code: 'MAINTENANCE' }, journey: { id: 'j1', name: 'Journey', slug: 'journey' }, ...extra },
+          {
+            article_id: row.id,
+            [field]: `${field}-1`,
+            is_primary: true,
+            topic: { id: 't1', name: 'Topic', slug: 'topic' },
+            tag: { name: 'Tag' },
+            stage: { id: 's1', code: 'MAINTENANCE' },
+            journey: { id: 'j1', name: 'Journey', slug: 'journey' },
+            ...extra,
+          },
         ]),
       ),
     });
 
-  const subjects = { build: jest.fn(async () => ({
-    user: { id: 'u1', role: 'patient', status: 'ACTIVE', last_login: null, preferred_language: 'fa' },
-    patient: null,
-    medications: { active_ids: [], condition_ids: [], has_any_active: false },
-    symptoms: { recent_ids: [] },
-    adherence: { window_days: 30, taken: 0, total: 0, rate: null },
-    treatment: { has_active_plan: false, started_days_ago: null, ending_in_days: null, derived_stage: 'NONE' },
-    caregiver: { active_count: 0 },
-    refill: { recent_count: 0 },
-    content: { saved_topic_ids: [], less_like_article_ids: [], less_like_topic_ids: [], engaged_kinds: [], enrolled_journey_ids: [], article_id: null },
-  })) };
+  const subjects = {
+    build: jest.fn(async () => ({
+      user: {
+        id: 'u1',
+        role: 'patient',
+        status: 'ACTIVE',
+        last_login: null,
+        preferred_language: 'fa',
+      },
+      patient: null,
+      medications: { active_ids: [], condition_ids: [], has_any_active: false },
+      symptoms: { recent_ids: [] },
+      adherence: { window_days: 30, taken: 0, total: 0, rate: null },
+      treatment: {
+        has_active_plan: false,
+        started_days_ago: null,
+        ending_in_days: null,
+        derived_stage: 'NONE',
+      },
+      caregiver: { active_count: 0 },
+      refill: { recent_count: 0 },
+      content: {
+        saved_topic_ids: [],
+        less_like_article_ids: [],
+        less_like_topic_ids: [],
+        engaged_kinds: [],
+        enrolled_journey_ids: [],
+        article_id: null,
+      },
+    })),
+  };
 
   const scoreOrder: string[] = [];
   const eligibility = {
@@ -100,16 +135,26 @@ function makeFeed(params: {
       scoreOrder.push(candidate.article_id);
       return {
         article_id: candidate.article_id,
-        score: candidate.article_id === 'a1' ? 0.9 : candidate.article_id === 'a2' ? 0.5 : 0.1,
+        score:
+          candidate.article_id === 'a1'
+            ? 0.9
+            : candidate.article_id === 'a2'
+              ? 0.5
+              : 0.1,
         components: { health: 0.4, recency: 0.1 },
         reason_codes: [ContentReasonCode.CONDITION_RELEVANT],
       };
     }),
-    applyDiversity: jest.fn((items: Array<{ article_id: string }>) => items.slice(0, 2)),
+    applyDiversity: jest.fn((items: Array<{ article_id: string }>) =>
+      items.slice(0, 2),
+    ),
     applyFrequencyCap: jest.fn((items: Array<{ article_id: string }>) => items),
   };
   const interactions = {
-    impressionsToday: jest.fn(async () => ({ total: 0, by_article: new Map() })),
+    impressionsToday: jest.fn(async () => ({
+      total: 0,
+      by_article: new Map(),
+    })),
     // The cooldown set is what keeps page two from repeating page one; empty here
     // so the pipeline's own ordering is what these tests measure.
     recentlySeenArticleIds: jest.fn(async () => new Set<string>()),
@@ -138,7 +183,11 @@ function makeFeed(params: {
     findOne: jest.fn(async () => null),
   });
   const campaigns = {
-    forReader: jest.fn(async () => ({ items: [], generated_at: '2026-09-06T12:00:00.000Z', candidate_count: 0 })),
+    forReader: jest.fn(async () => ({
+      items: [],
+      generated_at: '2026-09-06T12:00:00.000Z',
+      candidate_count: 0,
+    })),
     ...(params.campaigns ?? {}),
   };
 
@@ -154,7 +203,9 @@ function makeFeed(params: {
     asRepo(link('symptom_id')),
     asRepo(link('health_goal_id')),
     asRepo(link('stage_id')),
-    repoStub({ find: jest.fn(async () => [{ id: 's1', code: 'MAINTENANCE' }]) }) as never,
+    repoStub({
+      find: jest.fn(async () => [{ id: 's1', code: 'MAINTENANCE' }]),
+    }) as never,
     asRepo(link('journey_id')),
     repoStub({ find: jest.fn(async () => []) }) as never,
     asRepo(subjects),
@@ -167,7 +218,16 @@ function makeFeed(params: {
     asRepo(campaigns),
   );
 
-  return { service, eligibility, ranking, scoreOrder, articlesRepo, campaigns, slotStubs, articlesService };
+  return {
+    service,
+    eligibility,
+    ranking,
+    scoreOrder,
+    articlesRepo,
+    campaigns,
+    slotStubs,
+    articlesService,
+  };
 }
 
 describe('content feed pipeline', () => {
@@ -184,17 +244,30 @@ describe('content feed pipeline', () => {
 
   it('never scores an article the reader is excluded from', async () => {
     const { service, ranking, eligibility } = makeFeed();
-    (eligibility.evaluate as jest.Mock).mockImplementation((subject: { content: { article_id: string | null } }) =>
-      subject.content.article_id === 'a1'
-        ? { eligible: false, matched_rule_ids: [], excluded_by: [{ rule_id: 'r1', reason: 'safety' }], reason_codes: [] }
-        : { eligible: true, matched_rule_ids: ['r2'], excluded_by: [], reason_codes: [ContentReasonCode.EDITORIAL] },
+    (eligibility.evaluate as jest.Mock).mockImplementation(
+      (subject: { content: { article_id: string | null } }) =>
+        subject.content.article_id === 'a1'
+          ? {
+              eligible: false,
+              matched_rule_ids: [],
+              excluded_by: [{ rule_id: 'r1', reason: 'safety' }],
+              reason_codes: [],
+            }
+          : {
+              eligible: true,
+              matched_rule_ids: ['r2'],
+              excluded_by: [],
+              reason_codes: [ContentReasonCode.EDITORIAL],
+            },
     );
 
     const page = await service.forUser({ user_id: 'u1', role: 'patient' });
     expect(page.items.map((item) => item.content.id)).toEqual(['a2', 'a3']);
     expect(page.excluded_count).toBe(1);
     // The scoring step never even sees it: a score is not a way back in.
-    expect(ranking.score.mock.calls.map((call) => (call[0] as { article_id: string }).article_id)).not.toContain('a1');
+    expect(
+      ranking.score.mock.calls.map((call) => call[0].article_id),
+    ).not.toContain('a1');
   });
 
   it('drops hidden articles before any other work', async () => {
@@ -207,25 +280,38 @@ describe('content feed pipeline', () => {
     // even consulted for it, so a hidden article cannot influence anything.
     expect(
       (eligibility.evaluate as jest.Mock).mock.calls.map(
-        (call) => (call[0] as { content: { article_id: string } }).content.article_id,
+        (call) =>
+          (call[0] as { content: { article_id: string } }).content.article_id,
       ),
     ).not.toContain('a2');
   });
 
   it('clamps the page size to what the app renders', async () => {
     const { service } = makeFeed();
-    const tooMany = await service.forUser({ user_id: 'u1', role: 'patient', limit: 50 });
-    const tooFew = await service.forUser({ user_id: 'u1', role: 'patient', limit: 1 });
+    const tooMany = await service.forUser({
+      user_id: 'u1',
+      role: 'patient',
+      limit: 50,
+    });
+    const tooFew = await service.forUser({
+      user_id: 'u1',
+      role: 'patient',
+      limit: 1,
+    });
 
     expect(tooMany.limit).toBe(7);
     expect(tooFew.limit).toBe(3);
   });
 
   it('hands the personalisation switch to the scorer instead of deciding elsewhere', async () => {
-    const { service, ranking } = makeFeed({ settings: { personalization_enabled: false } });
+    const { service, ranking } = makeFeed({
+      settings: { personalization_enabled: false },
+    });
     await service.forUser({ user_id: 'u1', role: 'patient' });
 
-    const options = (ranking.score as jest.Mock).mock.calls[0][3] as { personalization_enabled: boolean };
+    const options = (ranking.score as jest.Mock).mock.calls[0][3] as {
+      personalization_enabled: boolean;
+    };
     expect(options.personalization_enabled).toBe(false);
   });
 
@@ -248,13 +334,20 @@ describe('content feed pipeline', () => {
 
   it('lets an admin preview include unpublished states', async () => {
     const { service, articlesRepo } = makeFeed();
-    await service.forUser({ user_id: 'admin-1', role: 'admin', include_unpublished: true });
+    await service.forUser({
+      user_id: 'admin-1',
+      role: 'admin',
+      include_unpublished: true,
+    });
 
     const where = (articlesRepo.find as jest.Mock).mock.calls[0][0].where as {
       status: { _value: ContentArticleStatus[] };
     };
     expect(where.status._value).toEqual(
-      expect.arrayContaining([ContentArticleStatus.PUBLISHED, ContentArticleStatus.APPROVED]),
+      expect.arrayContaining([
+        ContentArticleStatus.PUBLISHED,
+        ContentArticleStatus.APPROVED,
+      ]),
     );
   });
 });
@@ -413,7 +506,10 @@ describe('feed item contract', () => {
       'active_ids',
       'national_code',
     ]) {
-      expect({ forbidden, present: keys.has(forbidden) }).toEqual({ forbidden, present: false });
+      expect({ forbidden, present: keys.has(forbidden) }).toEqual({
+        forbidden,
+        present: false,
+      });
     }
     const payload = JSON.stringify(result);
     expect(payload).not.toMatch(/"reason":"[a-z ]{20,}/);
@@ -449,12 +545,24 @@ describe('the reader detail projection', () => {
       },
     });
 
-    const view = await service.detailForUser({ user_id: 'u1', role: 'PATIENT', article_id: 'a1' });
+    const view = await service.detailForUser({
+      user_id: 'u1',
+      role: 'PATIENT',
+      article_id: 'a1',
+    });
 
     expect(view.content.article).not.toHaveProperty('author');
     // What a device can actually read is the JSON, so that is what is asserted.
-    const serialised = JSON.parse(JSON.stringify(view.content.article)) as Record<string, unknown>;
-    for (const secret of ['email', 'phone_number', 'password_hash', 'salt', 'author']) {
+    const serialised = JSON.parse(
+      JSON.stringify(view.content.article),
+    ) as Record<string, unknown>;
+    for (const secret of [
+      'email',
+      'phone_number',
+      'password_hash',
+      'salt',
+      'author',
+    ]) {
       expect(serialised).not.toHaveProperty(secret);
     }
     // The byline column the reader does need survives.

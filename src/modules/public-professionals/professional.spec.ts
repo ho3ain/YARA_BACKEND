@@ -74,6 +74,7 @@ function fixture(status = 'APPROVED', account = 'active') {
     save: jest.fn((value: PublicProfessional) => Promise.resolve(value)),
   };
   const manager = {
+    query: jest.fn().mockResolvedValue([{ exists: false }]),
     getRepository: jest.fn((entity: unknown) =>
       entity === PublicProfessional ? repo : users,
     ),
@@ -97,11 +98,38 @@ function fixture(status = 'APPROVED', account = 'active') {
     {} as never,
     db as never,
     audit as never,
+    {
+      applyActor: jest.fn().mockResolvedValue(undefined),
+      withActor: jest.fn((fn: (m: typeof manager) => Promise<unknown>) =>
+        fn(manager),
+      ),
+    } as never,
   );
-  return { service, profiles, media, users, doctors, repo, db, audit };
+  return { service, profiles, media, users, doctors, repo, db, audit, manager };
 }
 
 describe('Professional presentation security and validated contracts', () => {
+  it('Phase1 applicants cannot publish through the legacy presentation mutation', async () => {
+    const f = fixture();
+    f.manager.query.mockResolvedValue([{ exists: true }]);
+    await expect(
+      f.service.save(actor, { revision: 2, published: true }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(f.repo.save).not.toHaveBeenCalled();
+    await expect(f.service.me(actor)).resolves.toMatchObject({
+      can_publish: false,
+    });
+  });
+  it('hides a Phase1 applicant public legacy profile when canonical authority is false', async () => {
+    const f = fixture('APPROVED', 'active');
+    f.manager.query
+      .mockResolvedValueOnce([{ exists: true }])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ allowed: false }]);
+    await expect(f.service.publicProfile('public-id')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
   it('projects only public fields, not owner id, contacts, verification notes or operational metadata', async () => {
     const f = fixture();
     const data = await f.service.publicProfile('public-id');

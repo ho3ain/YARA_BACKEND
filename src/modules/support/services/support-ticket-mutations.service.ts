@@ -143,6 +143,16 @@ export class SupportTicketMutationsService {
    *   - success audit: `doctor.conversation.created` (ids only);
    *   - patient notification: best-effort, same truthful in-app creator.
    */
+  private isConnectionActive(conn: Connection | null): conn is Connection {
+    if (!conn) return false;
+    if (typeof conn.isActive === 'function') return conn.isActive();
+    if (conn.status !== ConnectionStatus.ACTIVE) return false;
+    if (conn.revoked_at) return false;
+    if (conn.expires_at && conn.expires_at.getTime() <= Date.now())
+      return false;
+    return true;
+  }
+
   async createDoctorThread(
     actor: AuthenticatedUser,
     dto: { patient_id: string; subject?: string; initial_message?: string },
@@ -190,9 +200,10 @@ export class SupportTicketMutationsService {
         target_person_id: dto.patient_id,
         connection_type: ConnectionType.DOCTOR,
         status: ConnectionStatus.ACTIVE,
+        revoked_at: IsNull(),
       },
     });
-    if (!connection) {
+    if (!this.isConnectionActive(connection)) {
       await this.audit.log({
         entityType: 'support.ticket',
         entityId: dto.patient_id,
@@ -241,9 +252,10 @@ export class SupportTicketMutationsService {
           target_person_id: dto.patient_id,
           connection_type: ConnectionType.DOCTOR,
           status: ConnectionStatus.ACTIVE,
+          revoked_at: IsNull(),
         },
       });
-      if (!doctorConn) {
+      if (!this.isConnectionActive(doctorConn)) {
         throw new ForbiddenException({
           error_code: 'DOCTOR_CONNECTION_REQUIRED',
           message:

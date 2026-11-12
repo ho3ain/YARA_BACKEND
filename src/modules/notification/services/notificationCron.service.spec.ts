@@ -1,6 +1,9 @@
 import { NotificationCronService } from './notificationCron.service';
 import { NotificationChannel } from '../enums/notification-channel.enum';
-import { NOTIFICATION_QUEUE, NotificationJobs } from '../queues/notification.queue';
+import {
+  NOTIFICATION_QUEUE,
+  NotificationJobs,
+} from '../queues/notification.queue';
 
 /**
  * REGRESSION — release verification FIX-13.
@@ -47,7 +50,8 @@ type Row = {
 const MIN = 60_000;
 
 function makeService(rows: Row[], { withQueue = true } = {}) {
-  const predicates: Array<{ sql: string; params: Record<string, unknown> }> = [];
+  const predicates: Array<{ sql: string; params: Record<string, unknown> }> =
+    [];
   let takeLimit = Number.POSITIVE_INFINITY;
 
   const notifications = {
@@ -104,12 +108,18 @@ function makeService(rows: Row[], { withQueue = true } = {}) {
     },
   };
 
-  const enqueued: Array<{ job: string; data: unknown; opts: Record<string, unknown> }> = [];
+  const enqueued: Array<{
+    job: string;
+    data: unknown;
+    opts: Record<string, unknown>;
+  }> = [];
   const queue = withQueue
     ? {
-        add: jest.fn(async (job: string, data: unknown, opts: Record<string, unknown>) => {
-          enqueued.push({ job, data, opts });
-        }),
+        add: jest.fn(
+          async (job: string, data: unknown, opts: Record<string, unknown>) => {
+            enqueued.push({ job, data, opts });
+          },
+        ),
       }
     : undefined;
 
@@ -131,8 +141,18 @@ const fresh = new Date(Date.now() - 1 * MIN);
 describe('NotificationCronService.recoverStuck', () => {
   it('does NOT re-enqueue in_app notifications, which are pending by design', async () => {
     const { service, enqueued } = makeService([
-      { notification_id: 'n-inapp-1', channel: NotificationChannel.IN_APP, status: 'pending', created_at: old },
-      { notification_id: 'n-inapp-2', channel: NotificationChannel.IN_APP, status: 'pending', created_at: old },
+      {
+        notification_id: 'n-inapp-1',
+        channel: NotificationChannel.IN_APP,
+        status: 'pending',
+        created_at: old,
+      },
+      {
+        notification_id: 'n-inapp-2',
+        channel: NotificationChannel.IN_APP,
+        status: 'pending',
+        created_at: old,
+      },
     ]);
 
     await service.recoverStuck();
@@ -142,25 +162,63 @@ describe('NotificationCronService.recoverStuck', () => {
 
   it('STILL re-enqueues a genuinely stuck sms/email/push notification', async () => {
     const { service, enqueued } = makeService([
-      { notification_id: 'n-sms', channel: NotificationChannel.SMS, status: 'pending', created_at: old },
-      { notification_id: 'n-email', channel: NotificationChannel.EMAIL, status: 'pending', created_at: old },
-      { notification_id: 'n-push', channel: NotificationChannel.PUSH, status: 'pending', created_at: old },
+      {
+        notification_id: 'n-sms',
+        channel: NotificationChannel.SMS,
+        status: 'pending',
+        created_at: old,
+      },
+      {
+        notification_id: 'n-email',
+        channel: NotificationChannel.EMAIL,
+        status: 'pending',
+        created_at: old,
+      },
+      {
+        notification_id: 'n-push',
+        channel: NotificationChannel.PUSH,
+        status: 'pending',
+        created_at: old,
+      },
       // an unread in-app row sitting right next to them must not be swept
-      { notification_id: 'n-inapp', channel: NotificationChannel.IN_APP, status: 'pending', created_at: old },
+      {
+        notification_id: 'n-inapp',
+        channel: NotificationChannel.IN_APP,
+        status: 'pending',
+        created_at: old,
+      },
     ]);
 
     await service.recoverStuck();
 
-    const ids = enqueued.map((e) => (e.data as { notificationId: string }).notificationId).sort();
+    const ids = enqueued
+      .map((e) => (e.data as { notificationId: string }).notificationId)
+      .sort();
     expect(ids).toEqual(['n-email', 'n-push', 'n-sms']);
-    for (const e of enqueued) expect(e.job).toBe(NotificationJobs.SEND_NOTIFICATION);
+    for (const e of enqueued)
+      expect(e.job).toBe(NotificationJobs.SEND_NOTIFICATION);
   });
 
   it('leaves recent notifications alone and ignores rows that already left pending', async () => {
     const { service, enqueued } = makeService([
-      { notification_id: 'n-recent', channel: NotificationChannel.SMS, status: 'pending', created_at: fresh },
-      { notification_id: 'n-sent', channel: NotificationChannel.SMS, status: 'sent', created_at: old },
-      { notification_id: 'n-failed', channel: NotificationChannel.EMAIL, status: 'failed', created_at: old },
+      {
+        notification_id: 'n-recent',
+        channel: NotificationChannel.SMS,
+        status: 'pending',
+        created_at: fresh,
+      },
+      {
+        notification_id: 'n-sent',
+        channel: NotificationChannel.SMS,
+        status: 'sent',
+        created_at: old,
+      },
+      {
+        notification_id: 'n-failed',
+        channel: NotificationChannel.EMAIL,
+        status: 'failed',
+        created_at: old,
+      },
     ]);
 
     await service.recoverStuck();
@@ -181,7 +239,14 @@ describe('NotificationCronService.recoverStuck', () => {
 
   it('does not throw when Redis is not configured; the sweep degrades to a warning', async () => {
     const { service, enqueued } = makeService(
-      [{ notification_id: 'n-sms', channel: NotificationChannel.SMS, status: 'pending', created_at: old }],
+      [
+        {
+          notification_id: 'n-sms',
+          channel: NotificationChannel.SMS,
+          status: 'pending',
+          created_at: old,
+        },
+      ],
       { withQueue: false },
     );
 
@@ -195,7 +260,11 @@ describe('NotificationCronService.recoverStuck', () => {
     await service.recoverStuck();
 
     expect(released).toHaveLength(1);
-    expect(released[0]).toMatchObject({ status: 'PROCESSING', claim_token: null, claim_expires_at: null });
+    expect(released[0]).toMatchObject({
+      status: 'PROCESSING',
+      claim_token: null,
+      claim_expires_at: null,
+    });
   });
 
   it('the queue name constant is the one the worker consumes', () => {

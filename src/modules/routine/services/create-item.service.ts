@@ -36,11 +36,7 @@ export class CreateItemService {
     private patientAccess: PatientAccessService,
   ) {}
 
-  async execute(
-    actor: AuthenticatedUser,
-    blockId: string,
-    dto: CreateItemDto,
-  ) {
+  async execute(actor: AuthenticatedUser, blockId: string, dto: CreateItemDto) {
     const block = await this.blockRepo.findOne({
       where: { id: blockId },
     });

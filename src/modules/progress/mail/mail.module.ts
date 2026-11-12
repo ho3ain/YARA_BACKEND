@@ -29,7 +29,11 @@ import { SmtpMailTransport } from './smtp-mail.transport';
         config: ConfigService,
         smtp: SmtpMailTransport,
         logging: LoggingMailTransport,
-      ) => (String(config.get('MAIL_TRANSPORT') ?? 'logging').toLowerCase() === 'smtp' ? smtp : logging),
+      ) =>
+        String(config.get('MAIL_TRANSPORT') ?? 'logging').toLowerCase() ===
+        'smtp'
+          ? smtp
+          : logging,
     },
   ],
   exports: [MAIL_TRANSPORT],

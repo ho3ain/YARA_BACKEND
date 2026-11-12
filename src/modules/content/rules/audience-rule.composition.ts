@@ -46,7 +46,9 @@ export function effectiveFromRuleRow(
  * the segment changes every audience that inherits it — which is the point of
  * having a segment at all — and a disabled segment contributes nothing.
  */
-export function effectiveFromSegment(segment: ContentSegment | null | undefined): EffectiveAudienceRule | null {
+export function effectiveFromSegment(
+  segment: ContentSegment | null | undefined,
+): EffectiveAudienceRule | null {
   if (!segment || !segment.enabled || !segment.rule) return null;
   return {
     id: `segment:${segment.id}`,

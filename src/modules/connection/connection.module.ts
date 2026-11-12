@@ -17,6 +17,7 @@ import { AuthModule } from '../auth/auth.module';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { PrescriptionModule } from '../prescription/prescription.module';
 import { PharmacyConnectionQueryModule } from './pharmacy-connection-query.module';
+import { SecurityModule } from '../security/security.module';
 
 /**
  * ConnectionModule — Generic Connection System (V1.1.0 additive).
@@ -44,8 +45,16 @@ import { PharmacyConnectionQueryModule } from './pharmacy-connection-query.modul
  */
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Connection, ConnectionRequest, ConnectionAudit, Patient, Caregiver, Doctor]),
+    TypeOrmModule.forFeature([
+      Connection,
+      ConnectionRequest,
+      ConnectionAudit,
+      Patient,
+      Caregiver,
+      Doctor,
+    ]),
     AuthModule,
+    SecurityModule,
     // PharmacistContextService — the canonical OPS-012 membership scope used
     // to gate + anchor PHARMACY connection accepts. PrescriptionModule does
     // NOT import ConnectionModule, so this is acyclic.

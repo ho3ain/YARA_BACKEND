@@ -1,8 +1,4 @@
-import {
-  Injectable,
-  Logger,
-  OnModuleDestroy,
-} from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import Redis from 'ioredis';
@@ -20,7 +16,8 @@ import { NOTIFICATION_QUEUE } from '../../notification/queues/notification.queue
  * (e.g. REDIS_HOST unset — Redis is OPTIONAL in this repo) and is NEVER a
  * guess: an unknown state stays unknown, it is never reported as HEALTHY.
  */
-export type HealthStatus = 'HEALTHY' | 'ATTENTION' | 'UNHEALTHY' | 'NOT_AVAILABLE';
+export type HealthStatus =
+  'HEALTHY' | 'ATTENTION' | 'UNHEALTHY' | 'NOT_AVAILABLE';
 
 export interface AdminOverviewHealthResponse {
   generated_at: string;
@@ -146,7 +143,8 @@ export class AdminOverviewHealthService implements OnModuleDestroy {
     if (!process.env.REDIS_HOST) {
       return {
         status: 'NOT_AVAILABLE',
-        reason: 'REDIS_HOST is not configured (Redis is optional in this deployment)',
+        reason:
+          'REDIS_HOST is not configured (Redis is optional in this deployment)',
       };
     }
     const started = Date.now();
@@ -154,7 +152,10 @@ export class AdminOverviewHealthService implements OnModuleDestroy {
       const client = this.getRedisClient();
       const pong = await client.ping();
       if (pong !== 'PONG') {
-        return { status: 'UNHEALTHY', error: `unexpected PING answer: ${pong}` };
+        return {
+          status: 'UNHEALTHY',
+          error: `unexpected PING answer: ${pong}`,
+        };
       }
       return { status: 'HEALTHY', latency_ms: Date.now() - started };
     } catch (error) {
@@ -291,7 +292,9 @@ export class AdminOverviewHealthService implements OnModuleDestroy {
   async onModuleDestroy(): Promise<void> {
     await this.redisClient?.quit().catch(() => this.redisClient?.disconnect());
     await Promise.all(
-      (this.queueHandles ?? []).map((queue) => queue.close().catch(() => undefined)),
+      (this.queueHandles ?? []).map((queue) =>
+        queue.close().catch(() => undefined),
+      ),
     );
     this.logger.debug('health-check clients closed');
   }

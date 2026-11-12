@@ -13,6 +13,7 @@ import { CareCircleLifecycleNotifier } from '../../notification/services/care-ci
 import { PatientAccessService } from '../../userProfile/services/patientAccess.service';
 import { CaregiverPermission } from '../../userProfile/enums/caregiver-permission.enum';
 import { UserRole } from '../../auth/enums/user-role.enum';
+import { CURRENT_POLICY_VERSION } from '../../consents/consent.policy';
 import { CreateCareHandoverDto } from '../dto/create-care-handover.dto';
 import {
   CareHandover,
@@ -69,6 +70,20 @@ export class CareHandoverService {
     );
 
     const saved = await this.dataSource.transaction(async (manager) => {
+      await this.patientAccess.lockCurrentCaregiverAccess(
+        manager,
+        patientId,
+        actor.user_id,
+        CaregiverPermission.MANAGE_CARE_TASKS,
+      );
+      const recipient = await this.patientAccess.lockCurrentCaregiverMembership(
+        manager,
+        patientId,
+        dto.to_user_id,
+      );
+      if (recipient !== 'caregiver') {
+        throw new ForbiddenException('Recipient must be a current companion');
+      }
       const handover = manager.create(CareHandover, {
         patient_id: patientId,
         from_user_id: actor.user_id,
@@ -121,11 +136,18 @@ export class CareHandoverService {
       `SELECT c.acceptor_account_id AS user_id,
               NULLIF(TRIM(COALESCE(cg.first_name,'') || ' ' || COALESCE(cg.last_name,'')), '') AS display_name
        FROM public.connections c
-       LEFT JOIN user_profiles.caregivers cg ON cg.caregiver_id = c.acceptor_person_id
-       WHERE c.target_person_id = $1
+       JOIN user_profiles.caregivers cg ON cg.caregiver_id = c.acceptor_person_id
+         AND cg.user_id = c.acceptor_account_id
+       JOIN auth.users u ON u.user_id = c.acceptor_account_id AND u.status = 'active'
+       JOIN user_profiles.patients p ON p.patient_id = c.target_person_id
+       JOIN user_profiles.relationship_consents rc ON rc.relationship_id = c.id
+         AND rc.subject_user_id = p.user_id AND rc.actor_user_id = c.acceptor_account_id
+         AND rc.status = 'granted' AND rc.revoked_at IS NULL AND rc.policy_version = $2
+       WHERE c.target_person_id = $1 AND c.requester_person_id = $1
          AND c.connection_type = 'caregiver'
-         AND c.status = 'active'`,
-      [resolved],
+         AND c.status = 'active' AND c.revoked_at IS NULL
+         AND (c.expires_at IS NULL OR c.expires_at > now())`,
+      [resolved, CURRENT_POLICY_VERSION],
     );
   }
 
@@ -216,6 +238,18 @@ export class CareHandoverService {
         throw new ForbiddenException(
           'Only the receiving companion can respond to a handover',
         );
+      }
+      // F-022: recipient identity is not current authority. Bind membership,
+      // relationship expiry and consent to the very same transaction/locks
+      // as the response; revocation cannot be bypassed by a stale invite.
+      const membership =
+        await this.patientAccess.lockCurrentCaregiverMembership(
+          manager,
+          handover.patient_id,
+          actor.user_id,
+        );
+      if (membership !== 'caregiver') {
+        throw new ForbiddenException('Recipient must be a current companion');
       }
       if (handover.status !== CareHandoverStatus.PENDING) {
         throw new BadRequestException(

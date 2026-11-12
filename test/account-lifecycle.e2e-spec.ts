@@ -28,7 +28,6 @@ const DB_READY = Boolean(process.env.DB_HOST && process.env.DB_NAME);
 const describeDb = DB_READY ? describe : describe.skip;
 
 if (!DB_READY) {
-  // eslint-disable-next-line no-console
   console.warn(
     'BLOCKED_ENVIRONMENT: account-lifecycle e2e did not run — DB_HOST/DB_NAME are not set.',
   );
@@ -103,7 +102,7 @@ describeDb(
             role,
           ],
         )) as Array<{ user_id: string }>
-      )[0]!.user_id;
+      )[0].user_id;
       createdUsers.push(user_id);
 
       const res = await request(app.getHttpServer())
@@ -406,7 +405,7 @@ describeDb(
         `SELECT personalization_enabled FROM content.content_user_settings WHERE user_id = $1`,
         [a.user_id],
       )) as Array<{ personalization_enabled: boolean }>;
-      expect(row[0]!.personalization_enabled).toBe(false);
+      expect(row[0].personalization_enabled).toBe(false);
     });
 
     // ------------------------------------------------------------------ consents
@@ -509,19 +508,19 @@ describeDb(
         `SELECT COUNT(*)::int AS n FROM auth.users WHERE user_id = $1`,
         [user.user_id],
       )) as Array<{ n: number }>;
-      expect(Number(accounts[0]!.n)).toBe(0);
+      expect(Number(accounts[0].n)).toBe(0);
       const orphans = (await db.query(
         `SELECT COUNT(*)::int AS n FROM content.content_user_settings WHERE user_id = $1`,
         [user.user_id],
       )) as Array<{ n: number }>;
-      expect(Number(orphans[0]!.n)).toBe(0);
+      expect(Number(orphans[0].n)).toBe(0);
 
       // The neighbour is untouched, and so is its data — erasure is per account.
       const kept = (await db.query(
         `SELECT COUNT(*)::int AS n FROM content.content_user_settings WHERE user_id = $1`,
         [survivor.user_id],
       )) as Array<{ n: number }>;
-      expect(Number(kept[0]!.n)).toBe(1);
+      expect(Number(kept[0].n)).toBe(1);
     });
 
     it('requires a second factor for erasure rather than trusting the token alone', async () => {
@@ -536,7 +535,7 @@ describeDb(
         `SELECT COUNT(*)::int AS n FROM auth.users WHERE user_id = $1`,
         [user.user_id],
       )) as Array<{ n: number }>;
-      expect(Number(still[0]!.n)).toBe(1);
+      expect(Number(still[0].n)).toBe(1);
     });
   },
 );

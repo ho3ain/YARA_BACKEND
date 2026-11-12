@@ -40,17 +40,27 @@ export class ConnectionController {
   constructor(
     private readonly connectionService: ConnectionService,
     @InjectRepository(Patient) private readonly patients: Repository<Patient>,
-    @InjectRepository(Connection) private readonly connections: Repository<Connection>,
+    @InjectRepository(Connection)
+    private readonly connections: Repository<Connection>,
   ) {}
 
   private async actorIdentity(user: AuthenticatedUser, connectionId?: string) {
-    const patient = await this.patients.findOne({ where: { user_id: user.user_id } });
+    const patient = await this.patients.findOne({
+      where: { user_id: user.user_id },
+    });
     const connection = connectionId
-      ? await this.connections.findOne({ where: { id: connectionId } }) : null;
-    const personId = patient
-      ? (connection?.connection_type === ConnectionType.PHARMACY ? user.user_id : patient.patient_id)
+      ? await this.connections.findOne({ where: { id: connectionId } })
       : null;
-    return { accountId: user.user_id, personId, pharmacyPersonId: patient ? user.user_id : null };
+    const personId = patient
+      ? connection?.connection_type === ConnectionType.PHARMACY
+        ? user.user_id
+        : patient.patient_id
+      : null;
+    return {
+      accountId: user.user_id,
+      personId,
+      pharmacyPersonId: patient ? user.user_id : null,
+    };
   }
 
   /**
@@ -135,7 +145,10 @@ export class ConnectionController {
     @Param('id', ParseUUIDPipe) id: string,
     @AuthUser() user: AuthenticatedUser,
   ) {
-    return this.connectionService.getById(id, await this.actorIdentity(user, id));
+    return this.connectionService.getById(
+      id,
+      await this.actorIdentity(user, id),
+    );
   }
 
   /**
@@ -184,7 +197,11 @@ export class ConnectionController {
     @Param('id', ParseUUIDPipe) id: string,
     @AuthUser() user: AuthenticatedUser,
   ) {
-    await this.connectionService.revoke(id, user.user_id, (await this.actorIdentity(user, id)).personId);
+    await this.connectionService.revoke(
+      id,
+      user.user_id,
+      (await this.actorIdentity(user, id)).personId,
+    );
     return { message: 'Connection revoked' };
   }
 }

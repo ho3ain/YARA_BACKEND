@@ -1,5 +1,10 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiQuery,
+  ApiTags,
+} from '@nestjs/swagger';
 import { MedicalConditionService } from '../services/medicalCondition.service';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
@@ -18,6 +23,9 @@ export class MedicalConditionController {
   @ApiQuery({ name: 'q', required: false, type: String })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   search(@Query('q') q?: string, @Query('limit') limit?: string) {
-    return this.service.searchConditions(q || '', limit ? parseInt(limit, 10) : 20);
+    return this.service.searchConditions(
+      q || '',
+      limit ? parseInt(limit, 10) : 20,
+    );
   }
 }

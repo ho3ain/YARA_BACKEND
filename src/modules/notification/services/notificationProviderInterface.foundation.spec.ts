@@ -57,11 +57,8 @@ describe('Notification provider truthfulness (OPS-100)', () => {
         preferred_language: 'fa',
       }),
     };
-    const p = new EmailProviderService(
-      transport as any,
-      userRepo as any,
-    );
-    const r = await p.send({ ...fakeNotification } as any);
+    const p = new EmailProviderService(transport as any, userRepo as any);
+    const r = await p.send({ ...fakeNotification });
     expect(r.status).toBe('ACCEPTED');
     expect(r.status).not.toBe('DELIVERED');
     expect(r.provider_message_id).toBe('smtp-msg-1');
@@ -80,8 +77,8 @@ describe('Notification provider truthfulness (OPS-100)', () => {
         preferred_language: 'fa',
       }),
     };
-    const p = new EmailProviderService(logging as any, userRepo as any);
-    const r = await p.send({ ...fakeNotification } as any);
+    const p = new EmailProviderService(logging, userRepo as any);
+    const r = await p.send({ ...fakeNotification });
     expect(r.status).toBe('FAILED');
     expect(r.status).not.toBe('ACCEPTED');
     expect(r.error_code).toBe('PROVIDER_NOT_CONFIGURED');
@@ -92,14 +89,20 @@ describe('Notification provider truthfulness (OPS-100)', () => {
     const transport = { send: jest.fn() };
     const userRepo = { findOne: jest.fn().mockResolvedValue(null) };
     const p = new EmailProviderService(transport as any, userRepo as any);
-    const r = await p.send({ ...fakeNotification } as any);
+    const r = await p.send({ ...fakeNotification });
     expect(r.status).toBe('FAILED');
     expect(r.error_code).toBe('RECIPIENT_UNAVAILABLE');
     expect(transport.send).not.toHaveBeenCalled();
   });
 
   it('email provider: default content is clinical-data-free (PII review)', async () => {
-    const transport = { send: jest.fn().mockResolvedValue({ accepted: true, provider_message_id: 'x', transport: 'smtp' }) };
+    const transport = {
+      send: jest.fn().mockResolvedValue({
+        accepted: true,
+        provider_message_id: 'x',
+        transport: 'smtp',
+      }),
+    };
     const userRepo = {
       findOne: jest.fn().mockResolvedValue({
         user_id: 'u-1',
@@ -108,7 +111,7 @@ describe('Notification provider truthfulness (OPS-100)', () => {
       }),
     };
     const p = new EmailProviderService(transport as any, userRepo as any);
-    await p.send({ ...fakeNotification } as any);
+    await p.send({ ...fakeNotification });
     const mail = transport.send.mock.calls[0][0];
     const joined = `${mail.subject} ${mail.text}`;
     // no patient names, no medication/health identifiers may enter a default email
@@ -123,7 +126,7 @@ describe('Notification provider truthfulness (OPS-100)', () => {
         .mockResolvedValue([{ device_token: 'token-1', is_active: true }]),
     };
     const p = new PushProviderService(deviceRepo as any);
-    const r = await p.send({ ...fakeNotification } as any);
+    const r = await p.send({ ...fakeNotification });
     expect(deviceRepo.find).toHaveBeenCalledWith({
       where: { user_id: fakeNotification.user_id, is_active: true },
     });
@@ -137,14 +140,14 @@ describe('Notification provider truthfulness (OPS-100)', () => {
   it('push provider: no active devices → FAILED + NO_ACTIVE_DEVICES', async () => {
     const deviceRepo = { find: jest.fn().mockResolvedValue([]) };
     const p = new PushProviderService(deviceRepo as any);
-    const r = await p.send({ ...fakeNotification } as any);
+    const r = await p.send({ ...fakeNotification });
     expect(r.status).toBe('FAILED');
     expect(r.error_code).toBe('NO_ACTIVE_DEVICES');
   });
 
   it('sms provider: no gateway integrated → FAILED + PROVIDER_NOT_CONFIGURED (never ACCEPTED/DELIVERED)', async () => {
     const p = new SmsProviderService();
-    const r = await p.send({ ...fakeNotification } as any);
+    const r = await p.send({ ...fakeNotification });
     expect(r.status).toBe('FAILED');
     expect(r.status).not.toBe('ACCEPTED');
     expect(r.status).not.toBe('DELIVERED');
@@ -155,17 +158,22 @@ describe('Notification provider truthfulness (OPS-100)', () => {
   it('providers declare supportsDeliveryConfirmation correctly (no delivery webhook exists)', () => {
     const deviceRepo = { find: jest.fn().mockResolvedValue([]) };
     expect(
-      new EmailProviderService({} as any, {} as any).supportsDeliveryConfirmation(),
+      new EmailProviderService(
+        {} as any,
+        {} as any,
+      ).supportsDeliveryConfirmation(),
     ).toBe(false);
-    expect(new PushProviderService(deviceRepo as any).supportsDeliveryConfirmation()).toBe(
-      false,
-    );
+    expect(
+      new PushProviderService(deviceRepo as any).supportsDeliveryConfirmation(),
+    ).toBe(false);
     expect(new SmsProviderService().supportsDeliveryConfirmation()).toBe(false);
   });
 
   it('provider names are stable (NotificationAttempt.provider values)', () => {
     const deviceRepo = { find: jest.fn().mockResolvedValue([]) };
-    expect(new EmailProviderService({} as any, {} as any).getName()).toBe('EMAIL');
+    expect(new EmailProviderService({} as any, {} as any).getName()).toBe(
+      'EMAIL',
+    );
     expect(new PushProviderService(deviceRepo as any).getName()).toBe('PUSH');
     expect(new SmsProviderService().getName()).toBe('SMS');
   });

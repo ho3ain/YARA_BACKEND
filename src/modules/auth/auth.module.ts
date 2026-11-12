@@ -1,3 +1,4 @@
+import { SecurityModule } from '../security/security.module';
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -11,6 +12,7 @@ import { UserDeviceService } from './services/user-device.service';
 import { UserSettingsService } from './services/userSettings.service';
 import { UserSettingsController } from './controllers/user-settings.controller';
 import { User } from '../../entities/auth/user.entity';
+import { Doctor } from '../../entities/user-profiles/doctor.entity';
 import { Permission } from '../../entities/auth/permission.entity';
 import { RolePermission } from '../../entities/auth/role-permission.entity';
 import { UserSession } from '../../entities/auth/user-session.entity';
@@ -25,8 +27,10 @@ import { PermissionGuard } from './guards/permission.guard';
 
 @Module({
   imports: [
+    SecurityModule,
     TypeOrmModule.forFeature([
       User,
+      Doctor,
       UserSession,
       UserVerificationToken,
       UserDevice,
@@ -38,7 +42,7 @@ import { PermissionGuard } from './guards/permission.guard';
       MedicalAuditLog,
     ]),
     JwtModule.registerAsync({
-      imports: [ConfigModule],
+      imports: [SecurityModule, ConfigModule],
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
         secret: configService.get<string>('JWT_ACCESS_SECRET'),

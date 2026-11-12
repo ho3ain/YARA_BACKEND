@@ -90,6 +90,7 @@ import { ConsentBoundaryService } from './services/consent-boundary.service';
 import { ApprovalGuardService } from './services/approval-guard.service';
 import { NotificationTemplateResolverService } from './services/notification-template-resolver.service';
 import { OperationalReadinessService } from './services/operational-readiness.service';
+import { CaseConsentGuard } from './guards/case-consent.guard';
 
 const ENTITIES = [
   ServiceTypeConfig,
@@ -159,6 +160,7 @@ const ENTITIES = [
     ApprovalGuardService,
     NotificationTemplateResolverService,
     OperationalReadinessService,
+    CaseConsentGuard,
     PolicyRegistryService,
     OperationalMetricsService,
     FinancialLedgerService,
@@ -178,6 +180,7 @@ const ENTITIES = [
   ],
   exports: [
     TypeOrmModule,
+    CaseConsentGuard,
     CaseAccessPolicyService,
     CaseOutboxService,
     CaseWorkflowService,

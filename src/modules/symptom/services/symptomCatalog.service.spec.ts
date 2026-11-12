@@ -12,11 +12,7 @@ function makeHarness() {
     find: jest.fn(async () => [{ id: 's1', name: 'سردرد' }]),
     createQueryBuilder: jest.fn(() => queryBuilder),
   };
-  const service = new SymptomCatalogService(
-    symptomRepo,
-    {} as any,
-    {} as any,
-  );
+  const service = new SymptomCatalogService(symptomRepo, {} as any, {} as any);
   return { service, symptomRepo, queryBuilder };
 }
 
@@ -99,7 +95,13 @@ describe('SymptomCatalogService catalog narrowing', () => {
       categoryRepo,
       {} as any,
     );
-    return { service, symptomRepo, queryBuilder, categoryRepo, categoryQueryBuilder };
+    return {
+      service,
+      symptomRepo,
+      queryBuilder,
+      categoryRepo,
+      categoryQueryBuilder,
+    };
   }
 
   it('keeps the historical unfiltered list on the plain repository path', async () => {

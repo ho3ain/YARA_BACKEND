@@ -722,7 +722,12 @@ export class ServiceCaseService {
       const repo = manager.getRepository(ServiceCase);
       const serviceCase = await repo.findOne({ where: { case_id: caseId } });
       if (!serviceCase) throw new NotFoundException('CASE_NOT_FOUND');
-      this.assertOwner(actor, serviceCase, 'read_clinical');
+      await this.access.requireClinicalAccess(
+        manager,
+        actor,
+        serviceCase,
+        'question',
+      );
       const answers = await manager
         .getRepository(CaseAnswer)
         .find({ where: { case_id: caseId } });
@@ -971,7 +976,13 @@ export class ServiceCaseService {
           approved_purpose_version: version,
           policy_snapshot: policySnapshot as unknown as Record<string, unknown>,
           source: 'patient_api',
-          approval_status: 'awaiting_legal_approval',
+          // The patient accepts existing wording; this is not a new legal
+          // approval. Only an already legally approved current policy can
+          // supply that status. No client field controls it.
+          approval_status:
+            policy.approval_status === 'legal_approved'
+              ? 'legal_approved'
+              : 'awaiting_legal_approval',
           supersedes_consent_id: null,
           revocation_reason: null,
         }),

@@ -1,3 +1,4 @@
+import { SecurityModule } from '../security/security.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { OrganizationModule } from '../organization/organization.module';
@@ -42,6 +43,7 @@ import { PharmacistContextService } from '../prescription/services/pharmacistCon
 
 @Module({
   imports: [
+    SecurityModule,
     OrganizationModule,
     PatientAccessModule,
     AuthModule,

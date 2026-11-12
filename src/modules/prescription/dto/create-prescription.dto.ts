@@ -87,7 +87,8 @@ export class CreatePrescriptionDto {
   idempotency_key?: string;
 
   @ApiProperty({
-    description: 'Prescription items (medication + dosage). At least one required.',
+    description:
+      'Prescription items (medication + dosage). At least one required.',
     type: [PrescriptionItemDto],
     minItems: 1,
   })

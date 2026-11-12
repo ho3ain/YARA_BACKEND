@@ -7,6 +7,10 @@ import * as bcrypt from 'bcrypt';
 
 import { AppModule } from '../src/app.module';
 import { AllExceptionsFilter } from '../src/common/filters/all-exceptions.filter';
+import {
+  cleanupMutableTestUsers,
+  verifyProviderCanonically,
+} from './helpers/verified-provider.helper';
 
 /**
  * OPS-111 — operations SECURITY matrix (P0 validation gate).
@@ -174,13 +178,14 @@ describeDb('OPS-111 operations security matrix', () => {
         `DELETE FROM user_profiles.pharmacists WHERE user_id = ANY($1)`,
         [created.users],
       );
+      await sql(`DELETE FROM user_profiles.doctors WHERE user_id = ANY($1)`, [
+        created.users,
+      ]);
       await sql(
         `DELETE FROM organization.organization WHERE org_id = ANY($1) AND org_id <> $2`,
         [created.orgs, SUPPORT_ORG_ID],
       );
-      await sql(`DELETE FROM auth.users WHERE user_id = ANY($1)`, [
-        [created.users],
-      ]);
+      await cleanupMutableTestUsers(db, created.users);
     } catch (error) {
       process.stderr.write(`[ops111 teardown] ${(error as Error).message}\n`);
     }
@@ -529,14 +534,23 @@ describeDb('OPS-111 operations security matrix', () => {
 
   it('SEC-E/PHARMACY. revoking pharmacy.customer.pii.read denies the next list (live); restore works', async () => {
     const pharmacist = await seedUser('pharmacist');
+    const license = `LIC-${RUN}-${seq}`;
     // the FK chain the pharmacist context requires (profile → org → pharmacy)
     const pharmacist_id = (
       (await sql(
         `INSERT INTO user_profiles.pharmacists (user_id, first_name, last_name, license_number)
          VALUES ($1, 'Ops111', 'Ph', $2) RETURNING pharmacist_id`,
-        [pharmacist.user_id, `LIC-${RUN}-${seq}`],
+        [pharmacist.user_id, license],
       )) as Array<{ pharmacist_id: string }>
     )[0].pharmacist_id;
+    await verifyProviderCanonically(app, db, {
+      userId: pharmacist.user_id,
+      token: pharmacist.token,
+      providerType: 'pharmacist',
+      firstName: 'Ops111',
+      lastName: 'Ph',
+      licenseNumber: license,
+    });
     const org = (
       (await sql(
         `INSERT INTO organization.organization (kind, name, status)
@@ -585,6 +599,20 @@ describeDb('OPS-111 operations security matrix', () => {
   // =========================================================================
   it('SEC-A/C/DOCTOR. doctor routes are 401 anonymous; a foreign doctor gets the non-disclosing 403', async () => {
     const doctorA = await seedUser('doctor');
+    const doctorLicense = `MD-${RUN}-${seq}`;
+    await sql(
+      `INSERT INTO user_profiles.doctors (user_id, first_name, last_name, license_number)
+       VALUES ($1, 'Ops111', 'DoctorA', $2)`,
+      [doctorA.user_id, doctorLicense],
+    );
+    await verifyProviderCanonically(app, db, {
+      userId: doctorA.user_id,
+      token: doctorA.token,
+      providerType: 'doctor',
+      firstName: 'Ops111',
+      lastName: 'DoctorA',
+      licenseNumber: doctorLicense,
+    });
     const patientId = '00000000-0000-4000-8000-000000000000';
     const anonList = await request(app.getHttpServer() as Server).get(
       '/doctor/patients',

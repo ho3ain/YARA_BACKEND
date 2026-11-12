@@ -1,3 +1,4 @@
+import { ProfessionalAuthorityGuard } from '../../security/guards/professional-authority.guard';
 import {
   Body,
   Controller,
@@ -67,7 +68,12 @@ export class SetStaffStatusDto {
 @ApiTags('pharmacy')
 @ApiBearerAuth('bearer')
 @Controller('pharmacy/staff')
-@UseGuards(JwtAuthGuard, RolesGuard, PermissionGuard)
+@UseGuards(
+  JwtAuthGuard,
+  ProfessionalAuthorityGuard,
+  RolesGuard,
+  PermissionGuard,
+)
 @Roles('pharmacist')
 export class PharmacyStaffController {
   constructor(private readonly staff: PharmacyStaffService) {}

@@ -222,10 +222,10 @@ describe('POST /support/tickets — principal-scoped idempotency (OPS-047)', () 
       { log: jest.fn() } as unknown as AuditService,
       { get: jest.fn() } as unknown as ConfigService,
       { notify: jest.fn().mockResolvedValue(0) } as never,
-        { notifyPeer: jest.fn(), notifyThreadCreated: jest.fn() } as never, // doctorPolicy (OPS-082)
-        { loadForUser: jest.fn().mockResolvedValue([]) } as never, // permissions (OPS-082)
-        { findOne: jest.fn().mockResolvedValue(null) } as never, // connections (OPS-082)
-        { findOne: jest.fn().mockResolvedValue(null) } as never, // patients (OPS-082)
+      { notifyPeer: jest.fn(), notifyThreadCreated: jest.fn() } as never, // doctorPolicy (OPS-082)
+      { loadForUser: jest.fn().mockResolvedValue([]) } as never, // permissions (OPS-082)
+      { findOne: jest.fn().mockResolvedValue(null) } as never, // connections (OPS-082)
+      { findOne: jest.fn().mockResolvedValue(null) } as never, // patients (OPS-082)
     );
     const out = (await s.create(actor('c-1'), dto, 'key-1')) as unknown as {
       conversation_id: string;

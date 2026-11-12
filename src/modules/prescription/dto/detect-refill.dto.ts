@@ -4,7 +4,8 @@ import { Type } from 'class-transformer';
 
 export class DetectRefillDto {
   @ApiProperty({
-    description: 'Threshold percentage of remaining medication to trigger refill detection',
+    description:
+      'Threshold percentage of remaining medication to trigger refill detection',
     example: 20,
     required: false,
     default: 20,

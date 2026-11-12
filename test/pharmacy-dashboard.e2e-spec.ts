@@ -6,6 +6,10 @@ import * as bcrypt from 'bcrypt';
 
 import { AppModule } from '../src/app.module';
 import { AllExceptionsFilter } from '../src/common/filters/all-exceptions.filter';
+import {
+  cleanupMutableTestUsers,
+  verifyProviderCanonically,
+} from './helpers/verified-provider.helper';
 
 /**
  * OPS-070 gate — the pharmacy workspace dashboard over REAL HTTP + REAL rows.
@@ -106,51 +110,56 @@ describeDb('OPS-070 pharmacy dashboard (real HTTP, real PostgreSQL)', () => {
   }, 120_000);
 
   afterAll(async () => {
-    await sql(`DELETE FROM pharmacy.refill_requests WHERE id = ANY($1)`, [
-      created.refillIds,
-    ]);
-    await sql(
-      `DELETE FROM prescription.prescriptions WHERE prescription_id = ANY($1)`,
-      [created.prescriptionIds],
-    );
-    await sql(
-      `DELETE FROM pharmacy.pharmacy_inventory WHERE pharmacy_inventory_id = ANY($1)`,
-      [created.inventoryIds],
-    );
-    await sql(
-      `DELETE FROM medication.patient_medications WHERE patient_medication_id = ANY($1)`,
-      [created.patientMedIds],
-    );
-    await sql(
-      `DELETE FROM medication.medications WHERE medication_id = ANY($1)`,
-      [created.medicationIds],
-    );
-    await sql(`DELETE FROM user_profiles.patients WHERE patient_id = ANY($1)`, [
-      created.patientIds,
-    ]);
-    await sql(
-      `DELETE FROM organization.organization_member WHERE member_id = ANY($1)`,
-      [created.memberships],
-    );
-    // FK-safe order: pharmacies (-> organization) and pharmacists (-> owner FK)
-    // BEFORE the organization rows themselves.
-    await sql(`DELETE FROM pharmacy.pharmacies WHERE pharmacy_id = ANY($1)`, [
-      created.pharmacies,
-    ]);
-    await sql(
-      `DELETE FROM user_profiles.pharmacists WHERE pharmacist_id = ANY($1)`,
-      [created.pharmacists],
-    );
-    await sql(`DELETE FROM organization.organization WHERE org_id = ANY($1)`, [
-      created.orgs,
-    ]);
-    await sql(`DELETE FROM auth.users WHERE user_id = ANY($1)`, [
-      created.users,
-    ]);
-    await app.close();
+    try {
+      await sql(`DELETE FROM pharmacy.refill_requests WHERE id = ANY($1)`, [
+        created.refillIds,
+      ]);
+      await sql(
+        `DELETE FROM prescription.prescriptions WHERE prescription_id = ANY($1)`,
+        [created.prescriptionIds],
+      );
+      await sql(
+        `DELETE FROM pharmacy.pharmacy_inventory WHERE pharmacy_inventory_id = ANY($1)`,
+        [created.inventoryIds],
+      );
+      await sql(
+        `DELETE FROM medication.patient_medications WHERE patient_medication_id = ANY($1)`,
+        [created.patientMedIds],
+      );
+      await sql(
+        `DELETE FROM medication.medications WHERE medication_id = ANY($1)`,
+        [created.medicationIds],
+      );
+      await sql(
+        `DELETE FROM user_profiles.patients WHERE patient_id = ANY($1)`,
+        [created.patientIds],
+      );
+      await sql(
+        `DELETE FROM organization.organization_member WHERE member_id = ANY($1)`,
+        [created.memberships],
+      );
+      // FK-safe order: pharmacies (-> organization) and pharmacists (-> owner FK)
+      // BEFORE the organization rows themselves.
+      await sql(`DELETE FROM pharmacy.pharmacies WHERE pharmacy_id = ANY($1)`, [
+        created.pharmacies,
+      ]);
+      await sql(
+        `DELETE FROM user_profiles.pharmacists WHERE pharmacist_id = ANY($1)`,
+        [created.pharmacists],
+      );
+      await sql(
+        `DELETE FROM organization.organization WHERE org_id = ANY($1)`,
+        [created.orgs],
+      );
+      await cleanupMutableTestUsers(db, created.users);
+    } finally {
+      await app.close();
+    }
   });
 
-  async function seedPharmacistActor(label: string): Promise<Actor> {
+  async function seedPharmacistActor(
+    label: string,
+  ): Promise<Actor & { pharmacist_id: string }> {
     seq += 1;
     const email = `ops070-${RUN}-${label}-${seq}@verify.local`;
     const phone = `+3277${RUN.slice(-6)}${String(seq).padStart(3, '0')}`;
@@ -164,6 +173,16 @@ describeDb('OPS-070 pharmacy dashboard (real HTTP, real PostgreSQL)', () => {
     )[0].user_id;
     created.users.push(user_id);
 
+    const license = `LIC-OPS070-${RUN}-${seq}`;
+    const pharmacist_id = (
+      (await sql(
+        `INSERT INTO user_profiles.pharmacists (user_id, first_name, last_name, license_number)
+         VALUES ($1, 'Ops070', $2, $3) RETURNING pharmacist_id`,
+        [user_id, `Pharm-${label}-${seq}`, license],
+      )) as Array<{ pharmacist_id: string }>
+    )[0].pharmacist_id;
+    created.pharmacists.push(pharmacist_id);
+
     const res = await request(app.getHttpServer())
       .post('/auth/login')
       .send({ email, password: PASSWORD });
@@ -172,10 +191,20 @@ describeDb('OPS-070 pharmacy dashboard (real HTTP, real PostgreSQL)', () => {
         `login failed for ${email}: ${res.status} ${JSON.stringify(body(res))}`,
       );
     }
+    const token = (body(res) as { access_token: string }).access_token;
+    await verifyProviderCanonically(app, db, {
+      userId: user_id,
+      token,
+      providerType: 'pharmacist',
+      firstName: 'Ops070',
+      lastName: `Pharm-${label}-${seq}`,
+      licenseNumber: license,
+    });
     return {
       email,
-      token: (body(res) as { access_token: string }).access_token,
+      token,
       user_id,
+      pharmacist_id,
     };
   }
 
@@ -183,18 +212,7 @@ describeDb('OPS-070 pharmacy dashboard (real HTTP, real PostgreSQL)', () => {
   async function seedPharmacy(label: string): Promise<Pharmacy> {
     seq += 1;
     const pharmacist = await seedPharmacistActor(label);
-    const pharmacist_id = (
-      (await sql(
-        `INSERT INTO user_profiles.pharmacists (user_id, first_name, last_name, license_number)
-         VALUES ($1, 'Ops070', $2, $3) RETURNING pharmacist_id`,
-        [
-          pharmacist.user_id,
-          `Pharm-${label}-${seq}`,
-          `LIC-OPS070-${RUN}-${seq}`,
-        ],
-      )) as Array<{ pharmacist_id: string }>
-    )[0].pharmacist_id;
-    created.pharmacists.push(pharmacist_id);
+    const pharmacist_id = pharmacist.pharmacist_id;
 
     const org_id = (
       (await sql(
@@ -457,14 +475,6 @@ describeDb('OPS-070 pharmacy dashboard (real HTTP, real PostgreSQL)', () => {
 
   it('a pharmacist whose only membership is SUSPENDED gets 403 (fail closed)', async () => {
     const actor = await seedPharmacistActor('suspended');
-    const pharmacist_id = (
-      (await sql(
-        `INSERT INTO user_profiles.pharmacists (user_id, first_name, last_name, license_number)
-         VALUES ($1, 'Ops070', 'Suspended', $2) RETURNING pharmacist_id`,
-        [actor.user_id, `LIC-OPS070-SUS-${seq}`],
-      )) as Array<{ pharmacist_id: string }>
-    )[0].pharmacist_id;
-    created.pharmacists.push(pharmacist_id);
 
     const org_id = (
       (await sql(

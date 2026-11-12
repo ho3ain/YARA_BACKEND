@@ -32,13 +32,7 @@ export interface PdfRgb {
 
 /** Standard PDF structure types used by the progress report. */
 export type PdfStructureType =
-  | 'H1'
-  | 'H2'
-  | 'P'
-  | 'Caption'
-  | 'Span'
-  | 'TH'
-  | 'TD';
+  'H1' | 'H2' | 'P' | 'Caption' | 'Span' | 'TH' | 'TD';
 
 export type PdfStructureGroupType = 'Document' | 'Table' | 'TR';
 
@@ -81,25 +75,53 @@ export const PDF_PAGE_HEIGHT = 841.89;
 /** Helvetica widths (units/1000) for the printable ASCII range. */
 const HELVETICA_WIDTHS: Record<string, number> = (() => {
   const base: Record<string, number> = {
-    ' ': 278, '!': 278, '"': 355, '#': 556, '$': 556, '%': 889, '&': 667,
-    "'": 191, '(': 333, ')': 333, '*': 389, '+': 584, ',': 278, '-': 333,
-    '.': 278, '/': 278, ':': 278, ';': 278, '<': 584, '=': 584, '>': 584,
-    '?': 556, '@': 1015, '[': 278, '\\': 278, ']': 278, '^': 469, _: 556,
-    '`': 333, '{': 334, '|': 260, '}': 334, '~': 584,
+    ' ': 278,
+    '!': 278,
+    '"': 355,
+    '#': 556,
+    $: 556,
+    '%': 889,
+    '&': 667,
+    "'": 191,
+    '(': 333,
+    ')': 333,
+    '*': 389,
+    '+': 584,
+    ',': 278,
+    '-': 333,
+    '.': 278,
+    '/': 278,
+    ':': 278,
+    ';': 278,
+    '<': 584,
+    '=': 584,
+    '>': 584,
+    '?': 556,
+    '@': 1015,
+    '[': 278,
+    '\\': 278,
+    ']': 278,
+    '^': 469,
+    _: 556,
+    '`': 333,
+    '{': 334,
+    '|': 260,
+    '}': 334,
+    '~': 584,
   };
   for (let code = 48; code <= 57; code += 1) {
     base[String.fromCharCode(code)] = 556;
   }
   'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').forEach((char, index) => {
     base[char] = [
-      667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722,
-      778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 722, 611,
+      667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778,
+      667, 778, 722, 667, 611, 722, 667, 944, 667, 722, 611,
     ][index];
   });
   'abcdefghijklmnopqrstuvwxyz'.split('').forEach((char, index) => {
     base[char] = [
-      556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556,
-      556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500,
+      556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556,
+      556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500,
     ][index];
   });
   return base;
@@ -203,8 +225,16 @@ export class PdfDocument {
     return `${chan(color.r)} ${chan(color.g)} ${chan(color.b)} RG`;
   }
 
-  rect(x: number, y: number, width: number, height: number, color: PdfRgb): void {
-    this.push(`${this.fill(color)}\n${num(x)} ${num(y)} ${num(width)} ${num(height)} re f`);
+  rect(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    color: PdfRgb,
+  ): void {
+    this.push(
+      `${this.fill(color)}\n${num(x)} ${num(y)} ${num(width)} ${num(height)} re f`,
+    );
   }
 
   roundedRect(
@@ -280,7 +310,7 @@ export class PdfDocument {
     for (const char of chars) {
       const code = char.codePointAt(0) as number;
       const glyph = this.font.cmap.get(code);
-      total += glyph == null ? 0 : this.font.advances[glyph] ?? 0;
+      total += glyph == null ? 0 : (this.font.advances[glyph] ?? 0);
     }
     return (total / this.font.unitsPerEm) * size;
   }
@@ -353,7 +383,11 @@ export class PdfDocument {
       lines.push(current);
       if (lines.length === maxLines) {
         const rest = [word, ...words.slice(index + 1)].join(' ');
-        lines[lines.length - 1] = this.ellipsize(`${current} ${rest}`, size, maxWidth);
+        lines[lines.length - 1] = this.ellipsize(
+          `${current} ${rest}`,
+          size,
+          maxWidth,
+        );
         return lines;
       }
       current = word;
@@ -364,10 +398,7 @@ export class PdfDocument {
 
   private ellipsize(text: string, size: number, maxWidth: number): string {
     let value = text;
-    while (
-      value.length > 1 &&
-      this.textWidth(`${value}...`, size) > maxWidth
-    ) {
+    while (value.length > 1 && this.textWidth(`${value}...`, size) > maxWidth) {
       value = value.slice(0, -1);
     }
     return value === text ? text : `${value}...`;
@@ -388,7 +419,9 @@ export class PdfDocument {
   }
 
   private push(operation: string, artifact = true): void {
-    this.current.push(artifact ? `/Artifact BMC\n${operation}\nEMC` : operation);
+    this.current.push(
+      artifact ? `/Artifact BMC\n${operation}\nEMC` : operation,
+    );
   }
 
   build(): Buffer {
@@ -424,23 +457,30 @@ export class PdfDocument {
       addObject(`stream-${index}`, () => {
         const compressed = zlib.deflateSync(Buffer.from(content, 'latin1'));
         return Buffer.concat([
-          Buffer.from(`<< /Length ${compressed.length} /Filter /FlateDecode >>\nstream\n`, 'latin1'),
+          Buffer.from(
+            `<< /Length ${compressed.length} /Filter /FlateDecode >>\nstream\n`,
+            'latin1',
+          ),
           compressed,
           Buffer.from('\nendstream', 'latin1'),
         ]);
       });
-      addObject(`page-${index}`, (resolve) =>
-        `<< /Type /Page /Parent ${resolve('pages')} 0 R ` +
-        `/MediaBox [0 0 ${num(PDF_PAGE_WIDTH)} ${num(PDF_PAGE_HEIGHT)}] ` +
-        `/Resources << /ProcSet [/PDF /Text /Vector] /Font << /F0 ${resolve('font-base')} 0 R` +
-        (this.font ? ` /F1 ${resolve(resourcesToken)} 0 R` : '') +
-        ` >> >> /StructParents ${index} /Tabs /S /Contents ${resolve(`stream-${index}`)} 0 R >>`,
+      addObject(
+        `page-${index}`,
+        (resolve) =>
+          `<< /Type /Page /Parent ${resolve('pages')} 0 R ` +
+          `/MediaBox [0 0 ${num(PDF_PAGE_WIDTH)} ${num(PDF_PAGE_HEIGHT)}] ` +
+          `/Resources << /ProcSet [/PDF /Text /Vector] /Font << /F0 ${resolve('font-base')} 0 R` +
+          (this.font ? ` /F1 ${resolve(resourcesToken)} 0 R` : '') +
+          ` >> >> /StructParents ${index} /Tabs /S /Contents ${resolve(`stream-${index}`)} 0 R >>`,
       );
     });
 
     // --- fonts -------------------------------------------------------------
-    addObject('font-base', () =>
-      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+    addObject(
+      'font-base',
+      () =>
+        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
     );
 
     if (this.font) {
@@ -457,25 +497,29 @@ export class PdfDocument {
           Buffer.from('\nendstream', 'latin1'),
         ]);
       });
-      addObject('font-descriptor', (resolve) =>
-        `<< /Type /FontDescriptor /FontName /${sanitizeName(metrics.postscriptName)} ` +
-        `/Flags 4 /FontBBox [-${Math.round(metrics.unitsPerEm / 5)} -${Math.round(
-          metrics.unitsPerEm / 3,
-        )} ${Math.round((metrics.unitsPerEm * 6) / 5)} ${Math.round(
-          (metrics.unitsPerEm * 4) / 3,
-        )}] ` +
-        `/ItalicAngle 0 /Ascent ${metrics.ascender} /Descent ${metrics.descender} ` +
-        `/CapHeight ${metrics.ascender} /StemV 80 /StemH 80 ` +
-        `/FontFile2 ${resolve('font-file')} 0 R >>`,
+      addObject(
+        'font-descriptor',
+        (resolve) =>
+          `<< /Type /FontDescriptor /FontName /${sanitizeName(metrics.postscriptName)} ` +
+          `/Flags 4 /FontBBox [-${Math.round(metrics.unitsPerEm / 5)} -${Math.round(
+            metrics.unitsPerEm / 3,
+          )} ${Math.round((metrics.unitsPerEm * 6) / 5)} ${Math.round(
+            (metrics.unitsPerEm * 4) / 3,
+          )}] ` +
+          `/ItalicAngle 0 /Ascent ${metrics.ascender} /Descent ${metrics.descender} ` +
+          `/CapHeight ${metrics.ascender} /StemV 80 /StemH 80 ` +
+          `/FontFile2 ${resolve('font-file')} 0 R >>`,
       );
-      addObject('font-cid', (resolve) =>
-        `<< /Type /Font /Subtype /CIDFontType2 /BaseFont /${sanitizeName(
-          metrics.postscriptName,
-        )} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> ` +
-        // showText emits raw glyph ids, so CID→GID must be the identity map.
-        // Without it, some viewers re-map our GIDs through the font cmap a
-        // second time and draw entirely different letters.
-        `/FontDescriptor ${resolve('font-descriptor')} 0 R /DW 1000 /CIDToGIDMap /Identity /W ${buildWArray(metrics)} >>`,
+      addObject(
+        'font-cid',
+        (resolve) =>
+          `<< /Type /Font /Subtype /CIDFontType2 /BaseFont /${sanitizeName(
+            metrics.postscriptName,
+          )} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> ` +
+          // showText emits raw glyph ids, so CID→GID must be the identity map.
+          // Without it, some viewers re-map our GIDs through the font cmap a
+          // second time and draw entirely different letters.
+          `/FontDescriptor ${resolve('font-descriptor')} 0 R /DW 1000 /CIDToGIDMap /Identity /W ${buildWArray(metrics)} >>`,
       );
       const toUnicodeCMap = buildToUnicodeCMap(metrics);
       addObject('font-tounicode', () =>
@@ -486,17 +530,22 @@ export class PdfDocument {
           ),
         ]),
       );
-      addObject('font-type0', (resolve) =>
-        `<< /Type /Font /Subtype /Type0 /BaseFont /${sanitizeName(
-          metrics.postscriptName,
-        )} /Encoding /Identity-H /DescendantFonts [${resolve('font-cid')} 0 R] ` +
-        `/ToUnicode ${resolve('font-tounicode')} 0 R >>`,
+      addObject(
+        'font-type0',
+        (resolve) =>
+          `<< /Type /Font /Subtype /Type0 /BaseFont /${sanitizeName(
+            metrics.postscriptName,
+          )} /Encoding /Identity-H /DescendantFonts [${resolve('font-cid')} 0 R] ` +
+          `/ToUnicode ${resolve('font-tounicode')} 0 R >>`,
       );
     }
 
-    const kids = this.pages.map((_, index) => `${idOf(`page-${index}`)} 0 R`).join(' ');
+    const kids = this.pages
+      .map((_, index) => `${idOf(`page-${index}`)} 0 R`)
+      .join(' ');
     objects[pagesId - 1] = {
-      build: () => `<< /Type /Pages /Count ${this.pages.length} /Kids [${kids}] >>`,
+      build: () =>
+        `<< /Type /Pages /Count ${this.pages.length} /Kids [${kids}] >>`,
     };
 
     // --- tagged-PDF structure tree ---------------------------------------
@@ -522,7 +571,8 @@ export class PdfDocument {
           );
           const refs: string[] = [];
           for (const node of nodes) {
-            while (refs.length < node.mcid) refs.push(`${resolve('struct-document')} 0 R`);
+            while (refs.length < node.mcid)
+              refs.push(`${resolve('struct-document')} 0 R`);
             refs[node.mcid] = `${resolve(node.token as string)} 0 R`;
           }
           return `${pageIndex} [${refs.join(' ')}]`;
@@ -581,7 +631,9 @@ export class PdfDocument {
     );
 
     // --- serialize ---------------------------------------------------------
-    const chunks: Buffer[] = [Buffer.from('%PDF-1.7\n%\xE2\xE3\xCF\xD3\n', 'latin1')];
+    const chunks: Buffer[] = [
+      Buffer.from('%PDF-1.7\n%\xE2\xE3\xCF\xD3\n', 'latin1'),
+    ];
     let position = chunks[0].length;
     const offsets: number[] = [];
 
@@ -728,14 +780,18 @@ function sanitizeName(name: string): string {
 }
 
 function escapePdf(value: string): string {
-  return value.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+  return value
+    .replace(/\\/g, '\\\\')
+    .replace(/\(/g, '\\(')
+    .replace(/\)/g, '\\)');
 }
 
 function toWinAnsi(value: string): string {
   let out = '';
   for (const char of Array.from(value)) {
     const code = char.codePointAt(0) as number;
-    if (code === 0x200c) out += ' '; // ZWNJ → space (no glyph without a font)
+    if (code === 0x200c)
+      out += ' '; // ZWNJ → space (no glyph without a font)
     else if (code <= 0x00ff) out += char;
     else out += '*';
   }
@@ -748,7 +804,9 @@ function num(value: number): string {
 }
 
 function chan(value: number): string {
-  return Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0)).toFixed(3);
+  return Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0)).toFixed(
+    3,
+  );
 }
 
 function pdfDate(): string {

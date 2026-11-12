@@ -28,12 +28,14 @@ describe('db synchronize policy (DBCFG-002 / RV-B016)', () => {
 
     it('stays off when DB_SYNCHRONIZE is missing entirely in production', () => {
       // This is the exact configuration that used to default to true.
+      expect(resolveDbSynchronize({ nodeEnv: 'production' }).synchronize).toBe(
+        false,
+      );
       expect(
-        resolveDbSynchronize({ nodeEnv: 'production' }).synchronize,
-      ).toBe(false);
-      expect(
-        resolveDbSynchronize({ nodeEnv: 'production', dbSynchronize: undefined })
-          .synchronize,
+        resolveDbSynchronize({
+          nodeEnv: 'production',
+          dbSynchronize: undefined,
+        }).synchronize,
       ).toBe(false);
       expect(
         resolveDbSynchronize({ nodeEnv: 'production', dbSynchronize: '' })
@@ -64,7 +66,15 @@ describe('db synchronize policy (DBCFG-002 / RV-B016)', () => {
 
   describe('unknown or non-development environments fail closed', () => {
     it('does not synchronize when NODE_ENV is unset or unrecognised', () => {
-      for (const nodeEnv of [undefined, null, '', 'staging', 'qa', 'UAT', 'weird']) {
+      for (const nodeEnv of [
+        undefined,
+        null,
+        '',
+        'staging',
+        'qa',
+        'UAT',
+        'weird',
+      ]) {
         expect({
           nodeEnv: nodeEnv ?? null,
           synchronize: resolveDbSynchronize({ nodeEnv, dbSynchronize: 'true' })
@@ -74,7 +84,14 @@ describe('db synchronize policy (DBCFG-002 / RV-B016)', () => {
     });
 
     it('does not treat truthy-looking non-"true" values as enabled', () => {
-      for (const dbSynchronize of ['1', 'yes', 'on', 'enable', 'ture', 'TRUE!']) {
+      for (const dbSynchronize of [
+        '1',
+        'yes',
+        'on',
+        'enable',
+        'ture',
+        'TRUE!',
+      ]) {
         expect({
           dbSynchronize,
           synchronize: resolveDbSynchronize({

@@ -12,13 +12,10 @@ import {
 
 import { User } from '../../../entities/auth/user.entity';
 
-export type ContentPreferenceKind = 'SAVED' | 'HIDDEN' | 'LESS_LIKE' | 'INTERESTED';
+export type ContentPreferenceKind =
+  'SAVED' | 'HIDDEN' | 'LESS_LIKE' | 'INTERESTED';
 export type ContentPreferenceTarget =
-  | 'ARTICLE'
-  | 'TOPIC'
-  | 'TAG'
-  | 'MEDICATION'
-  | 'CONDITION';
+  'ARTICLE' | 'TOPIC' | 'TAG' | 'MEDICATION' | 'CONDITION';
 
 /**
  * Durable reader signals, one row per (user, kind, target).
@@ -33,7 +30,12 @@ export type ContentPreferenceTarget =
  * waiting to become bad ranking.
  */
 @Entity({ schema: 'content', name: 'content_user_preference' })
-@Unique('UQ_content_user_preference', ['user_id', 'kind', 'target_type', 'target_id'])
+@Unique('UQ_content_user_preference', [
+  'user_id',
+  'kind',
+  'target_type',
+  'target_id',
+])
 @Index(['user_id', 'kind'])
 export class ContentUserPreference {
   @PrimaryGeneratedColumn('uuid')

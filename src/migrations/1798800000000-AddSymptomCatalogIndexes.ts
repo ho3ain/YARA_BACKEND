@@ -16,9 +16,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * No table, row, or constraint is dropped or rewritten; both statements are
  * idempotent and the down migration only removes the indexes it added.
  */
-export class AddSymptomCatalogIndexes1798800000000
-  implements MigrationInterface
-{
+export class AddSymptomCatalogIndexes1798800000000 implements MigrationInterface {
   name = 'AddSymptomCatalogIndexes1798800000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

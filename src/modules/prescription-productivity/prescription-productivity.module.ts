@@ -1,3 +1,4 @@
+import { SecurityModule } from '../security/security.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
@@ -31,6 +32,7 @@ import { FavoriteMedicationService } from './services/favoriteMedication.service
  */
 @Module({
   imports: [
+    SecurityModule,
     TypeOrmModule.forFeature([
       PrescriptionTemplate,
       PharmacistFavoriteMedication,

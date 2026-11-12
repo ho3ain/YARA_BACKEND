@@ -31,7 +31,7 @@ export function toLocalDayKey(
   if (!dt.isValid) {
     throw new TypeError(`Unparseable instant: ${String(instant)}`);
   }
-  return dt.toISODate() as string;
+  return dt.toISODate();
 }
 
 /** Local time ("HH:mm", 24h) of a UTC instant in the subject timezone. */
@@ -63,7 +63,10 @@ export function rangeFromDayKeys(
   toDayKey: string,
   timezone: string,
 ): { from: Date; to: Date } {
-  return { from: dayStartUtc(fromDayKey, timezone), to: dayEndUtc(toDayKey, timezone) };
+  return {
+    from: dayStartUtc(fromDayKey, timezone),
+    to: dayEndUtc(toDayKey, timezone),
+  };
 }
 
 /** Today's local day key for the subject (not the server). */
@@ -91,8 +94,8 @@ export function monthDayKeys(
   if (!start.isValid) {
     throw new TypeError(`Invalid month key: ${monthKey}`);
   }
-  const toDayKey = start.endOf('month').toISODate() as string;
-  return { fromDayKey: start.toISODate() as string, toDayKey };
+  const toDayKey = start.endOf('month').toISODate();
+  return { fromDayKey: start.toISODate(), toDayKey };
 }
 
 /**
@@ -119,7 +122,7 @@ export function enumerateDayKeys(
   const days: string[] = [];
   let cursor = from;
   while (cursor <= to && days.length < maxDays) {
-    days.push(cursor.toISODate() as string);
+    days.push(cursor.toISODate());
     cursor = cursor.plus({ days: 1 });
   }
   return days;

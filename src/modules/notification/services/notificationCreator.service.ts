@@ -187,7 +187,10 @@ export class NotificationCreatorService {
 
     for (const channel of finalChannels) {
       const permission = await this.authorization.authorizeDelivery({
-        user_id, patient_id: patient?.patient_id ?? null, channel, type,
+        user_id,
+        patient_id: patient?.patient_id ?? null,
+        channel,
+        type,
       });
       if (!permission.allowed) continue;
       if (channel === NotificationChannel.IN_APP) {

@@ -53,13 +53,16 @@ function parsePdf(buffer: Buffer): ParsedPdf {
   if (!startxref) throw new Error('no startxref/%%EOF');
   const startxrefOffset = Number(startxref[1]);
   if (text.slice(startxrefOffset, startxrefOffset + 4) !== 'xref') {
-    throw new Error(`startxref does not point at the xref table (at ${startxrefOffset})`);
+    throw new Error(
+      `startxref does not point at the xref table (at ${startxrefOffset})`,
+    );
   }
 
   const xrefBody = text.slice(startxrefOffset);
   const tableMatch = /^xref\s+(\d+) (\d+)\s/.exec(xrefBody);
   if (!tableMatch) throw new Error('unparsable xref table header');
-  if (Number(tableMatch[1]) !== 0) throw new Error('xref subsection must start at 0');
+  if (Number(tableMatch[1]) !== 0)
+    throw new Error('xref subsection must start at 0');
   const freeCount = Number(tableMatch[2]);
 
   const entries: ParsedPdf['entries'] = [];
@@ -72,10 +75,14 @@ function parsePdf(buffer: Buffer): ParsedPdf {
   }
 
   const trailer = /trailer\s+([\s\S]*?)>>/.exec(xrefBody)?.[1] ?? '';
-  const rootId = trailer.includes('trailer') ? null : Number(/\/Root (\d+) 0 R/.exec(xrefBody)?.[1] ?? '');
+  const rootId = trailer.includes('trailer')
+    ? null
+    : Number(/\/Root (\d+) 0 R/.exec(xrefBody)?.[1] ?? '');
   const trailerSize = Number(/\/Size (\d+)/.exec(xrefBody)?.[1] ?? '');
   if (trailerSize !== freeCount) {
-    throw new Error(`/Size ${trailerSize} disagrees with the xref subsection count ${freeCount}`);
+    throw new Error(
+      `/Size ${trailerSize} disagrees with the xref subsection count ${freeCount}`,
+    );
   }
 
   const objects = new Map<number, Buffer>();
@@ -85,33 +92,51 @@ function parsePdf(buffer: Buffer): ParsedPdf {
     const id = Number(header[1]);
     const end = text.indexOf('\nendobj\n', header.index);
     if (end === -1) throw new Error(`object ${id} has no endobj`);
-    objects.set(id, Buffer.from(text.slice(header.index + header[0].length, end), 'latin1'));
+    objects.set(
+      id,
+      Buffer.from(text.slice(header.index + header[0].length, end), 'latin1'),
+    );
   }
 
   entries.forEach((entry, index) => {
     if (index === 0) return; // the free head
     const headerText = `${index} 0 obj\n`;
-    if (text.slice(entry.offset, entry.offset + headerText.length) !== headerText) {
-      throw new Error(`xref offset for object ${index} points at the wrong bytes`);
+    if (
+      text.slice(entry.offset, entry.offset + headerText.length) !== headerText
+    ) {
+      throw new Error(
+        `xref offset for object ${index} points at the wrong bytes`,
+      );
     }
   });
 
   const pageIds: number[] = [];
   const countFrom = (dict: Buffer): number =>
-    Number(/\/Type \/Pages[\s\S]*?\/Count (\d+)/.exec(dict.toString('latin1'))?.[1] ?? NaN);
+    Number(
+      /\/Type \/Pages[\s\S]*?\/Count (\d+)/.exec(
+        dict.toString('latin1'),
+      )?.[1] ?? NaN,
+    );
 
-  const root = rootId != null && !Number.isNaN(rootId) ? objects.get(rootId) : undefined;
-  const pagesId = Number(/\/Pages (\d+) 0 R/.exec(root?.toString('latin1') ?? '')?.[1] ?? NaN);
+  const root =
+    rootId != null && !Number.isNaN(rootId) ? objects.get(rootId) : undefined;
+  const pagesId = Number(
+    /\/Pages (\d+) 0 R/.exec(root?.toString('latin1') ?? '')?.[1] ?? NaN,
+  );
   const pagesDict = objects.get(pagesId);
-  if (!pagesDict) throw new Error('Catalog /Pages does not resolve to an object');
-  const kids = [...pagesDict.toString('latin1').matchAll(/(\d+) 0 R/g)].map((m) => Number(m[1]));
+  if (!pagesDict)
+    throw new Error('Catalog /Pages does not resolve to an object');
+  const kids = [...pagesDict.toString('latin1').matchAll(/(\d+) 0 R/g)].map(
+    (m) => Number(m[1]),
+  );
   const count = countFrom(pagesDict);
 
   for (const kid of kids) {
     const dict = objects.get(kid);
     if (!dict) throw new Error(`page object ${kid} missing`);
     const asText = dict.toString('latin1');
-    if (!/\/Type \/Page(?!s)/.test(asText)) throw new Error(`kid ${kid} is not a /Page`);
+    if (!/\/Type \/Page(?!s)/.test(asText))
+      throw new Error(`kid ${kid} is not a /Page`);
     if (!new RegExp(`/Parent ${pagesId} 0 R`).test(asText)) {
       throw new Error(`kid ${kid} does not point back at /Pages`);
     }
@@ -149,7 +174,8 @@ function inflate(object: Buffer): string {
   const dictLength = Number(/\/Length (\d+)/.exec(asText)?.[1] ?? NaN);
   const start = asText.indexOf('stream\n') + 'stream\n'.length;
   const payload = object.subarray(start, start + dictLength);
-  if (payload.length !== dictLength) throw new Error('/Length does not match the stream bytes');
+  if (payload.length !== dictLength)
+    throw new Error('/Length does not match the stream bytes');
   return zlib.inflateSync(payload).toString('latin1');
 }
 
@@ -224,7 +250,9 @@ describe('rtl text preparation', () => {
     // keeps word spacing intact after the visual-order reversal.
     expect(runs.map((run) => run.text)).toEqual(['سلام ', '25mg']);
 
-    const prepared = prepareForPdf('دارو: متفورمین 500mg', { latinizeDigits: true });
+    const prepared = prepareForPdf('دارو: متفورمین 500mg', {
+      latinizeDigits: true,
+    });
     expect(prepared.length).toBeGreaterThan(1);
     // A latin island keeps its own left-to-right order…
     const latin = prepared.find((run) => run.direction === 'ltr');
@@ -237,9 +265,11 @@ describe('rtl text preparation', () => {
   it('joins shaped forms for connected letters', () => {
     // ب ا → لا should join; the isolated forms differ from final ones.
     const shaped = shapeArabicRun('سلام');
-    expect(Array.from(shaped).every((char) => char.codePointAt(0)! >= 0xfe70 || isRtlChar(char))).toBe(
-      true,
-    );
+    expect(
+      Array.from(shaped).every(
+        (char) => char.codePointAt(0)! >= 0xfe70 || isRtlChar(char),
+      ),
+    ).toBe(true);
     expect(shaped).not.toBe('سلام');
     // Lam + Alef is the classic presentation-form ligature range.
     expect(shapeArabicRun('لا').length).toBeLessThanOrEqual(2);
@@ -252,17 +282,27 @@ describe('rtl text preparation', () => {
     // Logical order. These exact values pin the Unicode form table and the
     // joining rules: a one-slot table shift used to turn س into ص and make
     // right-joining letters (د ر ز و) connect where they must not.
-    expect(codepoints(shapeArabicRun('سلام'))).toEqual([0xfeb3, 0xfefc, 0xfee1]);
-    expect(codepoints(shapeArabicRun('دارو'))).toEqual([0xfea9, 0xfe8d, 0xfead, 0xfeed]);
-    expect(codepoints(shapeArabicRun('روند'))).toEqual([0xfead, 0xfeed, 0xfee7, 0xfeaa]);
-    expect(codepoints(shapeArabicRun('فشار'))).toEqual([0xfed3, 0xfeb8, 0xfe8e, 0xfead]);
+    expect(codepoints(shapeArabicRun('سلام'))).toEqual([
+      0xfeb3, 0xfefc, 0xfee1,
+    ]);
+    expect(codepoints(shapeArabicRun('دارو'))).toEqual([
+      0xfea9, 0xfe8d, 0xfead, 0xfeed,
+    ]);
+    expect(codepoints(shapeArabicRun('روند'))).toEqual([
+      0xfead, 0xfeed, 0xfee7, 0xfeaa,
+    ]);
+    expect(codepoints(shapeArabicRun('فشار'))).toEqual([
+      0xfed3, 0xfeb8, 0xfe8e, 0xfead,
+    ]);
     expect(codepoints(shapeArabicRun('پیشرفت'))).toEqual([
       0xfb58, 0xfbff, 0xfeb8, 0xfeae, 0xfed3, 0xfe96,
     ]);
     expect(codepoints(shapeArabicRun('گزارش'))).toEqual([
       0xfb94, 0xfeb0, 0xfe8d, 0xfead, 0xfeb5,
     ]);
-    expect(codepoints(shapeArabicRun('مصرف'))).toEqual([0xfee3, 0xfebc, 0xfeae, 0xfed1]);
+    expect(codepoints(shapeArabicRun('مصرف'))).toEqual([
+      0xfee3, 0xfebc, 0xfeae, 0xfed1,
+    ]);
     expect(codepoints(shapeArabicRun('به‌موقع'))).toEqual([
       0xfe91, 0xfeea, 0x200c, 0xfee3, 0xfeee, 0xfed7, 0xfeca,
     ]);
@@ -339,7 +379,13 @@ describe('PdfDocument structure', () => {
 
   it('writes dash patterns as a PDF array', () => {
     const doc = new PdfDocument();
-    doc.line({ x: 40, y: 40 }, { x: 120, y: 40 }, { r: 0, g: 0, b: 0 }, 1, [3, 2]);
+    doc.line(
+      { x: 40, y: 40 },
+      { x: 120, y: 40 },
+      { r: 0, g: 0, b: 0 },
+      1,
+      [3, 2],
+    );
     const content = parsePdf(doc.build()).pages[0].content;
     // `[3 2] 0 d`; the bracketless form made Poppler abort the page.
     expect(content).toContain('[3 2] 0 d');
@@ -354,16 +400,31 @@ describe('PdfDocument structure', () => {
   });
 
   it('writes a tagged document with language, Unicode title and table roles', () => {
-    const doc = new PdfDocument({ title: 'گزارش پیشرفت سلامت', language: 'fa-IR' });
-    doc.text('Report', { x: 40, y: 800 }, 16, { r: 0, g: 0, b: 0 }, {
-      actualText: 'گزارش پیشرفت سلامت',
-      structureType: 'H1',
+    const doc = new PdfDocument({
+      title: 'گزارش پیشرفت سلامت',
+      language: 'fa-IR',
     });
+    doc.text(
+      'Report',
+      { x: 40, y: 800 },
+      16,
+      { r: 0, g: 0, b: 0 },
+      {
+        actualText: 'گزارش پیشرفت سلامت',
+        structureType: 'H1',
+      },
+    );
     doc.beginStructure('Table');
     doc.beginStructure('TR');
-    doc.text('Date', { x: 40, y: 770 }, 9, { r: 0, g: 0, b: 0 }, {
-      structureType: 'TH',
-    });
+    doc.text(
+      'Date',
+      { x: 40, y: 770 },
+      9,
+      { r: 0, g: 0, b: 0 },
+      {
+        structureType: 'TH',
+      },
+    );
     doc.endStructure();
     doc.endStructure();
 
@@ -409,10 +470,13 @@ describe('ProgressPdfRendererService', () => {
     new ProgressPdfRendererService(configWith(values)).render(pdfLayout);
 
   it('parses as a PDF with one xref-verified page per rendered page', () => {
-    const rendered = renderWith({
-      PROGRESS_PDF_FONT_PATH: '/nonexistent/Vazirmatn.ttf',
-      PROGRESS_PDF_FONT_SEARCH_PATHS: '/nonexistent-font-root',
-    }, layout());
+    const rendered = renderWith(
+      {
+        PROGRESS_PDF_FONT_PATH: '/nonexistent/Vazirmatn.ttf',
+        PROGRESS_PDF_FONT_SEARCH_PATHS: '/nonexistent-font-root',
+      },
+      layout(),
+    );
     expect(rendered.buffer.length).toBeGreaterThan(1000);
     expect(rendered.embedded_font).toBe(false);
     expect(rendered.font_family).toBe('Helvetica');
@@ -423,15 +487,22 @@ describe('ProgressPdfRendererService', () => {
     expect(rendered.pages).toBeGreaterThanOrEqual(1);
     // The font resource the pages reference must exist as an object.
     const fontId = Number(/\/F0 (\d+) 0 R/.exec(parsed.pages[0].dict)?.[1]);
-    expect(parsed.objects.get(fontId)?.toString('latin1')).toContain('/Helvetica');
+    expect(parsed.objects.get(fontId)?.toString('latin1')).toContain(
+      '/Helvetica',
+    );
   });
 
   it('renders ASCII/latin payload through the Helvetica fallback without throwing', () => {
-    const rendered = renderWith({
-      PROGRESS_PDF_FONT_PATH: '/nonexistent/Vazirmatn.ttf',
-      PROGRESS_PDF_FONT_SEARCH_PATHS: '/nonexistent-font-root',
-    }, layout());
-    const content = parsePdf(rendered.buffer).pages.map((page) => page.content).join('\n');
+    const rendered = renderWith(
+      {
+        PROGRESS_PDF_FONT_PATH: '/nonexistent/Vazirmatn.ttf',
+        PROGRESS_PDF_FONT_SEARCH_PATHS: '/nonexistent-font-root',
+      },
+      layout(),
+    );
+    const content = parsePdf(rendered.buffer)
+      .pages.map((page) => page.content)
+      .join('\n');
     // Numbers, dates and latin drug names survive the fallback…
     expect(content).toContain('1405/06/01');
     expect(content).toContain('Asia/Tehran');
@@ -458,13 +529,18 @@ describe('ProgressPdfRendererService', () => {
         })),
       })),
     });
-    const rendered = renderWith({ PROGRESS_PDF_FONT_PATH: '/nonexistent/x.ttf' }, big);
+    const rendered = renderWith(
+      { PROGRESS_PDF_FONT_PATH: '/nonexistent/x.ttf' },
+      big,
+    );
     const parsed = parsePdf(rendered.buffer);
     expect(rendered.pages).toBeGreaterThan(1);
     expect(parsed.count).toBe(rendered.pages);
     expect(parsed.pages).toHaveLength(rendered.pages);
     // A footer on each page is what proves the page loop flushed every page.
-    const withFooter = parsed.pages.filter((page) => page.content.includes('BT')).length;
+    const withFooter = parsed.pages.filter((page) =>
+      page.content.includes('BT'),
+    ).length;
     expect(withFooter).toBe(parsed.count);
   });
 
@@ -529,7 +605,8 @@ describe('ProgressPdfRendererService', () => {
   it('parses DejaVu metrics consistently with the renderer (glyphs resolve)', () => {
     if (!hasFont) return;
     const metrics = parseTtfMetrics(fs.readFileSync(fontPath));
-    if (!metrics) throw new Error('DejaVuSans.ttf must parse — the renderer depends on it');
+    if (!metrics)
+      throw new Error('DejaVuSans.ttf must parse — the renderer depends on it');
     expect(metrics.unitsPerEm).toBeGreaterThan(0);
     expect(metrics.cmap.size).toBeGreaterThan(100);
     for (const char of ['س', 'ا', 'م', '1', '9', '%', '-']) {

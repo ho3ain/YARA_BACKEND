@@ -14,9 +14,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * Additive, backward-compatible: no existing column is dropped or renamed.
  * Legacy rows keep NULL until backfilled by a separate data migration.
  */
-export class AddRecordedByToMedicationIntakeLog1799200000000
-  implements MigrationInterface
-{
+export class AddRecordedByToMedicationIntakeLog1799200000000 implements MigrationInterface {
   name = 'AddRecordedByToMedicationIntakeLog1799200000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

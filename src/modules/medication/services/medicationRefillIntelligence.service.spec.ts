@@ -5,7 +5,10 @@ import { MedicationRefillIntelligenceService } from './medicationRefillIntellige
 import { MedicationRefillPolicyService } from './medicationRefillPolicy.service';
 import { ReminderCoreService } from '../../reminder-core/services/reminderCore.service';
 import { MedicationInventory } from '../../../entities/medication/medication-inventory.entity';
-import { createMockRepository, MockRepository } from '../test-utils/mock-repository';
+import {
+  createMockRepository,
+  MockRepository,
+} from '../test-utils/mock-repository';
 
 /**
  * RELEASE-VERIFICATION TEST-01 / RV-B015 regression.
@@ -55,7 +58,10 @@ describe('MedicationRefillIntelligenceService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         MedicationRefillIntelligenceService,
-        { provide: getRepositoryToken(MedicationInventory), useValue: inventoryRepo },
+        {
+          provide: getRepositoryToken(MedicationInventory),
+          useValue: inventoryRepo,
+        },
         { provide: ReminderCoreService, useValue: reminderCore },
         { provide: MedicationRefillPolicyService, useValue: policy },
       ],
@@ -68,7 +74,9 @@ describe('MedicationRefillIntelligenceService', () => {
 
   describe('evaluateInventory', () => {
     it('does nothing when there is no depletion forecast', async () => {
-      await service.evaluateInventory(buildInventory({ depletion_estimated_at: null }));
+      await service.evaluateInventory(
+        buildInventory({ depletion_estimated_at: null }),
+      );
 
       expect(policy.shouldTriggerRefill).not.toHaveBeenCalled();
       expect(reminderCore.createReminder).not.toHaveBeenCalled();
@@ -92,7 +100,9 @@ describe('MedicationRefillIntelligenceService', () => {
     });
 
     it('does not create a duplicate reminder when one is already active', async () => {
-      reminderCore.findActiveReminder.mockResolvedValue({ reminder_id: 'existing' });
+      reminderCore.findActiveReminder.mockResolvedValue({
+        reminder_id: 'existing',
+      });
 
       await service.evaluateInventory(buildInventory());
 
@@ -102,7 +112,9 @@ describe('MedicationRefillIntelligenceService', () => {
 
     it('cancels the active reminder when the policy stops triggering', async () => {
       policy.shouldTriggerRefill.mockReturnValue(false);
-      reminderCore.findActiveReminder.mockResolvedValue({ reminder_id: 'existing' });
+      reminderCore.findActiveReminder.mockResolvedValue({
+        reminder_id: 'existing',
+      });
 
       await service.evaluateInventory(buildInventory());
 
@@ -126,7 +138,9 @@ describe('MedicationRefillIntelligenceService', () => {
     // RV-B015 regression: the guard lives on the shared entry point so the
     // six-hourly cron cannot nag a patient who already requested a refill.
     it('RV-B015: does not remind while a refill is already in progress', async () => {
-      await service.evaluateInventory(buildInventory({ refill_in_progress: true }));
+      await service.evaluateInventory(
+        buildInventory({ refill_in_progress: true }),
+      );
 
       expect(policy.shouldTriggerRefill).not.toHaveBeenCalled();
       expect(reminderCore.findActiveReminder).not.toHaveBeenCalled();
@@ -136,7 +150,9 @@ describe('MedicationRefillIntelligenceService', () => {
     it('RV-B015: does not cancel an existing reminder while a refill is in progress', async () => {
       policy.shouldTriggerRefill.mockReturnValue(false);
 
-      await service.evaluateInventory(buildInventory({ refill_in_progress: true }));
+      await service.evaluateInventory(
+        buildInventory({ refill_in_progress: true }),
+      );
 
       expect(reminderCore.cancelReminderByEntity).not.toHaveBeenCalled();
       expect(reminderCore.createReminder).not.toHaveBeenCalled();

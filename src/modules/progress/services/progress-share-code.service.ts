@@ -13,8 +13,10 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, LessThan, Repository } from 'typeorm';
 
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
+import { UserRole } from '../../auth/enums/user-role.enum';
 import { Patient } from '../../../entities/user-profiles/patient.entity';
 import { ConnectionCodeService } from '../../connection/services/connectionCode.service';
+import { ProviderAuthorityService } from '../../security/services/provider-authority.service';
 import { ProgressViewShareCode } from '../entities/progress-share-code.entity';
 import {
   ProgressAccessService,
@@ -78,6 +80,7 @@ export class ProgressShareCodeService {
     private readonly config: ConfigService,
     private readonly dataSource: DataSource,
     private readonly access: ProgressAccessService,
+    private readonly providerAuthority: ProviderAuthorityService,
   ) {}
 
   // ------------------------------------------------------------------ generate
@@ -545,6 +548,17 @@ export class ProgressShareCodeService {
       !this.normalizeScopes(row.scopes).includes(requestedTab)
     ) {
       return 'scope_denied';
+    }
+    if (actor.role === UserRole.DOCTOR || actor.role === UserRole.PHARMACIST) {
+      const subject = await this.dataSource
+        .getRepository(Patient)
+        .findOne({ where: { patient_id: row.patient_id } });
+      if (
+        subject?.user_id !== actor.user_id &&
+        !(await this.providerAuthority.isEligible(actor.user_id, null))
+      ) {
+        return 'scope_denied';
+      }
     }
     return null;
   }

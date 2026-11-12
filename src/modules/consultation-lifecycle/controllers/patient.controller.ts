@@ -1,3 +1,5 @@
+import { CaseConsentGuard } from '../../service-case/guards/case-consent.guard';
+import { ProfessionalAuthorityGuard } from '../../security/guards/professional-authority.guard';
 import {
   Body,
   Controller,
@@ -30,7 +32,13 @@ import { ConsultationLifecycleService } from '../services/lifecycle.service';
 @ApiTags('consultation-lifecycle')
 @ApiBearerAuth('bearer')
 @Controller('consultation-lifecycle/patient')
-@UseGuards(JwtAccessGuard, PermissionGuard, RolesGuard)
+@UseGuards(
+  JwtAccessGuard,
+  ProfessionalAuthorityGuard,
+  CaseConsentGuard,
+  PermissionGuard,
+  RolesGuard,
+)
 @Roles(UserRole.PATIENT)
 export class ConsultationLifecyclePatientController {
   constructor(private readonly lifecycle: ConsultationLifecycleService) {}

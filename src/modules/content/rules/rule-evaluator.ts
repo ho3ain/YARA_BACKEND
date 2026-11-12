@@ -25,7 +25,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * is the difference between a rule that quietly stops matching and a `TypeError`
  * inside a predicate — which would surface as a 500 on the reader's feed.
  */
-export function asDate(value: Date | string | number | null | undefined): Date | null {
+export function asDate(
+  value: Date | string | number | null | undefined,
+): Date | null {
   if (value === null || value === undefined || value === '') return null;
   const date = value instanceof Date ? value : new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
@@ -38,7 +40,10 @@ function daysBetween(from: Date | string | number, to: Date): number {
 }
 
 /** Age in whole years, the same way `AGE()` does it in Postgres. */
-export function ageFrom(dateOfBirth: Date | string | null, now: Date): number | null {
+export function ageFrom(
+  dateOfBirth: Date | string | null,
+  now: Date,
+): number | null {
   const born = asDate(dateOfBirth);
   if (!born) return null;
   let age = now.getFullYear() - born.getFullYear();
@@ -58,11 +63,20 @@ export function ageFrom(dateOfBirth: Date | string | null, now: Date): number | 
  * rather than a guessed stage.
  */
 export function deriveTreatmentStage(
-  plans: Array<{ start_date: Date | null; end_date: Date | null; is_active: boolean }>,
+  plans: Array<{
+    start_date: Date | null;
+    end_date: Date | null;
+    is_active: boolean;
+  }>,
   now: Date,
-): { stage: TreatmentStageCode; started_days_ago: number | null; ending_in_days: number | null } {
+): {
+  stage: TreatmentStageCode;
+  started_days_ago: number | null;
+  ending_in_days: number | null;
+} {
   const active = plans.filter((plan) => plan.is_active);
-  if (!active.length) return { stage: 'NONE', started_days_ago: null, ending_in_days: null };
+  if (!active.length)
+    return { stage: 'NONE', started_days_ago: null, ending_in_days: null };
 
   const starts = active
     .map((plan) => (plan.start_date ? daysBetween(plan.start_date, now) : null))
@@ -88,14 +102,17 @@ export function deriveTreatmentStage(
  * patient profile endpoint uses, so a targeting rule and the UI can never
  * disagree about what "60% complete" means.
  */
-export function completionPercentage(patient: Record<string, unknown> | null): number {
+export function completionPercentage(
+  patient: Record<string, unknown> | null,
+): number {
   if (!patient) return 0;
   let total = 0;
   let achieved = 0;
   for (const rule of PATIENT_COMPLETION_RULES) {
     total += rule.weight;
     const value = patient[rule.field];
-    if (value !== null && value !== undefined && value !== '') achieved += rule.weight;
+    if (value !== null && value !== undefined && value !== '')
+      achieved += rule.weight;
   }
   return total === 0 ? 0 : Math.round((achieved / total) * 100);
 }
@@ -139,7 +156,10 @@ function evaluatePredicate(
     case AudienceFact.MEDICATION: {
       const ids = (value.ids ?? []) as string[];
       if ((value.mode ?? 'ANY') === 'ALL') {
-        return ids.length > 0 && ids.every((id) => subject.medications.active_ids.includes(id));
+        return (
+          ids.length > 0 &&
+          ids.every((id) => subject.medications.active_ids.includes(id))
+        );
       }
       return ids.some((id) => subject.medications.active_ids.includes(id));
     }
@@ -150,7 +170,11 @@ function evaluatePredicate(
     case AudienceFact.ADHERENCE: {
       const rate = subject.adherence.rate;
       if (rate === null) return false;
-      return inRange(rate, value.gte as number | undefined, value.lte as number | undefined);
+      return inRange(
+        rate,
+        value.gte as number | undefined,
+        value.lte as number | undefined,
+      );
     }
     case AudienceFact.TREATMENT_STAGE: {
       const stages = (value.stages ?? []) as string[];
@@ -188,8 +212,11 @@ function evaluatePredicate(
       const topics = (value.topic_ids ?? []) as string[];
       const articles = (value.article_ids ?? []) as string[];
       const articleId = subject.content.article_id;
-      if (articles.length && articleId && articles.includes(articleId)) return true;
-      return topics.some((id) => subject.content.less_like_topic_ids.includes(id));
+      if (articles.length && articleId && articles.includes(articleId))
+        return true;
+      return topics.some((id) =>
+        subject.content.less_like_topic_ids.includes(id),
+      );
     }
     case AudienceFact.CONTENT_ENGAGED: {
       const kinds = (value.kinds ?? []) as string[];
@@ -197,7 +224,9 @@ function evaluatePredicate(
     }
     case AudienceFact.JOURNEY_ENROLLED: {
       const ids = (value.journey_ids ?? value.ids ?? []) as string[];
-      return ids.some((id) => subject.content.enrolled_journey_ids.includes(id));
+      return ids.some((id) =>
+        subject.content.enrolled_journey_ids.includes(id),
+      );
     }
     default:
       // An unknown fact must never evaluate as "matches": a silently permissive
@@ -213,7 +242,9 @@ export function evaluateRuleNode(
 ): boolean {
   if ('op' in node) {
     if (node.op === 'NOT') return !evaluateRuleNode(node.child, subject, now);
-    const results = node.children.map((child) => evaluateRuleNode(child, subject, now));
+    const results = node.children.map((child) =>
+      evaluateRuleNode(child, subject, now),
+    );
     return node.op === 'AND' ? results.every(Boolean) : results.some(Boolean);
   }
   return evaluatePredicate(node, subject, now);

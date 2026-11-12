@@ -13,9 +13,21 @@ import { AuthModule } from '../auth/auth.module';
 import { HealthDataConsentGuard } from './guards/health-data-consent.guard';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([ConsentGrant, MedicalAuditLog, RelationshipConsent]), AuditModule, AuthModule],
+  imports: [
+    TypeOrmModule.forFeature([
+      ConsentGrant,
+      MedicalAuditLog,
+      RelationshipConsent,
+    ]),
+    AuditModule,
+    AuthModule,
+  ],
   controllers: [ConsentsController, RelationshipConsentController],
-  providers: [ConsentService, HealthDataConsentGuard, RelationshipConsentService],
+  providers: [
+    ConsentService,
+    HealthDataConsentGuard,
+    RelationshipConsentService,
+  ],
   exports: [ConsentService, HealthDataConsentGuard],
 })
 export class ConsentsModule {}

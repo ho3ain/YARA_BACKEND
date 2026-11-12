@@ -74,8 +74,52 @@ function workflowStub(): {
 
 function setup(status: string) {
   const harness = createInMemoryHarness();
-  harness.add('ServiceCase', {
+  // Unit SQL boundary double, not PostgreSQL/authorization acceptance evidence.
+  harness.queryImpl.current = (sql) =>
+    Promise.resolve(
+      sql.includes('provider_is_eligible') ? [{ allowed: true }] : [],
+    );
+  harness.add('User', {
+    user_id: pharmacist.user_id,
+    role: UserRole.PHARMACIST,
+    status: 'active',
+  });
+  harness.add('ServicePolicy', {
+    domain: 'pharmacist_services',
+    key: 'consent',
+    version: 1,
+    active: true,
+    config: {
+      policy_version: 'test-current',
+      clinical_operation_scopes: { messages: 'case_messaging' },
+      approved_purposes: {
+        case_messaging: {
+          text_version: 'test-text',
+          scopes: ['case_messaging'],
+        },
+      },
+    },
+  });
+  harness.add('CaseConsent', {
+    consent_id: 'consent-1',
     case_id: 'case-1',
+    service_type_id: 'service-1',
+    patient_user_id: patient.user_id,
+    status: 'granted',
+    revoked_at: null,
+    granted_at: new Date(Date.now() - 1000),
+    expires_at: new Date(Date.now() + 600000),
+    purpose: 'case_messaging',
+    scopes: ['case_messaging'],
+    policy_version: 'test-current',
+    approved_purpose_version: 'test-current',
+    consent_text_version: 'test-text',
+    approval_status: 'engineering_validated',
+  });
+  harness.add('ServiceCase', {
+    domain: 'pharmacist_services',
+    case_id: 'case-1',
+    service_type_id: 'service-1',
     owner_user_id: patient.user_id,
     patient_user_id: patient.user_id,
     assigned_provider_user_id: pharmacist.user_id,
@@ -93,6 +137,7 @@ function setup(status: string) {
   harness.add('CaseConversation', {
     conversation_id: 'conv-1',
     case_id: 'case-1',
+    service_type_id: 'service-1',
     status: 'open',
     last_message_seq: 0,
     version: 0,
@@ -196,6 +241,18 @@ describe('Conversation / messaging / follow-up / final answer / referral', () =>
     expect(encryption.decrypt(rows[0].content_encrypted as string)).toBe(
       'سؤال بیمار',
     );
+  });
+
+  it('withdrawal denies provider message read and write without producing a message', async () => {
+    const { harness, conversation } = setup('in_consultation');
+    harness.repository('CaseConsent')[0].revoked_at = new Date();
+    await expect(
+      conversation.sendText('case-1', pharmacist, 'must not send'),
+    ).rejects.toThrow('CURRENT_CASE_SCOPED_CONSENT_REQUIRED');
+    await expect(
+      conversation.listMessages('case-1', pharmacist, 1, 20),
+    ).rejects.toThrow('CURRENT_CASE_SCOPED_CONSENT_REQUIRED');
+    expect(harness.repository('CaseMessage')).toHaveLength(0);
   });
 
   it('deduplicates a resent message with the same Idempotency-Key', async () => {

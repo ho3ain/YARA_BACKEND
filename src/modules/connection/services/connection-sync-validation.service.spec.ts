@@ -1,7 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { Repository } from 'typeorm';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { ConnectionSyncValidationService, SYNC_ERROR_CODES } from './connection-sync-validation.service';
+import {
+  ConnectionSyncValidationService,
+  SYNC_ERROR_CODES,
+} from './connection-sync-validation.service';
 import { Connection } from '../entities/connection.entity';
 import { ConnectionStatus } from '../enums/connection-status.enum';
 import { ConnectionType } from '../enums/connection-type.enum';
@@ -40,7 +43,9 @@ describe('ConnectionSyncValidationService', () => {
     audit = module.get(AuditService);
   });
 
-  const activeConnection = (overrides: Partial<Connection> = {}): Connection => ({
+  const activeConnection = (
+    overrides: Partial<Connection> = {},
+  ): Connection => ({
     id: 'conn-1',
     requester_person_id: patientId,
     acceptor_account_id: caregiverUserId,
@@ -53,7 +58,8 @@ describe('ConnectionSyncValidationService', () => {
     expires_at: null,
     created_at: new Date('2026-11-01T00:00:00Z'),
     updated_at: new Date('2026-11-01T00:00:00Z'),
-    relationship_type: null, pharmacy_id: null,
+    relationship_type: null,
+    pharmacy_id: null,
     isActive: () => true,
     ...overrides,
   });
@@ -84,10 +90,12 @@ describe('ConnectionSyncValidationService', () => {
     });
 
     it('denies when relationship is revoked', async () => {
-      repo.findOne.mockResolvedValue(activeConnection({
-        status: ConnectionStatus.REVOKED,
-        revoked_at: new Date('2026-11-02T10:00:00Z'),
-      }));
+      repo.findOne.mockResolvedValue(
+        activeConnection({
+          status: ConnectionStatus.REVOKED,
+          revoked_at: new Date('2026-11-02T10:00:00Z'),
+        }),
+      );
       const result = await service.validateCaregiverAccess({
         actorUserId: caregiverUserId,
         patientId,
@@ -99,9 +107,11 @@ describe('ConnectionSyncValidationService', () => {
     });
 
     it('denies when relationship is expired', async () => {
-      repo.findOne.mockResolvedValue(activeConnection({
-        expires_at: new Date('2026-11-01T00:00:00Z'), // past
-      }));
+      repo.findOne.mockResolvedValue(
+        activeConnection({
+          expires_at: new Date('2026-11-01T00:00:00Z'), // past
+        }),
+      );
       const result = await service.validateCaregiverAccess({
         actorUserId: caregiverUserId,
         patientId,
@@ -113,9 +123,11 @@ describe('ConnectionSyncValidationService', () => {
     });
 
     it('denies when required permission missing', async () => {
-      repo.findOne.mockResolvedValue(activeConnection({
-        permissions: ['view_medications'],
-      }));
+      repo.findOne.mockResolvedValue(
+        activeConnection({
+          permissions: ['view_medications'],
+        }),
+      );
       const result = await service.validateCaregiverAccess({
         actorUserId: caregiverUserId,
         patientId,
@@ -128,9 +140,11 @@ describe('ConnectionSyncValidationService', () => {
     });
 
     it('denies on revision conflict when server revision newer than client', async () => {
-      repo.findOne.mockResolvedValue(activeConnection({
-        updated_at: new Date('2026-11-02T12:00:00Z'),
-      }));
+      repo.findOne.mockResolvedValue(
+        activeConnection({
+          updated_at: new Date('2026-11-02T12:00:00Z'),
+        }),
+      );
       const result = await service.validateCaregiverAccess({
         actorUserId: caregiverUserId,
         patientId,

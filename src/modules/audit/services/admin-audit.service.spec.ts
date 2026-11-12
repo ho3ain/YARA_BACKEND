@@ -64,13 +64,20 @@ describe('ExportThrottle (OPS-033 — EXPORT_DEFAULTS pattern)', () => {
     const second = t.check('10.1.1.2', 'actor-a', now + 1000);
     expect(second.allowed).toBe(false);
 
-    const later = t.check('10.1.1.3', 'actor-a', now + (EXPORT_DEFAULTS.cooldownSec + 1) * 1000);
+    const later = t.check(
+      '10.1.1.3',
+      'actor-a',
+      now + (EXPORT_DEFAULTS.cooldownSec + 1) * 1000,
+    );
     expect(later.allowed).toBe(true);
   });
 });
 
 describe('AdminAuditService list/export (OPS-033)', () => {
-  const build = (rows: Array<Record<string, unknown>> = [], total = rows.length) => {
+  const build = (
+    rows: Array<Record<string, unknown>> = [],
+    total = rows.length,
+  ) => {
     const qb = {
       andWhere: jest.fn().mockReturnThis(),
       orderBy: jest.fn().mockReturnThis(),
@@ -103,20 +110,26 @@ describe('AdminAuditService list/export (OPS-033)', () => {
   };
 
   it('list: projects masked payloads + self-logs audit.read once (no recursion)', async () => {
-    const { service, repo } = build([row as never]);
-    const res = await service.list({ page: 1, limit: 20 } as AuditQueryDto, 'actor-1');
+    const { service, repo } = build([row]);
+    const res = await service.list({ page: 1, limit: 20 }, 'actor-1');
 
     expect(res.total).toBe(1);
     expect(res.items[0].payload).toEqual({ email: 'x***@y***' });
     expect(repo.insert).toHaveBeenCalledTimes(1);
-    const insertArg = (repo.insert.mock.calls as unknown as Array<[Record<string, unknown>]>)[0][0];
+    const insertArg = (
+      repo.insert.mock.calls as unknown as Array<[Record<string, unknown>]>
+    )[0][0];
     expect(insertArg.action).toBe('audit.read');
     expect(JSON.stringify(insertArg.payload)).not.toContain('x@yara.health');
   });
 
   it('export: masked CSV, hard cap constant, self-logs audit.export', async () => {
-    const { service, repo } = build([row as never]);
-    const res = await service.export({ page: 1, limit: 20 } as AuditQueryDto, 'actor-1', '10.0.0.9');
+    const { service, repo } = build([row]);
+    const res = await service.export(
+      { page: 1, limit: 20 },
+      'actor-1',
+      '10.0.0.9',
+    );
 
     expect(res.allowed).toBe(true);
     if (res.allowed) {
@@ -127,17 +140,19 @@ describe('AdminAuditService list/export (OPS-033)', () => {
     expect(EXPORT_MAX_ROWS).toBe(10_000);
     expect(repo.insert).toHaveBeenCalledTimes(1);
     expect(
-      (repo.insert.mock.calls as unknown as Array<[Record<string, unknown>]>)[0][0].action,
+      (
+        repo.insert.mock.calls as unknown as Array<[Record<string, unknown>]>
+      )[0][0].action,
     ).toBe('audit.export');
   });
 
   it('export throttle: 7th attempt in an hour from one IP is refused with retryAfter', async () => {
     const { service } = build();
     for (let i = 0; i < EXPORT_DEFAULTS.ipLimitPerWindow; i += 1) {
-      const r = await service.export({} as AuditQueryDto, `actor-${i}`, '10.9.9.9');
+      const r = await service.export({}, `actor-${i}`, '10.9.9.9');
       expect(r.allowed).toBe(true);
     }
-    const refused = await service.export({} as AuditQueryDto, 'actor-overflow', '10.9.9.9');
+    const refused = await service.export({}, 'actor-overflow', '10.9.9.9');
     expect(refused.allowed).toBe(false);
     if (!refused.allowed) expect(refused.retryAfterSec).toBeGreaterThan(0);
   });

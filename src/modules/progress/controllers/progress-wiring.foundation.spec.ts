@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import { RlsContextService } from '../../security/services/rls-context.service';
+import { ProviderAuthorityService } from '../../security/services/provider-authority.service';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { RequestMethod } from '@nestjs/common';
 
@@ -72,7 +73,7 @@ function routesOf(controller: new (...args: any[]) => any): Route[] {
 
   for (const key of Object.getOwnPropertyNames(prototype)) {
     if (key === 'constructor') continue;
-    const method = (prototype as any)[key];
+    const method = prototype[key];
     if (typeof method !== 'function') continue;
     const verb = Reflect.getMetadata(METHOD_METADATA, method);
     if (verb === undefined) continue;
@@ -80,7 +81,9 @@ function routesOf(controller: new (...args: any[]) => any): Route[] {
     const name =
       typeof verb === 'object'
         ? 'ALL'
-        : RequestMethod[verb as keyof typeof RequestMethod].toString().toUpperCase();
+        : RequestMethod[verb as keyof typeof RequestMethod]
+            .toString()
+            .toUpperCase();
     out.push({
       method: name,
       path: `/${[base, path].filter(Boolean).join('/').replace(/\/+/g, '/')}`,
@@ -147,14 +150,35 @@ const progressPatient = {
           work({ getRepository: () => repositoryStub() }),
       },
     },
-    { provide: getRepositoryToken(ProgressViewConfig), useValue: repositoryStub() },
-    { provide: getRepositoryToken(ProgressPdfExportJob), useValue: repositoryStub() },
-    { provide: getRepositoryToken(ProgressViewShareCode), useValue: repositoryStub() },
-    { provide: getRepositoryToken(MedicalAuditLog), useValue: repositoryStub() },
+    {
+      provide: getRepositoryToken(ProgressViewConfig),
+      useValue: repositoryStub(),
+    },
+    {
+      provide: getRepositoryToken(ProgressPdfExportJob),
+      useValue: repositoryStub(),
+    },
+    {
+      provide: getRepositoryToken(ProgressViewShareCode),
+      useValue: repositoryStub(),
+    },
+    {
+      provide: getRepositoryToken(MedicalAuditLog),
+      useValue: repositoryStub(),
+    },
     // Cross-domain read sources (see ProgressModule's forFeature list).
-    { provide: getRepositoryToken(MedicationAdherence), useValue: repositoryStub() },
-    { provide: getRepositoryToken(PatientMedication), useValue: repositoryStub() },
-    { provide: getRepositoryToken(MeasurementRecord), useValue: repositoryStub() },
+    {
+      provide: getRepositoryToken(MedicationAdherence),
+      useValue: repositoryStub(),
+    },
+    {
+      provide: getRepositoryToken(PatientMedication),
+      useValue: repositoryStub(),
+    },
+    {
+      provide: getRepositoryToken(MeasurementRecord),
+      useValue: repositoryStub(),
+    },
     { provide: getRepositoryToken(ActivityLog), useValue: repositoryStub() },
     { provide: getRepositoryToken(SymptomLog), useValue: repositoryStub() },
     {
@@ -167,6 +191,10 @@ const progressPatient = {
     {
       provide: AuditService,
       useValue: { log: jest.fn().mockResolvedValue(undefined) },
+    },
+    {
+      provide: ProviderAuthorityService,
+      useValue: { isEligible: jest.fn().mockResolvedValue(true) },
     },
     // The real code service: its crypto is exactly what the share tests assert.
     ConnectionCodeService,
@@ -181,7 +209,6 @@ const progressPatient = {
         }),
       },
     },
-
   ],
   exports: [
     ConfigService,
@@ -198,6 +225,7 @@ const progressPatient = {
     getRepositoryToken(SymptomLog),
     PatientAccessService,
     AuditService,
+    ProviderAuthorityService,
     ConnectionCodeService,
     MAIL_TRANSPORT,
   ],
@@ -207,8 +235,11 @@ class ProgressTestStubsModule {}
 
 describe('Progress HTTP surface', () => {
   it('exposes exactly the routes the app calls', () => {
-    const routes = [...routesOf(ProgressController), ...routesOf(ProgressShareViewController)].sort(
-      (a, b) => `${a.method} ${a.path}`.localeCompare(`${b.method} ${b.path}`),
+    const routes = [
+      ...routesOf(ProgressController),
+      ...routesOf(ProgressShareViewController),
+    ].sort((a, b) =>
+      `${a.method} ${a.path}`.localeCompare(`${b.method} ${b.path}`),
     );
 
     expect(routes.map((route) => `${route.method} ${route.path}`)).toEqual([
@@ -229,10 +260,16 @@ describe('Progress HTTP surface', () => {
   });
 
   it('protects every route with the JWT + roles guards', () => {
-    const routes = [...routesOf(ProgressController), ...routesOf(ProgressShareViewController)];
+    const routes = [
+      ...routesOf(ProgressController),
+      ...routesOf(ProgressShareViewController),
+    ];
     expect(routes.length).toBe(13);
 
-    for (const controller of [ProgressController, ProgressShareViewController]) {
+    for (const controller of [
+      ProgressController,
+      ProgressShareViewController,
+    ]) {
       const guards = Reflect.getMetadata('__guards__', controller) ?? [];
       expect(guards.map((guard: any) => guard.name)).toEqual(
         expect.arrayContaining(['JwtAccessGuard', 'RolesGuard']),
@@ -262,8 +299,12 @@ describe('Progress HTTP surface', () => {
 
     expect(limit(ProgressController.prototype.redeem)).toBe(5);
     expect(ttl(ProgressController.prototype.redeem)).toBe(60_000);
-    expect(limit(ProgressController.prototype.exportPdf)).toBeLessThanOrEqual(6);
-    expect(limit(ProgressController.prototype.createShareCode)).toBeLessThanOrEqual(10);
+    expect(limit(ProgressController.prototype.exportPdf)).toBeLessThanOrEqual(
+      6,
+    );
+    expect(
+      limit(ProgressController.prototype.createShareCode),
+    ).toBeLessThanOrEqual(10);
     // A route without its own throttle falls back to the app default (100/min),
     // which is far too generous for a 6-digit space.
     expect(limit(ProgressShareViewController.prototype.aggregate)).toBe(30);
@@ -282,25 +323,38 @@ describe('Progress HTTP surface', () => {
 describe('Progress service graph', () => {
   it('builds the module metadata the app expects', () => {
     const metadata = {
-      imports: (Reflect.getMetadata('imports', ProgressModule) ?? []) as unknown[],
-      controllers: (Reflect.getMetadata('controllers', ProgressModule) ?? []) as unknown[],
-      providers: (Reflect.getMetadata('providers', ProgressModule) ?? []) as unknown[],
-      exports: (Reflect.getMetadata('exports', ProgressModule) ?? []) as unknown[],
+      imports: (Reflect.getMetadata('imports', ProgressModule) ??
+        []) as unknown[],
+      controllers: (Reflect.getMetadata('controllers', ProgressModule) ??
+        []) as unknown[],
+      providers: (Reflect.getMetadata('providers', ProgressModule) ??
+        []) as unknown[],
+      exports: (Reflect.getMetadata('exports', ProgressModule) ??
+        []) as unknown[],
     };
     // The imports are the contract with the rest of the app: no progress service
     // may reach into another module's internals, they all come through here.
     const importNames = metadata.imports.map((item: any) =>
       typeof item === 'function'
         ? item.name
-        : item?.module?.name ?? item?.name ?? String(item),
+        : (item?.module?.name ?? item?.name ?? String(item)),
     );
     expect(importNames).toEqual(
-      expect.arrayContaining(['TypeOrmModule', 'UserProfileModule', 'ConnectionModule', 'AuditModule', 'MailModule']),
+      expect.arrayContaining([
+        'TypeOrmModule',
+        'UserProfileModule',
+        'ConnectionModule',
+        'AuditModule',
+        'MailModule',
+      ]),
     );
     expect(metadata.controllers).toHaveLength(2);
     expect(metadata.providers.length).toBeGreaterThanOrEqual(11);
     expect(metadata.exports).toEqual(
-      expect.arrayContaining([ProgressAggregationService, ProgressAccessService]),
+      expect.arrayContaining([
+        ProgressAggregationService,
+        ProgressAccessService,
+      ]),
     );
   });
 
@@ -313,22 +367,22 @@ describe('Progress service graph', () => {
       // comes from the global stub module, so this is the same wiring Nest does
       // at boot.
       providers: [
-      // Progress gates share-code creation on the HEALTH_DATA consent (SET-013).
-      // These specs pin the progress contract, not the consent matrix, so the
-      // guard is satisfied by a permissive stub; the guard and the consent service
-      // are covered in src/modules/consents/.
-      {
-        provide: HealthDataConsentGuard,
-        useValue: { canActivate: async () => true },
-      },
-      {
-        provide: ConsentService,
-        useValue: {
-          isGranted: jest.fn(async () => true),
-          list: jest.fn(async () => []),
-          update: jest.fn(async () => []),
+        // Progress gates share-code creation on the HEALTH_DATA consent (SET-013).
+        // These specs pin the progress contract, not the consent matrix, so the
+        // guard is satisfied by a permissive stub; the guard and the consent service
+        // are covered in src/modules/consents/.
+        {
+          provide: HealthDataConsentGuard,
+          useValue: { canActivate: async () => true },
         },
-      },
+        {
+          provide: ConsentService,
+          useValue: {
+            isGranted: jest.fn(async () => true),
+            list: jest.fn(async () => []),
+            update: jest.fn(async () => []),
+          },
+        },
         ProgressAccessService,
         ProgressViewConfigService,
         ProgressChartStrategyRegistry,

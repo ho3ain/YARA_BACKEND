@@ -1,7 +1,4 @@
-import {
-  policyFromAccount,
-  resolveStreakAnchor,
-} from './intakeTimePolicy';
+import { policyFromAccount, resolveStreakAnchor } from './intakeTimePolicy';
 
 const taken = new Date('2026-09-05T00:10:00.000Z');
 const planned = new Date('2026-09-04T04:30:00.000Z');

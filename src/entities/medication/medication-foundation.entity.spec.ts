@@ -58,7 +58,9 @@ describe('Medication foundation entity contracts', () => {
     // deliberately outside the "one active per pair" guarantee. The entity and
     // the applied migration agree; this assertion previously pinned the
     // pre-Phase-3 predicate.
-    expect(index?.where).toBe('"is_active" = true AND "medication_id" IS NOT NULL');
+    expect(index?.where).toBe(
+      '"is_active" = true AND "medication_id" IS NOT NULL',
+    );
     // getMetadataArgsStorage() exposes the decorator arguments, where an
     // index's `columns` are the given property names (strings), not resolved
     // ColumnMetadata objects.

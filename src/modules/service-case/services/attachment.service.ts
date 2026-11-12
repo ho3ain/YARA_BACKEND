@@ -110,6 +110,12 @@ export class CaseAttachmentService {
     if (!serviceCase) throw new NotFoundException('CASE_NOT_FOUND');
     const decision = this.access.decide(actor, serviceCase, operation);
     if (!decision.allowed) throw new ForbiddenException(decision.reason);
+    await this.access.requireClinicalAccess(
+      manager,
+      actor,
+      serviceCase,
+      'attachments',
+    );
     if (operation === 'download') {
       const commerce = assertCommerceMedicalFileAccess({
         actor,

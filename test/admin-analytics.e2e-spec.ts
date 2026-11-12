@@ -104,21 +104,23 @@ describeDb('OPS-102 admin analytics (SQL equality over real Postgres)', () => {
       `DELETE FROM user_profiles.pharmacists WHERE pharmacist_id = ANY($1)`,
       [created.pharmacists],
     );
-    await sql(
-      `DELETE FROM organization.organization WHERE org_id = ANY($1)`,
-      [created.orgs],
-    );
+    await sql(`DELETE FROM organization.organization WHERE org_id = ANY($1)`, [
+      created.orgs,
+    ]);
     await sql(
       `DELETE FROM medication.patient_medications WHERE patient_medication_id = ANY($1)`,
       [created.patientMeds],
     );
-    await sql(`DELETE FROM medication.medications WHERE medication_id = ANY($1)`, [
-      created.medications,
-    ]);
+    await sql(
+      `DELETE FROM medication.medications WHERE medication_id = ANY($1)`,
+      [created.medications],
+    );
     await sql(`DELETE FROM user_profiles.patients WHERE patient_id = ANY($1)`, [
       created.patients,
     ]);
-    await sql(`DELETE FROM auth.users WHERE user_id = ANY($1)`, [created.users]);
+    await sql(`DELETE FROM auth.users WHERE user_id = ANY($1)`, [
+      created.users,
+    ]);
     await app.close();
   });
 
@@ -418,13 +420,16 @@ describeDb('OPS-102 admin analytics (SQL equality over real Postgres)', () => {
   });
 
   it('7. non-ISO from → 400 with the stable DTO code', async () => {
-    const res = await getSummary(admin.token, '?workspace=support&from=yesterday');
+    const res = await getSummary(
+      admin.token,
+      '?workspace=support&from=yesterday',
+    );
     expect(res.status).toBe(400);
     const details = (res.body as { details?: { validation_errors?: string[] } })
       .details;
-    expect(
-      details?.validation_errors?.includes('ANALYTICS.FROM_INVALID'),
-    ).toBe(true);
+    expect(details?.validation_errors?.includes('ANALYTICS.FROM_INVALID')).toBe(
+      true,
+    );
   });
 
   it('8. from > to → 400 ANALYTICS.RANGE_ORDER_INVALID', async () => {
@@ -444,7 +449,9 @@ describeDb('OPS-102 admin analytics (SQL equality over real Postgres)', () => {
       `?workspace=support&from=${encodeURIComponent('2020-01-01T00:00:00Z')}&to=${encodeURIComponent(toISO)}`,
     );
     expect(res.status).toBe(400);
-    expect((res.body as { code?: string }).code).toBe('ANALYTICS.RANGE_TOO_LONG');
+    expect((res.body as { code?: string }).code).toBe(
+      'ANALYTICS.RANGE_TOO_LONG',
+    );
   });
 
   it('10. aggregate-only: the response carries no identifying column', async () => {

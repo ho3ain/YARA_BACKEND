@@ -1,6 +1,14 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsBoolean, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import {
+  IsBoolean,
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
 
 export class TargetPreferenceDto {
   @ApiPropertyOptional({ description: 'defaults to the article in the path' })
@@ -16,12 +24,23 @@ export class TargetPreferenceDto {
 }
 
 export class ContentFeedbackDto extends TargetPreferenceDto {
-  @ApiProperty({ enum: ['HELPFUL', 'NOT_HELPFUL', 'TOO_LONG', 'TOO_SIMPLE', 'NOT_INTERESTED'] })
+  @ApiProperty({
+    enum: [
+      'HELPFUL',
+      'NOT_HELPFUL',
+      'TOO_LONG',
+      'TOO_SIMPLE',
+      'NOT_INTERESTED',
+    ],
+  })
   @IsString()
   @MaxLength(24)
-  feedback!: 'HELPFUL' | 'NOT_HELPFUL' | 'TOO_LONG' | 'TOO_SIMPLE' | 'NOT_INTERESTED';
+  feedback!:
+    'HELPFUL' | 'NOT_HELPFUL' | 'TOO_LONG' | 'TOO_SIMPLE' | 'NOT_INTERESTED';
 
-  @ApiPropertyOptional({ description: 'short reason code; free text is not accepted here' })
+  @ApiPropertyOptional({
+    description: 'short reason code; free text is not accepted here',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(80)

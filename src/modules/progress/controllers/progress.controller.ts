@@ -71,10 +71,12 @@ export class ProgressController {
   @ApiOperation({
     summary: 'Health subjects whose progress this account may open',
     description:
-      'Server-driven person picker: the actor\'s own profile first, then every ' +
+      "Server-driven person picker: the actor's own profile first, then every " +
       'linked patient, each with the tab set the actor may actually read.',
   })
-  @ApiOkResponse({ description: 'Person list (never empty for a valid account).' })
+  @ApiOkResponse({
+    description: 'Person list (never empty for a valid account).',
+  })
   persons(@AuthUser() actor: AuthenticatedUser) {
     return this.access.listPersons(actor);
   }
@@ -111,7 +113,9 @@ export class ProgressController {
   }
 
   @Get('view-config')
-  @ApiOperation({ summary: 'Saved layout (list/chart mode, hidden cards, ranges)' })
+  @ApiOperation({
+    summary: 'Saved layout (list/chart mode, hidden cards, ranges)',
+  })
   viewConfig(
     @AuthUser() actor: AuthenticatedUser,
     @Query() query: ProgressViewConfigQueryDto,
@@ -196,7 +200,9 @@ export class ProgressController {
   }
 
   @Get('share-codes')
-  @ApiOperation({ summary: 'Active codes issued by this account for a subject' })
+  @ApiOperation({
+    summary: 'Active codes issued by this account for a subject',
+  })
   listShareCodes(
     @AuthUser() actor: AuthenticatedUser,
     @Query() query: ListProgressShareCodesQueryDto,
@@ -224,7 +230,11 @@ export class ProgressController {
       'Locked per code after a few failures (10^6 codes are enumerable), the hash ' +
       'is compared in constant time, and every attempt is logged.',
   })
-  redeem(@AuthUser() actor: AuthenticatedUser, @Body() dto: RedeemProgressShareCodeDto, @Ip() ip: string) {
+  redeem(
+    @AuthUser() actor: AuthenticatedUser,
+    @Body() dto: RedeemProgressShareCodeDto,
+    @Ip() ip: string,
+  ) {
     return this.share.redeemForActor(actor, dto.code, { ipHash: hashIp(ip) });
   }
 }

@@ -27,44 +27,87 @@ describe('content article status machine', () => {
   });
 
   it('forbids skipping review', () => {
-    expect(canTransitionArticleStatus(ContentArticleStatus.DRAFT, ContentArticleStatus.PUBLISHED)).toBe(false);
     expect(
-      canTransitionArticleStatus(ContentArticleStatus.DRAFT, ContentArticleStatus.SCHEDULED),
+      canTransitionArticleStatus(
+        ContentArticleStatus.DRAFT,
+        ContentArticleStatus.PUBLISHED,
+      ),
     ).toBe(false);
     expect(
-      canTransitionArticleStatus(ContentArticleStatus.DRAFT, ContentArticleStatus.READY_FOR_REVIEW),
+      canTransitionArticleStatus(
+        ContentArticleStatus.DRAFT,
+        ContentArticleStatus.SCHEDULED,
+      ),
+    ).toBe(false);
+    expect(
+      canTransitionArticleStatus(
+        ContentArticleStatus.DRAFT,
+        ContentArticleStatus.READY_FOR_REVIEW,
+      ),
     ).toBe(true);
     expect(
-      canTransitionArticleStatus(ContentArticleStatus.READY_FOR_REVIEW, ContentArticleStatus.APPROVED),
+      canTransitionArticleStatus(
+        ContentArticleStatus.READY_FOR_REVIEW,
+        ContentArticleStatus.APPROVED,
+      ),
     ).toBe(true);
   });
 
   it('lets a reviewer send an article back, but not an archived one forward', () => {
     expect(
-      canTransitionArticleStatus(ContentArticleStatus.APPROVED, ContentArticleStatus.READY_FOR_REVIEW),
+      canTransitionArticleStatus(
+        ContentArticleStatus.APPROVED,
+        ContentArticleStatus.READY_FOR_REVIEW,
+      ),
     ).toBe(true);
     expect(
-      canTransitionArticleStatus(ContentArticleStatus.PUBLISHED, ContentArticleStatus.DRAFT),
+      canTransitionArticleStatus(
+        ContentArticleStatus.PUBLISHED,
+        ContentArticleStatus.DRAFT,
+      ),
     ).toBe(true);
-    expect(canTransitionArticleStatus(ContentArticleStatus.ARCHIVED, ContentArticleStatus.DRAFT)).toBe(true);
     expect(
-      canTransitionArticleStatus(ContentArticleStatus.ARCHIVED, ContentArticleStatus.PUBLISHED),
+      canTransitionArticleStatus(
+        ContentArticleStatus.ARCHIVED,
+        ContentArticleStatus.DRAFT,
+      ),
+    ).toBe(true);
+    expect(
+      canTransitionArticleStatus(
+        ContentArticleStatus.ARCHIVED,
+        ContentArticleStatus.PUBLISHED,
+      ),
     ).toBe(false);
   });
 
   it('publishes from an approved or scheduled state only', () => {
-    expect(CONTENT_ARTICLE_TRANSITIONS[ContentArticleStatus.PUBLISHED]).toContain(
-      ContentArticleStatus.ARCHIVED,
-    );
-    expect(canTransitionArticleStatus(ContentArticleStatus.APPROVED, ContentArticleStatus.PUBLISHED)).toBe(true);
-    expect(canTransitionArticleStatus(ContentArticleStatus.SCHEDULED, ContentArticleStatus.PUBLISHED)).toBe(true);
+    expect(
+      CONTENT_ARTICLE_TRANSITIONS[ContentArticleStatus.PUBLISHED],
+    ).toContain(ContentArticleStatus.ARCHIVED);
+    expect(
+      canTransitionArticleStatus(
+        ContentArticleStatus.APPROVED,
+        ContentArticleStatus.PUBLISHED,
+      ),
+    ).toBe(true);
+    expect(
+      canTransitionArticleStatus(
+        ContentArticleStatus.SCHEDULED,
+        ContentArticleStatus.PUBLISHED,
+      ),
+    ).toBe(true);
   });
 
   it('locks live content from in-place edits', () => {
     expect(CONTENT_LOCKED_FOR_EDIT_STATUSES).toEqual(
-      expect.arrayContaining([ContentArticleStatus.PUBLISHED, ContentArticleStatus.SCHEDULED]),
+      expect.arrayContaining([
+        ContentArticleStatus.PUBLISHED,
+        ContentArticleStatus.SCHEDULED,
+      ]),
     );
-    expect(CONTENT_LOCKED_FOR_EDIT_STATUSES).not.toContain(ContentArticleStatus.DRAFT);
+    expect(CONTENT_LOCKED_FOR_EDIT_STATUSES).not.toContain(
+      ContentArticleStatus.DRAFT,
+    );
   });
 
   it('never lists a transition to a status outside the workflow', () => {

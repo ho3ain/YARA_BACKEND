@@ -4,11 +4,13 @@ export enum ProgressViewMode {
   CHARTS = 'charts',
 }
 
-export function normalizeProgressViewMode(value: unknown): ProgressViewMode | null {
+export function normalizeProgressViewMode(
+  value: unknown,
+): ProgressViewMode | null {
   if (typeof value !== 'string') return null;
   const normalized = value.trim().toLowerCase();
   return normalized === ProgressViewMode.LIST ||
     normalized === ProgressViewMode.CHARTS
-    ? (normalized as ProgressViewMode)
+    ? normalized
     : null;
 }

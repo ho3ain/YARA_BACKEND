@@ -180,7 +180,9 @@ suite('Care Circle launch completion (real HTTP, JWT and PostgreSQL)', () => {
       .query({ patient_id: patientId })
       .set('Authorization', `Bearer ${token(patientUser, 'patient')}`)
       .expect(200);
-    const userIds = (team.body as Array<{ user_id: string }>).map((m) => m.user_id);
+    const userIds = (team.body as Array<{ user_id: string }>).map(
+      (m) => m.user_id,
+    );
     expect(userIds).toContain(giverUser);
     expect(userIds).toContain(receiverUser);
 

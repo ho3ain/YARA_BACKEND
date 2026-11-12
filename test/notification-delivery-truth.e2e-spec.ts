@@ -74,16 +74,20 @@ describeDb('OPS-100 notification delivery truth (real pipeline)', () => {
   }, 120_000);
 
   afterAll(async () => {
-    await sql(`DELETE FROM notification.notification_attempts WHERE notification_id = ANY($1)`, [
-      created.notifications,
-    ]);
-    await sql(`DELETE FROM notification.notifications WHERE notification_id = ANY($1)`, [
-      created.notifications,
-    ]);
+    await sql(
+      `DELETE FROM notification.notification_attempts WHERE notification_id = ANY($1)`,
+      [created.notifications],
+    );
+    await sql(
+      `DELETE FROM notification.notifications WHERE notification_id = ANY($1)`,
+      [created.notifications],
+    );
     await sql(`DELETE FROM auth.user_devices WHERE device_id = ANY($1)`, [
       created.devices,
     ]);
-    await sql(`DELETE FROM auth.users WHERE user_id = ANY($1)`, [created.users]);
+    await sql(`DELETE FROM auth.users WHERE user_id = ANY($1)`, [
+      created.users,
+    ]);
     await app.close();
   });
 
@@ -176,7 +180,11 @@ describeDb('OPS-100 notification delivery truth (real pipeline)', () => {
       (await sql(
         `SELECT status, sent_at, delivered_at FROM notification.notifications WHERE notification_id = $1`,
         [notificationId],
-      )) as Array<{ status: string; sent_at: Date | null; delivered_at: Date | null }>
+      )) as Array<{
+        status: string;
+        sent_at: Date | null;
+        delivered_at: Date | null;
+      }>
     )[0];
     expect(notification.status).toBe('failed');
     expect(notification.sent_at).toBeNull();

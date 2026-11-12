@@ -46,12 +46,10 @@ function buildController(
   const pharmacistContext = {
     getPharmacistWithPharmacy: opts.membershipError
       ? jest.fn().mockRejectedValue(opts.membershipError)
-      : jest
-          .fn()
-          .mockResolvedValue({
-            pharmacist: { pharmacist_id: 'pharmacist-profile' },
-            pharmacyId: 'pharmacy-a',
-          }),
+      : jest.fn().mockResolvedValue({
+          pharmacist: { pharmacist_id: 'pharmacist-profile' },
+          pharmacyId: 'pharmacy-a',
+        }),
   };
 
   const controller = new ConnectionRequestController(
@@ -91,9 +89,9 @@ describe('ConnectionRequestController.accept — pharmacy gate', () => {
       buildController();
     await expect(controller.accept('req-1', PATIENT)).rejects.toMatchObject({
       status: 403,
-      response: expect.objectContaining({
+      response: {
         error_code: 'CONNECTION_PHARMACY_ROLE_REQUIRED',
-      }),
+      },
     });
     expect(connectionService.acceptRequest).not.toHaveBeenCalled();
     expect(pharmacistContext.getPharmacistWithPharmacy).not.toHaveBeenCalled();

@@ -4,7 +4,10 @@ import type { EffectiveAudienceRule } from '../rules/audience-rule.composition';
 import { evaluateRule } from '../rules/rule-evaluator';
 import { ContentReasonCode } from '../enums/content-reason-code.enum';
 import { AudienceFact } from '../enums/audience-fact.enum';
-import type { AudienceRuleNode, AudienceSubject } from '../rules/audience-rule.types';
+import type {
+  AudienceRuleNode,
+  AudienceSubject,
+} from '../rules/audience-rule.types';
 
 /**
  * Decides, for one reader, whether a piece of content may be shown at all.
@@ -62,7 +65,9 @@ export class ContentEligibilityService {
 
     const excluded_by = active
       .filter((rule) => rule.effect === 'EXCLUDE')
-      .filter((rule) => evaluateRule(rule.rule as unknown as AudienceRuleNode, subject, now))
+      .filter((rule) =>
+        evaluateRule(rule.rule as unknown as AudienceRuleNode, subject, now),
+      )
       .map((rule) => ({ rule_id: rule.id, reason: rule.reason ?? null }));
 
     if (excluded_by.length) {
@@ -88,11 +93,18 @@ export class ContentEligibilityService {
       evaluateRule(rule.rule as unknown as AudienceRuleNode, subject, now),
     );
     if (!matched.length) {
-      return { eligible: false, matched_rule_ids: [], excluded_by: [], reason_codes: [] };
+      return {
+        eligible: false,
+        matched_rule_ids: [],
+        excluded_by: [],
+        reason_codes: [],
+      };
     }
 
     const facts = new Set<AudienceFact>();
-    matched.forEach((rule) => collectFacts(rule.rule as unknown as AudienceRuleNode, facts));
+    matched.forEach((rule) =>
+      collectFacts(rule.rule as unknown as AudienceRuleNode, facts),
+    );
     const reason_codes = [...FACT_REASON.entries()]
       .filter(([fact]) => facts.has(fact))
       .map(([, code]) => code);
@@ -101,7 +113,9 @@ export class ContentEligibilityService {
       eligible: true,
       matched_rule_ids: matched.map((rule) => rule.id),
       excluded_by: [],
-      reason_codes: reason_codes.length ? reason_codes : [ContentReasonCode.EDITORIAL],
+      reason_codes: reason_codes.length
+        ? reason_codes
+        : [ContentReasonCode.EDITORIAL],
     };
   }
 }

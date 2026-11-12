@@ -4,7 +4,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository } from 'typeorm';
+import { EntityManager, IsNull, Repository } from 'typeorm';
+import { User } from '../../../entities/auth/user.entity';
 import { Connection } from '../../../modules/connection/entities/connection.entity';
 import { ConnectionStatus } from '../../../modules/connection/enums/connection-status.enum';
 import { ConnectionType } from '../../../modules/connection/enums/connection-type.enum';
@@ -264,6 +265,7 @@ export class PatientAccessService {
               subject_user_id: patient.user_id,
               actor_user_id: caregiver.user_id,
               status: 'granted',
+              revoked_at: IsNull(),
               policy_version: CURRENT_POLICY_VERSION,
             },
           })
@@ -319,6 +321,44 @@ export class PatientAccessService {
     actorUserId: string,
     requiredPermission: CaregiverPermission,
   ): Promise<'patient' | 'caregiver'> {
+    return this.lockCurrentRelationship(
+      manager,
+      patientId,
+      actorUserId,
+      requiredPermission,
+    );
+  }
+
+  /** Membership-only boundary for a named handover recipient's response.
+   * It grants no clinical read/manage permission. Kept separate from the
+   * operation-specific method so its required permission cannot be omitted. */
+  async lockCurrentCaregiverMembership(
+    manager: EntityManager,
+    patientId: string,
+    actorUserId: string,
+  ): Promise<'patient' | 'caregiver'> {
+    return this.lockCurrentRelationship(manager, patientId, actorUserId);
+  }
+
+  private async lockCurrentRelationship(
+    manager: EntityManager,
+    patientId: string,
+    actorUserId: string,
+    requiredPermission?: CaregiverPermission,
+  ): Promise<'patient' | 'caregiver'> {
+    // Lock the live account too: a pre-existing JWT or caregiver profile is
+    // not authority after suspension/revocation of the underlying account.
+    const account = await manager.getRepository(User).findOne({
+      where: { user_id: actorUserId, status: 'active' },
+      lock: { mode: 'pessimistic_read' },
+    });
+    if (!account) {
+      throw new ForbiddenException({
+        error_code: 'ACCOUNT_NOT_ACTIVE',
+        message: 'Active account required',
+        retryable: false,
+      });
+    }
     const patient = await manager.getRepository(Patient).findOne({
       where: { patient_id: patientId },
     });
@@ -343,13 +383,21 @@ export class PatientAccessService {
       connection_type: ConnectionType.CAREGIVER,
     };
     const repo = manager.getRepository(Connection);
-    const active = await repo.findOne({
+    const active = await repo.find({
       where: { ...identity, status: ConnectionStatus.ACTIVE },
       order: { updated_at: 'DESC' },
       lock: { mode: 'pessimistic_read' },
+      take: 2,
     });
+    if (active.length > 1) {
+      throw new ForbiddenException({
+        error_code: 'RELATIONSHIP_AMBIGUOUS',
+        message: 'Caregiver relationship is ambiguous',
+        retryable: false,
+      });
+    }
     const conn =
-      active ??
+      active[0] ??
       (await repo.findOne({
         where: identity,
         order: { updated_at: 'DESC' },
@@ -378,6 +426,7 @@ export class PatientAccessService {
             subject_user_id: patient.user_id,
             actor_user_id: actorUserId,
             status: 'granted',
+            revoked_at: IsNull(),
             policy_version: CURRENT_POLICY_VERSION,
           },
           lock: { mode: 'pessimistic_read' },
@@ -390,13 +439,24 @@ export class PatientAccessService {
         retryable: false,
       });
     }
-    this.assertPermission(
-      {
-        permissions: conn.permissions,
-        consented_permissions: consent.permission_snapshot,
-      },
-      requiredPermission,
-    );
+    // Consent-lock acquisition can wait. Do not authorize an expiry that
+    // elapsed while the transaction waited for the current consent row.
+    if (!conn.isActive()) {
+      throw new ForbiddenException({
+        error_code: 'RELATIONSHIP_EXPIRED',
+        message: 'Caregiver relationship expired',
+        retryable: false,
+      });
+    }
+    if (requiredPermission) {
+      this.assertPermission(
+        {
+          permissions: conn.permissions,
+          consented_permissions: consent.permission_snapshot,
+        },
+        requiredPermission,
+      );
+    }
     return 'caregiver';
   }
 }

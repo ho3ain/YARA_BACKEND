@@ -8,9 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
 
-import {
-  HealthConnector,
-} from '../entities/health-connector.entity';
+import { HealthConnector } from '../entities/health-connector.entity';
 import {
   HealthConnectorStatus,
   HealthProvider,
@@ -73,7 +71,9 @@ export class HealthConnectionService {
           reported: !!row,
           requested_types: row?.requested_types ?? [],
           granted_types: row?.granted_types ?? [],
-          last_sync_at: row?.last_sync_at ? row.last_sync_at.toISOString() : null,
+          last_sync_at: row?.last_sync_at
+            ? row.last_sync_at.toISOString()
+            : null,
           observation_count: row?.observation_count ?? 0,
           error_code: row?.last_error_code ?? null,
           device_timezone: row?.device_timezone ?? null,
@@ -82,7 +82,10 @@ export class HealthConnectionService {
     };
   }
 
-  async upsertState(userId: string, dto: UpdateHealthConnectorDto): Promise<HealthConnector> {
+  async upsertState(
+    userId: string,
+    dto: UpdateHealthConnectorDto,
+  ): Promise<HealthConnector> {
     const row =
       (await this.connectors.findOne({
         where: { user_id: userId, provider: dto.provider },

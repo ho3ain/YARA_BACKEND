@@ -54,6 +54,7 @@ function consent(overrides: Partial<CaseConsent> = {}): CaseConsent {
   return {
     status: 'granted',
     revoked_at: null,
+    granted_at: new Date(Date.now() - 1000),
     expires_at: new Date(Date.now() + 60_000),
     approval_status: 'legal_approved',
     purpose: 'case_messaging',

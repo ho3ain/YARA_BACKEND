@@ -1,4 +1,11 @@
-import { Controller, Get, Post, Body, UseGuards, HttpCode } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  UseGuards,
+  HttpCode,
+} from '@nestjs/common';
 
 import { NotificationCreatorService } from '../services/notificationCreator.service';
 import { NotificationChannelStatusService } from '../services/notificationChannelStatus.service';
@@ -6,7 +13,12 @@ import { CreateNotificationDto } from '../dto/create-notification.dto';
 
 import { Notification } from '../../../entities/notification/notification.entity';
 
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
@@ -60,6 +72,6 @@ export class NotificationAdminController {
     void actor;
     return this.creatorService.create({
       ...createNotificationDto,
-    } as any);
+    });
   }
 }

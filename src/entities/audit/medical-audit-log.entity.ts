@@ -36,7 +36,12 @@ export class MedicalAuditLog {
   @Column({ type: 'uuid', nullable: true, name: 'organization_id' })
   organization_id: string | null;
 
-  @Column({ type: 'varchar', length: 64, nullable: true, name: 'correlation_id' })
+  @Column({
+    type: 'varchar',
+    length: 64,
+    nullable: true,
+    name: 'correlation_id',
+  })
   correlation_id: string | null;
 
   @Column({ type: 'varchar', length: 20, nullable: true })

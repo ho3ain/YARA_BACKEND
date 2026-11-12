@@ -33,11 +33,7 @@ import { User } from '../auth/user.entity';
   schema: 'routine',
   name: 'tasks',
 })
-@Unique('UQ_routine_task_occurrence', [
-  'routine_id',
-  'item_id',
-  'scheduled_at',
-])
+@Unique('UQ_routine_task_occurrence', ['routine_id', 'item_id', 'scheduled_at'])
 @Index(['routine_id', 'scheduled_at'])
 @Index(['patient_id', 'status'])
 @Index(['item_id', 'status'])

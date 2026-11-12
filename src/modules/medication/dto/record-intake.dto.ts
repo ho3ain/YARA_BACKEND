@@ -61,7 +61,8 @@ export class RecordIntakeDto {
   taken_at?: string;
 
   @ApiProperty({
-    description: 'Expected time (ISO-8601 datetime). Used for adherence scoring.',
+    description:
+      'Expected time (ISO-8601 datetime). Used for adherence scoring.',
     example: '2026-01-15T08:00:00Z',
     required: false,
     format: 'date-time',

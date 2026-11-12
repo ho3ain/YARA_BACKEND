@@ -1,3 +1,4 @@
+import { ProfessionalAuthorityGuard } from '../../security/guards/professional-authority.guard';
 import {
   Controller,
   Get,
@@ -46,7 +47,12 @@ import { DoctorPatientsService } from '../services/doctorPatients.service';
 @ApiTags('doctor')
 @ApiBearerAuth()
 @Controller('doctor/patients')
-@UseGuards(JwtAccessGuard, RolesGuard, PermissionGuard)
+@UseGuards(
+  JwtAccessGuard,
+  ProfessionalAuthorityGuard,
+  RolesGuard,
+  PermissionGuard,
+)
 @Roles(UserRole.DOCTOR)
 @Permissions('doctor.patients.view')
 export class DoctorPatientsController {

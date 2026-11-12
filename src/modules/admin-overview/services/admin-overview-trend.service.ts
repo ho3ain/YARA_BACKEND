@@ -155,7 +155,10 @@ export class AdminOverviewTrendService {
         .getRawMany<{ day: string; count: string }>(),
       this.interactions
         .createQueryBuilder('ci')
-        .select("TO_CHAR(ci.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')", 'day')
+        .select(
+          "TO_CHAR(ci.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')",
+          'day',
+        )
         .addSelect('SUM(ci.count)', 'count')
         .where('ci.occurred_at >= :from', { from })
         .andWhere('ci.occurred_at <= :to', { to })
@@ -163,7 +166,10 @@ export class AdminOverviewTrendService {
         .getRawMany<{ day: string; count: string }>(),
       this.connections
         .createQueryBuilder('cn')
-        .select("TO_CHAR(cn.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')", 'day')
+        .select(
+          "TO_CHAR(cn.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')",
+          'day',
+        )
         .addSelect('COUNT(*)', 'count')
         .where('cn.created_at >= :from', { from })
         .andWhere('cn.created_at <= :to', { to })
@@ -171,7 +177,9 @@ export class AdminOverviewTrendService {
         .getRawMany<{ day: string; count: string }>(),
     ]);
 
-    const dense = (rows: Array<{ day: string; count: string }>): TrendSeries => {
+    const dense = (
+      rows: Array<{ day: string; count: string }>,
+    ): TrendSeries => {
       // Rows outside the requested UTC days cannot occur (the WHERE bounds
       // them), but a defensive filter keeps the dense series exact even if a
       // clock edge lands a row on the partial boundary day.

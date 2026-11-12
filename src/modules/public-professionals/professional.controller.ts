@@ -1,3 +1,5 @@
+import { ProfessionalAuthorityGuard } from '../security/guards/professional-authority.guard';
+import { ProfessionalOwnerSurface } from '../security/decorators/professional-owner-surface.decorator';
 import {
   Body,
   Controller,
@@ -19,6 +21,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import {
   ApiBearerAuth,
+  ApiOperation,
   ApiConsumes,
   ApiHeader,
   ApiBody,
@@ -50,9 +53,15 @@ import {
 @ApiTags('professional-public-profile')
 @ApiBearerAuth()
 @Controller('professionals/me')
-@UseGuards(JwtAccessGuard, RolesGuard, PermissionGuard)
+@UseGuards(
+  JwtAccessGuard,
+  ProfessionalAuthorityGuard,
+  RolesGuard,
+  PermissionGuard,
+)
 @Permissions('professional.profile.manage')
 @Roles('doctor', 'pharmacist')
+@ProfessionalOwnerSurface()
 export class ProfessionalOwnerController {
   constructor(private readonly service: ProfessionalService) {}
   @Get()
@@ -60,13 +69,19 @@ export class ProfessionalOwnerController {
   me(@AuthUser() actor: AuthenticatedUser) {
     return this.service.me(actor);
   }
-  @Patch() save(
-    @AuthUser() actor: AuthenticatedUser,
-    @Body() dto: SaveProfessionalDto,
-  ) {
+  @Patch()
+  @ApiOperation({
+    description:
+      'No idempotency-key replay cache is supported. Explicit revision CAS rejects stale or repeated writes with 409. Phase1 applicants cannot publish through this legacy presentation API; private editing and explicit unpublish remain available.',
+  })
+  save(@AuthUser() actor: AuthenticatedUser, @Body() dto: SaveProfessionalDto) {
     return this.service.save(actor, dto);
   }
   @Post('media/:slot')
+  @ApiOperation({
+    description:
+      'No idempotency-key replay cache is supported. If-Match revision CAS rejects stale or repeated uploads with 409. Phase1 owners cannot replace publicly visible media; private uploads remain available.',
+  })
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @ApiConsumes('multipart/form-data')
   @ApiHeader({
@@ -102,6 +117,10 @@ export class ProfessionalOwnerController {
     );
   }
   @Delete('media/:slot')
+  @ApiOperation({
+    description:
+      'No idempotency-key replay cache is supported. If-Match revision CAS rejects a stale or repeated deletion with 409; reload owner state before retrying.',
+  })
   @ApiHeader({
     name: 'If-Match',
     required: true,

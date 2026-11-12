@@ -39,9 +39,11 @@ const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,118}$/;
 @Injectable()
 export class ContentTaxonomyService {
   constructor(
-    @InjectRepository(ContentTopic) private readonly topics: Repository<ContentTopic>,
+    @InjectRepository(ContentTopic)
+    private readonly topics: Repository<ContentTopic>,
     @InjectRepository(ContentTag) private readonly tags: Repository<ContentTag>,
-    @InjectRepository(ContentHealthGoal) private readonly goals: Repository<ContentHealthGoal>,
+    @InjectRepository(ContentHealthGoal)
+    private readonly goals: Repository<ContentHealthGoal>,
     @InjectRepository(ContentTreatmentStage)
     private readonly stages: Repository<ContentTreatmentStage>,
     @InjectRepository(ContentArticleTopic)
@@ -82,7 +84,10 @@ export class ContentTaxonomyService {
   }
 
   listTopics(): Promise<ContentTopic[]> {
-    return this.topics.find({ relations: { parent: true }, order: { name: 'ASC' } });
+    return this.topics.find({
+      relations: { parent: true },
+      order: { name: 'ASC' },
+    });
   }
 
   async createTopic(params: {
@@ -94,10 +99,15 @@ export class ContentTaxonomyService {
   }): Promise<ContentTopic> {
     const slug = normaliseSlug(params.slug);
     if (await this.topics.count({ where: { slug } })) {
-      throw new ConflictException({ error_code: 'TOPIC_SLUG_TAKEN', message: slug });
+      throw new ConflictException({
+        error_code: 'TOPIC_SLUG_TAKEN',
+        message: slug,
+      });
     }
     if (params.parent_id) {
-      const parent = await this.topics.findOne({ where: { id: params.parent_id } });
+      const parent = await this.topics.findOne({
+        where: { id: params.parent_id },
+      });
       if (!parent) throw new BadRequestException('TOPIC_PARENT_UNKNOWN');
     }
 
@@ -141,8 +151,12 @@ export class ContentTaxonomyService {
     const saved = await this.topics.save(
       this.topics.merge(topic, {
         ...(params.name ? { name: params.name.trim() } : {}),
-        ...(params.description !== undefined ? { description: params.description?.trim() || null } : {}),
-        ...(params.parent_id !== undefined ? { parent_id: params.parent_id } : {}),
+        ...(params.description !== undefined
+          ? { description: params.description?.trim() || null }
+          : {}),
+        ...(params.parent_id !== undefined
+          ? { parent_id: params.parent_id }
+          : {}),
         ...(params.enabled !== undefined ? { enabled: params.enabled } : {}),
       }),
     );
@@ -156,16 +170,23 @@ export class ContentTaxonomyService {
     return saved;
   }
 
-  async removeTopic(topicId: string, actorUserId: string): Promise<{ deleted: boolean; reason?: string }> {
+  async removeTopic(
+    topicId: string,
+    actorUserId: string,
+  ): Promise<{ deleted: boolean; reason?: string }> {
     const topic = await this.topics.findOne({ where: { id: topicId } });
     if (!topic) throw new NotFoundException('TOPIC_NOT_FOUND');
     if (topic.is_system) {
-      return { deleted: false, reason: 'system topics stay; disable a copy instead' };
+      return {
+        deleted: false,
+        reason: 'system topics stay; disable a copy instead',
+      };
     }
     if (await this.inUse(topicId)) {
       return {
         deleted: false,
-        reason: 'still referenced by articles — disable it, or move those articles first',
+        reason:
+          'still referenced by articles — disable it, or move those articles first',
       };
     }
     await this.topics.remove(topic);
@@ -183,12 +204,21 @@ export class ContentTaxonomyService {
     return this.tags.find({ order: { name: 'ASC' }, take: 500 });
   }
 
-  async createTag(params: { slug: string; name: string; actor_user_id: string }): Promise<ContentTag> {
+  async createTag(params: {
+    slug: string;
+    name: string;
+    actor_user_id: string;
+  }): Promise<ContentTag> {
     const slug = normaliseSlug(params.slug);
     if (await this.tags.count({ where: { slug } })) {
-      throw new ConflictException({ error_code: 'TAG_SLUG_TAKEN', message: slug });
+      throw new ConflictException({
+        error_code: 'TAG_SLUG_TAKEN',
+        message: slug,
+      });
     }
-    return this.tags.save(this.tags.create({ slug, name: params.name.trim(), enabled: true }));
+    return this.tags.save(
+      this.tags.create({ slug, name: params.name.trim(), enabled: true }),
+    );
   }
 
   listGoals(): Promise<ContentHealthGoal[]> {
@@ -203,7 +233,10 @@ export class ContentTaxonomyService {
   }): Promise<ContentHealthGoal> {
     const code = params.code.trim().toUpperCase();
     if (await this.goals.count({ where: { code } })) {
-      throw new ConflictException({ error_code: 'GOAL_CODE_TAKEN', message: code });
+      throw new ConflictException({
+        error_code: 'GOAL_CODE_TAKEN',
+        message: code,
+      });
     }
     return this.goals.save(
       this.goals.create({
@@ -227,7 +260,10 @@ export class ContentTaxonomyService {
   }): Promise<ContentTreatmentStage> {
     const code = params.code.trim().toUpperCase();
     if (await this.stages.count({ where: { code } })) {
-      throw new ConflictException({ error_code: 'STAGE_CODE_TAKEN', message: code });
+      throw new ConflictException({
+        error_code: 'STAGE_CODE_TAKEN',
+        message: code,
+      });
     }
     return this.stages.save(
       this.stages.create({

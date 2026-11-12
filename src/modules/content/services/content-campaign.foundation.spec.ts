@@ -84,25 +84,28 @@ interface Harness {
   audience: Record<string, jest.Mock>;
 }
 
-function make(params: {
-  campaign?: Record<string, unknown> | null;
-  noExisting?: boolean;
-  article?: Record<string, unknown> | null;
-  action?: Record<string, unknown> | null;
-  audience?: unknown[];
-  articleAudience?: Array<Record<string, unknown>>;
-  dismissed?: string[];
-  impressions?: Record<string, number>;
-} = {}): Harness {
+function make(
+  params: {
+    campaign?: Record<string, unknown> | null;
+    noExisting?: boolean;
+    article?: Record<string, unknown> | null;
+    action?: Record<string, unknown> | null;
+    audience?: unknown[];
+    articleAudience?: Array<Record<string, unknown>>;
+    dismissed?: string[];
+    impressions?: Record<string, number>;
+  } = {},
+): Harness {
   const campaign = campaignFixture(
     params.campaign === null ? {} : (params.campaign ?? {}),
-  ) as ReturnType<typeof campaignFixture>;
+  );
 
   const campaigns = repoStub({
     // `noExisting` models "nothing with that slug yet", which is what a create
     // sees; every other lookup still finds the fixture campaign.
-    findOne: jest.fn(async (query: { where?: { slug?: string; id?: string } }) =>
-      params.noExisting && query?.where?.slug ? null : campaign,
+    findOne: jest.fn(
+      async (query: { where?: { slug?: string; id?: string } }) =>
+        params.noExisting && query?.where?.slug ? null : campaign,
     ),
     find: jest.fn(async () => [campaign]),
     findAndCount: jest.fn(async () => [[campaign], 1]),
@@ -112,7 +115,7 @@ function make(params: {
     findOne: jest.fn(async () =>
       params.article === null
         ? null
-        : params.article ?? {
+        : (params.article ?? {
             id: 'a1',
             slug: 'insulin-autumn',
             title: 'Insulin in autumn',
@@ -122,16 +125,25 @@ function make(params: {
             reading_minutes: 4,
             status: 'PUBLISHED',
             published_at: new Date('2026-01-01'),
-          },
+          }),
     ),
     exist: jest.fn(async () => true),
   });
   const actions = repoStub({
     findOne: jest.fn(async () =>
-      params.action === null ? null : params.action ?? { id: 'act1', kind: ContentActionKind.REMINDER, enabled: true },
+      params.action === null
+        ? null
+        : (params.action ?? {
+            id: 'act1',
+            kind: ContentActionKind.REMINDER,
+            enabled: true,
+          }),
     ),
   });
-  const segments = repoStub({ findOne: jest.fn(async () => null), exist: jest.fn(async () => true) });
+  const segments = repoStub({
+    findOne: jest.fn(async () => null),
+    exist: jest.fn(async () => true),
+  });
 
   const audience = {
     listForSubject: jest.fn(async () => []),
@@ -142,7 +154,10 @@ function make(params: {
         new Map(ids.map((id) => [id, params.audience ?? [includeRule]])),
     ),
     articleRulesFor: jest.fn(async (articleId: string) =>
-      (params.articleAudience ?? []).map((rule) => ({ ...rule, subject_id: articleId })),
+      (params.articleAudience ?? []).map((rule) => ({
+        ...rule,
+        subject_id: articleId,
+      })),
     ),
     effectiveForCampaign: jest.fn(async () => params.audience ?? [includeRule]),
     effectiveForArticle: jest.fn(async () => params.articleAudience ?? []),
@@ -155,7 +170,9 @@ function make(params: {
       deduplicated: false,
     })),
     dismissedCampaignIds: jest.fn(async () => new Set(params.dismissed ?? [])),
-    campaignImpressionsToday: jest.fn(async () => new Map(Object.entries(params.impressions ?? {}))),
+    campaignImpressionsToday: jest.fn(
+      async () => new Map(Object.entries(params.impressions ?? {})),
+    ),
     summaryForCampaign: jest.fn(async () => ({
       campaign_id: 'c1',
       impressions_total: 4,
@@ -177,20 +194,35 @@ function make(params: {
   // service that quietly stopped consulting the article's own rules.
   const eligibility = {
     evaluate: jest.fn(
-      (_subject: unknown, rules: Array<{ effect?: string; id?: string; reason?: string | null }>) => {
-        const blocking = (rules ?? []).filter((entry) => entry.effect === 'EXCLUDE');
+      (
+        _subject: unknown,
+        rules: Array<{ effect?: string; id?: string; reason?: string | null }>,
+      ) => {
+        const blocking = (rules ?? []).filter(
+          (entry) => entry.effect === 'EXCLUDE',
+        );
         return blocking.length
           ? {
               eligible: false,
               matched_rule_ids: [],
-              excluded_by: blocking.map((entry) => ({ rule_id: entry.id, reason: entry.reason })),
+              excluded_by: blocking.map((entry) => ({
+                rule_id: entry.id,
+                reason: entry.reason,
+              })),
               reason_codes: [],
             }
-          : { eligible: true, matched_rule_ids: ['r1'], excluded_by: [], reason_codes: [] };
+          : {
+              eligible: true,
+              matched_rule_ids: ['r1'],
+              excluded_by: [],
+              reason_codes: [],
+            };
       },
     ),
   };
-  const subjects = { build: jest.fn(async () => ({ content: { article_id: null } })) };
+  const subjects = {
+    build: jest.fn(async () => ({ content: { article_id: null } })),
+  };
   const slots = {
     resolveActionForReader: jest.fn(() => ({
       slot_id: 'campaign_cta',
@@ -205,8 +237,13 @@ function make(params: {
   };
   const audit = { log: jest.fn(async () => undefined) };
   const dataSource = {
-    transaction: jest.fn(async (work: (manager: { getRepository: () => unknown }) => Promise<unknown>) =>
-      work({ getRepository: () => (params.campaign?.id ? campaigns : campaigns) }),
+    transaction: jest.fn(
+      async (
+        work: (manager: { getRepository: () => unknown }) => Promise<unknown>,
+      ) =>
+        work({
+          getRepository: () => (params.campaign?.id ? campaigns : campaigns),
+        }),
     ),
   };
 
@@ -230,9 +267,19 @@ function make(params: {
     asRepo(interactions),
   );
   // The reader path calls into the admin service for the same gate the panel uses.
-  (reader as unknown as { campaignsService: ContentCampaignService }).campaignsService = service;
+  (
+    reader as unknown as { campaignsService: ContentCampaignService }
+  ).campaignsService = service;
 
-  return { service, reader, campaign, audit, interactions, eligibility, audience };
+  return {
+    service,
+    reader,
+    campaign,
+    audit,
+    interactions,
+    eligibility,
+    audience,
+  };
 }
 
 describe('campaign lifecycle', () => {
@@ -245,14 +292,19 @@ describe('campaign lifecycle', () => {
         placement: ContentCampaignPlacement.HOME_CARD,
         status: ContentCampaignStatus.ACTIVE,
         actor_user_id: 'admin-1',
-      } as never),
+      }),
     ).rejects.toMatchObject({
       response: { error_code: 'CAMPAIGN_STATUS_ON_CREATE_FORBIDDEN' },
     });
 
     await expect(
-      service.update('c1', { status: ContentCampaignStatus.ACTIVE, actor_user_id: 'admin-1' } as never),
-    ).rejects.toMatchObject({ response: { error_code: 'CAMPAIGN_STATUS_IMMUTABLE_VIA_UPDATE' } });
+      service.update('c1', {
+        status: ContentCampaignStatus.ACTIVE,
+        actor_user_id: 'admin-1',
+      }),
+    ).rejects.toMatchObject({
+      response: { error_code: 'CAMPAIGN_STATUS_IMMUTABLE_VIA_UPDATE' },
+    });
     // Nothing was written and nothing was audited: a refused request is not a
     // half-applied one.
     expect(audit.log).not.toHaveBeenCalled();
@@ -266,9 +318,15 @@ describe('campaign lifecycle', () => {
       placement: ContentCampaignPlacement.HOME_TOP,
       actor_user_id: 'admin-1',
     });
-    expect(created).toMatchObject({ slug: 'autumn-adherence', status: ContentCampaignStatus.DRAFT });
+    expect(created).toMatchObject({
+      slug: 'autumn-adherence',
+      status: ContentCampaignStatus.DRAFT,
+    });
     expect(audit.log).toHaveBeenCalledWith(
-      expect.objectContaining({ entityType: 'content.campaign', action: 'create' }),
+      expect.objectContaining({
+        entityType: 'content.campaign',
+        action: 'create',
+      }),
     );
   });
 
@@ -282,7 +340,9 @@ describe('campaign lifecycle', () => {
         channel: 'SMS',
         actor_user_id: 'admin-1',
       } as never),
-    ).rejects.toMatchObject({ response: { error_code: 'CAMPAIGN_CHANNEL_INVALID' } });
+    ).rejects.toMatchObject({
+      response: { error_code: 'CAMPAIGN_CHANNEL_INVALID' },
+    });
   });
 
   it('moves only along permitted transitions, and never out of a terminal state', async () => {
@@ -293,13 +353,26 @@ describe('campaign lifecycle', () => {
       response: { error_code: 'CAMPAIGN_TRANSITION_FORBIDDEN' },
     });
 
-    const finished = make({ campaign: { status: ContentCampaignStatus.COMPLETED } });
+    const finished = make({
+      campaign: { status: ContentCampaignStatus.COMPLETED },
+    });
     await expect(
-      finished.service.changeStatus('c1', ContentCampaignStatus.ACTIVE, 'admin-1'),
-    ).rejects.toMatchObject({ response: { error_code: 'CAMPAIGN_TRANSITION_FORBIDDEN' } });
+      finished.service.changeStatus(
+        'c1',
+        ContentCampaignStatus.ACTIVE,
+        'admin-1',
+      ),
+    ).rejects.toMatchObject({
+      response: { error_code: 'CAMPAIGN_TRANSITION_FORBIDDEN' },
+    });
     await expect(
-      finished.service.update('c1', { name: 'rewrite history', actor_user_id: 'admin-1' }),
-    ).rejects.toMatchObject({ response: { error_code: 'CAMPAIGN_TERMINAL_READONLY' } });
+      finished.service.update('c1', {
+        name: 'rewrite history',
+        actor_user_id: 'admin-1',
+      }),
+    ).rejects.toMatchObject({
+      response: { error_code: 'CAMPAIGN_TERMINAL_READONLY' },
+    });
   });
 
   it('refuses to activate a campaign that carries no content at all', async () => {
@@ -318,7 +391,13 @@ describe('campaign lifecycle', () => {
       audience: [{ effect: 'INCLUDE' }],
     });
     await expect(
-      empty.service.changeStatus('c1', ContentCampaignStatus.READY, 'admin-1', null, new Date('2026-09-06')),
+      empty.service.changeStatus(
+        'c1',
+        ContentCampaignStatus.READY,
+        'admin-1',
+        null,
+        new Date('2026-09-06'),
+      ),
     ).rejects.toMatchObject({
       response: expect.objectContaining({
         error_code: 'CAMPAIGN_ACTIVATION_BLOCKED',
@@ -328,9 +407,16 @@ describe('campaign lifecycle', () => {
   });
 
   it('blocks activation on each thing a reader would feel, and names it', async () => {
-    const noAudience = make({ campaign: { status: ContentCampaignStatus.READY }, audience: [] });
+    const noAudience = make({
+      campaign: { status: ContentCampaignStatus.READY },
+      audience: [],
+    });
     await expect(
-      noAudience.service.changeStatus('c1', ContentCampaignStatus.ACTIVE, 'admin-1'),
+      noAudience.service.changeStatus(
+        'c1',
+        ContentCampaignStatus.ACTIVE,
+        'admin-1',
+      ),
     ).rejects.toMatchObject({
       response: expect.objectContaining({
         error_code: 'CAMPAIGN_ACTIVATION_BLOCKED',
@@ -343,9 +429,15 @@ describe('campaign lifecycle', () => {
       article: { id: 'a1', status: 'DRAFT', published_at: null },
     });
     await expect(
-      unpublished.service.changeStatus('c1', ContentCampaignStatus.ACTIVE, 'admin-1'),
+      unpublished.service.changeStatus(
+        'c1',
+        ContentCampaignStatus.ACTIVE,
+        'admin-1',
+      ),
     ).rejects.toMatchObject({
-      response: { details: expect.arrayContaining(['CAMPAIGN_CONTENT_UNPUBLISHED']) },
+      response: {
+        details: expect.arrayContaining(['CAMPAIGN_CONTENT_UNPUBLISHED']),
+      },
     });
 
     const expired = make({
@@ -356,20 +448,39 @@ describe('campaign lifecycle', () => {
       },
     });
     await expect(
-      expired.service.changeStatus('c1', ContentCampaignStatus.ACTIVE, 'admin-1', null, new Date('2026-09-06')),
+      expired.service.changeStatus(
+        'c1',
+        ContentCampaignStatus.ACTIVE,
+        'admin-1',
+        null,
+        new Date('2026-09-06'),
+      ),
     ).rejects.toMatchObject({
-      response: { details: expect.arrayContaining(['CAMPAIGN_WINDOW_EXPIRED']) },
+      response: {
+        details: expect.arrayContaining(['CAMPAIGN_WINDOW_EXPIRED']),
+      },
     });
 
     // A product CTA on a campaign would be a click that skipped the stock check.
     const productCta = make({
       campaign: { status: ContentCampaignStatus.READY, cta_action_id: 'act-p' },
-      action: { id: 'act-p', kind: ContentActionKind.PRODUCT, enabled: true, target: {} },
+      action: {
+        id: 'act-p',
+        kind: ContentActionKind.PRODUCT,
+        enabled: true,
+        target: {},
+      },
     });
     await expect(
-      productCta.service.changeStatus('c1', ContentCampaignStatus.ACTIVE, 'admin-1'),
+      productCta.service.changeStatus(
+        'c1',
+        ContentCampaignStatus.ACTIVE,
+        'admin-1',
+      ),
     ).rejects.toMatchObject({
-      response: { details: expect.arrayContaining(['CAMPAIGN_PRODUCT_CTA_NOT_SUPPORTED']) },
+      response: {
+        details: expect.arrayContaining(['CAMPAIGN_PRODUCT_CTA_NOT_SUPPORTED']),
+      },
     });
   });
 
@@ -381,15 +492,26 @@ describe('campaign lifecycle', () => {
         article_id: 'a1',
       },
     });
-    const saved = await service.changeStatus('c1', ContentCampaignStatus.ACTIVE, 'admin-1', 'go', new Date('2026-09-06'));
-    expect(saved).toMatchObject({ status: ContentCampaignStatus.ACTIVE, activated_by_user_id: 'admin-1' });
+    const saved = await service.changeStatus(
+      'c1',
+      ContentCampaignStatus.ACTIVE,
+      'admin-1',
+      'go',
+      new Date('2026-09-06'),
+    );
+    expect(saved).toMatchObject({
+      status: ContentCampaignStatus.ACTIVE,
+      activated_by_user_id: 'admin-1',
+    });
     expect(audit.log).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'status:ACTIVE', userId: 'admin-1' }),
     );
   });
 
   it('refuses a schedule whose window the gate can already see is unusable', async () => {
-    const { service } = make({ campaign: { status: ContentCampaignStatus.READY, start_at: null } });
+    const { service } = make({
+      campaign: { status: ContentCampaignStatus.READY, start_at: null },
+    });
     await expect(
       service.changeStatus('c1', ContentCampaignStatus.SCHEDULED, 'admin-1'),
     ).rejects.toMatchObject({
@@ -431,44 +553,69 @@ describe('campaign lifecycle', () => {
         new Date('2026-09-06T12:00:00Z'),
       ),
     ).rejects.toMatchObject({
-      response: { details: expect.arrayContaining(['CAMPAIGN_WINDOW_EXPIRED']) },
+      response: {
+        details: expect.arrayContaining(['CAMPAIGN_WINDOW_EXPIRED']),
+      },
     });
 
-    const inverted = make({ campaign: { status: ContentCampaignStatus.READY } });
+    const inverted = make({
+      campaign: { status: ContentCampaignStatus.READY },
+    });
     await expect(
       inverted.service.schedule('c1', {
         start_at: '2026-09-10T00:00:00Z',
         end_at: '2026-09-09T00:00:00Z',
         actor_user_id: 'admin-1',
       }),
-    ).rejects.toMatchObject({ response: { error_code: 'CAMPAIGN_WINDOW_INVALID' } });
+    ).rejects.toMatchObject({
+      response: { error_code: 'CAMPAIGN_WINDOW_INVALID' },
+    });
   });
 
   it('will not let a DRAFT campaign skip the review step', async () => {
-    const { service } = make({ campaign: { status: ContentCampaignStatus.DRAFT } });
+    const { service } = make({
+      campaign: { status: ContentCampaignStatus.DRAFT },
+    });
     await expect(
       service.changeStatus('c1', ContentCampaignStatus.SCHEDULED, 'admin-1'),
     ).rejects.toMatchObject({
       response: {
         error_code: 'CAMPAIGN_TRANSITION_FORBIDDEN',
-        details: { allowed: [ContentCampaignStatus.READY, ContentCampaignStatus.CANCELED] },
+        details: {
+          allowed: [
+            ContentCampaignStatus.READY,
+            ContentCampaignStatus.CANCELED,
+          ],
+        },
       },
     });
   });
 
   it('refuses to move a window into the future while readers can still see it', async () => {
     const { service } = make({
-      campaign: { status: ContentCampaignStatus.ACTIVE, start_at: new Date('2026-09-01') },
+      campaign: {
+        status: ContentCampaignStatus.ACTIVE,
+        start_at: new Date('2026-09-01'),
+      },
     });
     await expect(
-      service.schedule('c1', { start_at: '2027-01-01T00:00:00Z', actor_user_id: 'admin-1' }),
-    ).rejects.toMatchObject({ response: { error_code: 'CAMPAIGN_WINDOW_LOCKED_WHILE_ACTIVE' } });
+      service.schedule('c1', {
+        start_at: '2027-01-01T00:00:00Z',
+        actor_user_id: 'admin-1',
+      }),
+    ).rejects.toMatchObject({
+      response: { error_code: 'CAMPAIGN_WINDOW_LOCKED_WHILE_ACTIVE' },
+    });
   });
 });
 
 describe('campaign activation sweep', () => {
   it('activates what is due, closes what expired, and reports what the gate refused', async () => {
-    const published = { id: 'a1', status: 'PUBLISHED', published_at: new Date('2026-09-01') };
+    const published = {
+      id: 'a1',
+      status: 'PUBLISHED',
+      published_at: new Date('2026-09-01'),
+    };
     const blocked = campaignFixture({
       id: 'c2',
       slug: 'unreviewed',
@@ -499,15 +646,24 @@ describe('campaign activation sweep', () => {
     const byId = new Map([due, blocked, closed].map((row) => [row.id, row]));
     const campaigns = repoStub({
       find: jest.fn(async () => [due, blocked, closed]),
-      findOne: jest.fn(async (query: { where: { id: string } }) => byId.get(query.where.id) ?? null),
+      findOne: jest.fn(
+        async (query: { where: { id: string } }) =>
+          byId.get(query.where.id) ?? null,
+      ),
     });
     const saved: string[] = [];
     const dataSource = {
-      transaction: jest.fn(async (work: (manager: unknown) => Promise<unknown>) =>
-        work({ getRepository: () => repoStub({ save: jest.fn(async (entity: Record<string, unknown>) => {
-          saved.push(String(entity.status));
-          return entity;
-        }) }) }),
+      transaction: jest.fn(
+        async (work: (manager: unknown) => Promise<unknown>) =>
+          work({
+            getRepository: () =>
+              repoStub({
+                save: jest.fn(async (entity: Record<string, unknown>) => {
+                  saved.push(String(entity.status));
+                  return entity;
+                }),
+              }),
+          }),
       ),
     };
     const service = new ContentCampaignService(
@@ -523,18 +679,33 @@ describe('campaign activation sweep', () => {
         listForSubject: jest.fn(async () => []),
       }),
       asRepo(repoStub()),
-      asRepo({ estimateRule: jest.fn(async () => estimate), estimateForRuleRow: jest.fn(async () => estimate) }),
+      asRepo({
+        estimateRule: jest.fn(async () => estimate),
+        estimateForRuleRow: jest.fn(async () => estimate),
+      }),
       asRepo({ log: jest.fn(async () => undefined) }),
       asRepo(dataSource),
     );
 
-    const result = await service.runActivationSweep(new Date('2026-09-06T12:00:00Z'));
+    const result = await service.runActivationSweep(
+      new Date('2026-09-06T12:00:00Z'),
+    );
     expect(result.activated).toEqual(['c1']);
     expect(result.completed).toEqual(['c3']);
     expect(result.skipped).toEqual([
-      { campaign_id: 'c2', slug: 'unreviewed', blockers: ['CAMPAIGN_AUDIENCE_UNDEFINED', 'CAMPAIGN_AUDIENCE_INCLUDE_MISSING'] },
+      {
+        campaign_id: 'c2',
+        slug: 'unreviewed',
+        blockers: [
+          'CAMPAIGN_AUDIENCE_UNDEFINED',
+          'CAMPAIGN_AUDIENCE_INCLUDE_MISSING',
+        ],
+      },
     ]);
-    expect(saved).toEqual([ContentCampaignStatus.ACTIVE, ContentCampaignStatus.COMPLETED]);
+    expect(saved).toEqual([
+      ContentCampaignStatus.ACTIVE,
+      ContentCampaignStatus.COMPLETED,
+    ]);
   });
 });
 
@@ -567,7 +738,10 @@ describe('campaign reader surface', () => {
         activated_at: new Date('2026-09-01'),
       },
     });
-    const page = await reader.forReader({ user_id: 'u1', now: new Date('2026-09-06T12:00:00Z') });
+    const page = await reader.forReader({
+      user_id: 'u1',
+      now: new Date('2026-09-06T12:00:00Z'),
+    });
     expect(page.items).toHaveLength(1);
     expect(page.items[0]).toMatchObject({
       campaign_id: 'c1',
@@ -580,7 +754,12 @@ describe('campaign reader surface', () => {
     expect(page.items[0]).not.toHaveProperty('sent');
     expect(page.items[0]).not.toHaveProperty('recipients');
     expect(Object.keys(page.items[0].metadata).sort()).toEqual(
-      ['activated_at', 'ends_at', 'impression_cap_per_user_daily', 'impressions_today'].sort(),
+      [
+        'activated_at',
+        'ends_at',
+        'impression_cap_per_user_daily',
+        'impressions_today',
+      ].sort(),
     );
   });
 
@@ -589,7 +768,13 @@ describe('campaign reader surface', () => {
       campaign: {
         status: ContentCampaignStatus.ACTIVE,
         article_id: 'a1',
-        article: { id: 'a1', slug: 'insulin-autumn', title: 'x', summary: null, content_type: 'GUIDE' },
+        article: {
+          id: 'a1',
+          slug: 'insulin-autumn',
+          title: 'x',
+          summary: null,
+          content_type: 'GUIDE',
+        },
       },
       articleAudience: [
         {
@@ -611,27 +796,45 @@ describe('campaign reader surface', () => {
   });
 
   it('fails closed when the audience of a live campaign is deleted', async () => {
-    const { reader } = make({ campaign: { status: ContentCampaignStatus.ACTIVE }, audience: [] });
+    const { reader } = make({
+      campaign: { status: ContentCampaignStatus.ACTIVE },
+      audience: [],
+    });
     const page = await reader.forReader({ user_id: 'u1' });
     expect(page.items).toEqual([]);
   });
 
   it('respects a dismissal and the per-user daily cap', async () => {
-    const dismissed = make({ campaign: { status: ContentCampaignStatus.ACTIVE }, dismissed: ['c1'] });
-    await expect(dismissed.reader.forReader({ user_id: 'u1' })).resolves.toMatchObject({ items: [] });
+    const dismissed = make({
+      campaign: { status: ContentCampaignStatus.ACTIVE },
+      dismissed: ['c1'],
+    });
+    await expect(
+      dismissed.reader.forReader({ user_id: 'u1' }),
+    ).resolves.toMatchObject({ items: [] });
 
     const capped = make({
-      campaign: { status: ContentCampaignStatus.ACTIVE, impression_cap_per_user_daily: 2 },
+      campaign: {
+        status: ContentCampaignStatus.ACTIVE,
+        impression_cap_per_user_daily: 2,
+      },
       impressions: { c1: 2 },
     });
-    await expect(capped.reader.forReader({ user_id: 'u1' })).resolves.toMatchObject({ items: [] });
+    await expect(
+      capped.reader.forReader({ user_id: 'u1' }),
+    ).resolves.toMatchObject({ items: [] });
 
     // Cap of 0 means "no per-user limit", not "never show it".
     const uncapped = make({
-      campaign: { status: ContentCampaignStatus.ACTIVE, impression_cap_per_user_daily: 0 },
+      campaign: {
+        status: ContentCampaignStatus.ACTIVE,
+        impression_cap_per_user_daily: 0,
+      },
       impressions: { c1: 40 },
     });
-    await expect(uncapped.reader.forReader({ user_id: 'u1' })).resolves.toMatchObject({
+    await expect(
+      uncapped.reader.forReader({ user_id: 'u1' }),
+    ).resolves.toMatchObject({
       items: [expect.objectContaining({ campaign_id: 'c1' })],
     });
   });
@@ -640,10 +843,17 @@ describe('campaign reader surface', () => {
     const { reader, interactions } = make();
     await expect(
       reader.recordInteraction('c1', ContentInteractionKind.SAVE, 'u1', 'FEED'),
-    ).rejects.toMatchObject({ response: { error_code: 'CAMPAIGN_INTERACTION_KIND_INVALID' } });
+    ).rejects.toMatchObject({
+      response: { error_code: 'CAMPAIGN_INTERACTION_KIND_INVALID' },
+    });
     expect(interactions.record).not.toHaveBeenCalled();
 
-    const recorded = await reader.recordInteraction('c1', ContentInteractionKind.CAMPAIGN_CLICK, 'u1', 'HOME');
+    const recorded = await reader.recordInteraction(
+      'c1',
+      ContentInteractionKind.CAMPAIGN_CLICK,
+      'u1',
+      'HOME',
+    );
     expect(recorded).toMatchObject({ recorded: true });
     expect(interactions.record).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -655,7 +865,9 @@ describe('campaign reader surface', () => {
   });
 
   it('previews for another reader as a verdict, never as a list of people', async () => {
-    const { reader } = make({ campaign: { status: ContentCampaignStatus.ACTIVE } });
+    const { reader } = make({
+      campaign: { status: ContentCampaignStatus.ACTIVE },
+    });
     const verdict = await reader.previewForUser('c1', 'u9');
     expect(verdict).toMatchObject({
       campaign_id: 'c1',
@@ -666,7 +878,9 @@ describe('campaign reader surface', () => {
     expect(verdict).not.toHaveProperty('patient_ids');
 
     const paused = make({ campaign: { status: ContentCampaignStatus.PAUSED } });
-    await expect(paused.reader.previewForUser('c1', 'u9')).resolves.toMatchObject({
+    await expect(
+      paused.reader.previewForUser('c1', 'u9'),
+    ).resolves.toMatchObject({
       visible: false,
       blockers: ['STATUS_PAUSED'],
     });
@@ -675,7 +889,9 @@ describe('campaign reader surface', () => {
 
 describe('campaign telemetry reporting', () => {
   it('reports counted interactions and the audience estimate, with no invented delivery number', async () => {
-    const { service } = make({ campaign: { status: ContentCampaignStatus.ACTIVE } });
+    const { service } = make({
+      campaign: { status: ContentCampaignStatus.ACTIVE },
+    });
     const report = await service.analytics('c1');
     expect(report.telemetry).toMatchObject({ impressions_total: 4, clicks: 1 });
     expect(report.audience.combined).toMatchObject({ estimated_count: 5 });

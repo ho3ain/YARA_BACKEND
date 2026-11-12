@@ -80,9 +80,8 @@ export function canTransitionCampaignStatus(
 }
 
 /** States in which a campaign is eligible to be served to a reader. */
-export const CONTENT_CAMPAIGN_LIVE_STATUSES: readonly ContentCampaignStatus[] = [
-  ContentCampaignStatus.ACTIVE,
-];
+export const CONTENT_CAMPAIGN_LIVE_STATUSES: readonly ContentCampaignStatus[] =
+  [ContentCampaignStatus.ACTIVE];
 
 /**
  * Where a campaign may be surfaced. These are slots *in the app shell*, not
@@ -97,13 +96,14 @@ export enum ContentCampaignPlacement {
   MEDICATION_SCREEN = 'MEDICATION_SCREEN',
 }
 
-export const CONTENT_CAMPAIGN_PLACEMENTS: readonly ContentCampaignPlacement[] = [
-  ContentCampaignPlacement.HOME_TOP,
-  ContentCampaignPlacement.HOME_CARD,
-  ContentCampaignPlacement.READER_HEADER,
-  ContentCampaignPlacement.JOURNEY_PROMPT,
-  ContentCampaignPlacement.MEDICATION_SCREEN,
-];
+export const CONTENT_CAMPAIGN_PLACEMENTS: readonly ContentCampaignPlacement[] =
+  [
+    ContentCampaignPlacement.HOME_TOP,
+    ContentCampaignPlacement.HOME_CARD,
+    ContentCampaignPlacement.READER_HEADER,
+    ContentCampaignPlacement.JOURNEY_PROMPT,
+    ContentCampaignPlacement.MEDICATION_SCREEN,
+  ];
 
 /**
  * The channel a campaign is *intended* for, as documentation for whoever wires a

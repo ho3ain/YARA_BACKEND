@@ -30,9 +30,15 @@ export class VerificationWorkflow1790000000004 implements MigrationInterface {
     await queryRunner.query(`
       ALTER TABLE user_profiles.doctors ADD COLUMN IF NOT EXISTS verified_note varchar(500)
     `);
-    await queryRunner.query(`UPDATE user_profiles.doctors SET verification_status = 'PENDING' WHERE verification_status IS NULL`);
-    await queryRunner.query(`ALTER TABLE user_profiles.doctors ALTER COLUMN verification_status SET DEFAULT 'PENDING'`);
-    await queryRunner.query(`ALTER TABLE user_profiles.doctors ALTER COLUMN verification_status SET NOT NULL`);
+    await queryRunner.query(
+      `UPDATE user_profiles.doctors SET verification_status = 'PENDING' WHERE verification_status IS NULL`,
+    );
+    await queryRunner.query(
+      `ALTER TABLE user_profiles.doctors ALTER COLUMN verification_status SET DEFAULT 'PENDING'`,
+    );
+    await queryRunner.query(
+      `ALTER TABLE user_profiles.doctors ALTER COLUMN verification_status SET NOT NULL`,
+    );
     await queryRunner.query(`
       ALTER TABLE user_profiles.doctors
         ADD CONSTRAINT CHK_doctors_verification_status
@@ -46,9 +52,15 @@ export class VerificationWorkflow1790000000004 implements MigrationInterface {
     await queryRunner.query(`
       ALTER TABLE pharmacy.pharmacies ADD COLUMN IF NOT EXISTS verified_note varchar(500)
     `);
-    await queryRunner.query(`UPDATE pharmacy.pharmacies SET verification_status = 'PENDING' WHERE verification_status IS NULL`);
-    await queryRunner.query(`ALTER TABLE pharmacy.pharmacies ALTER COLUMN verification_status SET NOT NULL`);
-    await queryRunner.query(`ALTER TABLE pharmacy.pharmacies ALTER COLUMN verification_status SET DEFAULT 'PENDING'`);
+    await queryRunner.query(
+      `UPDATE pharmacy.pharmacies SET verification_status = 'PENDING' WHERE verification_status IS NULL`,
+    );
+    await queryRunner.query(
+      `ALTER TABLE pharmacy.pharmacies ALTER COLUMN verification_status SET NOT NULL`,
+    );
+    await queryRunner.query(
+      `ALTER TABLE pharmacy.pharmacies ALTER COLUMN verification_status SET DEFAULT 'PENDING'`,
+    );
     await queryRunner.query(`
       ALTER TABLE pharmacy.pharmacies
         ADD CONSTRAINT CHK_pharmacies_verification_status
@@ -83,22 +95,44 @@ export class VerificationWorkflow1790000000004 implements MigrationInterface {
     await queryRunner.query(
       `DELETE FROM auth.role_permissions WHERE permission_id = (SELECT permission_id FROM auth.permissions WHERE code = 'org.verify')`,
     );
-    await queryRunner.query(`DELETE FROM auth.permissions WHERE code = 'org.verify'`);
-    await queryRunner.query(`DROP INDEX IF EXISTS pharmacy.IX_pharmacies_pending_verification`);
-    await queryRunner.query(`DROP INDEX IF EXISTS user_profiles.IX_doctors_pending_verification`);
+    await queryRunner.query(
+      `DELETE FROM auth.permissions WHERE code = 'org.verify'`,
+    );
+    await queryRunner.query(
+      `DROP INDEX IF EXISTS pharmacy.IX_pharmacies_pending_verification`,
+    );
+    await queryRunner.query(
+      `DROP INDEX IF EXISTS user_profiles.IX_doctors_pending_verification`,
+    );
     await queryRunner.query(
       `ALTER TABLE pharmacy.pharmacies DROP CONSTRAINT IF EXISTS CHK_pharmacies_verification_status`,
     );
-    await queryRunner.query(`ALTER TABLE pharmacy.pharmacies ALTER COLUMN verification_status DROP NOT NULL`);
-    await queryRunner.query(`ALTER TABLE pharmacy.pharmacies ALTER COLUMN verification_status DROP DEFAULT`);
-    await queryRunner.query(`ALTER TABLE pharmacy.pharmacies DROP COLUMN IF EXISTS verification_status`);
-    await queryRunner.query(`ALTER TABLE pharmacy.pharmacies DROP COLUMN IF EXISTS verified_note`);
+    await queryRunner.query(
+      `ALTER TABLE pharmacy.pharmacies ALTER COLUMN verification_status DROP NOT NULL`,
+    );
+    await queryRunner.query(
+      `ALTER TABLE pharmacy.pharmacies ALTER COLUMN verification_status DROP DEFAULT`,
+    );
+    await queryRunner.query(
+      `ALTER TABLE pharmacy.pharmacies DROP COLUMN IF EXISTS verification_status`,
+    );
+    await queryRunner.query(
+      `ALTER TABLE pharmacy.pharmacies DROP COLUMN IF EXISTS verified_note`,
+    );
     await queryRunner.query(
       `ALTER TABLE user_profiles.doctors DROP CONSTRAINT IF EXISTS CHK_doctors_verification_status`,
     );
-    await queryRunner.query(`ALTER TABLE user_profiles.doctors ALTER COLUMN verification_status DROP NOT NULL`);
-    await queryRunner.query(`ALTER TABLE user_profiles.doctors ALTER COLUMN verification_status DROP DEFAULT`);
-    await queryRunner.query(`UPDATE user_profiles.doctors SET verification_status = NULL`);
-    await queryRunner.query(`ALTER TABLE user_profiles.doctors DROP COLUMN IF EXISTS verified_note`);
+    await queryRunner.query(
+      `ALTER TABLE user_profiles.doctors ALTER COLUMN verification_status DROP NOT NULL`,
+    );
+    await queryRunner.query(
+      `ALTER TABLE user_profiles.doctors ALTER COLUMN verification_status DROP DEFAULT`,
+    );
+    await queryRunner.query(
+      `UPDATE user_profiles.doctors SET verification_status = NULL`,
+    );
+    await queryRunner.query(
+      `ALTER TABLE user_profiles.doctors DROP COLUMN IF EXISTS verified_note`,
+    );
   }
 }

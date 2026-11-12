@@ -43,7 +43,8 @@ export class ContentCampaignReaderService {
   private readonly logger = new Logger(ContentCampaignReaderService.name);
 
   constructor(
-    @InjectRepository(ContentCampaign) private readonly campaigns: Repository<ContentCampaign>,
+    @InjectRepository(ContentCampaign)
+    private readonly campaigns: Repository<ContentCampaign>,
     private readonly audienceRules: ContentAudienceRuleService,
     private readonly eligibility: ContentEligibilityService,
     private readonly subjects: ContentAudienceSubjectService,
@@ -67,7 +68,11 @@ export class ContentCampaignReaderService {
     as_user_id?: string | null;
     limit?: number;
     now?: Date;
-  }): Promise<{ items: CampaignReaderView[]; generated_at: string; candidate_count: number }> {
+  }): Promise<{
+    items: CampaignReaderView[];
+    generated_at: string;
+    candidate_count: number;
+  }> {
     const now = params.now ?? new Date();
     const readerId = params.as_user_id ?? params.user_id;
     const limit = Math.min(10, Math.max(1, params.limit ?? 5));
@@ -87,15 +92,16 @@ export class ContentCampaignReaderService {
       return { items: [], generated_at: now.toISOString(), candidate_count: 0 };
     }
 
-    const [subject, rulesByCampaign, dismissed, impressions] = await Promise.all([
-      this.subjects.build(readerId),
-      this.audienceRules.listForSubjects(
-        'CAMPAIGN',
-        inWindow.map((campaign) => campaign.id),
-      ),
-      this.interactions.dismissedCampaignIds(readerId),
-      this.interactions.campaignImpressionsToday(readerId),
-    ]);
+    const [subject, rulesByCampaign, dismissed, impressions] =
+      await Promise.all([
+        this.subjects.build(readerId),
+        this.audienceRules.listForSubjects(
+          'CAMPAIGN',
+          inWindow.map((campaign) => campaign.id),
+        ),
+        this.interactions.dismissedCampaignIds(readerId),
+        this.interactions.campaignImpressionsToday(readerId),
+      ]);
 
     const items: CampaignReaderView[] = [];
     for (const campaign of inWindow) {
@@ -111,7 +117,10 @@ export class ContentCampaignReaderService {
         // reviewed. Activation forbids it, so arriving here means the rules were
         // deleted while the campaign was live — fail closed for the reader.
         this.logger.warn(
-          JSON.stringify({ event: 'content.campaign.audience_lost', campaign_id: campaign.id }),
+          JSON.stringify({
+            event: 'content.campaign.audience_lost',
+            campaign_id: campaign.id,
+          }),
         );
         continue;
       }
@@ -119,8 +128,13 @@ export class ContentCampaignReaderService {
       if (!decision.eligible) continue;
 
       if (campaign.article) {
-        const articleAudience = await this.audienceRules.effectiveForArticle(campaign.article);
-        if (articleAudience.length && !this.eligibility.evaluate(subject, articleAudience, now).eligible) {
+        const articleAudience = await this.audienceRules.effectiveForArticle(
+          campaign.article,
+        );
+        if (
+          articleAudience.length &&
+          !this.eligibility.evaluate(subject, articleAudience, now).eligible
+        ) {
           continue;
         }
       }
@@ -129,11 +143,23 @@ export class ContentCampaignReaderService {
       const shownToday = impressions.get(campaign.id) ?? 0;
       if (cap > 0 && shownToday >= cap) continue;
 
-      items.push(this.view(campaign, subject, decision.reason_codes, decision.matched_rule_ids, shownToday));
+      items.push(
+        this.view(
+          campaign,
+          subject,
+          decision.reason_codes,
+          decision.matched_rule_ids,
+          shownToday,
+        ),
+      );
       if (items.length >= limit) break;
     }
 
-    return { items, generated_at: now.toISOString(), candidate_count: inWindow.length };
+    return {
+      items,
+      generated_at: now.toISOString(),
+      candidate_count: inWindow.length,
+    };
   }
 
   /**
@@ -157,9 +183,12 @@ export class ContentCampaignReaderService {
   }> {
     const campaign = await this.findOne(campaignId);
     const blockers: string[] = [];
-    if (campaign.status !== ContentCampaignStatus.ACTIVE) blockers.push(`STATUS_${campaign.status}`);
-    if (campaign.start_at && new Date(campaign.start_at) > now) blockers.push('WINDOW_NOT_STARTED');
-    if (campaign.end_at && new Date(campaign.end_at) <= now) blockers.push('WINDOW_EXPIRED');
+    if (campaign.status !== ContentCampaignStatus.ACTIVE)
+      blockers.push(`STATUS_${campaign.status}`);
+    if (campaign.start_at && new Date(campaign.start_at) > now)
+      blockers.push('WINDOW_NOT_STARTED');
+    if (campaign.end_at && new Date(campaign.end_at) <= now)
+      blockers.push('WINDOW_EXPIRED');
 
     const audience = await this.audienceRules.effectiveForCampaign(campaign);
     if (!audience.length) blockers.push('AUDIENCE_UNDEFINED');
@@ -177,7 +206,11 @@ export class ContentCampaignReaderService {
 
     const subject = await this.subjects.build(targetUserId);
     const decision = this.eligibility.evaluate(subject, audience, now);
-    if ((await this.interactions.dismissedCampaignIds(targetUserId)).has(campaignId)) {
+    if (
+      (await this.interactions.dismissedCampaignIds(targetUserId)).has(
+        campaignId,
+      )
+    ) {
       blockers.push('READER_DISMISSED');
     }
 
@@ -207,7 +240,8 @@ export class ContentCampaignReaderService {
     if (!CAMPAIGN_INTERACTION_KINDS.includes(kind)) {
       throw new BadRequestException({
         error_code: 'CAMPAIGN_INTERACTION_KIND_INVALID',
-        message: 'a campaign accepts CAMPAIGN_IMPRESSION, CAMPAIGN_CLICK or CAMPAIGN_DISMISS',
+        message:
+          'a campaign accepts CAMPAIGN_IMPRESSION, CAMPAIGN_CLICK or CAMPAIGN_DISMISS',
       });
     }
     const campaign = await this.findOne(campaignId);
@@ -219,7 +253,11 @@ export class ContentCampaignReaderService {
       article_id: campaign.article_id,
       surface,
     });
-    return { recorded: true, deduplicated: recorded.deduplicated, count: recorded.count };
+    return {
+      recorded: true,
+      deduplicated: recorded.deduplicated,
+      count: recorded.count,
+    };
   }
 
   private async findOne(campaignId: string): Promise<ContentCampaign> {
@@ -243,9 +281,10 @@ export class ContentCampaignReaderService {
       slug: campaign.slug,
       name: campaign.name,
       placement: campaign.placement,
-      reason_codes: [ContentReasonCode.CAMPAIGN_RELEVANT, ...reason_codes].filter(
-        (code, index, list) => list.indexOf(code) === index,
-      ),
+      reason_codes: [
+        ContentReasonCode.CAMPAIGN_RELEVANT,
+        ...reason_codes,
+      ].filter((code, index, list) => list.indexOf(code) === index),
       content: campaign.article
         ? {
             article_id: campaign.article.id,
@@ -257,11 +296,17 @@ export class ContentCampaignReaderService {
             reading_minutes: campaign.article.reading_minutes,
           }
         : null,
-      cta: campaign.cta_action ? this.slots.resolveActionForReader(campaign.cta_action, subject) : null,
+      cta: campaign.cta_action
+        ? this.slots.resolveActionForReader(campaign.cta_action, subject)
+        : null,
       matched_rule_ids,
       metadata: {
-        activated_at: campaign.activated_at ? new Date(campaign.activated_at).toISOString() : null,
-        ends_at: campaign.end_at ? new Date(campaign.end_at).toISOString() : null,
+        activated_at: campaign.activated_at
+          ? new Date(campaign.activated_at).toISOString()
+          : null,
+        ends_at: campaign.end_at
+          ? new Date(campaign.end_at).toISOString()
+          : null,
         impressions_today,
         impression_cap_per_user_daily: campaign.impression_cap_per_user_daily,
       },

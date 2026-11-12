@@ -12,8 +12,15 @@ import {
   ProgressField,
   ResolvedRange,
 } from '../utils/progress.types';
-import { activityLabel, formatDurationMinutes } from '../utils/progress-labels.util';
-import { groupEventsByDayKeys, roundTo, toMonthInfos } from '../utils/day-bucket.util';
+import {
+  activityLabel,
+  formatDurationMinutes,
+} from '../utils/progress-labels.util';
+import {
+  groupEventsByDayKeys,
+  roundTo,
+  toMonthInfos,
+} from '../utils/day-bucket.util';
 import { toLocalDayKey, toLocalTime } from '../utils/timezone.util';
 import { allDayKeys } from '../utils/day-keys.util';
 
@@ -96,7 +103,10 @@ export class ProgressActivityAggregationService {
     range: ResolvedRange,
     limitPerDay = 50,
   ): Promise<ProgressDomainResult> {
-    const rows = await this.fetchRows(patient, { from: range.from, to: range.to });
+    const rows = await this.fetchRows(patient, {
+      from: range.from,
+      to: range.to,
+    });
     const timezone = patient.timezone;
     const events = rows.map((row) => this.toEvent(row, timezone));
 
@@ -227,7 +237,10 @@ export function buildActivityCharts(
   timezone: string,
 ): ProgressChart[] {
   const dayKeys = allDayKeys(range);
-  const byDay = new Map<string, { minutes: number; count: number; done: number }>();
+  const byDay = new Map<
+    string,
+    { minutes: number; count: number; done: number }
+  >();
 
   for (const row of rows) {
     const dayKey = toLocalDayKey(row.logged_at, timezone);
@@ -244,7 +257,10 @@ export function buildActivityCharts(
     byDay.set(dayKey, entry);
   }
 
-  const totalMinutes = [...byDay.values()].reduce((sum, day) => sum + day.minutes, 0);
+  const totalMinutes = [...byDay.values()].reduce(
+    (sum, day) => sum + day.minutes,
+    0,
+  );
   const activeDays = byDay.size;
   const doneCount = [...byDay.values()].reduce((sum, day) => sum + day.done, 0);
 
@@ -286,13 +302,17 @@ export function buildActivityCharts(
       {
         key: 'skipped',
         label: 'رد شد',
-        value: rows.filter((row) => String(row.status).toLowerCase() === 'skipped').length,
+        value: rows.filter(
+          (row) => String(row.status).toLowerCase() === 'skipped',
+        ).length,
         tone: 'neutral',
       },
       {
         key: 'missed',
         label: 'انجام نشد',
-        value: rows.filter((row) => String(row.status).toLowerCase() === 'missed').length,
+        value: rows.filter(
+          (row) => String(row.status).toLowerCase() === 'missed',
+        ).length,
         tone: 'danger',
       },
     ],

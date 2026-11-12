@@ -63,12 +63,22 @@ export class PharmacyConnectionQueryService {
   ): Promise<boolean> {
     const count = await this.connectionRepo.count({
       where: [
-        { pharmacy_id: pharmacyId, target_person_id: patientUserId,
-          connection_type: ConnectionType.PHARMACY, status: ConnectionStatus.ACTIVE,
-          revoked_at: IsNull(), expires_at: IsNull() },
-        { pharmacy_id: pharmacyId, target_person_id: patientUserId,
-          connection_type: ConnectionType.PHARMACY, status: ConnectionStatus.ACTIVE,
-          revoked_at: IsNull(), expires_at: MoreThan(new Date()) },
+        {
+          pharmacy_id: pharmacyId,
+          target_person_id: patientUserId,
+          connection_type: ConnectionType.PHARMACY,
+          status: ConnectionStatus.ACTIVE,
+          revoked_at: IsNull(),
+          expires_at: IsNull(),
+        },
+        {
+          pharmacy_id: pharmacyId,
+          target_person_id: patientUserId,
+          connection_type: ConnectionType.PHARMACY,
+          status: ConnectionStatus.ACTIVE,
+          revoked_at: IsNull(),
+          expires_at: MoreThan(new Date()),
+        },
       ],
     });
     return count > 0;

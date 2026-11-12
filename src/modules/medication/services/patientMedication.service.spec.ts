@@ -17,7 +17,6 @@ import { MedicationAdherenceAnalyticsService } from '../../medication-adherence/
 // invokes — no permissive proxy, so a genuinely unmet expectation still fails.
 // No assertion was weakened to achieve this.
 
-
 import { PatientMedication } from '../../../entities/medication/patient-medication.entity';
 import { Medication } from '../../../entities/medication/medication.entity';
 import { MedicationIntakeLog } from '../../../entities/medication/medication-intake-log.entity';
@@ -54,8 +53,12 @@ describe('PatientMedicationService', () => {
     patientMedicationRepo = createMockRepository();
     medicationRepo = createMockRepository();
     intakeLogRepo = createMockRepository();
-    drugInteractionService = { checkInteractionsForNewMedication: jest.fn().mockResolvedValue([]) };
-    adherenceAnalytics = { getPeriodSummary: jest.fn().mockResolvedValue(null) };
+    drugInteractionService = {
+      checkInteractionsForNewMedication: jest.fn().mockResolvedValue([]),
+    };
+    adherenceAnalytics = {
+      getPeriodSummary: jest.fn().mockResolvedValue(null),
+    };
     medicationPlanRepo = createMockRepository();
     medicationPlanRepo.find.mockResolvedValue([]);
     reminderSync = {
@@ -128,7 +131,9 @@ describe('PatientMedicationService', () => {
         offset: 0,
       });
 
-      expect(patientMedicationRepo.createQueryBuilder).toHaveBeenCalledWith('pm');
+      expect(patientMedicationRepo.createQueryBuilder).toHaveBeenCalledWith(
+        'pm',
+      );
       expect(qb.leftJoinAndSelect).toHaveBeenCalledWith('pm.medication', 'med');
       expect(qb.where).toHaveBeenCalledWith('pm.patient_id = :patientId', {
         patientId,
@@ -156,7 +161,10 @@ describe('PatientMedicationService', () => {
       qb.getMany.mockResolvedValue([]);
       patientMedicationRepo.createQueryBuilder.mockReturnValue(qb);
 
-      await service.listPatientMedications(patientId, { limit: 100000, offset: -5 });
+      await service.listPatientMedications(patientId, {
+        limit: 100000,
+        offset: -5,
+      });
 
       expect(qb.take).toHaveBeenCalledWith(100);
       expect(qb.skip).toHaveBeenCalledWith(0);
@@ -282,7 +290,9 @@ describe('PatientMedicationService', () => {
       patientMedicationRepo.createQueryBuilder.mockReturnValue(qb);
 
       // No interaction warnings for this combination.
-      drugInteractionService.checkInteractionsForNewMedication.mockResolvedValue([]);
+      drugInteractionService.checkInteractionsForNewMedication.mockResolvedValue(
+        [],
+      );
 
       const created = {
         patient_id: patientId,
@@ -296,7 +306,7 @@ describe('PatientMedicationService', () => {
 
       const result = await service.addPatientMedication(patientId, {
         medication_id: medicationId,
-      } as any);
+      });
 
       // Catalog lookup is by the real primary key.
       expect(medicationRepo.findOne).toHaveBeenCalledWith({
@@ -304,11 +314,9 @@ describe('PatientMedicationService', () => {
       });
       // The optional third argument is the caller's RLS transaction; a direct
       // unit construction has none, so it is explicitly `undefined`.
-      expect(drugInteractionService.checkInteractionsForNewMedication).toHaveBeenCalledWith(
-        patientId,
-        medicationId,
-        undefined,
-      );
+      expect(
+        drugInteractionService.checkInteractionsForNewMedication,
+      ).toHaveBeenCalledWith(patientId, medicationId, undefined);
       // The persisted entity carries the documented defaults, notably
       // condition_state 'CATALOG' for a catalog-sourced medication.
       expect(patientMedicationRepo.create).toHaveBeenCalledWith(
@@ -333,9 +341,9 @@ describe('PatientMedicationService', () => {
       const qb = createMockQueryBuilder();
       qb.getExists.mockResolvedValue(false);
       patientMedicationRepo.createQueryBuilder.mockReturnValue(qb);
-      drugInteractionService.checkInteractionsForNewMedication.mockResolvedValue([
-        { severity: 'HIGH' },
-      ]);
+      drugInteractionService.checkInteractionsForNewMedication.mockResolvedValue(
+        [{ severity: 'HIGH' }],
+      );
 
       await expect(
         service.addPatientMedication(patientId, {
@@ -360,7 +368,7 @@ describe('PatientMedicationService', () => {
       const result = await service.addPatientMedication(patientId, {
         client_id: clientId,
         medication_id: medicationId,
-      } as any);
+      });
 
       expect(patientMedicationRepo.findOne).toHaveBeenCalledWith({
         where: { client_id: clientId },
@@ -463,14 +471,14 @@ describe('PatientMedicationService', () => {
       const saved = await service.updatePatientMedication(
         patientId,
         patientMedicationId,
-        { intake_advice: '  همراه غذا  ' } as any,
+        { intake_advice: '  همراه غذا  ' },
       );
       expect(saved.intake_advice).toBe('همراه غذا');
 
       const cleared = await service.updatePatientMedication(
         patientId,
         patientMedicationId,
-        { intake_advice: '   ' } as any,
+        { intake_advice: '   ' },
       );
       expect(cleared.intake_advice).toBeNull();
     });
@@ -494,7 +502,7 @@ describe('PatientMedicationService', () => {
 
       await service.updatePatientMedication(patientId, patientMedicationId, {
         critical_reminder_enabled: true,
-      } as any);
+      });
 
       expect(reminderSync.syncMetadata).toHaveBeenCalledWith(plan, true);
       expect(reminderSync.sync).not.toHaveBeenCalled();
@@ -549,7 +557,9 @@ describe('PatientMedicationService', () => {
         patient_id: patientId,
         is_active: true,
       });
-      patientMedicationRepo.save.mockImplementation(async (entity: unknown) => entity);
+      patientMedicationRepo.save.mockImplementation(
+        async (entity: unknown) => entity,
+      );
       medicationPlanRepo.find.mockResolvedValue([
         { plan_id: 'plan-1' },
         { plan_id: 'plan-2' },
@@ -664,29 +674,32 @@ describe('PatientMedicationService', () => {
       [60, 'MEDIUM'],
       [59, 'HIGH'],
       [0, 'HIGH'],
-    ])('derives risk_level %s from adherence score %i', async (score, expected) => {
-      patientMedicationRepo.findOne.mockResolvedValue({
-        patient_medication_id: patientMedicationId,
-        patient_id: patientId,
-      });
-      adherenceAnalytics.getPeriodSummary.mockResolvedValue({
-        total: 1,
-        taken: 1,
-        late: 0,
-        missed: 0,
-        skipped: 0,
-        pending: 0,
-        score,
-        level: 'X',
-      });
+    ])(
+      'derives risk_level %s from adherence score %i',
+      async (score, expected) => {
+        patientMedicationRepo.findOne.mockResolvedValue({
+          patient_medication_id: patientMedicationId,
+          patient_id: patientId,
+        });
+        adherenceAnalytics.getPeriodSummary.mockResolvedValue({
+          total: 1,
+          taken: 1,
+          late: 0,
+          missed: 0,
+          skipped: 0,
+          pending: 0,
+          score,
+          level: 'X',
+        });
 
-      const result = await service.getMedicationAdherence(
-        patientId,
-        patientMedicationId,
-      );
+        const result = await service.getMedicationAdherence(
+          patientId,
+          patientMedicationId,
+        );
 
-      expect(result.risk_level).toBe(expected);
-    });
+        expect(result.risk_level).toBe(expected);
+      },
+    );
 
     it('rejects a non-numeric days parameter with BadRequestException', async () => {
       patientMedicationRepo.findOne.mockResolvedValue({
@@ -695,7 +708,11 @@ describe('PatientMedicationService', () => {
       });
 
       await expect(
-        service.getMedicationAdherence(patientId, patientMedicationId, 'abc' as any),
+        service.getMedicationAdherence(
+          patientId,
+          patientMedicationId,
+          'abc' as any,
+        ),
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(adherenceAnalytics.getPeriodSummary).not.toHaveBeenCalled();
     });

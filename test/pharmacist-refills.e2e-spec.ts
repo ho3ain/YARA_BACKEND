@@ -6,6 +6,10 @@ import * as bcrypt from 'bcrypt';
 
 import { AppModule } from '../src/app.module';
 import { AllExceptionsFilter } from '../src/common/filters/all-exceptions.filter';
+import {
+  cleanupMutableTestUsers,
+  verifyProviderCanonically,
+} from './helpers/verified-provider.helper';
 
 /**
  * OPS-071 gate — the refill queue over REAL HTTP + REAL rows.
@@ -103,40 +107,42 @@ describeDb(
     }, 120_000);
 
     afterAll(async () => {
-      await sql(`DELETE FROM pharmacy.refill_requests WHERE id = ANY($1)`, [
-        created.refillIds,
-      ]);
-      await sql(
-        `DELETE FROM medication.patient_medications WHERE patient_medication_id = ANY($1)`,
-        [created.patientMedIds],
-      );
-      await sql(
-        `DELETE FROM medication.medications WHERE medication_id = ANY($1)`,
-        [created.medicationIds],
-      );
-      await sql(
-        `DELETE FROM user_profiles.patients WHERE patient_id = ANY($1)`,
-        [created.patientIds],
-      );
-      await sql(
-        `DELETE FROM organization.organization_member WHERE member_id = ANY($1)`,
-        [created.memberships],
-      );
-      await sql(`DELETE FROM pharmacy.pharmacies WHERE pharmacy_id = ANY($1)`, [
-        created.pharmacies,
-      ]);
-      await sql(
-        `DELETE FROM user_profiles.pharmacists WHERE pharmacist_id = ANY($1)`,
-        [created.pharmacists],
-      );
-      await sql(
-        `DELETE FROM organization.organization WHERE org_id = ANY($1)`,
-        [created.orgs],
-      );
-      await sql(`DELETE FROM auth.users WHERE user_id = ANY($1)`, [
-        created.users,
-      ]);
-      await app.close();
+      try {
+        await sql(`DELETE FROM pharmacy.refill_requests WHERE id = ANY($1)`, [
+          created.refillIds,
+        ]);
+        await sql(
+          `DELETE FROM medication.patient_medications WHERE patient_medication_id = ANY($1)`,
+          [created.patientMedIds],
+        );
+        await sql(
+          `DELETE FROM medication.medications WHERE medication_id = ANY($1)`,
+          [created.medicationIds],
+        );
+        await sql(
+          `DELETE FROM user_profiles.patients WHERE patient_id = ANY($1)`,
+          [created.patientIds],
+        );
+        await sql(
+          `DELETE FROM organization.organization_member WHERE member_id = ANY($1)`,
+          [created.memberships],
+        );
+        await sql(
+          `DELETE FROM pharmacy.pharmacies WHERE pharmacy_id = ANY($1)`,
+          [created.pharmacies],
+        );
+        await sql(
+          `DELETE FROM user_profiles.pharmacists WHERE pharmacist_id = ANY($1)`,
+          [created.pharmacists],
+        );
+        await sql(
+          `DELETE FROM organization.organization WHERE org_id = ANY($1)`,
+          [created.orgs],
+        );
+        await cleanupMutableTestUsers(db, created.users);
+      } finally {
+        await app.close();
+      }
     });
 
     async function seedPharmacy(label: string): Promise<Pharmacy> {
@@ -153,11 +159,12 @@ describeDb(
       )[0].user_id;
       created.users.push(user_id);
 
+      const license = `LIC-OPS071-${RUN}-${seq}`;
       const pharmacist_id = (
         (await sql(
           `INSERT INTO user_profiles.pharmacists (user_id, first_name, last_name, license_number)
          VALUES ($1, 'Ops071', $2, $3) RETURNING pharmacist_id`,
-          [user_id, `Pharm-${label}-${seq}`, `LIC-OPS071-${RUN}-${seq}`],
+          [user_id, `Pharm-${label}-${seq}`, license],
         )) as Array<{ pharmacist_id: string }>
       )[0].pharmacist_id;
       created.pharmacists.push(pharmacist_id);
@@ -203,10 +210,19 @@ describeDb(
           `login failed for ${email}: ${JSON.stringify(body(login))}`,
         );
       }
+      const token = (body(login) as { access_token: string }).access_token;
+      await verifyProviderCanonically(app, db, {
+        userId: user_id,
+        token,
+        providerType: 'pharmacist',
+        firstName: 'Ops071',
+        lastName: `Pharm-${label}-${seq}`,
+        licenseNumber: license,
+      });
       return {
         pharmacist: {
           email,
-          token: (body(login) as { access_token: string }).access_token,
+          token,
           user_id,
         },
         pharmacist_id,
@@ -305,7 +321,10 @@ describeDb(
         // verify ownership against the actual database, not a client projection.
         expect(row).not.toHaveProperty('pharmacy_id');
         expect(row).not.toHaveProperty('patient_id');
-        const owner = await sql(`SELECT pharmacy_id FROM pharmacy.refill_requests WHERE id=$1`, [row.id]);
+        const owner = await sql(
+          `SELECT pharmacy_id FROM pharmacy.refill_requests WHERE id=$1`,
+          [row.id],
+        );
         expect(owner).toHaveLength(1);
         expect(owner[0].pharmacy_id).toBe(A.pharmacy_id);
       }

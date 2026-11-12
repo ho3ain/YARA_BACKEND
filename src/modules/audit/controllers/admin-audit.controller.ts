@@ -63,7 +63,11 @@ export class AdminAuditController {
     @Ip() ip: string,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const outcome = await this.adminAudit.export(query, actor.user_id, ip || 'unknown');
+    const outcome = await this.adminAudit.export(
+      query,
+      actor.user_id,
+      ip || 'unknown',
+    );
 
     if (!outcome.allowed) {
       res.setHeader('Retry-After', String(outcome.retryAfterSec));

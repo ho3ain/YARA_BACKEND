@@ -6,6 +6,10 @@ import * as bcrypt from 'bcrypt';
 
 import { AppModule } from '../src/app.module';
 import { AllExceptionsFilter } from '../src/common/filters/all-exceptions.filter';
+import {
+  cleanupMutableTestUsers,
+  verifyProviderCanonically,
+} from './helpers/verified-provider.helper';
 
 /**
  * OPS-110 — DB-backed integration e2e for the shipped Operations APIs.
@@ -87,12 +91,14 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
   const cat: Record<string, string> = {};
 
   const get = (token: string, url: string) =>
-    request(app.getHttpServer()).get(url).set('Authorization', `Bearer ${token}`);
+    request(app.getHttpServer())
+      .get(url)
+      .set('Authorization', `Bearer ${token}`);
   const send = (token: string, method: string, url: string, body?: unknown) =>
     request(app.getHttpServer())
       [method](url)
       .set('Authorization', `Bearer ${token}`)
-      .send(body as object);
+      .send(body);
   const noAuth = (method: string, url: string) =>
     request(app.getHttpServer())[method](url);
 
@@ -118,6 +124,23 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
     agent = await seedUser('support');
     supervisor = await seedUser('support');
     staffNew = await seedUser('pharmacist');
+    const staffLicense = `LIC-${RUN}-STAFFNEW`;
+    const staffPhRow = (
+      (await sql(
+        `INSERT INTO user_profiles.pharmacists (user_id, first_name, last_name, license_number)
+         VALUES ($1, 'Ops110', 'StaffNew', $2) RETURNING pharmacist_id`,
+        [staffNew.user_id, staffLicense],
+      )) as Array<{ pharmacist_id: string }>
+    )[0];
+    created.pharmacists.push(staffPhRow.pharmacist_id);
+    await verifyProviderCanonically(app, db, {
+      userId: staffNew.user_id,
+      token: staffNew.token,
+      providerType: 'pharmacist',
+      firstName: 'Ops110',
+      lastName: 'StaffNew',
+      licenseNumber: staffLicense,
+    });
 
     // ---- support fixture (same shape as the OPS-063 journey suite) ----
     supportOrgId = SUPPORT_ORG_ID;
@@ -157,14 +180,23 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
       label: string,
     ): Promise<{ actor: Actor; org: string; pharmacy: string }> => {
       const actor = await seedUser('pharmacist');
+      const license = `LIC-${RUN}-${label}`;
       const pharmacist_id = (
         (await sql(
           `INSERT INTO user_profiles.pharmacists (user_id, first_name, last_name, license_number)
            VALUES ($1, 'Ops110', $2, $3) RETURNING pharmacist_id`,
-          [actor.user_id, `Ph-${label}`, `LIC-${RUN}-${label}`],
+          [actor.user_id, `Ph-${label}`, license],
         )) as Array<{ pharmacist_id: string }>
       )[0].pharmacist_id;
       created.pharmacists.push(pharmacist_id);
+      await verifyProviderCanonically(app, db, {
+        userId: actor.user_id,
+        token: actor.token,
+        providerType: 'pharmacist',
+        firstName: 'Ops110',
+        lastName: `Ph-${label}`,
+        licenseNumber: license,
+      });
       const org = (
         (await sql(
           `INSERT INTO organization.organization (kind, name, status)
@@ -177,7 +209,12 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
         (await sql(
           `INSERT INTO pharmacy.pharmacies (owner_pharmacist_id, organization_id, name, license_number, is_active)
            VALUES ($1, $2, $3, $4, true) RETURNING pharmacy_id`,
-          [pharmacist_id, org, `${RUN} Pharmacy ${label}`, `LIC-${RUN}-PH-${label}`],
+          [
+            pharmacist_id,
+            org,
+            `${RUN} Pharmacy ${label}`,
+            `LIC-${RUN}-PH-${label}`,
+          ],
         )) as Array<{ pharmacy_id: string }>
       )[0].pharmacy_id;
       created.pharmacies.push(pharmacy);
@@ -278,19 +315,22 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
         );
       }
       if (created.medications.length) {
-        await sql(`DELETE FROM medication.medications WHERE medication_id = ANY($1)`, [
-          created.medications,
-        ]);
+        await sql(
+          `DELETE FROM medication.medications WHERE medication_id = ANY($1)`,
+          [created.medications],
+        );
       }
       if (created.patients.length) {
-        await sql(`DELETE FROM user_profiles.patients WHERE patient_id = ANY($1)`, [
-          created.patients,
-        ]);
+        await sql(
+          `DELETE FROM user_profiles.patients WHERE patient_id = ANY($1)`,
+          [created.patients],
+        );
       }
       if (created.pharmacies.length) {
-        await sql(`DELETE FROM pharmacy.pharmacies WHERE pharmacy_id = ANY($1)`, [
-          created.pharmacies,
-        ]);
+        await sql(
+          `DELETE FROM pharmacy.pharmacies WHERE pharmacy_id = ANY($1)`,
+          [created.pharmacies],
+        );
       }
       if (created.pharmacists.length) {
         await sql(
@@ -299,9 +339,10 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
         );
       }
       if (created.doctors.length) {
-        await sql(`DELETE FROM user_profiles.doctors WHERE doctor_id = ANY($1)`, [
-          created.doctors,
-        ]);
+        await sql(
+          `DELETE FROM user_profiles.doctors WHERE doctor_id = ANY($1)`,
+          [created.doctors],
+        );
       }
       if (created.staffUsers.length) {
         await sql(
@@ -346,7 +387,7 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
           `UPDATE auth.users SET invited_by = NULL WHERE invited_by = ANY($1)`,
           [mine],
         );
-        await sql(`DELETE FROM auth.users WHERE user_id = ANY($1)`, [mine]);
+        await cleanupMutableTestUsers(db, mine);
       }
     } catch (error) {
       process.stderr.write(`[ops110 teardown] ${(error as Error).message}\n`);
@@ -376,7 +417,9 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
       .post('/auth/login')
       .send({ email, password: PASSWORD });
     if (login.status !== 200)
-      throw new Error(`login failed for ${email}: ${JSON.stringify(login.body)}`);
+      throw new Error(
+        `login failed for ${email}: ${JSON.stringify(login.body)}`,
+      );
     return {
       token: (login.body as { access_token: string }).access_token,
       user_id,
@@ -406,9 +449,14 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
   const usedCats = new Set<string>();
 
   async function openByAgent(ticketId: string): Promise<void> {
-    const res = await send(agent.token, 'patch', `/support/tickets/${ticketId}/status`, {
-      status: 'OPEN',
-    });
+    const res = await send(
+      agent.token,
+      'patch',
+      `/support/tickets/${ticketId}/status`,
+      {
+        status: 'OPEN',
+      },
+    );
     if (res.status !== 200)
       throw new Error(`open failed: ${JSON.stringify(res.body)}`);
   }
@@ -420,9 +468,14 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
   describe('support lifecycle extensions', () => {
     it('S1. agent sets priority (200) → DB updated + audited; patient gets 403 PERMISSION_DENIED', async () => {
       const id = await createTicket();
-      const res = await send(agent.token, 'patch', `/support/tickets/${id}/priority`, {
-        priority: 'URGENT',
-      });
+      const res = await send(
+        agent.token,
+        'patch',
+        `/support/tickets/${id}/priority`,
+        {
+          priority: 'URGENT',
+        },
+      );
       expect(res.status).toBe(200);
       const row = (
         (await sql(
@@ -438,20 +491,32 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
         [id],
       )) as Array<{ id: string }>;
       expect(audit.length).toBe(1);
-      const denied = await send(customer.token, 'patch', `/support/tickets/${id}/priority`, {
-        priority: 'HIGH',
-      });
+      const denied = await send(
+        customer.token,
+        'patch',
+        `/support/tickets/${id}/priority`,
+        {
+          priority: 'HIGH',
+        },
+      );
       expect(denied.status).toBe(403);
       expect((denied.body as { code?: string }).code).toBe('PERMISSION_DENIED');
     });
 
     it('S2. agent sets category (200) → DB updated; unauthenticated 401', async () => {
       const id = await createTicket();
-      const res = await send(agent.token, 'patch', `/support/tickets/${id}/category`, {
-        category_id: cat.t9,
-      });
+      const res = await send(
+        agent.token,
+        'patch',
+        `/support/tickets/${id}/category`,
+        {
+          category_id: cat.t9,
+        },
+      );
       if (res.status !== 200) {
-        process.stderr.write(`[S2 patch] ${res.status} ${JSON.stringify(res.body)}\n`);
+        process.stderr.write(
+          `[S2 patch] ${res.status} ${JSON.stringify(res.body)}\n`,
+        );
       }
       expect(res.status).toBe(200);
       const row = (
@@ -461,7 +526,10 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
         )) as Array<{ category_id: string }>
       )[0];
       expect(row.category_id).toBe(cat.t9);
-      const anon = await noAuth('patch', `/support/tickets/${id}/category`).send({
+      const anon = await noAuth(
+        'patch',
+        `/support/tickets/${id}/category`,
+      ).send({
         category_id: cat.t9,
       });
       expect(anon.status).toBe(401);
@@ -469,7 +537,11 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
 
     it('S3. customer marks the ticket read → DB participant last_read_at set; 401 anonymous', async () => {
       const id = await createTicket();
-      const res = await send(customer.token, 'patch', `/support/tickets/${id}/read`);
+      const res = await send(
+        customer.token,
+        'patch',
+        `/support/tickets/${id}/read`,
+      );
       expect(res.status).toBe(200);
       const part = (
         (await sql(
@@ -491,7 +563,8 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
         .set('Idempotency-Key', `${RUN}-m-${id.slice(0, 8)}`)
         .send({ content: `${RUN} original text` });
       expect(created1.status).toBe(201);
-      const messageId = (created1.body as { message_id?: string; id?: string }).message_id ??
+      const messageId =
+        (created1.body as { message_id?: string; id?: string }).message_id ??
         (created1.body as { id?: string }).id;
       expect(messageId).toBeTruthy();
       created.messages.push(String(messageId));
@@ -530,7 +603,8 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
         .set('Authorization', `Bearer ${customer.token}`)
         .set('Idempotency-Key', `${RUN}-d-${id.slice(0, 8)}`)
         .send({ content: `${RUN} to be deleted` });
-      const messageId = (created1.body as { message_id?: string; id?: string }).message_id ??
+      const messageId =
+        (created1.body as { message_id?: string; id?: string }).message_id ??
         (created1.body as { id?: string }).id;
       created.messages.push(String(messageId));
       const del = await send(
@@ -557,10 +631,15 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
     it('S6. escalation (supervisor-only): escalated=true → DB flag; agent attempt 403; customer 403', async () => {
       const id = await createTicket();
       await openByAgent(id);
-      const res = await send(supervisor.token, 'patch', `/support/tickets/${id}/status`, {
-        status: 'IN_PROGRESS',
-        escalated: true,
-      });
+      const res = await send(
+        supervisor.token,
+        'patch',
+        `/support/tickets/${id}/status`,
+        {
+          status: 'IN_PROGRESS',
+          escalated: true,
+        },
+      );
       expect(res.status).toBe(200);
       expect((res.body as { escalated?: boolean }).escalated).toBe(true);
       const row = (
@@ -570,16 +649,28 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
         )) as Array<{ escalated: boolean }>
       )[0];
       expect(row.escalated).toBe(true);
-      const agentDenied = await send(agent.token, 'patch', `/support/tickets/${id}/status`, {
-        status: 'IN_PROGRESS',
-        escalated: true,
-      });
+      const agentDenied = await send(
+        agent.token,
+        'patch',
+        `/support/tickets/${id}/status`,
+        {
+          status: 'IN_PROGRESS',
+          escalated: true,
+        },
+      );
       expect(agentDenied.status).toBe(403);
-      expect((agentDenied.body as { code?: string }).code).toBe('SUPPORT_FORBIDDEN');
-      const denied = await send(customer.token, 'patch', `/support/tickets/${id}/status`, {
-        status: 'RESOLVED',
-        resolution_summary: 'self-resolve attempt',
-      });
+      expect((agentDenied.body as { code?: string }).code).toBe(
+        'SUPPORT_FORBIDDEN',
+      );
+      const denied = await send(
+        customer.token,
+        'patch',
+        `/support/tickets/${id}/status`,
+        {
+          status: 'RESOLVED',
+          resolution_summary: 'self-resolve attempt',
+        },
+      );
       expect(denied.status).toBe(403);
       expect((denied.body as { code?: string }).code).toBe('PERMISSION_DENIED');
     });
@@ -587,14 +678,24 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
     it('S7. reopen (supervisor-only): RESOLVED→OPEN within the window; summary kept', async () => {
       const id = await createTicket();
       await openByAgent(id);
-      const resolve = await send(supervisor.token, 'patch', `/support/tickets/${id}/status`, {
-        status: 'RESOLVED',
-        resolution_summary: `${RUN} fixed`,
-      });
+      const resolve = await send(
+        supervisor.token,
+        'patch',
+        `/support/tickets/${id}/status`,
+        {
+          status: 'RESOLVED',
+          resolution_summary: `${RUN} fixed`,
+        },
+      );
       expect(resolve.status).toBe(200);
-      const reopened = await send(supervisor.token, 'patch', `/support/tickets/${id}/status`, {
-        status: 'OPEN',
-      });
+      const reopened = await send(
+        supervisor.token,
+        'patch',
+        `/support/tickets/${id}/status`,
+        {
+          status: 'OPEN',
+        },
+      );
       expect(reopened.status).toBe(200);
       const row = (
         (await sql(
@@ -609,7 +710,8 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
     it('S8. categories list: agent 200 (seeded categories visible); patient 403 (support.ticket.read)', async () => {
       const ok = await get(agent.token, '/support/categories');
       expect(ok.status).toBe(200);
-      const items = (ok.body as { items?: Array<{ id: string }> }).items ??
+      const items =
+        (ok.body as { items?: Array<{ id: string }> }).items ??
         (ok.body as Array<{ id: string }>);
       const ids = Array.isArray(items) ? items.map((c) => c.id) : [];
       expect(ids).toContain(cat.t1);
@@ -619,19 +721,29 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
 
     it('S9. admin categories: create 201 + duplicate slug 409 + disable → DB enabled=false; agent 403', async () => {
       const slug = `${RUN}-admin-cat`.toLowerCase();
-      const create = await send(admin.token, 'post', '/admin/support/categories', {
-        slug,
-        name_fa: `${RUN} دستهٔ ادمین`,
-        enabled: true,
-      });
+      const create = await send(
+        admin.token,
+        'post',
+        '/admin/support/categories',
+        {
+          slug,
+          name_fa: `${RUN} دستهٔ ادمین`,
+          enabled: true,
+        },
+      );
       expect(create.status).toBe(201);
       const categoryId = (create.body as { id: string }).id;
       created.categories.push(categoryId);
-      const dupe = await send(admin.token, 'post', '/admin/support/categories', {
-        slug,
-        name_fa: 'duplicate',
-        enabled: true,
-      });
+      const dupe = await send(
+        admin.token,
+        'post',
+        '/admin/support/categories',
+        {
+          slug,
+          name_fa: 'duplicate',
+          enabled: true,
+        },
+      );
       expect(dupe.status).toBe(409);
       const update = await send(
         admin.token,
@@ -647,19 +759,32 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
         )) as Array<{ enabled: boolean }>
       )[0];
       expect(row.enabled).toBe(false);
-      const denied = await send(agent.token, 'post', '/admin/support/categories', {
-        slug: `${RUN}-agent-cat`,
-        name_fa: 'x',
-        enabled: true,
-      });
+      const denied = await send(
+        agent.token,
+        'post',
+        '/admin/support/categories',
+        {
+          slug: `${RUN}-agent-cat`,
+          name_fa: 'x',
+          enabled: true,
+        },
+      );
       expect(denied.status).toBe(403);
     });
 
     it('S10. workload: admin 200 with real open counts; patient 403 (orgs.read)', async () => {
-      const ok = await get(admin.token, `/admin/support/teams/${supportOrgId}/workload`);
+      const ok = await get(
+        admin.token,
+        `/admin/support/teams/${supportOrgId}/workload`,
+      );
       expect(ok.status).toBe(200);
-      expect(Array.isArray((ok.body as { items?: unknown[] }).items)).toBe(true);
-      const denied = await get(customer.token, `/admin/support/teams/${supportOrgId}/workload`);
+      expect(Array.isArray((ok.body as { items?: unknown[] }).items)).toBe(
+        true,
+      );
+      const denied = await get(
+        customer.token,
+        `/admin/support/teams/${supportOrgId}/workload`,
+      );
       expect(denied.status).toBe(403);
     });
 
@@ -674,8 +799,13 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
       expect(Object.keys(ok.body as object)).toEqual(
         expect.arrayContaining(['levels', 'account', 'product_state']),
       );
-      expect(JSON.stringify(ok.body)).not.toMatch(/phone_number|"email"|password/);
-      const denied = await get(customer.token, `/support/tickets/${id}/customer-context`);
+      expect(JSON.stringify(ok.body)).not.toMatch(
+        /phone_number|"email"|password/,
+      );
+      const denied = await get(
+        customer.token,
+        `/support/tickets/${id}/customer-context`,
+      );
       expect(denied.status).toBe(403);
     });
   });
@@ -793,7 +923,9 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
     it('P1. customers list+detail: A sees its REAL customer; B does not (404); patient 403', async () => {
       const list = await get(pharmacistA.token, '/pharmacy/customers');
       expect(list.status).toBe(200);
-      const items = (list.body as { customers?: Array<{ patient_id: string }> }).customers ?? [];
+      const items =
+        (list.body as { customers?: Array<{ patient_id: string }> })
+          .customers ?? [];
       const patientId = (
         (await sql(
           `SELECT patient_id FROM prescription.prescriptions WHERE prescription_id = $1`,
@@ -804,32 +936,51 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
 
       const listB = await get(pharmacistB.token, '/pharmacy/customers');
       expect(listB.status).toBe(200);
-      const itemsB = (listB.body as { customers?: Array<{ patient_id: string }> }).customers ?? [];
+      const itemsB =
+        (listB.body as { customers?: Array<{ patient_id: string }> })
+          .customers ?? [];
       expect(itemsB.map((c) => c.patient_id)).not.toContain(patientId);
 
-      const detailA = await get(pharmacistA.token, `/pharmacy/customers/${patientId}`);
+      const detailA = await get(
+        pharmacistA.token,
+        `/pharmacy/customers/${patientId}`,
+      );
       expect(detailA.status).toBe(200);
-      const detailB = await get(pharmacistB.token, `/pharmacy/customers/${patientId}`);
+      const detailB = await get(
+        pharmacistB.token,
+        `/pharmacy/customers/${patientId}`,
+      );
       expect(detailB.status).toBe(404);
       const denied = await get(customer.token, `/pharmacy/customers`);
       expect(denied.status).toBe(403);
     });
 
     it('P2. staff invite → accept → roster; membership row is real; roster is pharmacy-scoped', async () => {
-      const invite = await send(pharmacistA.token, 'post', '/pharmacy/staff/invite', {
-        email: staffNew.email,
-        role_in_org: 'pharmacist',
-      });
+      const invite = await send(
+        pharmacistA.token,
+        'post',
+        '/pharmacy/staff/invite',
+        {
+          email: staffNew.email,
+          role_in_org: 'pharmacist',
+        },
+      );
       expect(invite.status).toBe(201);
-      const inviteId = (invite.body as { invite_id?: string; id?: string }).invite_id ??
+      const inviteId =
+        (invite.body as { invite_id?: string; id?: string }).invite_id ??
         (invite.body as { id?: string }).id;
       created.invites.push(String(inviteId));
       const token = (invite.body as { token: string }).token;
       expect(token).toBeTruthy();
 
-      const accept = await send(staffNew.token, 'post', '/pharmacy/staff/invites/accept', {
-        token,
-      });
+      const accept = await send(
+        staffNew.token,
+        'post',
+        '/pharmacy/staff/invites/accept',
+        {
+          token,
+        },
+      );
       if (accept.status !== 201) {
       }
       expect(accept.status).toBe(201);
@@ -896,15 +1047,21 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
       const res = await get(admin.token, '/admin/overview');
       expect(res.status).toBe(200);
       const usersTotal = (
-        (await sql(`SELECT COUNT(*)::int AS n FROM auth.users`)) as Array<{ n: number }>
+        (await sql(`SELECT COUNT(*)::int AS n FROM auth.users`)) as Array<{
+          n: number;
+        }>
       )[0].n;
-      expect((res.body as { users: { total: number } }).users.total).toBe(usersTotal);
+      expect((res.body as { users: { total: number } }).users.total).toBe(
+        usersTotal,
+      );
       const pending = (
         (await sql(
           `SELECT COUNT(*)::int AS n FROM pharmacy.refill_requests WHERE status = 'PENDING'`,
         )) as Array<{ n: number }>
       )[0].n;
-      expect((res.body as { refills: { pending: number } }).refills.pending).toBe(pending);
+      expect(
+        (res.body as { refills: { pending: number } }).refills.pending,
+      ).toBe(pending);
       const denied = await get(customer.token, '/admin/overview');
       expect(denied.status).toBe(403);
       const anon = await noAuth('get', '/admin/overview');
@@ -912,21 +1069,31 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
     });
 
     it('A2. audit list: real rows, entity_type filter exact; patient 403', async () => {
-      const res = await get(admin.token, '/admin/audit?entity_type=refill_request');
+      const res = await get(
+        admin.token,
+        '/admin/audit?entity_type=refill_request',
+      );
       expect(res.status).toBe(200);
-      const items = (res.body as { items: Array<{ entity_type: string }> }).items;
+      const items = (res.body as { items: Array<{ entity_type: string }> })
+        .items;
       expect(Array.isArray(items)).toBe(true);
-      expect(items.every((row) => row.entity_type === 'refill_request')).toBe(true);
+      expect(items.every((row) => row.entity_type === 'refill_request')).toBe(
+        true,
+      );
       expect(items.length).toBeGreaterThanOrEqual(1);
       const denied = await get(customer.token, '/admin/audit');
       expect(denied.status).toBe(403);
     });
 
     it('A3. verifications: queue shows the PENDING doctor; approve → DB APPROVED + audited; self-approval 403; reject requires note', async () => {
-      const queue = await get(admin.token, '/admin/verifications?status=PENDING');
+      const queue = await get(
+        admin.token,
+        '/admin/verifications?status=PENDING',
+      );
       expect(queue.status).toBe(200);
       const pendingId = created.doctors[0];
-      const items = (queue.body as { items?: Array<{ entity_id?: string }> }).items ?? [];
+      const items =
+        (queue.body as { items?: Array<{ entity_id?: string }> }).items ?? [];
       const inQueue = (queue.body as { items?: unknown[] }).items;
       expect(Array.isArray(inQueue)).toBe(true);
 
@@ -968,7 +1135,8 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
           password: PASSWORD,
         });
       if (ownerLogin.status === 200) {
-        const ownerToken = (ownerLogin.body as { access_token: string }).access_token;
+        const ownerToken = (ownerLogin.body as { access_token: string })
+          .access_token;
         const self = await send(
           ownerToken,
           'post',
@@ -1010,10 +1178,15 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
     });
 
     it('A4. users: list+search+detail; create staff → DB row must_change_password; role change persisted; patient 403', async () => {
-      const list = await get(admin.token, `/admin/users?q=${RUN.toLowerCase()}`);
+      const list = await get(
+        admin.token,
+        `/admin/users?q=${RUN.toLowerCase()}`,
+      );
       expect(list.status).toBe(200);
-      const items = (list.body as { users?: unknown[]; items?: unknown[] }).users ??
-        (list.body as { items?: unknown[] }).items ?? [];
+      const items =
+        (list.body as { users?: unknown[]; items?: unknown[] }).users ??
+        (list.body as { items?: unknown[] }).items ??
+        [];
       expect(Array.isArray(items)).toBe(true);
 
       const detail = await get(admin.token, `/admin/users/${customer.user_id}`);
@@ -1032,7 +1205,8 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
       });
       expect(create.status).toBe(201);
       {
-        const newId = (create.body as { user_id?: string; id?: string }).user_id ??
+        const newId =
+          (create.body as { user_id?: string; id?: string }).user_id ??
           (create.body as { id?: string }).id;
         if (newId) created.staffUsers.push(newId);
         const row = (
@@ -1045,9 +1219,14 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
         expect(row.must_change_password).toBe(true);
       }
 
-      const roleChange = await send(admin.token, 'patch', `/admin/users/${staffNew.user_id}/role`, {
-        role: 'support',
-      });
+      const roleChange = await send(
+        admin.token,
+        'patch',
+        `/admin/users/${staffNew.user_id}/role`,
+        {
+          role: 'support',
+        },
+      );
       expect(roleChange.status).toBe(200);
       const denied = await get(customer.token, '/admin/users');
       expect(denied.status).toBe(403);
@@ -1059,7 +1238,8 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
         name: `${RUN} Admin Org`,
       });
       expect(create.status).toBe(201);
-      const orgId = (create.body as { org_id?: string; organization_id?: string }).org_id ??
+      const orgId =
+        (create.body as { org_id?: string; organization_id?: string }).org_id ??
         (create.body as { organization_id?: string }).organization_id;
       expect(orgId).toBeTruthy();
       created.orgs.push(orgId as string);
@@ -1068,14 +1248,22 @@ describeDb('OPS-110 operations integration (real DB + Redis)', () => {
       expect(list.status).toBe(200);
       expect(JSON.stringify(list.body)).toContain(`${RUN} Admin Org`);
 
-      const add = await send(admin.token, 'post', `/admin/organizations/${orgId}/members`, {
-        user_id: staffNew.user_id,
-        role_in_org: 'agent',
-      });
+      const add = await send(
+        admin.token,
+        'post',
+        `/admin/organizations/${orgId}/members`,
+        {
+          user_id: staffNew.user_id,
+          role_in_org: 'agent',
+        },
+      );
       if (add.status !== 201 && add.status !== 200) {
       }
       expect([201, 200]).toContain(add.status);
-      const members = await get(admin.token, `/admin/organizations/${orgId}/members`);
+      const members = await get(
+        admin.token,
+        `/admin/organizations/${orgId}/members`,
+      );
       expect(members.status).toBe(200);
       expect(JSON.stringify(members.body)).toContain(staffNew.user_id);
       const denied = await get(customer.token, `/admin/organizations`);

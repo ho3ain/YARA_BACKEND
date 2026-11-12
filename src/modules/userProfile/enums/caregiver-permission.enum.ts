@@ -123,13 +123,10 @@ export const DEFAULT_OFF_PERMISSIONS: CaregiverPermission[] = [
  * Used for authorization fallback when a caller requests VIEW but the
  * relationship only grants MANAGE (which is a superset).
  */
-export const PERMISSION_IMPLIES_VIEW: Partial<Record<
-  CaregiverPermission,
-  CaregiverPermission[]
->> = {
-  [CaregiverPermission.LOG_MEDICATIONS]: [
-    CaregiverPermission.VIEW_MEDICATIONS,
-  ],
+export const PERMISSION_IMPLIES_VIEW: Partial<
+  Record<CaregiverPermission, CaregiverPermission[]>
+> = {
+  [CaregiverPermission.LOG_MEDICATIONS]: [CaregiverPermission.VIEW_MEDICATIONS],
   [CaregiverPermission.MANAGE_MEDICATION_PLAN]: [
     CaregiverPermission.VIEW_MEDICATIONS,
     CaregiverPermission.LOG_MEDICATIONS,
@@ -293,6 +290,9 @@ export function hasCaregiverPermission(
 ): boolean {
   return (values ?? []).some((value) => {
     const held = normalizeCaregiverPermission(value);
-    return held === required || (!!held && impliedViewPermissions(held).includes(required));
+    return (
+      held === required ||
+      (!!held && impliedViewPermissions(held).includes(required))
+    );
   });
 }

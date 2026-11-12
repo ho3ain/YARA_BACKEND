@@ -21,7 +21,8 @@ export class CreateMedicationInventoryDto {
   initial_count: number;
 
   @ApiProperty({
-    description: 'Current remaining count. Optional; defaults to initial_count.',
+    description:
+      'Current remaining count. Optional; defaults to initial_count.',
     example: 30,
     required: false,
     minimum: 0,

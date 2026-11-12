@@ -41,7 +41,12 @@ export class Doctor {
   @Column({ type: 'varchar', length: 100 })
   license_number: string;
 
-  @Column({ type: 'varchar', length: 500, nullable: true, name: 'profile_picture_url' })
+  @Column({
+    type: 'varchar',
+    length: 500,
+    nullable: true,
+    name: 'profile_picture_url',
+  })
   profile_picture_url: string | null;
 
   /** Lifecycle: PENDING | APPROVED | REJECTED (OPS-014). Every profile starts PENDING. */
@@ -55,7 +60,12 @@ export class Doctor {
   verified_by: string | null;
 
   /** The admin's approve/reject reason (required on reject). */
-  @Column({ type: 'varchar', length: 500, nullable: true, name: 'verified_note' })
+  @Column({
+    type: 'varchar',
+    length: 500,
+    nullable: true,
+    name: 'verified_note',
+  })
   verified_note: string | null;
 
   @CreateDateColumn({ type: 'timestamptz', name: 'created_at' })

@@ -1,3 +1,5 @@
+import { CaseConsentGuard } from '../../service-case/guards/case-consent.guard';
+import { ProfessionalAuthorityGuard } from '../../security/guards/professional-authority.guard';
 import {
   Body,
   Controller,
@@ -8,7 +10,12 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiQuery,
+  ApiTags,
+} from '@nestjs/swagger';
 
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
 import { PermissionGuard } from '../../auth/guards/permission.guard';
@@ -23,7 +30,13 @@ import { ConsultationLifecycleService } from '../services/lifecycle.service';
 @ApiTags('consultation-lifecycle')
 @ApiBearerAuth('bearer')
 @Controller('consultation-lifecycle/provider')
-@UseGuards(JwtAccessGuard, PermissionGuard, RolesGuard)
+@UseGuards(
+  JwtAccessGuard,
+  ProfessionalAuthorityGuard,
+  CaseConsentGuard,
+  PermissionGuard,
+  RolesGuard,
+)
 @Roles(UserRole.PHARMACIST, UserRole.ADMIN, UserRole.SUPER_ADMIN)
 export class ConsultationLifecycleProviderController {
   constructor(private readonly lifecycle: ConsultationLifecycleService) {}
@@ -34,6 +47,11 @@ export class ConsultationLifecycleProviderController {
   }
 
   @Get('queue')
+  @ApiQuery({ name: 'status', required: false, type: String })
+  @ApiOkResponse({
+    description:
+      'Metadata-only items and total. question is always null; this endpoint never fetches or decrypts clinical content and grants no clinical access.',
+  })
   async queue(
     @AuthUser() actor: AuthenticatedUser,
     @Query('status') status?: string,

@@ -1,3 +1,5 @@
+import { ProfessionalAuthorityGuard } from '../../security/guards/professional-authority.guard';
+import { CaseConsentGuard } from '../../service-case/guards/case-consent.guard';
 import {
   Body,
   Controller,
@@ -34,7 +36,13 @@ import { PharmacistCaseService } from '../services/pharmacist-case.service';
 @ApiTags('pharmacist-services')
 @ApiBearerAuth('bearer')
 @Controller('pharmacist-services')
-@UseGuards(JwtAccessGuard, PermissionGuard, RolesGuard)
+@UseGuards(
+  JwtAccessGuard,
+  ProfessionalAuthorityGuard,
+  CaseConsentGuard,
+  PermissionGuard,
+  RolesGuard,
+)
 @Roles(UserRole.PHARMACIST)
 export class PharmacistServicesController {
   constructor(private readonly workspace: PharmacistCaseService) {}

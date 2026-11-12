@@ -101,6 +101,12 @@ export class PharmacistCaseService {
       if (!serviceCase) throw new NotFoundException('CASE_NOT_FOUND');
       const decision = this.access.decide(actor, serviceCase, 'provider_read');
       if (!decision.allowed) throw new ForbiddenException(decision.reason);
+      await this.access.requireClinicalAccess(
+        manager,
+        actor,
+        serviceCase,
+        'question',
+      );
       return {
         case_id: serviceCase.case_id,
         case_number: serviceCase.case_number,

@@ -31,6 +31,8 @@ export function resolveStreakAnchor(
 }
 
 /** Unknown or unlinked accounts read by the moment the dose was taken. */
-export function policyFromAccount(value: string | null | undefined): RecordedTimePolicy {
+export function policyFromAccount(
+  value: string | null | undefined,
+): RecordedTimePolicy {
   return value === 'scheduled' ? 'scheduled' : 'actual';
 }

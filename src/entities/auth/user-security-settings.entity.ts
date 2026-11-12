@@ -44,7 +44,12 @@ export class UserSecuritySettings {
   @Column({ type: 'boolean', default: false, name: 'pin_enabled' })
   pin_enabled: boolean;
 
-  @Column({ type: 'varchar', length: 32, default: 'local-hash-v1', name: 'pin_scheme' })
+  @Column({
+    type: 'varchar',
+    length: 32,
+    default: 'local-hash-v1',
+    name: 'pin_scheme',
+  })
   pin_scheme: string;
 
   @Column({ type: 'boolean', default: false, name: 'biometric_enabled' })
@@ -59,13 +64,23 @@ export class UserSecuritySettings {
   @Column({ type: 'timestamptz', nullable: true, name: 'locked_until' })
   locked_until: Date | null;
 
-  @Column({ type: 'varchar', length: 100, nullable: true, name: 'recovery_token_hash' })
+  @Column({
+    type: 'varchar',
+    length: 100,
+    nullable: true,
+    name: 'recovery_token_hash',
+  })
   recovery_token_hash: string | null;
 
   @Column({ type: 'timestamptz', nullable: true, name: 'recovery_expires_at' })
   recovery_expires_at: Date | null;
 
-  @Column({ type: 'varchar', length: 16, nullable: true, name: 'recovery_channel' })
+  @Column({
+    type: 'varchar',
+    length: 16,
+    nullable: true,
+    name: 'recovery_channel',
+  })
   recovery_channel: string | null;
 
   @CreateDateColumn({ type: 'timestamptz', name: 'created_at' })

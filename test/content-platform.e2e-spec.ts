@@ -26,7 +26,6 @@ const DB_READY = Boolean(process.env.DB_HOST && process.env.DB_NAME);
 const describeDb = DB_READY ? describe : describe.skip;
 
 if (!DB_READY) {
-  // eslint-disable-next-line no-console
   console.warn(
     'BLOCKED_ENVIRONMENT: content-platform e2e did not run — DB_HOST/DB_NAME are not set, ' +
       'so there is no PostgreSQL to integrate against.',
@@ -34,12 +33,13 @@ if (!DB_READY) {
 }
 
 /**
-     * A fixture password for a throwaway account that exists only in the test database, and
-     * only when `CONTENT_E2E_*` is pointed at one. It is not a credential: no real account,
-     * no shared secret, and it never reaches a non-test code path.
-     */
-    const PASSWORD = process.env.CONTENT_E2E_PASSWORD ?? 'Verify!2026-pass';
-const ISO_FUTURE = (): string => new Date(Date.now() + 60 * 60 * 1000).toISOString();
+ * A fixture password for a throwaway account that exists only in the test database, and
+ * only when `CONTENT_E2E_*` is pointed at one. It is not a credential: no real account,
+ * no shared secret, and it never reaches a non-test code path.
+ */
+const PASSWORD = process.env.CONTENT_E2E_PASSWORD ?? 'Verify!2026-pass';
+const ISO_FUTURE = (): string =>
+  new Date(Date.now() + 60 * 60 * 1000).toISOString();
 
 type Actor = { email: string; token: string; user_id: string; role: string };
 
@@ -53,13 +53,19 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
 
   // --------------------------------------------------------------- environment
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
     app = moduleRef.createNestApplication();
     // Exactly the global configuration src/main.ts installs. Without the pipe the
     // DTOs would not validate queries and bodies the way they do in production, and
     // the test would be proving a shape the deployed app never has.
     app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: false }),
+      new ValidationPipe({
+        whitelist: true,
+        transform: true,
+        forbidNonWhitelisted: false,
+      }),
     );
     app.useGlobalFilters(new AllExceptionsFilter());
     await app.init();
@@ -164,14 +170,20 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
       plan: { start_days_ago: 40 },
       adherence: { taken: 1, missed: 2 },
     });
-    patients.B = await seedReader(db, 'verify-b', { dob: '1995-01-01', meds: [ids.medicationX] });
+    patients.B = await seedReader(db, 'verify-b', {
+      dob: '1995-01-01',
+      meds: [ids.medicationX],
+    });
     patients.C = await seedReader(db, 'verify-c', {
       dob: '2001-01-01',
       meds: [],
       condition: ids.conditionZ,
       inactiveMeds: [ids.medicationY],
     });
-    patients.D = await seedReader(db, 'verify-d', { dob: '1960-01-01', meds: [ids.medicationX] });
+    patients.D = await seedReader(db, 'verify-d', {
+      dob: '1960-01-01',
+      meds: [ids.medicationX],
+    });
     admin = await seedActor(db, 'verify-admin', 'ADMIN');
 
     // Taxonomy + one published article, reused by most of the suite.
@@ -200,7 +212,9 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
       target: { medication_id: ids.medicationX },
     });
     if (productAction.status !== 200 && productAction.status !== 201) {
-      throw new Error(`product action create failed: ${JSON.stringify(productAction.body)}`);
+      throw new Error(
+        `product action create failed: ${JSON.stringify(productAction.body)}`,
+      );
     }
     ids.product_action = String(productAction.body.id);
     const unavailableAction = await post(admin, '/content/admin/actions', {
@@ -219,28 +233,45 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
   // ---------------------------------------------------------------- targeting
   describe('targeting and audience counts', () => {
     it('counts the readers who have the role, from the real accounts table', async () => {
-      const body = await estimate(admin, { fact: 'ROLE', value: { roles: ['patient'] } });
+      const body = await estimate(admin, {
+        fact: 'ROLE',
+        value: { roles: ['patient'] },
+      });
       expect(body.estimated_count).toBe(4);
       expect(body.breakdown_by_role).toEqual(
-        expect.arrayContaining([expect.objectContaining({ role: 'patient', count: 4 })]),
+        expect.arrayContaining([
+          expect.objectContaining({ role: 'patient', count: 4 }),
+        ]),
       );
       expect(body.population_size).toBeGreaterThanOrEqual(5);
     });
 
     it('counts a medication audience once per reader, never once per row', async () => {
-      const x = await estimate(admin, { fact: 'MEDICATION', value: { ids: [ids.medicationX] } });
+      const x = await estimate(admin, {
+        fact: 'MEDICATION',
+        value: { ids: [ids.medicationX] },
+      });
       // A also has a second active medication (Y): a joining implementation would
       // report 4 rows here, and the sum of the role breakdown would lie.
       expect(x.estimated_count).toBe(3);
-      expect(x.breakdown_by_role.reduce((sum: number, row: { count: number }) => sum + row.count, 0)).toBe(
-        x.estimated_count,
-      );
-      const y = await estimate(admin, { fact: 'MEDICATION', value: { ids: [ids.medicationY] } });
+      expect(
+        x.breakdown_by_role.reduce(
+          (sum: number, row: { count: number }) => sum + row.count,
+          0,
+        ),
+      ).toBe(x.estimated_count);
+      const y = await estimate(admin, {
+        fact: 'MEDICATION',
+        value: { ids: [ids.medicationY] },
+      });
       expect(y.estimated_count).toBe(1);
     });
 
     it('reaches a condition through the column that actually stores it', async () => {
-      const body = await estimate(admin, { fact: 'CONDITION', value: { ids: [ids.conditionZ] } });
+      const body = await estimate(admin, {
+        fact: 'CONDITION',
+        value: { ids: [ids.conditionZ] },
+      });
       // A carries the condition on an active medication row; C's row is inactive, so
       // C is not in the audience. Estimate and feed read the same column.
       expect(body.estimated_count).toBe(1);
@@ -251,9 +282,13 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
       // A(46) and D(66) are over 45; B(31) and C(25) are under it.
       expect(over45.estimated_count).toBe(2);
       // An operator the vocabulary does not define is refused, not approximated.
-      const unsupported = await post(admin, '/content/admin/audience-rules/validate', {
-        rule: { fact: 'AGE', value: { lt: 45 } },
-      });
+      const unsupported = await post(
+        admin,
+        '/content/admin/audience-rules/validate',
+        {
+          rule: { fact: 'AGE', value: { lt: 45 } },
+        },
+      );
       expect(unsupported.body.valid).toBe(false);
       expect(JSON.stringify(unsupported.body.errors)).toContain('AGE');
       // The band goes through a saved segment instead: the estimate route is
@@ -271,44 +306,71 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
     });
 
     it('uses the active flag, not the existence of a row, for HAS_ACTIVE_MEDICATION', async () => {
-      expect((await estimate(admin, { fact: 'HAS_ACTIVE_MEDICATION', value: { value: true } })).estimated_count).toBe(
-        3,
-      );
+      expect(
+        (
+          await estimate(admin, {
+            fact: 'HAS_ACTIVE_MEDICATION',
+            value: { value: true },
+          })
+        ).estimated_count,
+      ).toBe(3);
       const patientC = (await db.query(
         `SELECT patient_id FROM user_profiles.patients p JOIN auth.users u ON u.user_id = p.user_id WHERE u.email = $1`,
         ['verify-c@verify.local'],
       )) as Array<{ patient_id: string }>;
-      await db.query(`UPDATE medication.patient_medications SET is_active = true WHERE patient_id = $1`, [
-        patientC[0]!.patient_id,
-      ]);
-      expect((await estimate(admin, { fact: 'HAS_ACTIVE_MEDICATION', value: { value: true } })).estimated_count).toBe(
-        4,
+      await db.query(
+        `UPDATE medication.patient_medications SET is_active = true WHERE patient_id = $1`,
+        [patientC[0].patient_id],
       );
-      await db.query(`UPDATE medication.patient_medications SET is_active = false WHERE patient_id = $1`, [
-        patientC[0]!.patient_id,
-      ]);
+      expect(
+        (
+          await estimate(admin, {
+            fact: 'HAS_ACTIVE_MEDICATION',
+            value: { value: true },
+          })
+        ).estimated_count,
+      ).toBe(4);
+      await db.query(
+        `UPDATE medication.patient_medications SET is_active = false WHERE patient_id = $1`,
+        [patientC[0].patient_id],
+      );
     });
 
     it('computes an adherence threshold from the recorded doses', async () => {
-      const low = await estimate(admin, { fact: 'ADHERENCE', value: { lte: 0.5, window_days: 30 } });
+      const low = await estimate(admin, {
+        fact: 'ADHERENCE',
+        value: { lte: 0.5, window_days: 30 },
+      });
       expect(low.estimated_count).toBe(1);
       expect(low.facts_used).toContain('ADHERENCE');
-      const any = await estimate(admin, { fact: 'ADHERENCE', value: { gte: 0, window_days: 30 } });
+      const any = await estimate(admin, {
+        fact: 'ADHERENCE',
+        value: { gte: 0, window_days: 30 },
+      });
       // Only the reader with recorded doses is counted; an absent history is not
       // silently treated as perfect adherence.
       expect(any.estimated_count).toBe(1);
     });
 
     it('reports treatment facts as derived from the plan window', async () => {
-      const active = await estimate(admin, { fact: 'HAS_ACTIVE_TREATMENT', value: { value: true } });
+      const active = await estimate(admin, {
+        fact: 'HAS_ACTIVE_TREATMENT',
+        value: { value: true },
+      });
       expect(active.estimated_count).toBe(1);
-      const stage = await estimate(admin, { fact: 'TREATMENT_STAGE', value: { stages: ['MAINTENANCE'] } });
+      const stage = await estimate(admin, {
+        fact: 'TREATMENT_STAGE',
+        value: { stages: ['MAINTENANCE'] },
+      });
       expect(stage.facts_used).toContain('TREATMENT_STAGE');
       expect(Array.isArray(stage.warnings)).toBe(true);
     });
 
     it('answers a profile-completion predicate with a number, from the same table the app uses', async () => {
-      const body = await estimate(admin, { fact: 'PROFILE_COMPLETION', value: { gte: 50 } });
+      const body = await estimate(admin, {
+        fact: 'PROFILE_COMPLETION',
+        value: { gte: 50 },
+      });
       expect(typeof body.estimated_count).toBe('number');
       expect(body.estimated_count).toBeGreaterThanOrEqual(4);
     });
@@ -329,28 +391,44 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
   // ------------------------------------------------------------------ rules
   describe('rule authoring, limits and integrity', () => {
     it('refuses a rule that names a table or column instead of a fact', async () => {
-      const hostile = await post(admin, '/content/admin/audience-rules/validate', {
-        rule: { fact: 'AGE', value: '1=1); DROP TABLE auth.users;--' },
-      });
+      const hostile = await post(
+        admin,
+        '/content/admin/audience-rules/validate',
+        {
+          rule: { fact: 'AGE', value: '1=1); DROP TABLE auth.users;--' },
+        },
+      );
       // The dry run answers with a verdict rather than an HTTP error, because the
       // rule builder shows the result inline; `valid: false` is the refusal.
       expect(hostile.status).toBe(200);
       expect(hostile.body.valid).toBe(false);
       expect(JSON.stringify(hostile.body.errors)).toMatch(/AGE/);
       // The injection attempt left the users table exactly where it was.
-      const users = (await db.query('SELECT COUNT(*)::int AS n FROM auth.users')) as Array<{ n: number }>;
-      expect(users[0]!.n).toBeGreaterThanOrEqual(5);
+      const users = (await db.query(
+        'SELECT COUNT(*)::int AS n FROM auth.users',
+      )) as Array<{ n: number }>;
+      expect(users[0].n).toBeGreaterThanOrEqual(5);
     });
 
     it('refuses a tree deeper than the engine is willing to evaluate', async () => {
-      let rule: Record<string, unknown> = { fact: 'ROLE', value: { roles: ['patient'] } };
+      let rule: Record<string, unknown> = {
+        fact: 'ROLE',
+        value: { roles: ['patient'] },
+      };
       for (let i = 0; i < 8; i += 1) {
-        rule = { op: 'AND', children: [rule, { fact: 'ROLE', value: { roles: ['patient'] } }] };
+        rule = {
+          op: 'AND',
+          children: [rule, { fact: 'ROLE', value: { roles: ['patient'] } }],
+        };
       }
-      const res = await post(admin, '/content/admin/audience-rules/validate', { rule });
+      const res = await post(admin, '/content/admin/audience-rules/validate', {
+        rule,
+      });
       expect(res.status).toBe(200);
       expect(res.body.valid).toBe(false);
-      expect(JSON.stringify(res.body.errors)).toMatch(/nesting|depth|complexity|budget/i);
+      expect(JSON.stringify(res.body.errors)).toMatch(
+        /nesting|depth|complexity|budget/i,
+      );
     });
 
     it('refuses an unknown fact rather than treating it as "matches everyone"', async () => {
@@ -374,9 +452,17 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
     });
 
     it('refuses an empty or missing tree instead of treating it as "everyone"', async () => {
-      const empty = await post(admin, '/content/admin/audience-rules/validate', { rule: {} });
+      const empty = await post(
+        admin,
+        '/content/admin/audience-rules/validate',
+        { rule: {} },
+      );
       expect(empty.body.valid).toBe(false);
-      const missing = await post(admin, '/content/admin/audience-rules/validate', { rule: null });
+      const missing = await post(
+        admin,
+        '/content/admin/audience-rules/validate',
+        { rule: null },
+      );
       expect(missing.status).toBe(400);
     });
 
@@ -389,18 +475,28 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
         author_user_id: admin.user_id,
       });
       if (article.status !== 200 && article.status !== 201) {
-        throw new Error(`rule host create failed (${article.status}): ${JSON.stringify(article.body)}`);
+        throw new Error(
+          `rule host create failed (${article.status}): ${JSON.stringify(article.body)}`,
+        );
       }
       const hostId = String(article.body.id);
-      const res = await post(admin, '/content/admin/articles/' + hostId + '/audience-rules', {
-        name: 'verify med rule',
-        effect: 'INCLUDE',
-        rule: { fact: 'MEDICATION', value: { ids: [ids.medicationX] } },
-      });
+      const res = await post(
+        admin,
+        '/content/admin/articles/' + hostId + '/audience-rules',
+        {
+          name: 'verify med rule',
+          effect: 'INCLUDE',
+          rule: { fact: 'MEDICATION', value: { ids: [ids.medicationX] } },
+        },
+      );
       expect(res.status).toBe(200);
-      const createdRule = String(res.body.rule_id ?? res.body.id ?? res.body.rule?.id ?? '');
+      const createdRule = String(
+        res.body.rule_id ?? res.body.id ?? res.body.rule?.id ?? '',
+      );
       if (!createdRule) {
-        throw new Error(`rule create returned no id: ${JSON.stringify(res.body)}`);
+        throw new Error(
+          `rule create returned no id: ${JSON.stringify(res.body)}`,
+        );
       }
       ctx.medRule = createdRule;
       const rows = await db.query(
@@ -429,23 +525,35 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
         status: 'PUBLISHED',
       });
       if (res.status !== 201 && res.status !== 200) {
-        throw new Error(`create failed (${res.status}): ${JSON.stringify(res.body)}`);
+        throw new Error(
+          `create failed (${res.status}): ${JSON.stringify(res.body)}`,
+        );
       }
       ctx.article = String(res.body.id ?? res.body.article?.id);
       expect(String(res.body.status ?? res.body.article?.status)).toBe('DRAFT');
     });
 
     it('rejects an out-of-order transition, and does not let the body decide the state', async () => {
-      const res = await post(admin, `/content/admin/articles/${ctx.article}/status`, {
-        to: 'PUBLISHED',
-        status: 'PUBLISHED',
-      });
+      const res = await post(
+        admin,
+        `/content/admin/articles/${ctx.article}/status`,
+        {
+          to: 'PUBLISHED',
+          status: 'PUBLISHED',
+        },
+      );
       expect(res.status).toBe(409);
-      expect(JSON.stringify(res.body)).toContain('STATUS_TRANSITION_NOT_ALLOWED');
+      expect(JSON.stringify(res.body)).toContain(
+        'STATUS_TRANSITION_NOT_ALLOWED',
+      );
     });
 
     it('lists the publish blockers as blockers, not as warnings', async () => {
-      const gate = await post(admin, `/content/admin/articles/${ctx.article}/quality-gate`, {});
+      const gate = await post(
+        admin,
+        `/content/admin/articles/${ctx.article}/quality-gate`,
+        {},
+      );
       expect(gate.status).toBe(200);
       const flat = JSON.stringify(gate.body);
       expect(gate.body.blocking.length).toBeGreaterThan(0);
@@ -466,30 +574,52 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
           medication_ids: [ids.medicationX],
           condition_ids: [ids.conditionZ],
         },
-        sources: [{ kind: 'GUIDELINE', title: 'National diabetes guideline 2025' }],
+        sources: [
+          { kind: 'GUIDELINE', title: 'National diabetes guideline 2025' },
+        ],
       });
-      expect((await post(admin, `/content/admin/articles/${ctx.article}/status`, { to: 'READY_FOR_REVIEW' })).status).toBe(200);
-      expect((await post(admin, `/content/admin/articles/${ctx.article}/status`, { to: 'APPROVED' })).status).toBe(200);
-      const res = await post(admin, `/content/admin/articles/${ctx.article}/status`, { to: 'PUBLISHED' });
+      expect(
+        (
+          await post(admin, `/content/admin/articles/${ctx.article}/status`, {
+            to: 'READY_FOR_REVIEW',
+          })
+        ).status,
+      ).toBe(200);
+      expect(
+        (
+          await post(admin, `/content/admin/articles/${ctx.article}/status`, {
+            to: 'APPROVED',
+          })
+        ).status,
+      ).toBe(200);
+      const res = await post(
+        admin,
+        `/content/admin/articles/${ctx.article}/status`,
+        { to: 'PUBLISHED' },
+      );
       expect(res.status).toBe(409);
       expect(JSON.stringify(res.body)).toContain('SAFETY_REVIEW_REQUIRED');
     });
 
     it('publishes once the reviewer records the safety decision, and stamps who did it', async () => {
-      const res = await post(admin, `/content/admin/articles/${ctx.article}/status`, {
-        to: 'PUBLISHED',
-        safety_review: true,
-        note: 'reviewed by the verification harness',
-      });
+      const res = await post(
+        admin,
+        `/content/admin/articles/${ctx.article}/status`,
+        {
+          to: 'PUBLISHED',
+          safety_review: true,
+          note: 'reviewed by the verification harness',
+        },
+      );
       expect(res.status).toBe(200);
       const row = (await db.query(
         `SELECT status, safety_reviewed_at, safety_reviewed_by, published_at FROM content.content_article WHERE id = $1`,
         [ctx.article],
       )) as Array<Record<string, string | null>>;
-      expect(row[0]!.status).toBe('PUBLISHED');
-      expect(row[0]!.safety_reviewed_at).not.toBeNull();
-      expect(row[0]!.safety_reviewed_by).toBe(admin.user_id);
-      expect(row[0]!.published_at).not.toBeNull();
+      expect(row[0].status).toBe('PUBLISHED');
+      expect(row[0].safety_reviewed_at).not.toBeNull();
+      expect(row[0].safety_reviewed_by).toBe(admin.user_id);
+      expect(row[0].published_at).not.toBeNull();
     });
 
     it('locks the text of a published article but keeps the audit of the attempt', async () => {
@@ -512,34 +642,56 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
           'few days; if it does not, tell the clinic rather than stopping on your own.',
         content_type: 'GUIDE',
         links: { topic_ids: [ids.topic], medication_ids: [ids.medicationY] },
-        sources: [{ kind: 'GUIDELINE', title: 'National diabetes guideline 2025' }],
+        sources: [
+          { kind: 'GUIDELINE', title: 'National diabetes guideline 2025' },
+        ],
       };
       const second = await post(admin, '/content/admin/articles', secondBody);
       if (second.status !== 201 && second.status !== 200) {
-        throw new Error(`create (scheduled) failed (${second.status}): ${JSON.stringify(second.body)}`);
+        throw new Error(
+          `create (scheduled) failed (${second.status}): ${JSON.stringify(second.body)}`,
+        );
       }
       ctx.scheduled = String(second.body.id);
-      const past = await post(admin, `/content/admin/articles/${ctx.scheduled}/schedule`, {
-        scheduled_at: '2020-01-01T00:00:00Z',
-      });
+      const past = await post(
+        admin,
+        `/content/admin/articles/${ctx.scheduled}/schedule`,
+        {
+          scheduled_at: '2020-01-01T00:00:00Z',
+        },
+      );
       // The clock answers first: a time already gone is refused before the state
       // machine is consulted, because no approval state makes it schedulable.
       expect(past.status).toBe(400);
       expect(JSON.stringify(past.body)).toContain('SCHEDULE_TIME_IN_PAST');
       // A future time on a DRAFT is refused by the state machine instead: only
       // APPROVED content may be queued.
-      const unready = await post(admin, `/content/admin/articles/${ctx.scheduled}/schedule`, {
-        scheduled_at: ISO_FUTURE(),
-      });
+      const unready = await post(
+        admin,
+        `/content/admin/articles/${ctx.scheduled}/schedule`,
+        {
+          scheduled_at: ISO_FUTURE(),
+        },
+      );
       expect(unready.status).toBe(409);
-      expect(JSON.stringify(unready.body)).toContain('SCHEDULE_REQUIRES_APPROVAL');
-      await post(admin, `/content/admin/articles/${ctx.scheduled}/status`, { to: 'READY_FOR_REVIEW' });
-      await post(admin, `/content/admin/articles/${ctx.scheduled}/status`, { to: 'APPROVED' });
+      expect(JSON.stringify(unready.body)).toContain(
+        'SCHEDULE_REQUIRES_APPROVAL',
+      );
+      await post(admin, `/content/admin/articles/${ctx.scheduled}/status`, {
+        to: 'READY_FOR_REVIEW',
+      });
+      await post(admin, `/content/admin/articles/${ctx.scheduled}/status`, {
+        to: 'APPROVED',
+      });
       // Scheduling an article that still owes its safety review is refused by the
       // same gate that refuses publishing it: there is no second door around the gate.
-      const future = await post(admin, `/content/admin/articles/${ctx.scheduled}/schedule`, {
-        scheduled_at: ISO_FUTURE(),
-      });
+      const future = await post(
+        admin,
+        `/content/admin/articles/${ctx.scheduled}/schedule`,
+        {
+          scheduled_at: ISO_FUTURE(),
+        },
+      );
       expect(future.status).toBe(409);
       expect(JSON.stringify(future.body)).toContain('SAFETY_REVIEW_REQUIRED');
       // The gate is therefore on the scheduling door too, not only on publishing.
@@ -549,12 +701,18 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
       // The review can be recorded at the scheduling door itself, which is the only
       // way a never-published article can ever be queued: the scheduler runs the
       // publish gate, and the gate reads the review stamp.
-      const queued = await post(admin, `/content/admin/articles/${ctx.scheduled}/schedule`, {
-        scheduled_at: new Date(Date.now() + 60_000).toISOString(),
-        safety_review: true,
-      });
+      const queued = await post(
+        admin,
+        `/content/admin/articles/${ctx.scheduled}/schedule`,
+        {
+          scheduled_at: new Date(Date.now() + 60_000).toISOString(),
+          safety_review: true,
+        },
+      );
       if (queued.status !== 200) {
-        throw new Error(`schedule failed (${queued.status}): ${JSON.stringify(queued.body)}`);
+        throw new Error(
+          `schedule failed (${queued.status}): ${JSON.stringify(queued.body)}`,
+        );
       }
       await db.query(
         `UPDATE content.content_article
@@ -564,10 +722,11 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
       );
       const run = await post(admin, '/content/admin/publications/run', {});
       expect(run.status).toBe(200);
-      const status = (await db.query(`SELECT status FROM content.content_article WHERE id = $1`, [
-        ctx.scheduled,
-      ])) as Array<{ status: string }>;
-      expect(status[0]!.status).toBe('SCHEDULED');
+      const status = (await db.query(
+        `SELECT status FROM content.content_article WHERE id = $1`,
+        [ctx.scheduled],
+      )) as Array<{ status: string }>;
+      expect(status[0].status).toBe('SCHEDULED');
       // A third article with no medication claim passes the gate as it stands: the
       // sweep (the code path the 10-minute cron uses) promotes it when it is due.
       const third = await post(admin, '/content/admin/articles', {
@@ -584,11 +743,19 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
         sources: [{ kind: 'GUIDELINE', title: 'National guidance 2025' }],
       });
       ctx.swept = String(third.body.id);
-      await post(admin, `/content/admin/articles/${ctx.swept}/status`, { to: 'READY_FOR_REVIEW' });
-      await post(admin, `/content/admin/articles/${ctx.swept}/status`, { to: 'APPROVED' });
-      const planned = await post(admin, `/content/admin/articles/${ctx.swept}/schedule`, {
-        scheduled_at: ISO_FUTURE(),
+      await post(admin, `/content/admin/articles/${ctx.swept}/status`, {
+        to: 'READY_FOR_REVIEW',
       });
+      await post(admin, `/content/admin/articles/${ctx.swept}/status`, {
+        to: 'APPROVED',
+      });
+      const planned = await post(
+        admin,
+        `/content/admin/articles/${ctx.swept}/schedule`,
+        {
+          scheduled_at: ISO_FUTURE(),
+        },
+      );
       expect(planned.status).toBe(200);
       await db.query(
         `UPDATE content.content_article SET scheduled_at = now() - interval '1 minute' WHERE id = $1`,
@@ -597,9 +764,12 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
       const swept = await post(admin, '/content/admin/publications/run', {});
       expect(swept.status).toBe(200);
       expect(
-        ((await db.query(`SELECT status FROM content.content_article WHERE id = $1`, [
-          ctx.swept,
-        ])) as Array<{ status: string }>)[0]!.status,
+        (
+          (await db.query(
+            `SELECT status FROM content.content_article WHERE id = $1`,
+            [ctx.swept],
+          )) as Array<{ status: string }>
+        )[0].status,
       ).toBe('PUBLISHED');
     });
 
@@ -607,24 +777,40 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
       // Without a rule an article is untargeted and every signed-in reader may open
       // it; once an INCLUDE exists, a reader outside it must not be able to reach it
       // by id, and the answer is 404 rather than 403 so the id is not confirmed.
-      const attach = await post(admin, `/content/admin/articles/${ctx.article}/audience-rules`, {
-        name: 'verify include insulin readers',
-        effect: 'INCLUDE',
-        rule: { fact: 'MEDICATION', value: { ids: [ids.medicationX] } },
-      });
+      const attach = await post(
+        admin,
+        `/content/admin/articles/${ctx.article}/audience-rules`,
+        {
+          name: 'verify include insulin readers',
+          effect: 'INCLUDE',
+          rule: { fact: 'MEDICATION', value: { ids: [ids.medicationX] } },
+        },
+      );
       if (attach.status !== 200) {
-        throw new Error(`include rule failed (${attach.status}): ${JSON.stringify(attach.body)}`);
+        throw new Error(
+          `include rule failed (${attach.status}): ${JSON.stringify(attach.body)}`,
+        );
       }
-      const inAudience = await get(patients.A, `/content/articles/${ctx.article}`);
+      const inAudience = await get(
+        patients.A,
+        `/content/articles/${ctx.article}`,
+      );
       expect(inAudience.status).toBe(200);
-      const outOfAudience = await get(patients.C, `/content/articles/${ctx.article}`);
+      const outOfAudience = await get(
+        patients.C,
+        `/content/articles/${ctx.article}`,
+      );
       expect(outOfAudience.status).toBe(404);
     });
 
     it('lets an administrator look at the article as a reader who is not in the audience', async () => {
-      const res = await post(admin, `/content/admin/articles/${ctx.article}/preview-as-user`, {
-        user_id: patients.C.user_id,
-      });
+      const res = await post(
+        admin,
+        `/content/admin/articles/${ctx.article}/preview-as-user`,
+        {
+          user_id: patients.C.user_id,
+        },
+      );
       expect(res.status).toBe(200);
       // The reviewer gets the reader's verdict; nothing about the reader's clinical
       // rows travels with it.
@@ -635,13 +821,21 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
     });
 
     it('refuses a non-admin preview and a body that tries to smuggle a second identity', async () => {
-      const res = await post(patients.B, `/content/admin/articles/${ctx.article}/preview-as-user`, {
-        user_id: patients.A.user_id,
-      });
+      const res = await post(
+        patients.B,
+        `/content/admin/articles/${ctx.article}/preview-as-user`,
+        {
+          user_id: patients.A.user_id,
+        },
+      );
       expect(res.status).toBe(403);
-      const bad = await post(admin, `/content/admin/articles/${ctx.article}/preview-as-user`, {
-        user_id: "1' OR '1'='1",
-      });
+      const bad = await post(
+        admin,
+        `/content/admin/articles/${ctx.article}/preview-as-user`,
+        {
+          user_id: "1' OR '1'='1",
+        },
+      );
       expect(bad.status).toBe(400);
     });
   });
@@ -651,9 +845,11 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
     it('returns the feed contract: only the keys the mobile app is allowed to render', async () => {
       const res = await get(patients.A, '/content/for-me');
       expect(res.status).toBe(200);
-      const feedItems = (res.body.items ?? res.body.content) as Array<Record<string, unknown>>;
+      const feedItems = (res.body.items ?? res.body.content) as Array<
+        Record<string, unknown>
+      >;
       expect(feedItems.length).toBeGreaterThan(0);
-      const card = feedItems[0]!;
+      const card = feedItems[0];
       expect(Object.keys(card).sort()).toEqual(
         [
           'actions',
@@ -680,13 +876,23 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
           return;
         }
         if (!value || typeof value !== 'object') return;
-        for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+        for (const [key, child] of Object.entries(
+          value as Record<string, unknown>,
+        )) {
           keys.add(key.toLowerCase());
           walk(child);
         }
       };
       walk(res.body);
-      for (const forbidden of ['rule', 'predicate', 'effect', 'excluded_by', 'phone_number', 'email', 'clinical']) {
+      for (const forbidden of [
+        'rule',
+        'predicate',
+        'effect',
+        'excluded_by',
+        'phone_number',
+        'email',
+        'clinical',
+      ]) {
         expect(keys.has(forbidden)).toBe(false);
       }
       const text = JSON.stringify(res.body).toLowerCase();
@@ -700,21 +906,29 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
       expect(JSON.stringify(seen.body)).toContain(ctx.article);
       void hidden;
       // An explicit EXCLUDE rule hides it from A even though A is in the INCLUDE.
-      const exclude = await post(admin, `/content/admin/articles/${ctx.article}/audience-rules`, {
-        name: 'verify exclude A',
-        effect: 'EXCLUDE',
-        reason: 'this reader is in the study group',
-        priority: 1,
-        rule: { fact: 'PROFILE_COMPLETION', value: { gte: 0 } },
-        // A is the only reader with an active plan; exclude by treatment fact.
-      });
+      const exclude = await post(
+        admin,
+        `/content/admin/articles/${ctx.article}/audience-rules`,
+        {
+          name: 'verify exclude A',
+          effect: 'EXCLUDE',
+          reason: 'this reader is in the study group',
+          priority: 1,
+          rule: { fact: 'PROFILE_COMPLETION', value: { gte: 0 } },
+          // A is the only reader with an active plan; exclude by treatment fact.
+        },
+      );
       expect(exclude.status).toBe(200);
-      const excluded = await post(admin, `/content/admin/articles/${ctx.article}/audience-rules`, {
-        name: 'verify exclude A by age',
-        effect: 'EXCLUDE',
-        reason: 'the over-45 group is handled by the clinic directly',
-        rule: { fact: 'AGE', value: { gte: 45 } },
-      });
+      const excluded = await post(
+        admin,
+        `/content/admin/articles/${ctx.article}/audience-rules`,
+        {
+          name: 'verify exclude A by age',
+          effect: 'EXCLUDE',
+          reason: 'the over-45 group is handled by the clinic directly',
+          rule: { fact: 'AGE', value: { gte: 45 } },
+        },
+      );
       expect(excluded.status).toBe(200);
       const after = await get(patients.A, '/content/for-me');
       expect(JSON.stringify(after.body)).not.toContain(ctx.article);
@@ -724,33 +938,51 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
     });
 
     it('records impressions and folds a retry into the same row instead of inflating it', async () => {
-      const first = await post(patients.B, `/content/articles/${ctx.article}/impression`, {});
+      const first = await post(
+        patients.B,
+        `/content/articles/${ctx.article}/impression`,
+        {},
+      );
       expect(first.status).toBe(200);
       for (let i = 0; i < 3; i += 1) {
-        await post(patients.B, `/content/articles/${ctx.article}/impression`, {});
+        await post(
+          patients.B,
+          `/content/articles/${ctx.article}/impression`,
+          {},
+        );
       }
       const rows = (await db.query(
         `SELECT count FROM content.content_interaction WHERE user_id = $1 AND article_id = $2 AND kind = 'IMPRESSION'`,
         [patients.B.user_id, ctx.article],
       )) as Array<{ count: string }>;
       expect(rows.length).toBe(1);
-      expect(Number(rows[0]!.count)).toBeLessThanOrEqual(4);
-      expect(Number(rows[0]!.count)).toBeGreaterThanOrEqual(1);
+      expect(Number(rows[0].count)).toBeLessThanOrEqual(4);
+      expect(Number(rows[0].count)).toBeGreaterThanOrEqual(1);
     });
 
     it('keeps saved items and preferences private to their owner', async () => {
-      const saved = await post(patients.A, `/content/articles/${ctx.article}/save`, {});
+      const saved = await post(
+        patients.A,
+        `/content/articles/${ctx.article}/save`,
+        {},
+      );
       expect(saved.status).toBe(200);
       const mine = await get(patients.A, '/content/saved');
       expect(JSON.stringify(mine.body)).toContain(ctx.article);
       const theirs = await get(patients.B, '/content/saved');
       expect(JSON.stringify(theirs.body)).not.toContain(ctx.article);
-      const unowned = await post(patients.B, `/content/articles/${ctx.article}/unsave`, {});
+      const unowned = await post(
+        patients.B,
+        `/content/articles/${ctx.article}/unsave`,
+        {},
+      );
       expect([200, 201, 404, 409]).toContain(unowned.status);
     });
 
     it('honours the per-article daily cap, set through the settings endpoint', async () => {
-      const settings = await post(patients.A, '/content/settings', { per_article_daily_cap: 1 });
+      const settings = await post(patients.A, '/content/settings', {
+        per_article_daily_cap: 1,
+      });
       expect([200, 201]).toContain(settings.status);
       const first = await get(patients.A, '/content/for-me');
       expect(first.status).toBe(200);
@@ -761,7 +993,13 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
       expect(typeof second.body.seen_held_back_count).toBe('number');
       // A cap of 0 means "show an article no times today", which empties the feed —
       // it is not a switch for "off", so the default is what gets restored.
-      expect((await post(patients.A, '/content/settings', { per_article_daily_cap: 0 })).status).toBe(200);
+      expect(
+        (
+          await post(patients.A, '/content/settings', {
+            per_article_daily_cap: 0,
+          })
+        ).status,
+      ).toBe(200);
       const emptied = await get(patients.A, '/content/for-me');
       expect(emptied.body.items).toEqual([]);
       expect(emptied.body.candidate_count).toBeGreaterThan(0);
@@ -770,14 +1008,19 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
     });
 
     it('removes an article from the feed on less-like-this without deleting anything', async () => {
-      const res = await post(patients.B, `/content/articles/${ctx.article}/less-like-this`, {});
+      const res = await post(
+        patients.B,
+        `/content/articles/${ctx.article}/less-like-this`,
+        {},
+      );
       expect([200, 201]).toContain(res.status);
       const feed = await get(patients.D, '/content/for-me');
       expect(JSON.stringify(feed.body)).not.toContain(ctx.article);
-      const still = (await db.query(`SELECT COUNT(*)::int AS n FROM content.content_article WHERE id = $1`, [
-        ctx.article,
-      ])) as Array<{ n: number }>;
-      expect(still[0]!.n).toBe(1);
+      const still = (await db.query(
+        `SELECT COUNT(*)::int AS n FROM content.content_article WHERE id = $1`,
+        [ctx.article],
+      )) as Array<{ n: number }>;
+      expect(still[0].n).toBe(1);
     });
 
     it('applies the configured slot limit instead of a hard-coded three', async () => {
@@ -795,32 +1038,49 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
           sort_order: 1,
         });
       }
-      const slots = await get(admin, `/content/admin/articles/${ctx.article}/slots`);
+      const slots = await get(
+        admin,
+        `/content/admin/articles/${ctx.article}/slots`,
+      );
       expect(slots.body.length).toBeLessThanOrEqual(2);
-      await post(admin, '/content/admin/ranking-config', { max_active_slots: max });
+      await post(admin, '/content/admin/ranking-config', {
+        max_active_slots: max,
+      });
     });
 
     it('swaps an ineligible product slot for its fallback rather than reporting success', async () => {
       // The article is about medication X (in stock) but the product slot is pinned
       // to Y (reserved == total): the reader must be shown the fallback action.
-      const attach = await post(admin, `/content/admin/articles/${ctx.article}/products`, {
-        medication_id: ids.medicationY,
-        sort_order: 0,
-        enabled: true,
-      });
+      const attach = await post(
+        admin,
+        `/content/admin/articles/${ctx.article}/products`,
+        {
+          medication_id: ids.medicationY,
+          sort_order: 0,
+          enabled: true,
+        },
+      );
       if (attach.status !== 200) {
-        throw new Error(`product attach failed (${attach.status}): ${JSON.stringify(attach.body)}`);
+        throw new Error(
+          `product attach failed (${attach.status}): ${JSON.stringify(attach.body)}`,
+        );
       }
       ctx.product = String(attach.body.product_id ?? attach.body.id ?? '');
-      const slot = await post(admin, `/content/admin/articles/${ctx.article}/slots`, {
-        action_id: ids.unavailable_action,
-        position: 'END',
-        sort_order: 1,
-        required: false,
-        fallback_action_id: ids.action,
-      });
+      const slot = await post(
+        admin,
+        `/content/admin/articles/${ctx.article}/slots`,
+        {
+          action_id: ids.unavailable_action,
+          position: 'END',
+          sort_order: 1,
+          required: false,
+          fallback_action_id: ids.action,
+        },
+      );
       if (slot.status !== 200) {
-        throw new Error(`slot create failed (${slot.status}): ${JSON.stringify(slot.body)}`);
+        throw new Error(
+          `slot create failed (${slot.status}): ${JSON.stringify(slot.body)}`,
+        );
       }
       // This test is about the slot, not the audience. The targeting tests above
       // deliberately left an EXCLUDE rule and a less-like-this on this article, so
@@ -835,23 +1095,37 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
       );
       const before = await get(admin, '/content/admin/ranking-config');
       const max = Number(before.body.effective?.max_active_slots ?? 3);
-      const headroom = await post(admin, '/content/admin/ranking-config', { max_active_slots: 6 });
+      const headroom = await post(admin, '/content/admin/ranking-config', {
+        max_active_slots: 6,
+      });
       expect(headroom.status).toBe(200);
       const feed = await get(patients.A, '/content/for-me');
-      const card = ((feed.body.items ?? feed.body.content) as Array<Record<string, unknown>>).find(
-        (entry) => JSON.stringify(entry).includes(ctx.article),
-      );
+      const card = (
+        (feed.body.items ?? feed.body.content) as Array<Record<string, unknown>>
+      ).find((entry) => JSON.stringify(entry).includes(ctx.article));
       if (!card) {
-        throw new Error(`A was served no card for the article: ${JSON.stringify(feed.body).slice(0, 600)}`);
+        throw new Error(
+          `A was served no card for the article: ${JSON.stringify(feed.body).slice(0, 600)}`,
+        );
       }
       expect(card).toBeDefined();
       const product = JSON.stringify(card?.product ?? {});
       // Never "product: {success: true}" for something the pharmacy cannot honour.
-      expect(product === '{}' || product.includes('unavailable') || !product.includes('true')).toBe(true);
+      expect(
+        product === '{}' ||
+          product.includes('unavailable') ||
+          !product.includes('true'),
+      ).toBe(true);
       expect(JSON.stringify(card?.slots)).toContain('REMINDER');
       expect(JSON.stringify(card?.slots)).not.toContain('"success":true');
-      await post(admin, '/content/admin/ranking-config', { max_active_slots: max });
-      const gate = await post(admin, `/content/admin/articles/${ctx.article}/quality-gate`, {});
+      await post(admin, '/content/admin/ranking-config', {
+        max_active_slots: max,
+      });
+      const gate = await post(
+        admin,
+        `/content/admin/articles/${ctx.article}/quality-gate`,
+        {},
+      );
       expect(JSON.stringify(gate.body)).toContain('SLOT_LIMIT');
     });
   });
@@ -867,61 +1141,73 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
       });
       expect([200, 201]).toContain(journey.status);
       ctx.journey = String(journey.body.id);
-      const day0 = await post(admin, `/content/admin/journeys/${ctx.journey}/steps`, {
-        day_offset: 0,
-        title: 'Read the basics',
-        kind: 'ARTICLE',
-        target: { article_id: ctx.article },
-      });
+      const day0 = await post(
+        admin,
+        `/content/admin/journeys/${ctx.journey}/steps`,
+        {
+          day_offset: 0,
+          title: 'Read the basics',
+          kind: 'ARTICLE',
+          target: { article_id: ctx.article },
+        },
+      );
       expect([200, 201]).toContain(day0.status);
-      const day1 = await post(admin, `/content/admin/journeys/${ctx.journey}/steps`, {
-        day_offset: 1,
-        title: 'Set a reminder',
-        kind: 'ACTION',
-        target: { action_id: ids.action },
-      });
+      const day1 = await post(
+        admin,
+        `/content/admin/journeys/${ctx.journey}/steps`,
+        {
+          day_offset: 1,
+          title: 'Set a reminder',
+          kind: 'ACTION',
+          target: { action_id: ids.action },
+        },
+      );
       expect([200, 201]).toContain(day1.status);
       await post(admin, `/content/admin/journeys/${ctx.journey}/publish`, {});
     });
 
     it('enrols a reader once: a repeated start does not create a second active enrollment', async () => {
-      const first = await post(patients.A, `/content/journeys/${ctx.journey}/start`, {});
+      const first = await post(
+        patients.A,
+        `/content/journeys/${ctx.journey}/start`,
+        {},
+      );
       expect([200, 201]).toContain(first.status);
       await post(patients.A, `/content/journeys/${ctx.journey}/start`, {});
       const rows = (await db.query(
         `SELECT COUNT(*)::int AS n FROM content.content_journey_enrollment WHERE user_id = $1 AND journey_id = $2`,
         [patients.A.user_id, ctx.journey],
       )) as Array<{ n: number }>;
-      expect(rows[0]!.n).toBe(1);
+      expect(rows[0].n).toBe(1);
       const active = await get(patients.A, '/content/journeys/active');
       expect(JSON.stringify(active.body)).toContain(ctx.journey);
     });
 
     it('advances the first incomplete step and reports the next one', async () => {
-      const steps = await db.query(
+      const steps = (await db.query(
         `SELECT id FROM content.content_journey_step WHERE journey_id = $1 ORDER BY day_offset, sort_order`,
         [ctx.journey],
-      ) as Array<{ id: string }>;
+      )) as Array<{ id: string }>;
       const enrollment = (await db.query(
         `SELECT id FROM content.content_journey_enrollment WHERE user_id = $1 AND journey_id = $2`,
         [patients.A.user_id, ctx.journey],
       )) as Array<{ id: string }>;
       const done = await post(patients.A, '/content/journeys/progress', {
-        enrollment_id: enrollment[0]!.id,
-        step_id: steps[0]!.id,
+        enrollment_id: enrollment[0].id,
+        step_id: steps[0].id,
       });
       expect([200, 201]).toContain(done.status);
       const again = await post(patients.A, '/content/journeys/progress', {
-        enrollment_id: enrollment[0]!.id,
-        step_id: steps[0]!.id,
+        enrollment_id: enrollment[0].id,
+        step_id: steps[0].id,
       });
       expect([200, 201]).toContain(again.status);
       const progress = (await db.query(
         `SELECT COUNT(*)::int AS n FROM content.content_journey_progress WHERE step_id = $1 AND enrollment_id = (
              SELECT id FROM content.content_journey_enrollment WHERE user_id = $2 AND journey_id = $3)`,
-        [steps[0]!.id, patients.A.user_id, ctx.journey],
+        [steps[0].id, patients.A.user_id, ctx.journey],
       )) as Array<{ n: number }>;
-      expect(progress[0]!.n).toBe(1);
+      expect(progress[0].n).toBe(1);
     });
 
     it('refuses a step that belongs to another reader', async () => {
@@ -932,7 +1218,7 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
       )) as Array<{ id: string }>;
       const res = await post(patients.B, '/content/journeys/progress', {
         enrollment_id: '00000000-0000-4000-8000-000000000000',
-        step_id: steps[0]!.id,
+        step_id: steps[0].id,
       });
       // B is not enrolled: this is a 4xx, and it never writes a progress row.
       expect(res.status).toBeGreaterThanOrEqual(400);
@@ -941,7 +1227,7 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
            JOIN content.content_journey_enrollment e ON e.id = p.enrollment_id WHERE e.user_id = $1`,
         [patients.B.user_id],
       )) as Array<{ n: number }>;
-      expect(rows[0]!.n).toBe(0);
+      expect(rows[0].n).toBe(0);
     });
   });
 
@@ -955,20 +1241,33 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
         impression_cap_per_user_daily: 2,
       });
       if (created.status !== 200 && created.status !== 201) {
-        throw new Error(`campaign create failed (${created.status}): ${JSON.stringify(created.body)}`);
+        throw new Error(
+          `campaign create failed (${created.status}): ${JSON.stringify(created.body)}`,
+        );
       }
       ctx.campaign = String(created.body.id);
       // DRAFT is not one step away from ACTIVE: the walk goes through READY, and the
       // activation blockers are what stop it there.
-      const straight = await post(admin, `/content/admin/campaigns/${ctx.campaign}/status`, { status: 'ACTIVE' });
+      const straight = await post(
+        admin,
+        `/content/admin/campaigns/${ctx.campaign}/status`,
+        { status: 'ACTIVE' },
+      );
       expect([400, 409]).toContain(straight.status);
-      const res = await post(admin, `/content/admin/campaigns/${ctx.campaign}/status`, { status: 'READY' });
+      const res = await post(
+        admin,
+        `/content/admin/campaigns/${ctx.campaign}/status`,
+        { status: 'READY' },
+      );
       expect([400, 409]).toContain(res.status);
       const flat = JSON.stringify(res.body);
       expect(flat).toContain('CAMPAIGN_AUDIENCE_UNDEFINED');
       expect(flat).toContain('CAMPAIGN_CONTENT_MISSING');
       expect(flat).toContain('CAMPAIGN_OBJECTIVE_REQUIRED');
-      const detail = await get(admin, `/content/admin/campaigns/${ctx.campaign}`);
+      const detail = await get(
+        admin,
+        `/content/admin/campaigns/${ctx.campaign}`,
+      );
       expect(detail.body.activation).toMatchObject({ ready: false });
       expect(detail.body.campaign.status).toBe('DRAFT');
     });
@@ -981,7 +1280,9 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
         status: 'ACTIVE',
       });
       expect(res.status).toBe(400);
-      expect(JSON.stringify(res.body)).toContain('CAMPAIGN_STATUS_ON_CREATE_FORBIDDEN');
+      expect(JSON.stringify(res.body)).toContain(
+        'CAMPAIGN_STATUS_ON_CREATE_FORBIDDEN',
+      );
     });
 
     it('activates through the shared audience engine and reaches the reader', async () => {
@@ -991,7 +1292,9 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
         rule: { fact: 'MEDICATION', value: { ids: [ids.medicationX] } },
       });
       if (segment.status !== 200 && segment.status !== 201) {
-        throw new Error(`segment create failed (${segment.status}): ${JSON.stringify(segment.body)}`);
+        throw new Error(
+          `segment create failed (${segment.status}): ${JSON.stringify(segment.body)}`,
+        );
       }
       ctx.segment = String(segment.body.segment.id);
       expect(segment.body.estimate.estimated_count).toBe(3);
@@ -1009,7 +1312,9 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
         sources: [{ kind: 'GUIDELINE', title: 'Blood pressure guidance 2025' }],
       });
       if (campaignArticle.status !== 201 && campaignArticle.status !== 200) {
-        throw new Error(`campaign article failed (${campaignArticle.status}): ${JSON.stringify(campaignArticle.body)}`);
+        throw new Error(
+          `campaign article failed (${campaignArticle.status}): ${JSON.stringify(campaignArticle.body)}`,
+        );
       }
       const campaignArticleId = String(campaignArticle.body.id);
       ctx.campaignArticle = campaignArticleId;
@@ -1018,35 +1323,65 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
         { to: 'APPROVED' },
         { to: 'PUBLISHED', safety_review: true },
       ]) {
-        const step = await post(admin, `/content/admin/articles/${campaignArticleId}/status`, move);
+        const step = await post(
+          admin,
+          `/content/admin/articles/${campaignArticleId}/status`,
+          move,
+        );
         if (step.status !== 200) {
-          throw new Error(`campaign article ${move.to} failed (${step.status}): ${JSON.stringify(step.body)}`);
+          throw new Error(
+            `campaign article ${move.to} failed (${step.status}): ${JSON.stringify(step.body)}`,
+          );
         }
       }
-      const withContent = await post(admin, `/content/admin/campaigns/${ctx.campaign}`, {
-        article_id: campaignArticleId,
-        segment_id: ctx.segment,
-        channel: 'IN_APP',
-        objective: 'Engage readers with their medication question',
-      });
+      const withContent = await post(
+        admin,
+        `/content/admin/campaigns/${ctx.campaign}`,
+        {
+          article_id: campaignArticleId,
+          segment_id: ctx.segment,
+          channel: 'IN_APP',
+          objective: 'Engage readers with their medication question',
+        },
+      );
       if (withContent.status !== 200) {
-        throw new Error(`campaign update failed (${withContent.status}): ${JSON.stringify(withContent.body)}`);
+        throw new Error(
+          `campaign update failed (${withContent.status}): ${JSON.stringify(withContent.body)}`,
+        );
       }
-      const window = await post(admin, `/content/admin/campaigns/${ctx.campaign}/schedule`, {
-        start_at: new Date(Date.now() - 60_000).toISOString(),
-        end_at: new Date(Date.now() + 7 * 86_400_000).toISOString(),
-        timezone: 'Asia/Tehran',
-      });
+      const window = await post(
+        admin,
+        `/content/admin/campaigns/${ctx.campaign}/schedule`,
+        {
+          start_at: new Date(Date.now() - 60_000).toISOString(),
+          end_at: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+          timezone: 'Asia/Tehran',
+        },
+      );
       if (window.status !== 200) {
-        throw new Error(`campaign schedule failed (${window.status}): ${JSON.stringify(window.body)}`);
+        throw new Error(
+          `campaign schedule failed (${window.status}): ${JSON.stringify(window.body)}`,
+        );
       }
-      const ready = await post(admin, `/content/admin/campaigns/${ctx.campaign}/status`, { status: 'READY' });
+      const ready = await post(
+        admin,
+        `/content/admin/campaigns/${ctx.campaign}/status`,
+        { status: 'READY' },
+      );
       if (ready.status !== 200) {
-        throw new Error(`ready failed (${ready.status}): ${JSON.stringify(ready.body)}`);
+        throw new Error(
+          `ready failed (${ready.status}): ${JSON.stringify(ready.body)}`,
+        );
       }
-      const activate = await post(admin, `/content/admin/campaigns/${ctx.campaign}/status`, { status: 'ACTIVE' });
+      const activate = await post(
+        admin,
+        `/content/admin/campaigns/${ctx.campaign}/status`,
+        { status: 'ACTIVE' },
+      );
       if (activate.status !== 200) {
-        throw new Error(`activate failed (${activate.status}): ${JSON.stringify(activate.body)}`);
+        throw new Error(
+          `activate failed (${activate.status}): ${JSON.stringify(activate.body)}`,
+        );
       }
       const feed = await get(patients.D, '/content/campaigns/for-me');
       expect(feed.status).toBe(200);
@@ -1064,34 +1399,54 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
       // A is inside the campaign audience, so the only thing that can hold the
       // content back is the article's own exclusion — and it has to win. A campaign
       // inclusion is not a key that opens content hidden from this reader.
-      const exclude = await post(admin, `/content/admin/articles/${ctx.campaignArticle}/audience-rules`, {
-        name: 'verify exclude A from campaign content',
-        effect: 'EXCLUDE',
-        reason: 'this reader is on the study hold list for this content',
-        // A is the only reader with an active treatment plan, so this names one
-        // person and nobody else: the point is a reader-scoped exclusion, not a
-        // rule that hides the article from the world.
-        rule: { fact: 'HAS_ACTIVE_TREATMENT', value: { value: true } },
-      });
+      const exclude = await post(
+        admin,
+        `/content/admin/articles/${ctx.campaignArticle}/audience-rules`,
+        {
+          name: 'verify exclude A from campaign content',
+          effect: 'EXCLUDE',
+          reason: 'this reader is on the study hold list for this content',
+          // A is the only reader with an active treatment plan, so this names one
+          // person and nobody else: the point is a reader-scoped exclusion, not a
+          // rule that hides the article from the world.
+          rule: { fact: 'HAS_ACTIVE_TREATMENT', value: { value: true } },
+        },
+      );
       if (exclude.status !== 200) {
-        throw new Error(`exclude failed (${exclude.status}): ${JSON.stringify(exclude.body)}`);
+        throw new Error(
+          `exclude failed (${exclude.status}): ${JSON.stringify(exclude.body)}`,
+        );
       }
       // The reader path, asked directly: the campaign audience says A may be shown
       // this campaign, the article says A may not read it, and the article wins.
-      const blocked = await get(patients.A, `/content/articles/${ctx.campaignArticle}`);
+      const blocked = await get(
+        patients.A,
+        `/content/articles/${ctx.campaignArticle}`,
+      );
       expect(blocked.status).toBe(404);
       const campaignFeed = await get(patients.A, '/content/campaigns/for-me');
-      expect(JSON.stringify(campaignFeed.body)).not.toContain(ctx.campaignArticle);
+      expect(JSON.stringify(campaignFeed.body)).not.toContain(
+        ctx.campaignArticle,
+      );
       // A reader the exclusion does not name can still open it, which is what proves
       // the exclusion — and not a broken campaign or a bad gate — is the cause.
-      const untouched = await get(patients.D, `/content/articles/${ctx.campaignArticle}`);
+      const untouched = await get(
+        patients.D,
+        `/content/articles/${ctx.campaignArticle}`,
+      );
       expect(untouched.status).toBe(200);
     });
 
     it('deactivates through the same door and stops serving immediately', async () => {
-      const res = await post(admin, `/content/admin/campaigns/${ctx.campaign}/status`, { status: 'CANCELED' });
+      const res = await post(
+        admin,
+        `/content/admin/campaigns/${ctx.campaign}/status`,
+        { status: 'CANCELED' },
+      );
       if (res.status !== 200) {
-        throw new Error(`cancel failed (${res.status}): ${JSON.stringify(res.body)}`);
+        throw new Error(
+          `cancel failed (${res.status}): ${JSON.stringify(res.body)}`,
+        );
       }
       const feed = await get(patients.D, '/content/campaigns/for-me');
       expect(JSON.stringify(feed.body)).not.toContain(ctx.campaign);
@@ -1101,17 +1456,31 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
   // -------------------------------------------------------------- analytics
   describe('analytics', () => {
     it('aggregates the reader events without ever exposing who they came from', async () => {
-      await post(patients.D, `/content/articles/${ctx.article}/interaction`, { kind: 'OPEN' });
-      await post(patients.D, `/content/articles/${ctx.article}/interaction`, { kind: 'READ', read_seconds: '95' });
-      await post(patients.D, `/content/articles/${ctx.article}/interaction`, { kind: 'HELPFUL' });
-      const res = await get(admin, `/content/admin/articles/${ctx.article}/analytics`);
+      await post(patients.D, `/content/articles/${ctx.article}/interaction`, {
+        kind: 'OPEN',
+      });
+      await post(patients.D, `/content/articles/${ctx.article}/interaction`, {
+        kind: 'READ',
+        read_seconds: '95',
+      });
+      await post(patients.D, `/content/articles/${ctx.article}/interaction`, {
+        kind: 'HELPFUL',
+      });
+      const res = await get(
+        admin,
+        `/content/admin/articles/${ctx.article}/analytics`,
+      );
       expect(res.status).toBe(200);
       const flat = JSON.stringify(res.body);
       expect(flat).not.toContain(patients.A.user_id);
       expect(res.body.article_id).toBe(ctx.article);
       expect(flat.toLowerCase()).not.toContain('verify-a@');
       expect(flat).not.toContain('phone');
-      const byKind = res.body.by_kind as Array<{ kind: string; events: number; readers_reached: number }>;
+      const byKind = res.body.by_kind as Array<{
+        kind: string;
+        events: number;
+        readers_reached: number;
+      }>;
       const kinds = new Map(byKind.map((row) => [row.kind, row]));
       expect(kinds.get('IMPRESSION')!.events).toBeGreaterThanOrEqual(1);
       // One reader reached the two event kinds; the aggregate must not double-count
@@ -1154,7 +1523,8 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
         ['post', '/content/admin/audience-rules/validate'],
         ['get', '/content/admin/campaigns'],
       ] as const) {
-        const res = await (request(app.getHttpServer())[method](path)
+        const res = await (request(app.getHttpServer())
+          [method](path)
           .set('Authorization', `Bearer ${patients.A.token}`)
           .send({}) as request.Test);
         expect([401, 403]).toContain(res.status);
@@ -1192,8 +1562,13 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
       // rotation policy audit. An isolated database has no historical row to
       // borrow, and a synthetic audit insert would not prove the service path.
       const provisioned = await post(admin, '/admin/users', {
-        first_name: 'Verify', last_name: 'Staff', email: 'verify-provisioned@verify.local',
-        phone_number: nextPhone(), password: PASSWORD, password_confirmation: PASSWORD, role: 'support',
+        first_name: 'Verify',
+        last_name: 'Staff',
+        email: 'verify-provisioned@verify.local',
+        phone_number: nextPhone(),
+        password: PASSWORD,
+        password_confirmation: PASSWORD,
+        role: 'support',
       });
       expect(provisioned.status).toBe(201);
       const policyAudit = await db.query(
@@ -1210,7 +1585,13 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
       // Every decision that changes what a reader is allowed to see is attributable.
       // A sweep that changes nothing writes no audit row — there is no decision to
       // attribute; every state change it does make goes through changeStatus below.
-      for (const action of ['publish', 'schedule', 'create', 'update', 'status:']) {
+      for (const action of [
+        'publish',
+        'schedule',
+        'create',
+        'update',
+        'status:',
+      ]) {
         expect(flat).toContain(action);
       }
       // The trail records ids and decisions, never the reader's contact details.
@@ -1257,13 +1638,18 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
   // a screen in the app is showing something false.
   describe('mobile reader contract against the stored rows', () => {
     /** Every key name anywhere in a response body, lowercased. */
-    function keysOf(value: unknown, into: Set<string> = new Set()): Set<string> {
+    function keysOf(
+      value: unknown,
+      into: Set<string> = new Set(),
+    ): Set<string> {
       if (Array.isArray(value)) {
         value.forEach((child) => keysOf(child, into));
         return into;
       }
       if (!value || typeof value !== 'object') return into;
-      for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+      for (const [key, child] of Object.entries(
+        value as Record<string, unknown>,
+      )) {
         into.add(key.toLowerCase());
         keysOf(child, into);
       }
@@ -1271,8 +1657,10 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
     }
 
     async function count(sql: string, params: unknown[]): Promise<number> {
-      const rows = (await db.query(sql, params)) as Array<{ n: number | string }>;
-      return Number(rows[0]!.n);
+      const rows = (await db.query(sql, params)) as Array<{
+        n: number | string;
+      }>;
+      return Number(rows[0].n);
     }
 
     it('offers a published journey on the reader shelf, and never a draft', async () => {
@@ -1286,7 +1674,9 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
 
       const res = await get(patients.C, '/content/journeys');
       expect(res.status).toBe(200);
-      const rows = (res.body.items ?? res.body) as Array<Record<string, unknown>>;
+      const rows = (res.body.items ?? res.body) as Array<
+        Record<string, unknown>
+      >;
       const shelf = rows.find((row) => row.id === ctx.journey);
       expect(shelf).toBeDefined();
       expect(rows.some((row) => row.id === ctx.journeyDraft)).toBe(false);
@@ -1302,7 +1692,10 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
     });
 
     it('answers 404, not 403, when a reader asks for a draft journey by id', async () => {
-      const res = await get(patients.C, `/content/journeys/${ctx.journeyDraft}`);
+      const res = await get(
+        patients.C,
+        `/content/journeys/${ctx.journeyDraft}`,
+      );
       expect(res.status).toBe(404);
     });
 
@@ -1313,7 +1706,11 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
       );
       expect(before).toBe(0);
 
-      const started = await post(patients.C, `/content/journeys/${ctx.journey}/start`, {});
+      const started = await post(
+        patients.C,
+        `/content/journeys/${ctx.journey}/start`,
+        {},
+      );
       expect([200, 201]).toContain(started.status);
       await post(patients.C, `/content/journeys/${ctx.journey}/start`, {});
 
@@ -1325,21 +1722,27 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
       ).toBe(1);
 
       const res = await get(patients.C, '/content/journeys');
-      const shelf = ((res.body.items ?? res.body) as Array<Record<string, unknown>>).find(
-        (row) => row.id === ctx.journey,
-      );
+      const shelf = (
+        (res.body.items ?? res.body) as Array<Record<string, unknown>>
+      ).find((row) => row.id === ctx.journey);
       const enrollment = shelf!.enrollment as Record<string, unknown>;
       expect(enrollment.status).toBe('ACTIVE');
       expect(Number(enrollment.completed_steps)).toBe(0);
     });
 
     it('hydrates a saved row with the article the reader actually saved', async () => {
-      const saved = await post(patients.A, `/content/articles/${ctx.article}/save`, {});
+      const saved = await post(
+        patients.A,
+        `/content/articles/${ctx.article}/save`,
+        {},
+      );
       expect([200, 201]).toContain(saved.status);
 
       const res = await get(patients.A, '/content/saved');
       expect(res.status).toBe(200);
-      const rows = (res.body.items ?? res.body) as Array<Record<string, unknown>>;
+      const rows = (res.body.items ?? res.body) as Array<
+        Record<string, unknown>
+      >;
       const row = rows.find((item) => item.target_id === ctx.article);
       expect(row).toBeDefined();
       const article = row!.article as Record<string, unknown>;
@@ -1347,14 +1750,18 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
         `SELECT title FROM content.content_article WHERE id = $1`,
         [ctx.article],
       )) as Array<{ title: string }>;
-      expect(article.title).toBe(title!.title);
+      expect(article.title).toBe(title.title);
       expect(typeof article.slug).toBe('string');
       expect(Object.prototype.hasOwnProperty.call(article, 'body')).toBe(false);
 
       // The other reader's list is their own, and never a mirror.
       const other = await get(patients.C, '/content/saved');
-      const otherRows = (other.body.items ?? other.body) as Array<Record<string, unknown>>;
-      expect(otherRows.some((item) => item.target_id === ctx.article)).toBe(false);
+      const otherRows = (other.body.items ?? other.body) as Array<
+        Record<string, unknown>
+      >;
+      expect(otherRows.some((item) => item.target_id === ctx.article)).toBe(
+        false,
+      );
     });
 
     it('keeps one reader’s journey progress out of another reader’s view', async () => {
@@ -1364,7 +1771,9 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
       expect(theirs.status).toBe(200);
       expect(mine.body.enrollment).not.toBeNull();
       expect(theirs.body.enrollment).toBeNull();
-      expect(((theirs.body.completed_step_ids ?? []) as unknown[]).length).toBe(0);
+      expect(((theirs.body.completed_step_ids ?? []) as unknown[]).length).toBe(
+        0,
+      );
     });
 
     it('never serialises the author account, the audience rules, or any credential', async () => {
@@ -1387,7 +1796,9 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
       expect(text).not.toContain('@verify.local');
       expect(text).not.toContain('Verify!2026');
       // Slots keep the code the app routes on, even when the article is read cold.
-      for (const slot of (res.body.slots ?? []) as Array<Record<string, unknown>>) {
+      for (const slot of (res.body.slots ?? []) as Array<
+        Record<string, unknown>
+      >) {
         expect(Object.prototype.hasOwnProperty.call(slot, 'code')).toBe(true);
       }
     });
@@ -1407,7 +1818,11 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
     });
 
     it('removes a hidden article for that reader and for nobody else', async () => {
-      const hidden = await post(patients.D, `/content/articles/${ctx.article}/hide`, {});
+      const hidden = await post(
+        patients.D,
+        `/content/articles/${ctx.article}/hide`,
+        {},
+      );
       expect([200, 201]).toContain(hidden.status);
 
       const forD = await get(patients.D, '/content/for-me');
@@ -1425,7 +1840,6 @@ describeDb('content platform over HTTP (real PostgreSQL)', () => {
       ).toBe(1);
     });
   });
-
 });
 
 // ------------------------------------------------------------------- helpers
@@ -1442,13 +1856,19 @@ async function insert(
   pk: string,
 ): Promise<string> {
   const keys = Object.keys(values);
-  const sql =
-    `INSERT INTO ${table} (${keys.join(', ')}) VALUES (${keys.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING ${pk}`;
-  const rows = (await db.query(sql, keys.map((key) => values[key]))) as Array<Record<string, unknown>>;
-  return String(rows[0]![pk]);
+  const sql = `INSERT INTO ${table} (${keys.join(', ')}) VALUES (${keys.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING ${pk}`;
+  const rows = (await db.query(
+    sql,
+    keys.map((key) => values[key]),
+  )) as Array<Record<string, unknown>>;
+  return String(rows[0][pk]);
 }
 
-async function seedActor(db: DataSource, prefix: string, role: string): Promise<Actor> {
+async function seedActor(
+  db: DataSource,
+  prefix: string,
+  role: string,
+): Promise<Actor> {
   const salt = '11'.repeat(16);
   const user_id = await insert(
     db,
@@ -1472,9 +1892,16 @@ async function seedActor(db: DataSource, prefix: string, role: string): Promise<
     .post('/auth/login')
     .send({ email: `${prefix}@verify.local`, password: PASSWORD });
   if (res.status !== 200) {
-    throw new Error(`login failed for ${prefix}: ${res.status} ${JSON.stringify(res.body)}`);
+    throw new Error(
+      `login failed for ${prefix}: ${res.status} ${JSON.stringify(res.body)}`,
+    );
   }
-  return { email: `${prefix}@verify.local`, token: res.body.access_token, user_id, role };
+  return {
+    email: `${prefix}@verify.local`,
+    token: res.body.access_token,
+    user_id,
+    role,
+  };
 }
 
 async function seedReader(
@@ -1509,7 +1936,12 @@ async function seedReader(
       await insert(
         db,
         'medication.patient_medications',
-        { patient_id, medication_id, condition_id: options.condition ?? null, is_active: true },
+        {
+          patient_id,
+          medication_id,
+          condition_id: options.condition ?? null,
+          is_active: true,
+        },
         'patient_medication_id',
       ),
     );
@@ -1518,12 +1950,19 @@ async function seedReader(
     await insert(
       db,
       'medication.patient_medications',
-      { patient_id, medication_id, condition_id: options.condition ?? null, is_active: false },
+      {
+        patient_id,
+        medication_id,
+        condition_id: options.condition ?? null,
+        is_active: false,
+      },
       'patient_medication_id',
     );
   }
   if (options.plan && pmIds[0]) {
-    const start = new Date(Date.now() - options.plan.start_days_ago * 86_400_000).toISOString();
+    const start = new Date(
+      Date.now() - options.plan.start_days_ago * 86_400_000,
+    ).toISOString();
     const plan_id = await insert(
       db,
       'medication.medication_plans',
@@ -1539,8 +1978,14 @@ async function seedReader(
     // One dose per day: the table is unique on (patient medication, expected
     // moment), so the window walks backwards one day at a time.
     const doses: Array<readonly ['taken' | 'missed', number]> = [
-      ...Array.from({ length: options.adherence?.taken ?? 0 }, (_x, i) => ['taken', 6 + i] as const),
-      ...Array.from({ length: options.adherence?.missed ?? 0 }, (_x, i) => ['missed', 3 + i] as const),
+      ...Array.from(
+        { length: options.adherence?.taken ?? 0 },
+        (_x, i) => ['taken', 6 + i] as const,
+      ),
+      ...Array.from(
+        { length: options.adherence?.missed ?? 0 },
+        (_x, i) => ['missed', 3 + i] as const,
+      ),
     ];
     for (const [status, offset] of doses) {
       await insert(
@@ -1550,7 +1995,10 @@ async function seedReader(
           patient_medication_id: pmIds[0],
           medication_plan_id: plan_id,
           expected_at: new Date(Date.now() - offset * 86_400_000).toISOString(),
-          taken_at: status === 'taken' ? new Date(Date.now() - offset * 86_400_000).toISOString() : null,
+          taken_at:
+            status === 'taken'
+              ? new Date(Date.now() - offset * 86_400_000).toISOString()
+              : null,
           status,
         },
         'adherence_id',
@@ -1589,15 +2037,20 @@ async function get(actor: Actor, path: string) {
  */
 function report(path: string, res: request.Response) {
   if (res.status >= 400) {
-    // eslint-disable-next-line no-console
-    console.log(`REFUSED ${res.status} ${path} ${JSON.stringify(res.body).slice(0, 500)}`);
+    console.log(
+      `REFUSED ${res.status} ${path} ${JSON.stringify(res.body).slice(0, 500)}`,
+    );
   }
 }
 
 async function estimate(actor: Actor, rule: Record<string, unknown>) {
-  const res = await post(actor, '/content/admin/audience-rules/estimate', { rule });
+  const res = await post(actor, '/content/admin/audience-rules/estimate', {
+    rule,
+  });
   if (res.status !== 200) {
-    throw new Error(`estimate failed (${res.status}): ${JSON.stringify(res.body)}`);
+    throw new Error(
+      `estimate failed (${res.status}): ${JSON.stringify(res.body)}`,
+    );
   }
   return res.body as Record<string, unknown> & {
     estimated_count: number;
@@ -1657,18 +2110,39 @@ async function resetVerifyData(db: DataSource): Promise<void> {
  * shared audience engine, so this is a second entry point on the same numbers and it
  * leaves the estimate route's twelve-calls-a-minute budget alone.
  */
-async function estimateViaSegment(actor: Actor, slug: string, rule: Record<string, unknown>) {
-  const created = await post(actor, '/content/admin/segments', { slug, name: slug, rule });
+async function estimateViaSegment(
+  actor: Actor,
+  slug: string,
+  rule: Record<string, unknown>,
+) {
+  const created = await post(actor, '/content/admin/segments', {
+    slug,
+    name: slug,
+    rule,
+  });
   if (created.status !== 200 && created.status !== 201) {
-    throw new Error(`segment create failed (${created.status}): ${JSON.stringify(created.body)}`);
+    throw new Error(
+      `segment create failed (${created.status}): ${JSON.stringify(created.body)}`,
+    );
   }
-  const stored = created.body.estimate as { estimated_count: number; warnings: string[] };
+  const stored = created.body.estimate as {
+    estimated_count: number;
+    warnings: string[];
+  };
   // The stored snapshot and a fresh estimate must agree: the segment does not keep a
   // member list, it re-runs the shared engine.
-  const res = await post(actor, `/content/admin/segments/${created.body.segment.id}/estimate`, {});
+  const res = await post(
+    actor,
+    `/content/admin/segments/${created.body.segment.id}/estimate`,
+    {},
+  );
   if (res.status !== 200) {
-    throw new Error(`segment estimate failed (${res.status}): ${JSON.stringify(res.body)}`);
+    throw new Error(
+      `segment estimate failed (${res.status}): ${JSON.stringify(res.body)}`,
+    );
   }
-  expect((res.body as { estimated_count: number }).estimated_count).toBe(stored.estimated_count);
+  expect((res.body as { estimated_count: number }).estimated_count).toBe(
+    stored.estimated_count,
+  );
   return stored;
 }

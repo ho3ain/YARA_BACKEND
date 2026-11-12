@@ -235,7 +235,10 @@ export class ProgressAccessService {
       );
 
       for (const row of rows) {
-        const permissions = this.effectivePermissions(row.permissions, row.permission_snapshot);
+        const permissions = this.effectivePermissions(
+          row.permissions,
+          row.permission_snapshot,
+        );
         persons.push({
           patient_id: String(row.patient_id),
           display_name: this.displayName(row as any),
@@ -302,7 +305,9 @@ export class ProgressAccessService {
     actor: AuthenticatedUser,
     patient: Patient,
   ): Promise<CaregiverPermission[]> {
-    const rows = await this.dataSource.query<Array<{ permissions: unknown; permission_snapshot: unknown }>>(
+    const rows = await this.dataSource.query<
+      Array<{ permissions: unknown; permission_snapshot: unknown }>
+    >(
       `SELECT conn.permissions, rc.permission_snapshot
          FROM connections conn
          INNER JOIN user_profiles.caregivers c ON c.caregiver_id = conn.acceptor_person_id
@@ -325,25 +330,41 @@ export class ProgressAccessService {
     if (!rows.length) {
       throw new ForbiddenException('Caregiver not linked to this patient');
     }
-    return this.effectivePermissions(rows[0].permissions, rows[0].permission_snapshot);
+    return this.effectivePermissions(
+      rows[0].permissions,
+      rows[0].permission_snapshot,
+    );
   }
 
-  private effectivePermissions(raw: unknown, snapshot: unknown): CaregiverPermission[] {
+  private effectivePermissions(
+    raw: unknown,
+    snapshot: unknown,
+  ): CaregiverPermission[] {
     const live = this.normalizePermissions(raw);
     const consented = this.normalizePermissions(snapshot);
-    return Object.values(CaregiverPermission).filter((permission) =>
-      hasCaregiverPermission(live, permission) && hasCaregiverPermission(consented, permission),
+    return Object.values(CaregiverPermission).filter(
+      (permission) =>
+        hasCaregiverPermission(live, permission) &&
+        hasCaregiverPermission(consented, permission),
     );
   }
 
   /** Progress aggregates are reports; medication aggregates include adherence. */
-  private mayReadTab(permissions: CaregiverPermission[], tab: ProgressTab): boolean {
-    return hasCaregiverPermission(permissions, CaregiverPermission.VIEW_REPORTS) &&
+  private mayReadTab(
+    permissions: CaregiverPermission[],
+    tab: ProgressTab,
+  ): boolean {
+    return (
+      hasCaregiverPermission(permissions, CaregiverPermission.VIEW_REPORTS) &&
       hasCaregiverPermission(permissions, PROGRESS_TAB_PERMISSIONS[tab]) &&
       (tab !== ProgressTab.MEDICATIONS ||
-        hasCaregiverPermission(permissions, CaregiverPermission.VIEW_ADHERENCE)) &&
+        hasCaregiverPermission(
+          permissions,
+          CaregiverPermission.VIEW_ADHERENCE,
+        )) &&
       (tab !== ProgressTab.SYMPTOMS ||
-        hasCaregiverPermission(permissions, CaregiverPermission.VIEW_MOOD));
+        hasCaregiverPermission(permissions, CaregiverPermission.VIEW_MOOD))
+    );
   }
 
   private normalizePermissions(raw: unknown): CaregiverPermission[] {

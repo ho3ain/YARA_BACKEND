@@ -80,9 +80,7 @@ function buildService(
   const pharmacistContext = {
     getPharmacistWithPharmacy: opts.contextError
       ? jest.fn().mockRejectedValue(opts.contextError)
-      : jest
-          .fn()
-          .mockResolvedValue({ pharmacist: {}, pharmacyId: 'ph-1' }),
+      : jest.fn().mockResolvedValue({ pharmacist: {}, pharmacyId: 'ph-1' }),
   } as unknown as PharmacistContextService;
 
   const service = new PharmacyManagementService(
@@ -177,7 +175,7 @@ describe('PharmacyManagementService — PHR Phase-3 (scoped me + race-safe licen
       creating.service.createPharmacy('u-1', {
         name: 'داروخانه',
         license_number: 'LIC-RACE',
-      } as never),
+      }),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 });

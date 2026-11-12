@@ -29,7 +29,9 @@ export class NotificationAttemptLoggerService {
   ) {
     await this.attemptRepo.save({
       notification_id: notification.notification_id,
-      attempt_number: await this.nextAttemptNumber(notification.notification_id),
+      attempt_number: await this.nextAttemptNumber(
+        notification.notification_id,
+      ),
       channel: notification.channel,
       provider,
       status: 'PROVIDER_ACCEPTED',
@@ -50,7 +52,9 @@ export class NotificationAttemptLoggerService {
   ) {
     await this.attemptRepo.save({
       notification_id: notification.notification_id,
-      attempt_number: await this.nextAttemptNumber(notification.notification_id),
+      attempt_number: await this.nextAttemptNumber(
+        notification.notification_id,
+      ),
       channel: notification.channel,
       provider,
       status: 'DELIVERED',
@@ -74,7 +78,9 @@ export class NotificationAttemptLoggerService {
       error instanceof Error ? error.message : 'Unknown error';
     await this.attemptRepo.save({
       notification_id: notification.notification_id,
-      attempt_number: await this.nextAttemptNumber(notification.notification_id),
+      attempt_number: await this.nextAttemptNumber(
+        notification.notification_id,
+      ),
       channel: notification.channel,
       provider,
       status: 'FAILED',

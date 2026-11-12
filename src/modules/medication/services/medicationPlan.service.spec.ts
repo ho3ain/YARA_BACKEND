@@ -15,7 +15,6 @@ import { Patient } from '../../../entities/user-profiles/patient.entity';
 // construct the service and every case in the file was dead. Mocks cover exactly
 // the methods the service invokes.
 
-
 import { MedicationPlan } from '../../../entities/medication/medication-plan.entity';
 import { PatientMedication } from '../../../entities/medication/patient-medication.entity';
 
@@ -43,7 +42,10 @@ describe('MedicationPlanService', () => {
     planRepo = createMockRepository();
     patientMedicationRepo = createMockRepository();
     patientRepo = createMockRepository();
-    patientRepo.findOne.mockResolvedValue({ patient_id: patientId, timezone: 'Asia/Tehran' });
+    patientRepo.findOne.mockResolvedValue({
+      patient_id: patientId,
+      timezone: 'Asia/Tehran',
+    });
 
     patientMedicationService = {
       getPatientMedicationOrFail: jest.fn().mockResolvedValue({
@@ -69,7 +71,10 @@ describe('MedicationPlanService', () => {
           useValue: patientMedicationRepo,
         },
         { provide: getRepositoryToken(Patient), useValue: patientRepo },
-        { provide: PatientMedicationService, useValue: patientMedicationService },
+        {
+          provide: PatientMedicationService,
+          useValue: patientMedicationService,
+        },
         {
           provide: MedicationPlanReminderSyncService,
           useValue: reminderSync,
@@ -182,7 +187,7 @@ describe('MedicationPlanService', () => {
         plan_type: MedicationPlanType.TWICE_DAILY,
         time_of_day: ['08:00', '20:00'],
         start_date: '2026-01-15',
-      } as any);
+      });
 
       const createArg = planRepo.create.mock.calls[0][0];
       expect(createArg.patient_medication_id).toBe(patientMedicationId);
@@ -208,14 +213,18 @@ describe('MedicationPlanService', () => {
         plan_type: MedicationPlanType.ONCE_DAILY,
         time_of_day: ['08:00'],
         start_date: '2026-01-15',
-      } as any);
+      });
 
       expect(planRepo.findOne).toHaveBeenCalledWith({
         where: { client_id: clientId },
       });
       expect(result).toBe(existing);
       expect(planRepo.save).not.toHaveBeenCalled();
-      expect(reminderSync.sync).toHaveBeenCalledWith(existing, patientId, false);
+      expect(reminderSync.sync).toHaveBeenCalledWith(
+        existing,
+        patientId,
+        false,
+      );
     });
 
     it('rejects a client_id already attached to another patient medication', async () => {
@@ -265,7 +274,7 @@ describe('MedicationPlanService', () => {
         plan_type: MedicationPlanType.ONCE_DAILY,
         // once_daily requires exactly one time of day (schedule contract).
         time_of_day: ['08:00'],
-      } as any);
+      });
 
       expect(patientRepo.findOne).toHaveBeenCalledWith({
         where: { patient_id: patientId },
@@ -287,7 +296,7 @@ describe('MedicationPlanService', () => {
         plan_type: MedicationPlanType.ONCE_DAILY,
         time_of_day: ['09:00'],
         quantity_per_dose: '2 tablets',
-      } as any);
+      });
 
       expect(planRepo.findOne).toHaveBeenCalledWith({
         where: { plan_id: planId },
@@ -305,7 +314,7 @@ describe('MedicationPlanService', () => {
         patient_medication_id: otherMedicationId,
         plan_type: MedicationPlanType.ONCE_DAILY,
         time_of_day: ['08:00'],
-      } as any);
+      });
 
       // Both the current and the target medication are checked against patientId.
       expect(
@@ -373,7 +382,7 @@ describe('MedicationPlanService', () => {
         time_of_day: ['08:00'],
         weekend_days: ['5', '6'],
         weekend_time_of_day: ['10:00'],
-      } as any);
+      });
 
       expect(result.weekend_days).toEqual(['5', '6']);
       expect(result.weekend_time_of_day).toEqual(['10:00']);
@@ -390,7 +399,7 @@ describe('MedicationPlanService', () => {
         plan_type: MedicationPlanType.ONCE_DAILY,
         time_of_day: ['08:00'],
         end_date: null,
-      } as any);
+      });
 
       expect(result.end_date).toBeNull();
     });
@@ -435,7 +444,9 @@ describe('MedicationPlanService', () => {
       planRepo.findOne.mockResolvedValue(buildPlan());
       patientMedicationService.getPatientMedicationOrFail
         .mockResolvedValueOnce(buildPlan())
-        .mockRejectedValueOnce(new NotFoundException('Patient medication not found'));
+        .mockRejectedValueOnce(
+          new NotFoundException('Patient medication not found'),
+        );
 
       await expect(
         service.updateMedicationPlan(patientId, planId, {

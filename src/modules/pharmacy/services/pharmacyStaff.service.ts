@@ -422,11 +422,9 @@ export class PharmacyStaffService {
     // email (auth.users) + display name (user_profiles.pharmacists, when a
     // profile exists). TWO batched queries for the whole roster (no N+1),
     // same-organization members only, resolved from the derived org scope.
-    const memberRows = (roster as { members?: Array<Record<string, unknown>> })
-      .members ?? [];
-    const userIds = memberRows
-      .map((m) => m.user_id as string)
-      .filter(Boolean);
+    const memberRows =
+      (roster as { members?: Array<Record<string, unknown>> }).members ?? [];
+    const userIds = memberRows.map((m) => m.user_id as string).filter(Boolean);
     const members = await this.enrichMembers(memberRows, userIds);
 
     const pendingInvites = await this.invites.find({

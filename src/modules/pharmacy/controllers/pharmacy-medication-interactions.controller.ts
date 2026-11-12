@@ -1,4 +1,11 @@
-import { Controller, Get, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
+import { ProfessionalAuthorityGuard } from '../../security/guards/professional-authority.guard';
+import {
+  Controller,
+  Get,
+  ParseUUIDPipe,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
@@ -35,7 +42,7 @@ import { PharmacistContextService } from '../../prescription/services/pharmacist
 @ApiTags('pharmacy')
 @ApiBearerAuth()
 @Controller('pharmacy/medication-interactions')
-@UseGuards(JwtAccessGuard, RolesGuard)
+@UseGuards(JwtAccessGuard, ProfessionalAuthorityGuard, RolesGuard)
 export class PharmacyMedicationInteractionsController {
   constructor(
     private readonly pharmacistContext: PharmacistContextService,

@@ -27,7 +27,7 @@ export class SymptomLogItemInput {
 
   @ApiProperty({
     description:
-      'Optional per-symptom severity. The current Mood & Symptoms entry sends an integer from 1 to 10 only when the user selects it on that symptom\'s progress bar, and omits it/null when not recorded. The stored canonical range remains 0-10 for legacy data compatibility.',
+      "Optional per-symptom severity. The current Mood & Symptoms entry sends an integer from 1 to 10 only when the user selects it on that symptom's progress bar, and omits it/null when not recorded. The stored canonical range remains 0-10 for legacy data compatibility.",
     example: 5,
     required: false,
     nullable: true,
@@ -102,7 +102,8 @@ export class CreateSymptomLogDto {
   mood_score?: number | null;
 
   @ApiProperty({
-    description: 'Optional free-text note about the entry (max 200 Unicode characters)',
+    description:
+      'Optional free-text note about the entry (max 200 Unicode characters)',
     example: 'Felt better after rest',
     required: false,
     nullable: true,

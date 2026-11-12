@@ -98,6 +98,18 @@ const PUBLIC_ROUTE_ALLOWLIST: Array<{
       'Self-registration for professional accounts; the resulting account is unverified until the OPS-014 workflow approves it',
   },
   {
+    method: 'GET',
+    pathPrefix: '/public/providers',
+    reason:
+      'Explicit opt-in public projection: no-store, allowlisted fields, current canonical eligibility rechecked, and no private evidence/review/contact fields',
+  },
+  {
+    method: 'POST',
+    pathPrefix: '/auth/register/provider',
+    reason:
+      'PANEL professional self-registration creates one canonical account plus attributed panel channel; no verification, permission or clinical authority is granted',
+  },
+  {
     method: 'POST',
     pathPrefix: '/auth/logout',
     reason:
@@ -242,8 +254,10 @@ function joinPath(base: unknown, sub: unknown): string {
 
 function methodToString(method: unknown): string {
   const numeric = typeof method === 'number' ? method : Number(method);
-  const name = RequestMethod[numeric as number];
-  return typeof name === 'string' ? name : String(method ?? 'UNKNOWN');
+  const name = RequestMethod[numeric];
+  if (typeof name === 'string') return name;
+  if (typeof method === 'string') return method;
+  return typeof method === 'number' ? `METHOD_${method}` : 'UNKNOWN';
 }
 
 describe('Route-coverage guard (OPS-016) — no unguarded operation', () => {
@@ -267,17 +281,17 @@ describe('Route-coverage guard (OPS-016) — no unguarded operation', () => {
       .overrideProvider(DataSource)
       .useValue({
         isInitialized: () => true,
-        initialize: async () => undefined,
-        destroy: async () => undefined,
+        initialize: () => Promise.resolve(undefined),
+        destroy: () => Promise.resolve(undefined),
         getRepository: () => flexibleStub(),
         entityMetadatas: [],
         options: {},
       })
       .overrideProvider(getQueueToken(NOTIFICATION_QUEUE))
       .useValue({
-        add: async () => ({}),
+        add: () => Promise.resolve({}),
         process: () => undefined,
-        close: async () => undefined,
+        close: () => Promise.resolve(undefined),
       })
       .compile();
 
@@ -290,26 +304,37 @@ describe('Route-coverage guard (OPS-016) — no unguarded operation', () => {
         const metatype = wrapper.metatype;
         if (!metatype) continue;
 
-        const basePath = Reflect.getMetadata(PATH_METADATA, metatype);
+        const basePath: unknown = Reflect.getMetadata(PATH_METADATA, metatype);
         const classRoles = Reflect.getMetadata(ROLES_KEY, metatype) as
           unknown[] | undefined;
         const classPermissions = Reflect.getMetadata(
           PERMISSIONS_KEY,
           metatype,
         ) as unknown[] | undefined;
-        const classGuards = (Reflect.getMetadata(GUARDS_METADATA, metatype) ??
-          []) as Array<{ name?: string }>;
+        const classGuardMetadata: unknown =
+          Reflect.getMetadata(GUARDS_METADATA, metatype) ?? [];
+        const classGuards: Array<{ name?: string }> = Array.isArray(
+          classGuardMetadata,
+        )
+          ? (classGuardMetadata as Array<{ name?: string }>)
+          : [];
 
         const prototype = metatype.prototype as Record<string, unknown>;
         for (const key of scanner.getAllFilteredMethodNames(prototype)) {
           const handler = prototype[key] as object;
-          const requestMethod = Reflect.getMetadata(METHOD_METADATA, handler);
+          const requestMethod: unknown = Reflect.getMetadata(
+            METHOD_METADATA,
+            handler,
+          );
           if (requestMethod === undefined) continue;
 
-          const handlerGuards = (Reflect.getMetadata(
-            GUARDS_METADATA,
-            handler,
-          ) ?? []) as Array<{ name?: string }>;
+          const handlerGuardMetadata: unknown =
+            Reflect.getMetadata(GUARDS_METADATA, handler) ?? [];
+          const handlerGuards: Array<{ name?: string }> = Array.isArray(
+            handlerGuardMetadata,
+          )
+            ? (handlerGuardMetadata as Array<{ name?: string }>)
+            : [];
           routes.push({
             controller: metatype.name,
             handler: String(key),
@@ -324,8 +349,8 @@ describe('Route-coverage guard (OPS-016) — no unguarded operation', () => {
             permissions:
               (Reflect.getMetadata(PERMISSIONS_KEY, handler) as
                 unknown[] | undefined) ?? classPermissions,
-            guards: [...handlerGuards, ...classGuards].map(
-              (g) => g?.name ?? String(g),
+            guards: [...handlerGuards, ...classGuards].map((g) =>
+              typeof g?.name === 'string' ? g.name : 'UNKNOWN_GUARD',
             ),
           });
         }

@@ -46,9 +46,15 @@ function baseHarness(
   } = {},
 ) {
   const harness = createInMemoryHarness();
+  // Unit SQL boundary double, not PostgreSQL/authorization acceptance evidence.
+  harness.queryImpl.current = (sql) =>
+    Promise.resolve(
+      sql.includes('provider_is_eligible') ? [{ allowed: true }] : [],
+    );
   const weekday = DateTime.fromJSDate(NOW).setZone('Asia/Tehran').weekday % 7;
   harness.add('ServiceCase', {
     case_id: 'case-1',
+    service_type_id: 'service-1',
     case_number: 'PSC-ASSIGN-1',
     owner_user_id: 'p1',
     patient_user_id: 'p1',
@@ -81,6 +87,15 @@ function baseHarness(
   const count = options.providerCount ?? 1;
   for (let i = 1; i <= count; i += 1) {
     const userId = `ph${i}`;
+    harness.add('User', {
+      user_id: userId,
+      status: 'active',
+      role: 'pharmacist',
+    });
+    harness.add('Pharmacist', {
+      pharmacist_id: `canonical-${i}`,
+      user_id: userId,
+    });
     harness.add('PharmacistServiceProfile', {
       provider_profile_id: `profile-${i}`,
       user_id: userId,

@@ -28,19 +28,21 @@ describe('AdminOverviewService (OPS-030)', () => {
    *  the bound parameter names (`from` vs `prevFrom`). */
   const mkUsersBuilder = (current: number, previous: number) => {
     const builder: Record<string, jest.Mock> = {
-      where: jest.fn().mockImplementation(
-        (_sql: string, params: Record<string, Date>) => {
+      where: jest
+        .fn()
+        .mockImplementation((_sql: string, params: Record<string, Date>) => {
           (builder as unknown as { __call: number }).__call =
             'prevFrom' in params ? 2 : 1;
           return builder;
-        },
-      ),
+        }),
       andWhere: jest.fn().mockImplementation(() => builder),
-      getCount: jest.fn().mockImplementation(async () =>
-        (builder as unknown as { __call: number }).__call === 2
-          ? previous
-          : current,
-      ),
+      getCount: jest
+        .fn()
+        .mockImplementation(async () =>
+          (builder as unknown as { __call: number }).__call === 2
+            ? previous
+            : current,
+        ),
     };
     return builder;
   };
@@ -60,29 +62,34 @@ describe('AdminOverviewService (OPS-030)', () => {
     countAnswers['supportPending:qb'] = 4;
 
     const usersRepo = mkRepo('users');
-    usersRepo.count.mockImplementation(async (args?: { where?: { status?: string } }) =>
-      args?.where?.status === 'active' ? countAnswers['usersActive'] : countAnswers['users'],
+    usersRepo.count.mockImplementation(
+      async (args?: { where?: { status?: string } }) =>
+        args?.where?.status === 'active'
+          ? countAnswers['usersActive']
+          : countAnswers['users'],
     );
-    usersRepo.createQueryBuilder.mockImplementation(() =>
-      mkUsersBuilder(7, 5),
-    );
+    usersRepo.createQueryBuilder.mockImplementation(() => mkUsersBuilder(7, 5));
 
     const articlesRepo = mkRepo('articles');
-    articlesRepo.count.mockImplementation(async (args?: { where?: { status?: string } }) =>
-      args?.where?.status === 'SCHEDULED'
-        ? countAnswers['articlesScheduled']
-        : countAnswers['articles'],
+    articlesRepo.count.mockImplementation(
+      async (args?: { where?: { status?: string } }) =>
+        args?.where?.status === 'SCHEDULED'
+          ? countAnswers['articlesScheduled']
+          : countAnswers['articles'],
     );
 
     const refillsRepo = mkRepo('refills');
     const pharmaciesRepo = mkRepo('pharmacies');
-    pharmaciesRepo.count.mockImplementation(async (args?: { where?: Record<string, unknown> }) =>
-      args?.where && 'is_active' in args.where
-        ? countAnswers['pharmacies']
-        : countAnswers['pharmaciesPending'],
+    pharmaciesRepo.count.mockImplementation(
+      async (args?: { where?: Record<string, unknown> }) =>
+        args?.where && 'is_active' in args.where
+          ? countAnswers['pharmacies']
+          : countAnswers['pharmaciesPending'],
     );
     const doctorsRepo = mkRepo('doctors');
-    doctorsRepo.count.mockImplementation(async () => countAnswers['doctorsPending']);
+    doctorsRepo.count.mockImplementation(
+      async () => countAnswers['doctorsPending'],
+    );
 
     const conversationsRepo = mkRepo('conversations');
     conversationsRepo.createQueryBuilder.mockImplementation(() => ({
@@ -104,7 +111,11 @@ describe('AdminOverviewService (OPS-030)', () => {
   it('returns every KPI from its own aggregate — never a fabricated number', async () => {
     const res = await build().overview({});
 
-    expect(res.users).toMatchObject({ total: 120, active: 100, new_in_range: 7 });
+    expect(res.users).toMatchObject({
+      total: 120,
+      active: 100,
+      new_in_range: 7,
+    });
     expect(res.content).toEqual({ published: 11, scheduled: 4 });
     expect(res.refills).toEqual({ pending: 3 });
     expect(res.pharmacies).toEqual({ active: 9 });
@@ -125,7 +136,10 @@ describe('AdminOverviewService (OPS-030)', () => {
   it('honours an explicit inclusive [from, to] range', async () => {
     const service = build();
     const spy = service['users'].createQueryBuilder as jest.Mock;
-    await service.overview({ from: '2026-08-01T00:00:00Z', to: '2026-08-31T23:59:59Z' });
+    await service.overview({
+      from: '2026-08-01T00:00:00Z',
+      to: '2026-08-31T23:59:59Z',
+    });
 
     const qb = spy.mock.results[0].value;
     expect(qb.where).toHaveBeenCalledWith('u.created_at >= :from', {
@@ -138,7 +152,10 @@ describe('AdminOverviewService (OPS-030)', () => {
 
   it('rejects an inverted range with 400 — never a silent empty answer', async () => {
     await expect(
-      build().overview({ from: '2026-09-10T00:00:00Z', to: '2026-08-01T00:00:00Z' }),
+      build().overview({
+        from: '2026-09-10T00:00:00Z',
+        to: '2026-08-01T00:00:00Z',
+      }),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
@@ -207,12 +224,17 @@ describe('AdminOverviewService (OPS-030)', () => {
     spy.mockImplementation(() => mkUsersBuilder(5, 5));
 
     const res = await service.overview({});
-    expect(res.users.change).toEqual({ delta: 0, direction: 'flat', percent: 0 });
+    expect(res.users.change).toEqual({
+      delta: 0,
+      direction: 'flat',
+      percent: 0,
+    });
   });
 
   it('Attention Center: every count comes from its real pending aggregate', async () => {
     const service = build();
-    const conversationsSpy = service['conversations'].createQueryBuilder as jest.Mock;
+    const conversationsSpy = service['conversations']
+      .createQueryBuilder as jest.Mock;
     const res = await service.overview({});
 
     expect(res.attention).toEqual({

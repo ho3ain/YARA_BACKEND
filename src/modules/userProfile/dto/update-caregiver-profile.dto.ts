@@ -38,7 +38,8 @@ export class UpdateCaregiverProfileDto {
   last_name?: string;
 
   @ApiProperty({
-    description: 'Relationship to the patient (e.g. "Mother", "Spouse", "Doctor")',
+    description:
+      'Relationship to the patient (e.g. "Mother", "Spouse", "Doctor")',
     example: 'Spouse',
     required: false,
     maxLength: 100,
@@ -85,7 +86,7 @@ export class UpdateCaregiverProfileDto {
   // B8 — icon ids are an ALLOWLIST, not free text; an unknown or hostile
   // identifier is rejected before it reaches the entity.
   @ValidateIf((_o, value) => value !== null && value !== undefined)
-  @IsIn(ALLOWED_AVATAR_ICONS as unknown as string[], {
+  @IsIn(ALLOWED_AVATAR_ICONS, {
     message: 'avatar_icon must be one of the curated avatar icons',
   })
   @IsOptional()

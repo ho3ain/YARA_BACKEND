@@ -88,7 +88,11 @@ describe('MedicationStreakService', () => {
 
     it('seeds current_streak at 1 when a row exists but has never recorded a date', async () => {
       streakRepo.findOne.mockResolvedValue(
-        buildStreak({ current_streak: 0, longest_streak: 0, last_taken_date: null }),
+        buildStreak({
+          current_streak: 0,
+          longest_streak: 0,
+          last_taken_date: null,
+        }),
       );
 
       const result = await service.recordDose(
@@ -98,7 +102,9 @@ describe('MedicationStreakService', () => {
 
       expect(result.current_streak).toBe(1);
       expect(result.longest_streak).toBe(1);
-      expect(result.last_taken_date).toEqual(new Date('2026-01-05T00:00:00.000Z'));
+      expect(result.last_taken_date).toEqual(
+        new Date('2026-01-05T00:00:00.000Z'),
+      );
     });
   });
 
@@ -197,7 +203,9 @@ describe('MedicationStreakService', () => {
 
       expect(result.current_streak).toBe(1);
       expect(result.longest_streak).toBe(7);
-      expect(result.last_taken_date).toEqual(new Date('2026-01-04T00:00:00.000Z'));
+      expect(result.last_taken_date).toEqual(
+        new Date('2026-01-04T00:00:00.000Z'),
+      );
     });
 
     it('exposes no missed-dose mutator: a skipped day alone writes nothing', async () => {

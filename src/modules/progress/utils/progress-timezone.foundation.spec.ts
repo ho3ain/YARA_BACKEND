@@ -51,24 +51,38 @@ describe('timezone conversions', () => {
   it('buckets an instant by the subject day, not the server day', () => {
     // A late-evening UTC instant is already tomorrow in Tehran: the classic
     // "my dose moved to another day" bug.
-    expect(toLocalDayKey('2026-08-01T20:29:00Z', 'Asia/Tehran')).toBe('2026-08-01');
-    expect(toLocalDayKey('2026-08-01T20:30:00Z', 'Asia/Tehran')).toBe('2026-08-02');
-    // Early-morning UTC is already the new Tehran day (06:59 local), which is
-    // exactly where a UTC-midnight-based grouping would report the wrong day.
-    expect(toLocalDayKey('2026-08-02T03:29:00Z', 'Asia/Tehran')).toBe('2026-08-02');
-    expect(toLocalDayKey('2026-08-01T23:59:00Z', 'Asia/Tehran')).toBe('2026-08-02');
-    // The same instants split the other way in New York.
-    expect(toLocalDayKey('2026-08-01T20:30:00Z', 'America/New_York')).toBe('2026-08-01');
-    expect(toLocalDayKey('2026-08-01T03:00:00Z', 'America/New_York')).toBe('2026-07-31');
-    // A Date instance must be read as the instant it is, never as local wall time.
-    expect(toLocalDayKey(new Date('2026-08-02T00:00:00Z'), 'Pacific/Kiritimati')).toBe(
+    expect(toLocalDayKey('2026-08-01T20:29:00Z', 'Asia/Tehran')).toBe(
+      '2026-08-01',
+    );
+    expect(toLocalDayKey('2026-08-01T20:30:00Z', 'Asia/Tehran')).toBe(
       '2026-08-02',
     );
+    // Early-morning UTC is already the new Tehran day (06:59 local), which is
+    // exactly where a UTC-midnight-based grouping would report the wrong day.
+    expect(toLocalDayKey('2026-08-02T03:29:00Z', 'Asia/Tehran')).toBe(
+      '2026-08-02',
+    );
+    expect(toLocalDayKey('2026-08-01T23:59:00Z', 'Asia/Tehran')).toBe(
+      '2026-08-02',
+    );
+    // The same instants split the other way in New York.
+    expect(toLocalDayKey('2026-08-01T20:30:00Z', 'America/New_York')).toBe(
+      '2026-08-01',
+    );
+    expect(toLocalDayKey('2026-08-01T03:00:00Z', 'America/New_York')).toBe(
+      '2026-07-31',
+    );
+    // A Date instance must be read as the instant it is, never as local wall time.
+    expect(
+      toLocalDayKey(new Date('2026-08-02T00:00:00Z'), 'Pacific/Kiritimati'),
+    ).toBe('2026-08-02');
   });
 
   it('renders local wall-clock time for the list cards', () => {
     expect(toLocalTime('2026-08-02T03:30:00Z', 'Asia/Tehran')).toBe('07:00');
-    expect(toLocalTime('2026-08-02T03:30:00Z', 'America/New_York')).toBe('23:30');
+    expect(toLocalTime('2026-08-02T03:30:00Z', 'America/New_York')).toBe(
+      '23:30',
+    );
   });
 
   it('builds a whole local day window and never overlaps the next one', () => {
@@ -104,10 +118,14 @@ describe('timezone conversions', () => {
     );
     // 23:45 in Tehran is 20:15Z on 30 August in UTC: a different month.
     expect(tehranLateAug.toUTC().toFormat('yyyy-MM')).toBe('2026-08');
-    expect(toLocalMonthKey(tehranLateAug.toJSDate(), 'Asia/Tehran')).toBe('2026-08');
+    expect(toLocalMonthKey(tehranLateAug.toJSDate(), 'Asia/Tehran')).toBe(
+      '2026-08',
+    );
     const tehranMidnight = tehranLateAug.plus({ minutes: 30 });
     expect(tehranMidnight.toFormat('yyyy-MM')).toBe('2026-09');
-    expect(toLocalMonthKey(tehranMidnight.toJSDate(), 'Asia/Tehran')).toBe('2026-09');
+    expect(toLocalMonthKey(tehranMidnight.toJSDate(), 'Asia/Tehran')).toBe(
+      '2026-09',
+    );
     expect(toLocalMonthKey(tehranMidnight.toJSDate(), 'UTC')).toBe('2026-08');
 
     expect(currentMonthKey('Asia/Tehran')).toMatch(/^\d{4}-\d{2}$/);
@@ -137,7 +155,11 @@ describe('day/month bucketing', () => {
       '2026-08-02',
     ]);
 
-    const groups = groupEventsByDayKeys(events, ['2026-07-31', '2026-08-01', '2026-08-02']);
+    const groups = groupEventsByDayKeys(events, [
+      '2026-07-31',
+      '2026-08-01',
+      '2026-08-02',
+    ]);
     // Newest day first, and no empty day rows in the list view.
     expect(groups.map((g) => [g.day_key, g.event_count])).toEqual([
       ['2026-08-02', 2],
@@ -149,10 +171,9 @@ describe('day/month bucketing', () => {
     const events = tehranised(['2026-08-02T03:30:00Z']);
     const keys = ['2026-07-31', '2026-08-01', '2026-08-02'];
     expect(
-      groupEventsByDayKeys(events, keys, { includeEmptyDays: true }).map((g) => [
-        g.day_key,
-        g.event_count,
-      ]),
+      groupEventsByDayKeys(events, keys, { includeEmptyDays: true }).map(
+        (g) => [g.day_key, g.event_count],
+      ),
     ).toEqual([
       ['2026-08-02', 1],
       ['2026-08-01', 0],
@@ -166,7 +187,9 @@ describe('day/month bucketing', () => {
       event({ day_key: '2026-08-02', time: '22:15' }),
       event({ day_key: '2026-08-02', time: '13:40' }),
     ];
-    const [group] = groupEventsByDayKeys(events, ['2026-08-02'], { limitPerDay: 2 });
+    const [group] = groupEventsByDayKeys(events, ['2026-08-02'], {
+      limitPerDay: 2,
+    });
     expect(group.event_count).toBe(3);
     expect(group.events.map((e) => e.time)).toEqual(['22:15', '13:40']);
   });

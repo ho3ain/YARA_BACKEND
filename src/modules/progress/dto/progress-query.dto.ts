@@ -39,7 +39,10 @@ export class ProgressPatientQueryDto {
  * own).
  */
 export class ProgressQueryDto extends ProgressPatientQueryDto {
-  @ApiPropertyOptional({ enum: Object.values(ProgressTab), default: ProgressTab.MEDICATIONS })
+  @ApiPropertyOptional({
+    enum: Object.values(ProgressTab),
+    default: ProgressTab.MEDICATIONS,
+  })
   @IsOptional()
   @IsIn(Object.values(ProgressTab))
   tab?: ProgressTab;
@@ -49,22 +52,34 @@ export class ProgressQueryDto extends ProgressPatientQueryDto {
   @IsIn(Object.values(ProgressTimeRange))
   range?: ProgressTimeRange;
 
-  @ApiPropertyOptional({ example: '2026-05', description: 'YYYY-MM, required for range=month' })
+  @ApiPropertyOptional({
+    example: '2026-05',
+    description: 'YYYY-MM, required for range=month',
+  })
   @IsOptional()
   @Matches(/^\d{4}-\d{2}$/, { message: 'month must be YYYY-MM' })
   month?: string;
 
-  @ApiPropertyOptional({ example: '2026-05-01', description: 'YYYY-MM-DD, required for range=custom' })
+  @ApiPropertyOptional({
+    example: '2026-05-01',
+    description: 'YYYY-MM-DD, required for range=custom',
+  })
   @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'from must be YYYY-MM-DD' })
   from?: string;
 
-  @ApiPropertyOptional({ example: '2026-05-31', description: 'YYYY-MM-DD, required for range=custom' })
+  @ApiPropertyOptional({
+    example: '2026-05-31',
+    description: 'YYYY-MM-DD, required for range=custom',
+  })
   @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'to must be YYYY-MM-DD' })
   to?: string;
 
-  @ApiPropertyOptional({ default: 50, description: 'Max events per day group.' })
+  @ApiPropertyOptional({
+    default: 50,
+    description: 'Max events per day group.',
+  })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -93,7 +108,8 @@ export class ProgressQueryDto extends ProgressPatientQueryDto {
 export class ProgressShareViewQueryDto extends ProgressQueryDto {
   @ApiProperty({
     example: '480213',
-    description: 'The 6-digit share code being read through (re-validated on every call).',
+    description:
+      'The 6-digit share code being read through (re-validated on every call).',
   })
   @IsString()
   @Length(6, 6)

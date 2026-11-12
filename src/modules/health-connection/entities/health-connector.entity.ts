@@ -35,7 +35,11 @@ export class HealthConnector {
   @Column({ type: 'varchar', length: 24 })
   provider: HealthProvider;
 
-  @Column({ type: 'varchar', length: 32, default: HealthConnectorStatus.DISCONNECTED })
+  @Column({
+    type: 'varchar',
+    length: 32,
+    default: HealthConnectorStatus.DISCONNECTED,
+  })
   status: HealthConnectorStatus;
 
   @Column({ type: 'jsonb', default: () => "'[]'", name: 'requested_types' })
@@ -50,10 +54,20 @@ export class HealthConnector {
   @Column({ type: 'int', default: 0, name: 'observation_count' })
   observation_count: number;
 
-  @Column({ type: 'varchar', length: 64, nullable: true, name: 'last_error_code' })
+  @Column({
+    type: 'varchar',
+    length: 64,
+    nullable: true,
+    name: 'last_error_code',
+  })
   last_error_code: string | null;
 
-  @Column({ type: 'varchar', length: 24, nullable: true, name: 'device_timezone' })
+  @Column({
+    type: 'varchar',
+    length: 24,
+    nullable: true,
+    name: 'device_timezone',
+  })
   device_timezone: string | null;
 
   @CreateDateColumn({ type: 'timestamptz', name: 'created_at' })

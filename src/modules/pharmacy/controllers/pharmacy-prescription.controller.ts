@@ -1,3 +1,4 @@
+import { ProfessionalAuthorityGuard } from '../../security/guards/professional-authority.guard';
 import {
   Body,
   Controller,
@@ -38,7 +39,7 @@ import { UserRole } from '../../auth/enums/user-role.enum';
 @ApiTags('pharmacy-prescription')
 @ApiBearerAuth()
 @Controller('pharmacy/prescription')
-@UseGuards(JwtAccessGuard, RolesGuard)
+@UseGuards(JwtAccessGuard, ProfessionalAuthorityGuard, RolesGuard)
 @Roles(UserRole.PHARMACIST, UserRole.ADMIN)
 export class PharmacyPrescriptionController {
   constructor(
@@ -70,9 +71,7 @@ export class PharmacyPrescriptionController {
     @Param('prescription_id') prescriptionId: string,
   ) {
     void user;
-    return this.pharmacyPrescriptionService.getPrescriptionById(
-      prescriptionId,
-    );
+    return this.pharmacyPrescriptionService.getPrescriptionById(prescriptionId);
   }
 
   /**

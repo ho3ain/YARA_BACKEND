@@ -292,47 +292,47 @@ export class ConnectionRequestService {
     acceptorAccountId: string,
     manager: EntityManager,
   ): Promise<ConnectionRequest> {
-      const request = await manager
-        .createQueryBuilder(ConnectionRequest, 'cr')
-        .setLock('pessimistic_write')
-        .where('cr.id = :id', { id: requestId })
-        .getOne();
+    const request = await manager
+      .createQueryBuilder(ConnectionRequest, 'cr')
+      .setLock('pessimistic_write')
+      .where('cr.id = :id', { id: requestId })
+      .getOne();
 
-      if (!request) {
-        throw new NotFoundException('Connection request not found');
-      }
-      if (request.requester_account_id === acceptorAccountId) {
-        throw new ForbiddenException(
-          'You cannot accept your own connection request',
-        );
-      }
-      if (request.status !== ConnectionRequestStatus.PENDING) {
-        throw new GoneException(
-          `This connection request is ${request.status} and cannot be accepted`,
-        );
-      }
-      if (request.expires_at.getTime() < Date.now()) {
-        await manager.update(
-          ConnectionRequest,
-          { id: request.id },
-          { status: ConnectionRequestStatus.EXPIRED },
-        );
-        throw new GoneException('This connection request has expired');
-      }
-
+    if (!request) {
+      throw new NotFoundException('Connection request not found');
+    }
+    if (request.requester_account_id === acceptorAccountId) {
+      throw new ForbiddenException(
+        'You cannot accept your own connection request',
+      );
+    }
+    if (request.status !== ConnectionRequestStatus.PENDING) {
+      throw new GoneException(
+        `This connection request is ${request.status} and cannot be accepted`,
+      );
+    }
+    if (request.expires_at.getTime() < Date.now()) {
       await manager.update(
         ConnectionRequest,
         { id: request.id },
-        {
-          status: ConnectionRequestStatus.ACCEPTED,
-          consumed_at: new Date(),
-        },
+        { status: ConnectionRequestStatus.EXPIRED },
       );
-      return {
-        ...request,
+      throw new GoneException('This connection request has expired');
+    }
+
+    await manager.update(
+      ConnectionRequest,
+      { id: request.id },
+      {
         status: ConnectionRequestStatus.ACCEPTED,
         consumed_at: new Date(),
-      };
+      },
+    );
+    return {
+      ...request,
+      status: ConnectionRequestStatus.ACCEPTED,
+      consumed_at: new Date(),
+    };
   }
 
   async reject(requestId: string, actorAccountId: string): Promise<void> {

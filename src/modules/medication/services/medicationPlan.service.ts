@@ -229,7 +229,11 @@ export class MedicationPlanService {
         // A prior attempt may have persisted the plan but failed before its
         // reminder horizon was generated. Reminder sync is idempotent, so
         // replaying it repairs that partial state without duplicating rows.
-        await this.reminderSync.sync(existing, patientId, pm.critical_reminder_enabled === true);
+        await this.reminderSync.sync(
+          existing,
+          patientId,
+          pm.critical_reminder_enabled === true,
+        );
         return existing;
       }
     }
@@ -260,7 +264,11 @@ export class MedicationPlanService {
           dto.client_id,
         );
         if (existing) {
-          await this.reminderSync.sync(existing, patientId, pm.critical_reminder_enabled === true);
+          await this.reminderSync.sync(
+            existing,
+            patientId,
+            pm.critical_reminder_enabled === true,
+          );
           return existing;
         }
       }
@@ -269,7 +277,11 @@ export class MedicationPlanService {
 
     // The persisted schedule is the source of truth: link it to the
     // canonical reminder engine (creates Reminder + occurrences).
-    await this.reminderSync.sync(saved, patientId, pm.critical_reminder_enabled === true);
+    await this.reminderSync.sync(
+      saved,
+      patientId,
+      pm.critical_reminder_enabled === true,
+    );
     return saved;
   }
 

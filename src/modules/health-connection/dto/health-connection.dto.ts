@@ -54,7 +54,13 @@ export class UpdateHealthConnectorDto {
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsIn(['SDK_NOT_INSTALLED', 'PERMISSION_DENIED', 'USER_REVOKED', 'SYNC_FAILED', 'BUILD_TOO_OLD'])
+  @IsIn([
+    'SDK_NOT_INSTALLED',
+    'PERMISSION_DENIED',
+    'USER_REVOKED',
+    'SYNC_FAILED',
+    'BUILD_TOO_OLD',
+  ])
   error_code?: string;
 }
 
@@ -82,7 +88,9 @@ export class HealthObservationInputDto {
   @MaxLength(16)
   source_unit?: string;
 
-  @ApiProperty({ description: 'Id from Health Connect / HealthKit; dedupes retries.' })
+  @ApiProperty({
+    description: 'Id from Health Connect / HealthKit; dedupes retries.',
+  })
   @IsString()
   @MaxLength(190)
   native_id!: string;
@@ -98,7 +106,9 @@ export class IngestHealthObservationsDto {
 }
 
 export class HealthSyncWindowDto {
-  @ApiPropertyOptional({ description: 'Only samples after this instant are requested.' })
+  @ApiPropertyOptional({
+    description: 'Only samples after this instant are requested.',
+  })
   @IsOptional()
   @IsISO8601()
   since?: string;

@@ -69,10 +69,22 @@ describe('PharmacyConnectionQueryService (Phase-2 connection gate)', () => {
       // canonical Phase-1 columns, no re-implementation of their meaning.
       expect(connectionRepo.count).toHaveBeenCalledWith({
         where: [
-          expect.objectContaining({ pharmacy_id: 'ph-1', target_person_id: 'u-1',
-            connection_type: 'pharmacy', status: 'active', revoked_at: expect.anything(), expires_at: expect.anything() }),
-          expect.objectContaining({ pharmacy_id: 'ph-1', target_person_id: 'u-1',
-            connection_type: 'pharmacy', status: 'active', revoked_at: expect.anything(), expires_at: expect.anything() }),
+          expect.objectContaining({
+            pharmacy_id: 'ph-1',
+            target_person_id: 'u-1',
+            connection_type: 'pharmacy',
+            status: 'active',
+            revoked_at: expect.anything(),
+            expires_at: expect.anything(),
+          }),
+          expect.objectContaining({
+            pharmacy_id: 'ph-1',
+            target_person_id: 'u-1',
+            connection_type: 'pharmacy',
+            status: 'active',
+            revoked_at: expect.anything(),
+            expires_at: expect.anything(),
+          }),
         ],
       });
     });
@@ -127,7 +139,12 @@ describe('PharmacyConnectionQueryService (Phase-2 connection gate)', () => {
         { patient_id: 'p-3', user_id: 'u-3' },
       ]);
 
-      const map = await service.getPatientIdsByUserIds(['u-1', 'u-2', 'u-3', 'u-1']);
+      const map = await service.getPatientIdsByUserIds([
+        'u-1',
+        'u-2',
+        'u-3',
+        'u-1',
+      ]);
 
       expect(patientRepo.find).toHaveBeenCalledTimes(1);
       expect(map.get('u-1')).toBe('p-1');

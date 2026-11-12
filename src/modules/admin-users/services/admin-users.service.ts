@@ -316,7 +316,10 @@ export class AdminUsersService {
       throw new ForbiddenException('Changing your own role is not allowed');
     }
 
-    if (target.role === UserRole.SUPER_ADMIN && actor.role !== UserRole.SUPER_ADMIN) {
+    if (
+      target.role === UserRole.SUPER_ADMIN &&
+      actor.role !== UserRole.SUPER_ADMIN
+    ) {
       await this.auditDenial({
         action: 'auth.user.role_change.denied',
         entityId: target.user_id,
@@ -410,7 +413,10 @@ export class AdminUsersService {
           action: 'auth.user.status_change.denied',
           entityId: target.user_id,
           actorId: actor.user_id,
-          payload: { reason: 'super_admin_actor_required', requested: dto.status },
+          payload: {
+            reason: 'super_admin_actor_required',
+            requested: dto.status,
+          },
           ctx,
         });
         throw new ForbiddenException(
@@ -461,33 +467,35 @@ export class AdminUsersService {
     }
 
     const from = target.status;
-    const saved = await this.withMutation(async ({ users, sessions, manager }) => {
-      const row = await users.findOne({ where: { user_id: target.user_id } });
-      if (!row) throw new NotFoundException('User not found');
-      row.status = dto.status;
-      const next = await users.save(row);
-      if (dto.status === 'suspended' && sessions?.delete) {
-        await sessions.delete({ user_id: next.user_id });
-      }
-      await this.audit.log({
-        entityType: 'auth_user',
-        entityId: next.user_id,
-        action:
-          dto.status === 'suspended'
-            ? 'auth.user.suspend'
-            : 'auth.user.status_change',
-        userId: actor.user_id,
-        result: 'allowed',
-        payload: {
-          from,
-          to: next.status,
-          changed_by: actor.user_id,
-          ...(reason ? { reason } : {}),
-        },
-        ...this.auditCtx(ctx, manager),
-      });
-      return next;
-    });
+    const saved = await this.withMutation(
+      async ({ users, sessions, manager }) => {
+        const row = await users.findOne({ where: { user_id: target.user_id } });
+        if (!row) throw new NotFoundException('User not found');
+        row.status = dto.status;
+        const next = await users.save(row);
+        if (dto.status === 'suspended' && sessions?.delete) {
+          await sessions.delete({ user_id: next.user_id });
+        }
+        await this.audit.log({
+          entityType: 'auth_user',
+          entityId: next.user_id,
+          action:
+            dto.status === 'suspended'
+              ? 'auth.user.suspend'
+              : 'auth.user.status_change',
+          userId: actor.user_id,
+          result: 'allowed',
+          payload: {
+            from,
+            to: next.status,
+            changed_by: actor.user_id,
+            ...(reason ? { reason } : {}),
+          },
+          ...this.auditCtx(ctx, manager),
+        });
+        return next;
+      },
+    );
 
     return this.toProjection(saved);
   }
@@ -504,7 +512,12 @@ export class AdminUsersService {
     ctx?: AdminActorContext,
   ): Promise<Record<string, unknown>> {
     const target = await this.findTargetOr404(userId);
-    await this.assertCanMutateCredentials(target, actor, 'auth.user.password_reset.denied', ctx);
+    await this.assertCanMutateCredentials(
+      target,
+      actor,
+      'auth.user.password_reset.denied',
+      ctx,
+    );
 
     if (!this.tokens?.create || !this.tokens.save) {
       throw new InternalServerErrorException(
@@ -566,8 +579,14 @@ export class AdminUsersService {
     const notification = target.user_id
       ? await this.sendInApp(
           target.user_id,
-          renderMessage(target.preferred_language, 'auth.password_reset.notice.subject'),
-          renderMessage(target.preferred_language, 'auth.password_reset.notice.body'),
+          renderMessage(
+            target.preferred_language,
+            'auth.password_reset.notice.subject',
+          ),
+          renderMessage(
+            target.preferred_language,
+            'auth.password_reset.notice.body',
+          ),
         )
       : { created: false, reason: 'NO_USER' };
 
@@ -608,34 +627,36 @@ export class AdminUsersService {
       state: 'NOT_AVAILABLE',
     };
 
-    const saved = await this.withMutation(async ({ users, sessions, manager }) => {
-      const row = await users.findOne({ where: { user_id: target.user_id } });
-      if (!row) throw new NotFoundException('User not found');
-      row.password_hash = password_hash;
-      row.salt = salt;
-      row.must_change_password = true;
-      row.password_changed_at = new Date();
-      row.failed_login_count = 0;
-      const next = await users.save(row);
-      if (sessions?.delete) {
-        const deleted = await sessions.delete({ user_id: next.user_id });
-        sessionsRevoked = deleted.affected ?? 0;
-      }
-      await this.audit.log({
-        entityType: 'auth_user',
-        entityId: next.user_id,
-        action: 'auth.user.temporary_password.issued',
-        userId: actor.user_id,
-        result: 'allowed',
-        payload: {
-          must_change_password: true,
-          sessions_revoked: sessionsRevoked,
-          password_replaced: true,
-        },
-        ...this.auditCtx(ctx, manager),
-      });
-      return next;
-    });
+    const saved = await this.withMutation(
+      async ({ users, sessions, manager }) => {
+        const row = await users.findOne({ where: { user_id: target.user_id } });
+        if (!row) throw new NotFoundException('User not found');
+        row.password_hash = password_hash;
+        row.salt = salt;
+        row.must_change_password = true;
+        row.password_changed_at = new Date();
+        row.failed_login_count = 0;
+        const next = await users.save(row);
+        if (sessions?.delete) {
+          const deleted = await sessions.delete({ user_id: next.user_id });
+          sessionsRevoked = deleted.affected ?? 0;
+        }
+        await this.audit.log({
+          entityType: 'auth_user',
+          entityId: next.user_id,
+          action: 'auth.user.temporary_password.issued',
+          userId: actor.user_id,
+          result: 'allowed',
+          payload: {
+            must_change_password: true,
+            sessions_revoked: sessionsRevoked,
+            password_replaced: true,
+          },
+          ...this.auditCtx(ctx, manager),
+        });
+        return next;
+      },
+    );
 
     return {
       ...this.toProjection(saved),
@@ -671,7 +692,10 @@ export class AdminUsersService {
     }
     const violation = passwordPolicyViolation(dto.password);
     if (violation) {
-      throw new BadRequestException({ message: violation, error_code: violation });
+      throw new BadRequestException({
+        message: violation,
+        error_code: violation,
+      });
     }
   }
 
@@ -693,7 +717,10 @@ export class AdminUsersService {
         'Changing your own credentials through admin/users is not allowed',
       );
     }
-    if (target.role === UserRole.SUPER_ADMIN && actor.role !== UserRole.SUPER_ADMIN) {
+    if (
+      target.role === UserRole.SUPER_ADMIN &&
+      actor.role !== UserRole.SUPER_ADMIN
+    ) {
       await this.auditDenial({
         action: denialAction,
         entityId: target.user_id,
@@ -734,7 +761,9 @@ export class AdminUsersService {
     }
   }
 
-  private async withMutation<T>(work: (repos: MutationRepos) => Promise<T>): Promise<T> {
+  private async withMutation<T>(
+    work: (repos: MutationRepos) => Promise<T>,
+  ): Promise<T> {
     if (this.dataSource?.transaction) {
       return this.dataSource.transaction(async (manager) =>
         work({
@@ -752,7 +781,10 @@ export class AdminUsersService {
     });
   }
 
-  private auditCtx(ctx: AdminActorContext | undefined, manager?: EntityManager) {
+  private auditCtx(
+    ctx: AdminActorContext | undefined,
+    manager?: EntityManager,
+  ) {
     return {
       ...(manager ? { entityManager: manager } : {}),
       ...(ctx?.ip ? { ip: ctx.ip.slice(0, 64) } : {}),
@@ -787,10 +819,17 @@ export class AdminUsersService {
     try {
       const result = await this.mail.send({
         to: user.email,
-        subject: renderMessage(user.preferred_language, 'invite.staff.email.subject'),
-        text: renderMessage(user.preferred_language, 'invite.staff.email.body', {
-          role: user.role,
-        }),
+        subject: renderMessage(
+          user.preferred_language,
+          'invite.staff.email.subject',
+        ),
+        text: renderMessage(
+          user.preferred_language,
+          'invite.staff.email.body',
+          {
+            role: user.role,
+          },
+        ),
       });
       return {
         accepted: result.accepted === true,
@@ -806,7 +845,10 @@ export class AdminUsersService {
     }
   }
 
-  private async sendResetEmail(user: User, token: string): Promise<MailOutcome> {
+  private async sendResetEmail(
+    user: User,
+    token: string,
+  ): Promise<MailOutcome> {
     if (!user.email) {
       return { accepted: false, transport: null, error: 'NO_EMAIL' };
     }
@@ -816,9 +858,13 @@ export class AdminUsersService {
         code: token,
       }),
       link
-        ? renderMessage(user.preferred_language, 'auth.password_reset.email.link', {
-            code: link,
-          })
+        ? renderMessage(
+            user.preferred_language,
+            'auth.password_reset.email.link',
+            {
+              code: link,
+            },
+          )
         : '',
     ]
       .filter(Boolean)
@@ -872,10 +918,10 @@ export class AdminUsersService {
         ? user.phone_number
         : AdminUsersService.maskPhone(user.phone_number),
       first_name: canReadPii
-        ? user.first_name ?? null
+        ? (user.first_name ?? null)
         : AdminUsersService.maskName(user.first_name),
       last_name: canReadPii
-        ? user.last_name ?? null
+        ? (user.last_name ?? null)
         : AdminUsersService.maskName(user.last_name),
       role: user.role,
       status: user.status,

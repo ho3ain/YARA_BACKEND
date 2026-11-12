@@ -1,3 +1,4 @@
+import { ProviderAuthorityService } from '../../security/services/provider-authority.service';
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -6,6 +7,9 @@ import { Connection } from '../../connection/entities/connection.entity';
 import { ConnectionStatus } from '../../connection/enums/connection-status.enum';
 import { ConnectionType } from '../../connection/enums/connection-type.enum';
 import { AuditService } from '../../audit/services/audit.service';
+import { Doctor } from '../../../entities/user-profiles/doctor.entity';
+import { User } from '../../../entities/auth/user.entity';
+import { UserRole } from '../../auth/enums/user-role.enum';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { CaregiverPermission } from '../../userProfile/enums/caregiver-permission.enum';
 import {
@@ -68,6 +72,11 @@ export class AuthorizationPolicyService {
     @InjectRepository(Connection)
     private readonly connections: Repository<Connection>,
     private readonly audit: AuditService,
+    @InjectRepository(Doctor)
+    private readonly doctors: Repository<Doctor>,
+    @InjectRepository(User)
+    private readonly users: Repository<User>,
+    private readonly providerAuthority: ProviderAuthorityService,
   ) {}
 
   async canView(params: HealthViewRequest): Promise<HealthViewDecision> {
@@ -79,10 +88,34 @@ export class AuthorizationPolicyService {
       return { allowed: false, reasonCode: 'MISSING_ACCESS_REASON' };
     }
 
+    // F-001: alternate patient-data routes reach this shared boundary without
+    // doctor workspace guards. Re-read canonical state here too; an old active
+    // relationship and a stale JWT are not professional approval.
+    if (params.actor.role === UserRole.DOCTOR) {
+      const account = await this.users.findOne({
+        where: { user_id: params.actor.user_id },
+      });
+      const doctor = await this.doctors.findOne({
+        where: { user_id: params.actor.user_id },
+      });
+      if (
+        account?.status !== 'active' ||
+        account.role !== UserRole.DOCTOR ||
+        !doctor ||
+        !(await this.providerAuthority.isEligible(params.actor.user_id))
+      ) {
+        return {
+          allowed: false,
+          reasonCode: 'PROFESSIONAL_VERIFICATION_REQUIRED',
+        };
+      }
+    }
     const matches = await this.findActiveConnections(
       params.actor.user_id,
       params.targetPatientId,
-      params.connectionType,
+      params.actor.role === UserRole.DOCTOR
+        ? ConnectionType.DOCTOR
+        : params.connectionType,
     );
     if (matches.length === 0) {
       return { allowed: false, reasonCode: 'NO_ACTIVE_CONNECTION' };

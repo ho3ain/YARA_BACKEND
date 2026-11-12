@@ -56,11 +56,14 @@ describe('PharmacyConnectionsController — GET /pharmacy/connections', () => {
     expect(pharmacistContext.getPharmacistWithPharmacy).toHaveBeenCalledWith(
       'user-p',
     );
-    expect(connectionService.listByPharmacy).toHaveBeenCalledWith('pharmacy-a', {
-      status: undefined,
-      page: undefined,
-      limit: undefined,
-    });
+    expect(connectionService.listByPharmacy).toHaveBeenCalledWith(
+      'pharmacy-a',
+      {
+        status: undefined,
+        page: undefined,
+        limit: undefined,
+      },
+    );
     expect(out).toEqual({
       pharmacy_id: 'pharmacy-a',
       generated_at: expect.any(String),
@@ -80,11 +83,14 @@ describe('PharmacyConnectionsController — GET /pharmacy/connections', () => {
   it('2. threads the optional status filter (DTO-validated enum) to the scoped query', async () => {
     const { controller, connectionService } = buildController();
     await controller.list(PHARMACIST, { status: ConnectionStatus.REVOKED });
-    expect(connectionService.listByPharmacy).toHaveBeenCalledWith('pharmacy-a', {
-      status: ConnectionStatus.REVOKED,
-      page: undefined,
-      limit: undefined,
-    });
+    expect(connectionService.listByPharmacy).toHaveBeenCalledWith(
+      'pharmacy-a',
+      {
+        status: ConnectionStatus.REVOKED,
+        page: undefined,
+        limit: undefined,
+      },
+    );
   });
 
   it('4. PHR Phase-4: real pagination params are threaded through and the envelope carries total/page/limit (truthful dataset size)', async () => {
@@ -96,11 +102,14 @@ describe('PharmacyConnectionsController — GET /pharmacy/connections', () => {
       limit: 10,
     });
     const out = await controller.list(PHARMACIST, { page: 3, limit: 10 });
-    expect(connectionService.listByPharmacy).toHaveBeenCalledWith('pharmacy-a', {
-      status: undefined,
-      page: 3,
-      limit: 10,
-    });
+    expect(connectionService.listByPharmacy).toHaveBeenCalledWith(
+      'pharmacy-a',
+      {
+        status: undefined,
+        page: 3,
+        limit: 10,
+      },
+    );
     expect(out).toEqual({
       pharmacy_id: 'pharmacy-a',
       generated_at: expect.any(String),

@@ -11,10 +11,7 @@ import type { Repository } from 'typeorm';
  * the server where the payload is built — a client that only hides the name in
  * its own UI still leaks it through push and in-app text written by the API.
  */
-function setup(input: {
-  hide: boolean;
-  metadata?: Record<string, unknown>;
-}) {
+function setup(input: { hide: boolean; metadata?: Record<string, unknown> }) {
   const created: Array<Record<string, unknown>> = [];
   const notificationRepo = {
     create: jest.fn((value: Record<string, unknown>) => {
@@ -26,13 +23,17 @@ function setup(input: {
     ),
     findOne: jest.fn().mockResolvedValue(null),
   };
-  const service = new (NotificationCreatorService as unknown as new (
-    ...args: unknown[]
-  ) => NotificationCreatorService)(
+  const service = new (
+    NotificationCreatorService as unknown as new (
+      ...args: unknown[]
+    ) => NotificationCreatorService
+  )(
     notificationRepo,
     { findOne: jest.fn().mockResolvedValue(null) },
     { findOne: jest.fn().mockResolvedValue({ user_id: 'u1' }) },
-    { findOne: jest.fn().mockResolvedValue({ patient_id: 'p1', user_id: 'u1' }) },
+    {
+      findOne: jest.fn().mockResolvedValue({ patient_id: 'p1', user_id: 'u1' }),
+    },
     {
       getUserPreferences: jest.fn().mockResolvedValue({
         hide_medication_name: input.hide,
@@ -45,7 +46,6 @@ function setup(input: {
     { enqueue: jest.fn().mockResolvedValue(undefined) },
     { authorizeDelivery: jest.fn().mockResolvedValue({ allowed: true }) },
   );
-
 
   return {
     service,

@@ -65,21 +65,44 @@ describeDb('MIG-01 migration revert chain (empty database)', () => {
     if (dataSource.isInitialized) await dataSource.destroy();
   });
 
-  it('runs the whole chain, reverts the RLS/hash/consent head in order, and re-runs cleanly', async () => {
+  it('runs the whole chain, reverts the Phase-1 + Care Circle head in order, and re-runs cleanly', async () => {
     await dataSource.runMigrations();
     const atHead = await recorded();
     expect(atHead.length).toBe(EXPECTED_COUNT);
-    expect(atHead[0]).toContain('CareCircleLaunch');
+    expect(atHead[0]).toContain('ProviderAuthorizationReadRls');
 
     const phase2Policies = await dataSource.query<Array<{ n: number }>>(
       `SELECT count(*)::int AS n FROM pg_policies WHERE policyname LIKE '%_caregiver_read_v1'`,
     );
     expect(phase2Policies[0].n).toBeGreaterThan(10);
 
-    // Revert newest-first. This order is the MIG-01 contract: every RLS
-    // policy that references the consent table must be gone before the
-    // consent migration's `down` drops it.
+    // Revert newest-first: Phase-1 / provider migrations down to CareCircleLaunch,
+    // then the MIG-01 Care Circle RLS/hash/consent chain down to
+    // RelationshipConsentAndLegacyBridge so no policy references a dropped consent table.
     const expectedOrder = [
+      'ProviderAuthorizationReadRls',
+      'ProviderAuthorityLockSerialization',
+      'ProviderPanelRegistrationAndPublicProfile',
+      'ProviderDelegationPermission',
+      'ProviderManualActivityPolicy',
+      'ProviderDelegationAndActivity',
+      'ProviderAuthorityBoundaries',
+      'ProviderAuthorizationHistory',
+      'ProviderOperationalPolicy',
+      'ProviderReferenceHistory',
+      'ConsentPolicyApprovalCompatibility',
+      'CaseProviderMutationRls',
+      'ProviderTrustFoundation',
+      'ProfessionalDirectoryOptions',
+      'PublicProfessionalProfiles',
+      'ConsultationBootstrapIntegrity',
+      'SystemActorAuditIntegrity',
+      'LaunchReadiness',
+      'ConsultationLifecycleConvergence',
+      'ConsultationCommerceFreeze',
+      'PharmacistIndependentHardening',
+      'PharmacistServicesHardening',
+      'PharmacistServicesSprint1',
       'CareCircleLaunch',
       'ConnectionRequestDuration',
       'RlsLeastPrivilegeContexts',

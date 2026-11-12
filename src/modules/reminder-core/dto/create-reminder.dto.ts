@@ -59,7 +59,8 @@ export class CreateReminderDto {
   entity_id: string;
 
   @ApiProperty({
-    description: 'Schedule configuration (canonical schedule contract from REM-004)',
+    description:
+      'Schedule configuration (canonical schedule contract from REM-004)',
     example: { type: 'daily', hour: 8, minute: 0 },
     type: Object,
     additionalProperties: true,

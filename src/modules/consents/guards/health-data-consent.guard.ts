@@ -33,7 +33,10 @@ export class HealthDataConsentGuard implements CanActivate {
       throw new ForbiddenException({ code: 'HEALTH_DATA_CONSENT_REQUIRED' });
     }
 
-    const granted = await this.consents.isGranted(userId, ConsentPurpose.HEALTH_DATA);
+    const granted = await this.consents.isGranted(
+      userId,
+      ConsentPurpose.HEALTH_DATA,
+    );
     if (!granted) {
       throw new ForbiddenException({
         code: 'HEALTH_DATA_CONSENT_REQUIRED',

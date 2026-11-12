@@ -37,17 +37,16 @@ export class PrescriptionStateMachineService {
   /**
    * Returns the list of valid next statuses from `from`.
    */
-  validNextStatuses(from: PrescriptionStatus): ReadonlyArray<PrescriptionStatus> {
+  validNextStatuses(
+    from: PrescriptionStatus,
+  ): ReadonlyArray<PrescriptionStatus> {
     return PRESCRIPTION_TRANSITIONS[from] ?? [];
   }
 
   /**
    * Throws BadRequestException if the transition is not allowed.
    */
-  assertTransition(
-    from: PrescriptionStatus,
-    to: PrescriptionStatus,
-  ): void {
+  assertTransition(from: PrescriptionStatus, to: PrescriptionStatus): void {
     if (this.isTerminal(from)) {
       throw new BadRequestException(
         `Prescription is in terminal state ${from}; cannot transition to ${to}`,

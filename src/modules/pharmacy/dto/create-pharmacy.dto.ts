@@ -67,7 +67,7 @@ export class CreatePharmacyDto {
 
   @ApiProperty({
     description: 'Longitude (-180 to 180)',
-    example: 51.3890,
+    example: 51.389,
     required: false,
     minimum: -180,
     maximum: 180,

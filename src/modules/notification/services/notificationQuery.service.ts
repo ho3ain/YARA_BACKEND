@@ -20,7 +20,8 @@ export class NotificationQueryService {
   private requireCurrentVisibility(qb: SelectQueryBuilder<NotificationEntity>) {
     const needed = `CASE WHEN n.type = 'REMINDER' THEN 'receive_reminders'
       WHEN n.type = 'ESCALATION' THEN 'receive_alerts' ELSE NULL END`;
-    return qb.andWhere(`(
+    return qb.andWhere(
+      `(
       (n.patient_id IS NULL AND n.type NOT IN ('REMINDER', 'ESCALATION'))
       OR EXISTS (SELECT 1 FROM user_profiles.patients p
                   WHERE p.patient_id = n.patient_id AND p.user_id = n.user_id)
@@ -40,7 +41,9 @@ export class NotificationQueryService {
           AND EXISTS (SELECT 1 FROM unnest(rc.permission_snapshot) consent_value
                        WHERE lower(trim(consent_value)) = (${needed}))
       )
-    )`, { consentVersion: CURRENT_POLICY_VERSION });
+    )`,
+      { consentVersion: CURRENT_POLICY_VERSION },
+    );
   }
 
   async findAll(filterDto: FilterNotificationDto) {
@@ -55,7 +58,9 @@ export class NotificationQueryService {
 
     const safeLimit = Math.min(limit, 100);
 
-    const qb = this.requireCurrentVisibility(this.notificationRepository.createQueryBuilder('n'));
+    const qb = this.requireCurrentVisibility(
+      this.notificationRepository.createQueryBuilder('n'),
+    );
 
     if (user_id) qb.andWhere('n.user_id = :user_id', { user_id });
 
@@ -89,14 +94,19 @@ export class NotificationQueryService {
 
     if (!notification) throw new NotFoundException('Notification not found');
     const decision = await this.authorization.authorizeDelivery(notification);
-    if (!decision.allowed) throw new NotFoundException('Notification not found');
+    if (!decision.allowed)
+      throw new NotFoundException('Notification not found');
     return notification;
   }
 
   async getUnreadCount(userId: string) {
-    const qb = this.requireCurrentVisibility(this.notificationRepository.createQueryBuilder('n'));
-    const unreadCount = await qb.andWhere('n.user_id = :userId', { userId })
-      .andWhere('n.status <> :read', { read: NotificationStatus.READ }).getCount();
+    const qb = this.requireCurrentVisibility(
+      this.notificationRepository.createQueryBuilder('n'),
+    );
+    const unreadCount = await qb
+      .andWhere('n.user_id = :userId', { userId })
+      .andWhere('n.status <> :read', { read: NotificationStatus.READ })
+      .getCount();
     return { unreadCount };
   }
 }

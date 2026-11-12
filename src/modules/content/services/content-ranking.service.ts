@@ -100,7 +100,10 @@ function positive(value: number | null | undefined, fallback: number): number {
 }
 const ADHERENCE_TARGET = 0.8;
 
-function overlapRatio(wanted: readonly string[], have: readonly string[]): number {
+function overlapRatio(
+  wanted: readonly string[],
+  have: readonly string[],
+): number {
   if (!wanted.length || !have.length) return 0;
   const set = new Set(have);
   const hits = wanted.filter((value) => set.has(value)).length;
@@ -127,15 +130,22 @@ export class ContentRankingService {
    * changing would be a panel that changes it blindly.
    */
   async describeConfig(): Promise<{
-    stored: { weights: Record<string, number> | null; scope_value: string | null } | null;
+    stored: {
+      weights: Record<string, number> | null;
+      scope_value: string | null;
+    } | null;
     effective: Awaited<ReturnType<ContentRankingService['resolveWeights']>>;
     product_weight_cap: number;
     slot_limit_bounds: { min: number; max: number };
     note: string;
   }> {
-    const row = await this.configs.findOne({ where: { scope: 'GLOBAL', enabled: true } });
+    const row = await this.configs.findOne({
+      where: { scope: 'GLOBAL', enabled: true },
+    });
     return {
-      stored: row ? { weights: row.weights, scope_value: row.scope_value } : null,
+      stored: row
+        ? { weights: row.weights, scope_value: row.scope_value }
+        : null,
       effective: await this.resolveWeights(),
       product_weight_cap: PRODUCT_WEIGHT_CAP,
       slot_limit_bounds: {
@@ -161,32 +171,60 @@ export class ContentRankingService {
     suppression_days?: number;
     recency_half_life_days?: number;
     actor_user_id: string;
-  }): Promise<{ effective: Awaited<ReturnType<ContentRankingService['resolveWeights']>> }> {
+  }): Promise<{
+    effective: Awaited<ReturnType<ContentRankingService['resolveWeights']>>;
+  }> {
     const errors: string[] = [];
     const inRange = (value: number | undefined, min: number, max: number) =>
-      value === undefined || (Number.isFinite(value) && value >= min && value <= max);
+      value === undefined ||
+      (Number.isFinite(value) && value >= min && value <= max);
 
-    if (!inRange(input.max_active_slots, MIN_ACTIVE_SLOTS_PER_ARTICLE, MAX_ACTIVE_SLOTS_UPPER_BOUND)) {
-      errors.push(`max_active_slots must be between ${MIN_ACTIVE_SLOTS_PER_ARTICLE} and ${MAX_ACTIVE_SLOTS_UPPER_BOUND}`);
+    if (
+      !inRange(
+        input.max_active_slots,
+        MIN_ACTIVE_SLOTS_PER_ARTICLE,
+        MAX_ACTIVE_SLOTS_UPPER_BOUND,
+      )
+    ) {
+      errors.push(
+        `max_active_slots must be between ${MIN_ACTIVE_SLOTS_PER_ARTICLE} and ${MAX_ACTIVE_SLOTS_UPPER_BOUND}`,
+      );
     }
-    if (!inRange(input.diversity_max_per_topic, 0, 10)) errors.push('diversity_max_per_topic must be 0-10');
-    if (!inRange(input.diversity_max_per_content_type, 0, 10)) errors.push('diversity_max_per_content_type must be 0-10');
-    if (!inRange(input.seen_cooldown_days, 0, 90)) errors.push('seen_cooldown_days must be 0-90');
-    if (!inRange(input.suppression_days, 1, 365)) errors.push('suppression_days must be 1-365');
-    if (!inRange(input.recency_half_life_days, 1, 180)) errors.push('recency_half_life_days must be 1-180');
+    if (!inRange(input.diversity_max_per_topic, 0, 10))
+      errors.push('diversity_max_per_topic must be 0-10');
+    if (!inRange(input.diversity_max_per_content_type, 0, 10))
+      errors.push('diversity_max_per_content_type must be 0-10');
+    if (!inRange(input.seen_cooldown_days, 0, 90))
+      errors.push('seen_cooldown_days must be 0-90');
+    if (!inRange(input.suppression_days, 1, 365))
+      errors.push('suppression_days must be 1-365');
+    if (!inRange(input.recency_half_life_days, 1, 180))
+      errors.push('recency_half_life_days must be 1-180');
     for (const [key, value] of Object.entries(input.weights ?? {})) {
       if (!Number.isFinite(value) || value < 0 || value > 1) {
         errors.push(`weights.${key} must be a number between 0 and 1`);
       }
     }
-    if (input.weights && Object.keys(input.weights).some((key) => !(key in DEFAULT_RANKING_WEIGHTS))) {
-      errors.push(`unknown weight name; the supported set is ${Object.keys(DEFAULT_RANKING_WEIGHTS).join(', ')}`);
+    if (
+      input.weights &&
+      Object.keys(input.weights).some(
+        (key) => !(key in DEFAULT_RANKING_WEIGHTS),
+      )
+    ) {
+      errors.push(
+        `unknown weight name; the supported set is ${Object.keys(DEFAULT_RANKING_WEIGHTS).join(', ')}`,
+      );
     }
     if (errors.length) {
-      throw new BadRequestException({ error_code: 'RANKING_CONFIG_INVALID', details: errors });
+      throw new BadRequestException({
+        error_code: 'RANKING_CONFIG_INVALID',
+        details: errors,
+      });
     }
 
-    const existing = await this.configs.findOne({ where: { scope: 'GLOBAL', enabled: true } });
+    const existing = await this.configs.findOne({
+      where: { scope: 'GLOBAL', enabled: true },
+    });
     const before = existing?.weights ?? null;
     const saved = await this.configs.save(
       this.configs.create({
@@ -194,14 +232,26 @@ export class ContentRankingService {
         scope: 'GLOBAL',
         scope_value: null,
         weights: { ...(before ?? {}), ...(input.weights ?? {}) },
-        diversity_max_per_topic: input.diversity_max_per_topic ?? existing?.diversity_max_per_topic ?? 2,
+        diversity_max_per_topic:
+          input.diversity_max_per_topic ??
+          existing?.diversity_max_per_topic ??
+          2,
         diversity_max_per_content_type:
-          input.diversity_max_per_content_type ?? existing?.diversity_max_per_content_type ?? 2,
-        max_active_slots: input.max_active_slots ?? existing?.max_active_slots ?? MAX_ACTIVE_SLOTS_PER_ARTICLE,
-        seen_cooldown_days: input.seen_cooldown_days ?? existing?.seen_cooldown_days ?? 3,
-        suppression_days: input.suppression_days ?? existing?.suppression_days ?? 30,
+          input.diversity_max_per_content_type ??
+          existing?.diversity_max_per_content_type ??
+          2,
+        max_active_slots:
+          input.max_active_slots ??
+          existing?.max_active_slots ??
+          MAX_ACTIVE_SLOTS_PER_ARTICLE,
+        seen_cooldown_days:
+          input.seen_cooldown_days ?? existing?.seen_cooldown_days ?? 3,
+        suppression_days:
+          input.suppression_days ?? existing?.suppression_days ?? 30,
         recency_half_life_days:
-          input.recency_half_life_days ?? existing?.recency_half_life_days ?? RECENCY_HALF_LIFE_DAYS_DEFAULT,
+          input.recency_half_life_days ??
+          existing?.recency_half_life_days ??
+          RECENCY_HALF_LIFE_DAYS_DEFAULT,
         enabled: true,
       }),
     );
@@ -233,7 +283,9 @@ export class ContentRankingService {
     seen_cooldown_days: number;
     suppression_days: number;
   }> {
-    const row = await this.configs.findOne({ where: { scope: 'GLOBAL', enabled: true } });
+    const row = await this.configs.findOne({
+      where: { scope: 'GLOBAL', enabled: true },
+    });
     const stored: Partial<RankingWeights> = row?.weights ?? {};
     const merged = { ...DEFAULT_RANKING_WEIGHTS, ...stored };
     const product = Math.min(
@@ -244,9 +296,18 @@ export class ContentRankingService {
     return {
       weights: { ...merged, product: Number.isFinite(product) ? product : 0 },
       diversity_max_per_topic: positive(row?.diversity_max_per_topic, 2),
-      diversity_max_per_content_type: positive(row?.diversity_max_per_content_type, 2),
-      recency_half_life_days: positive(row?.recency_half_life_days, RECENCY_HALF_LIFE_DAYS_DEFAULT),
-      max_active_slots: positive(row?.max_active_slots, MAX_ACTIVE_SLOTS_PER_ARTICLE),
+      diversity_max_per_content_type: positive(
+        row?.diversity_max_per_content_type,
+        2,
+      ),
+      recency_half_life_days: positive(
+        row?.recency_half_life_days,
+        RECENCY_HALF_LIFE_DAYS_DEFAULT,
+      ),
+      max_active_slots: positive(
+        row?.max_active_slots,
+        MAX_ACTIVE_SLOTS_PER_ARTICLE,
+      ),
       seen_cooldown_days: positive(row?.seen_cooldown_days, 3),
       suppression_days: positive(row?.suppression_days, 30),
     };
@@ -268,16 +329,24 @@ export class ContentRankingService {
     } = {},
   ): ScoredCandidate {
     const now = options.now ?? new Date();
-    const halfLife = options.recency_half_life_days ?? RECENCY_HALF_LIFE_DAYS_DEFAULT;
+    const halfLife =
+      options.recency_half_life_days ?? RECENCY_HALF_LIFE_DAYS_DEFAULT;
 
-    const medicationOverlap = overlapRatio(candidate.medication_ids, subject.medications.active_ids);
-    const conditionOverlap = overlapRatio(candidate.condition_ids, subject.medications.condition_ids);
-    const symptomOverlap = overlapRatio(candidate.symptom_ids, subject.symptoms.recent_ids);
+    const medicationOverlap = overlapRatio(
+      candidate.medication_ids,
+      subject.medications.active_ids,
+    );
+    const conditionOverlap = overlapRatio(
+      candidate.condition_ids,
+      subject.medications.condition_ids,
+    );
+    const symptomOverlap = overlapRatio(
+      candidate.symptom_ids,
+      subject.symptoms.recent_ids,
+    );
 
     const health =
-      0.5 * medicationOverlap +
-      0.3 * conditionOverlap +
-      0.2 * symptomOverlap;
+      0.5 * medicationOverlap + 0.3 * conditionOverlap + 0.2 * symptomOverlap;
 
     const rate = subject.adherence.rate;
     const adherence_need =
@@ -289,25 +358,46 @@ export class ContentRankingService {
     // situation. This is the only place the mapping lives, so a card cannot be
     // justified by a "context match" that a different code path would compute
     // differently.
-    const context_match = behaviorContextOverlap(candidate.behavior_contexts, subject, now) ? 1 : 0;
+    const context_match = behaviorContextOverlap(
+      candidate.behavior_contexts,
+      subject,
+      now,
+    )
+      ? 1
+      : 0;
 
     const lessLikeTopics = new Set(subject.content.less_like_topic_ids);
-    const cooled = candidate.topic_ids.some((topic) => lessLikeTopics.has(topic));
-    const behavior = cooled ? -0.6 : candidate.topic_ids.some((topic) => subject.content.saved_topic_ids.includes(topic)) ? 1 : 0;
+    const cooled = candidate.topic_ids.some((topic) =>
+      lessLikeTopics.has(topic),
+    );
+    const behavior = cooled
+      ? -0.6
+      : candidate.topic_ids.some((topic) =>
+            subject.content.saved_topic_ids.includes(topic),
+          )
+        ? 1
+        : 0;
 
     const topic_affinity = candidate.topic_ids.length
-      ? candidate.topic_ids.filter((topic) => subject.content.saved_topic_ids.includes(topic)).length /
-        candidate.topic_ids.length
+      ? candidate.topic_ids.filter((topic) =>
+          subject.content.saved_topic_ids.includes(topic),
+        ).length / candidate.topic_ids.length
       : 0;
 
     const caregiver =
-      subject.caregiver.active_count > 0 && candidate.topic_ids.length > 0 ? 0.5 : 0;
+      subject.caregiver.active_count > 0 && candidate.topic_ids.length > 0
+        ? 0.5
+        : 0;
 
     const completion = subject.patient?.completion_percentage ?? 0;
     const profile = completion < 60 ? (60 - completion) / 60 : 0;
 
     const ageDays = candidate.published_at
-      ? Math.max(0, (now.getTime() - new Date(candidate.published_at).getTime()) / 86_400_000)
+      ? Math.max(
+          0,
+          (now.getTime() - new Date(candidate.published_at).getTime()) /
+            86_400_000,
+        )
       : halfLife;
     const recency = 0.5 ** (ageDays / Math.max(1, halfLife));
 
@@ -322,7 +412,9 @@ export class ContentRankingService {
     const components: Record<string, number> = {
       health: personal ? weights.health * health : 0,
       adherence_need: personal ? weights.adherence_need * adherence_need : 0,
-      behavior: personal ? weights.behavior * (behavior + 0.5 * context_match) : 0,
+      behavior: personal
+        ? weights.behavior * (behavior + 0.5 * context_match)
+        : 0,
       seasonal: personal && candidate.in_season ? weights.seasonal : 0,
       topic_affinity: personal ? weights.topic_affinity * topic_affinity : 0,
       caregiver: personal ? weights.caregiver * caregiver : 0,
@@ -332,7 +424,10 @@ export class ContentRankingService {
       editorial: candidate.editorial_boost ?? 0,
     };
 
-    const score = Object.values(components).reduce((sum, value) => sum + (Number(value) || 0), 0);
+    const score = Object.values(components).reduce(
+      (sum, value) => sum + (Number(value) || 0),
+      0,
+    );
 
     return {
       article_id: candidate.article_id,
@@ -369,10 +464,15 @@ export class ContentRankingService {
     if (!personal) return [ContentReasonCode.DISCOVERY];
 
     const codes: ContentReasonCode[] = [];
-    if (overlapRatio(candidate.medication_ids, subject.medications.active_ids) > 0) {
+    if (
+      overlapRatio(candidate.medication_ids, subject.medications.active_ids) > 0
+    ) {
       codes.push(ContentReasonCode.MEDICATION_RELEVANT);
     }
-    if (overlapRatio(candidate.condition_ids, subject.medications.condition_ids) > 0) {
+    if (
+      overlapRatio(candidate.condition_ids, subject.medications.condition_ids) >
+      0
+    ) {
       codes.push(ContentReasonCode.CONDITION_RELEVANT);
     }
     if (overlapRatio(candidate.symptom_ids, subject.symptoms.recent_ids) > 0) {
@@ -392,17 +492,26 @@ export class ContentRankingService {
     if (subject.content.engaged_kinds.length && health > 0) {
       codes.push(ContentReasonCode.BEHAVIOR_RELEVANT);
     }
-    if (candidate.health_goal_ids.length && subject.content.enrolled_journey_ids.length) {
+    if (
+      candidate.health_goal_ids.length &&
+      subject.content.enrolled_journey_ids.length
+    ) {
       codes.push(ContentReasonCode.HEALTH_GOAL_RELEVANT);
     }
-    if (candidate.journey_ids.some((id) => subject.content.enrolled_journey_ids.includes(id))) {
+    if (
+      candidate.journey_ids.some((id) =>
+        subject.content.enrolled_journey_ids.includes(id),
+      )
+    ) {
       codes.push(ContentReasonCode.JOURNEY_RELEVANT);
     }
     if (behaviorContextOverlap(candidate.behavior_contexts, subject, now)) {
       codes.push(ContentReasonCode.BEHAVIOR_RELEVANT);
     }
     if (!codes.length) {
-      codes.push(health > 0 ? ContentReasonCode.EDITORIAL : ContentReasonCode.DISCOVERY);
+      codes.push(
+        health > 0 ? ContentReasonCode.EDITORIAL : ContentReasonCode.DISCOVERY,
+      );
     }
     return codes;
   }
@@ -417,21 +526,35 @@ export class ContentRankingService {
    * admin action rather than a deploy, and `0` on an axis turns that axis off
    * instead of hiding content.
    */
-  applyDiversity<T extends { article_id: string; topic_ids: string[]; journey_ids: string[]; content_type: string }>(
+  applyDiversity<
+    T extends {
+      article_id: string;
+      topic_ids: string[];
+      journey_ids: string[];
+      content_type: string;
+    },
+  >(
     items: T[],
-    policy: { max_per_topic: number; max_per_content_type: number; max_per_journey?: number },
+    policy: {
+      max_per_topic: number;
+      max_per_content_type: number;
+      max_per_journey?: number;
+    },
   ): T[] {
     const counts = new Map<string, number>();
     const bump = (key: string) => counts.set(key, (counts.get(key) ?? 0) + 1);
-    const over = (key: string, max: number) => max > 0 && (counts.get(key) ?? 0) >= max;
+    const over = (key: string, max: number) =>
+      max > 0 && (counts.get(key) ?? 0) >= max;
 
     const out: T[] = [];
     for (const item of items) {
       const topic = item.topic_ids[0];
       const journey = item.journey_ids[0];
       if (topic && over(`topic:${topic}`, policy.max_per_topic)) continue;
-      if (over(`type:${item.content_type}`, policy.max_per_content_type)) continue;
-      if (journey && over(`journey:${journey}`, policy.max_per_journey ?? 0)) continue;
+      if (over(`type:${item.content_type}`, policy.max_per_content_type))
+        continue;
+      if (journey && over(`journey:${journey}`, policy.max_per_journey ?? 0))
+        continue;
       if (topic) bump(`topic:${topic}`);
       bump(`type:${item.content_type}`);
       if (journey) bump(`journey:${journey}`);
@@ -460,9 +583,13 @@ export class ContentRankingService {
     if (impressions.total >= caps.daily_impression_cap) return [];
     const seen = options.recently_seen_ids ?? new Set<string>();
     const survivors = items.filter(
-      (item) => (impressions.by_article.get(item.article_id) ?? 0) < caps.per_article_daily_cap,
+      (item) =>
+        (impressions.by_article.get(item.article_id) ?? 0) <
+        caps.per_article_daily_cap,
     );
-    const fresh = seen.size ? survivors.filter((item) => !seen.has(item.article_id)) : survivors;
+    const fresh = seen.size
+      ? survivors.filter((item) => !seen.has(item.article_id))
+      : survivors;
     // A reader who has seen everything still gets the best of what exists;
     // returning nothing because of a cooldown would look like a broken feed.
     return fresh.length ? fresh : survivors;
@@ -486,12 +613,20 @@ export function behaviorContextOverlap(
   const set = new Set(contexts);
   const rate = subject.adherence.rate;
   const startedRecently =
-    subject.treatment.started_days_ago !== null && subject.treatment.started_days_ago <= 21;
+    subject.treatment.started_days_ago !== null &&
+    subject.treatment.started_days_ago <= 21;
 
-  if (set.has('ADHERENCE_STRUGGLING') && rate !== null && rate < 0.8) return true;
-  if (set.has('NEW_MEDICATION') && subject.treatment.has_active_plan && startedRecently) return true;
+  if (set.has('ADHERENCE_STRUGGLING') && rate !== null && rate < 0.8)
+    return true;
+  if (
+    set.has('NEW_MEDICATION') &&
+    subject.treatment.has_active_plan &&
+    startedRecently
+  )
+    return true;
   if (set.has('NEW_DIAGNOSIS') && startedRecently) return true;
-  if (set.has('SYMPTOM_TRACKING') && subject.symptoms.recent_ids.length > 0) return true;
+  if (set.has('SYMPTOM_TRACKING') && subject.symptoms.recent_ids.length > 0)
+    return true;
   if (set.has('STABLE_ROUTINE') && rate !== null && rate >= 0.9) return true;
   if (
     set.has('PREPARING_DOCTOR_VISIT') &&

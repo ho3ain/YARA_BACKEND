@@ -193,8 +193,7 @@ export class AdminOverviewService {
       direction: delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat',
       ...(usersNewInPreviousRange > 0
         ? {
-            percent:
-              Math.round((delta / usersNewInPreviousRange) * 1000) / 10,
+            percent: Math.round((delta / usersNewInPreviousRange) * 1000) / 10,
           }
         : {}),
     };

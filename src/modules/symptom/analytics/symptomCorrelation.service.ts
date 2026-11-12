@@ -41,8 +41,12 @@ export class SymptomCorrelationService {
       const a = log.items.find((i) => i.symptom_id === symptomA);
       const b = log.items.find((i) => i.symptom_id === symptomB);
 
-      if (a?.severity !== null && a?.severity !== undefined &&
-          b?.severity !== null && b?.severity !== undefined) {
+      if (
+        a?.severity !== null &&
+        a?.severity !== undefined &&
+        b?.severity !== null &&
+        b?.severity !== undefined
+      ) {
         valuesA.push(a.severity);
         valuesB.push(b.severity);
       }

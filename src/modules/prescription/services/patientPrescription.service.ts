@@ -118,7 +118,7 @@ export class PatientPrescriptionService {
         return {
           success: fresh?.status === 'CONVERTED',
           prescription_id: prescriptionId,
-          status: (fresh?.status ?? prescription.status) as Prescription['status'],
+          status: fresh?.status ?? prescription.status,
         };
       }
 

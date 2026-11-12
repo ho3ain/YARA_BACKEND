@@ -174,6 +174,8 @@ export class DoctorPatientsService {
         WHERE c.acceptor_account_id = $1
           AND c.connection_type = $2
           AND c.status = $3
+          AND c.revoked_at IS NULL
+          AND (c.expires_at IS NULL OR c.expires_at > now())
         ORDER BY c.created_at DESC
         LIMIT $4 OFFSET $5`,
       [
@@ -189,7 +191,9 @@ export class DoctorPatientsService {
          FROM connections
         WHERE acceptor_account_id = $1
           AND connection_type = $2
-          AND status = $3`,
+          AND status = $3
+          AND revoked_at IS NULL
+          AND (expires_at IS NULL OR expires_at > now())`,
       [actor.user_id, ConnectionType.DOCTOR, ConnectionStatus.ACTIVE],
     );
 
@@ -247,6 +251,8 @@ export class DoctorPatientsService {
           AND target_person_id = $2
           AND connection_type = $3
           AND status = $4
+          AND revoked_at IS NULL
+          AND (expires_at IS NULL OR expires_at > now())
         ORDER BY created_at DESC
         LIMIT 1`,
       [

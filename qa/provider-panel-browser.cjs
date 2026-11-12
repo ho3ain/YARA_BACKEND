@@ -1,0 +1,38 @@
+const assert=require('node:assert/strict');const {randomBytes,randomUUID}=require('node:crypto');
+if(process.env.NODE_ENV!=='test'||process.env.DB_SYNCHRONIZE!=='false'||process.env.DB_HOST!=='127.0.0.1'||process.env.DB_PORT!=='55432'||process.env.DB_USERNAME!=='yara_completion_runtime'||process.env.DB_NAME!=='yara_care_test_completion')throw Error('Local disposable DB only');
+process.env.TS_NODE_TRANSPILE_ONLY='true';require('ts-node/register');require('tsconfig-paths/register');require('reflect-metadata');
+for(const key of ['MEDICAL_DATA_KEY','JWT_ACCESS_SECRET','JWT_REFRESH_SECRET'])process.env[key]=randomBytes(32).toString('hex');
+const {DataSource}=require('typeorm'),{Test}=require('@nestjs/testing'),{ValidationPipe}=require('@nestjs/common'),{JwtService}=require('@nestjs/jwt'),sharp=require('sharp');
+const {chromium}=require('/home/user/projects/YARA_PANEL/node_modules/playwright');
+const {dataSourceOptions}=require('../src/data-source'),{AppModule}=require('../src/app.module'),{User}=require('../src/entities/auth/user.entity');
+let owner,app,browser;const suffix=randomBytes(5).toString('hex'),checks=[];const pass=s=>{checks.push(s);console.log('PASS '+s);};
+(async()=>{
+ owner=await new DataSource({...dataSourceOptions,username:'user',migrations:[],logging:false,extra:{max:4}}).initialize();
+ const mod=await Test.createTestingModule({imports:[AppModule]}).compile();app=mod.createNestApplication({logger:false});app.useGlobalPipes(new ValidationPipe({whitelist:true,transform:true,forbidNonWhitelisted:true}));await app.listen(3300,'0.0.0.0');
+ const runtime=app.get(DataSource);assert.equal((await runtime.query('SELECT current_user u'))[0].u,'yara_completion_runtime');
+ const admin=randomUUID(),applicant=randomUUID();for(const[i,id,role]of [[0,admin,'admin'],[1,applicant,'doctor']])await owner.getRepository(User).insert({user_id:id,phone_number:`BR${suffix}${i}`,role,status:'active'});
+ const jwt=new JwtService({secret:process.env.JWT_ACCESS_SECRET});const token=id=>jwt.sign({sub:id,role:id===admin?'admin':'doctor'},{expiresIn:'15m'});
+ const call=async(method,path,body,id=applicant)=>{const r=await fetch('http://127.0.0.1:3300'+path,{method,headers:{Authorization:'Bearer '+token(id),'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});const data=await r.json();if(!r.ok)throw Error(`${method} ${path}: ${r.status} ${JSON.stringify(data)}`);return data;};
+ let a=await call('POST','/provider-registration/me');const docs=[];
+ for(const[dimension,color]of [['identity','red'],['credential','blue']]){
+  const bytes=await sharp({create:{width:240,height:100,channels:3,background:color}}).png().toBuffer();const form=new FormData();form.append('file',new Blob([bytes],{type:'image/png'}),'synthetic.png');
+  const r=await fetch('http://127.0.0.1:3300/provider-registration/me/documents/'+dimension,{method:'POST',headers:{Authorization:'Bearer '+token(applicant),'If-Match':String(a.version)},body:form});assert.equal(r.status,201);const data=await r.json();a.version=data.version;docs.push({dimension,value:'SYNTHETIC EVIDENCE ONLY',document_ids:[data.document.document_id]});
+ }
+ a=await call('PATCH','/provider-registration/me',{expected_version:a.version,draft:{first_name:'متقاضی مرورگر',last_name:'آزمایشی',license_number:'BROWSER-'+suffix,claims:docs}});a=await call('POST','/provider-registration/me/submit',{expected_version:a.version});
+ browser=await chromium.launch({headless:true,args:['--no-sandbox']});const context=await browser.newContext({viewport:{width:1280,height:900}});
+ // Real signed synthetic JWT, server /auth/me and current permissions. No
+ // network route interception, fake responses, MSW, or frontend dev bypass.
+ await context.addInitScript(t=>localStorage.setItem('access_token',t),token(admin));const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto('http://127.0.0.1:3001/admin/provider-reviews');await page.getByRole('heading',{name:'بررسی پرونده حرفه‌ای',exact:true}).waitFor({timeout:30000});
+ await page.getByRole('button',{name:'مشاهده پرونده '+a.application_id,exact:true}).click();await page.getByText('متقاضی مرورگر آزمایشی',{exact:true}).waitFor();pass('real browser resolves JWT through auth/me and renders actual immutable submitted evidence');
+ await page.getByRole('button',{name:'مشاهده مدرک هویت',exact:true}).click();await page.getByRole('img',{name:'مدرک بارگذاری‌شده متقاضی'}).waitFor();await page.getByRole('button',{name:'بستن مدرک'}).click();pass('browser private blob preview is delivered through actual authenticated document endpoint');
+ await page.getByLabel(/^تصمیم/).click();await page.getByRole('option',{name:'نیازمند اصلاح',exact:true}).click();await page.locator('#provider-review-reason').fill('تصویر مصنوعی نیازمند اصلاح است');await page.getByLabel(/^مرجع شواهد بررسی/).fill('SYNTHETIC BROWSER EVIDENCE');await page.getByRole('button',{name:'ثبت تصمیم مستند',exact:true}).click();await page.getByText('تصمیم ثبت شد.',{exact:true}).waitFor();
+ const actual=await call('GET','/provider-registration/me');assert.equal(actual.state,'NEEDS_CORRECTION');assert.equal(actual.reviews.at(-1).reason,'تصویر مصنوعی نیازمند اصلاح است');pass('browser reasoned CAS correction is visible to the real applicant API and immutable database history');
+ await page.goto('http://127.0.0.1:3001/admin/provider-catalog');await page.getByRole('heading',{name:'کاتالوگ تخصص و صلاحیت',exact:true}).waitFor();
+ await page.getByLabel(/^کلید داخلی مدخل/).fill('browser_'+suffix);await page.getByLabel(/^عنوان فارسی/).fill('مدخل مرورگر آزمایشی '+suffix);await page.getByLabel(/^عنوان انگلیسی/).fill('SYNTHETIC BROWSER ONLY');await page.getByLabel(/^مرجع واقعی یا شرح عدم قطعیت/).fill('SYNTHETIC TEST — NO OFFICIAL AUTHORITY');await page.getByLabel(/^دلیل تغییر/).fill('ایجاد پیش‌نویس مصنوعی آزمون مرورگر');await page.getByRole('button',{name:'ذخیره نسخه مستند',exact:true}).click();await page.getByText('نسخه مستند در سرور ذخیره شد.',{exact:true}).waitFor();
+ const [entry]=await owner.query('SELECT entry_id,status,version FROM user_profiles.provider_catalog WHERE key=$1',['browser_'+suffix]);assert.equal(entry.status,'draft');assert.equal(entry.version,1);pass('real browser catalog form creates an inactive sourced reference through JWT/API/nonowner PostgreSQL');
+ await page.getByLabel(/^عنوان فارسی/).fill('نسخه دوم مصنوعی '+suffix);await page.getByLabel(/^دلیل تغییر/).fill('تغییر عنوان مصنوعی برای آزمون نسخه');await page.getByRole('button',{name:'ذخیره نسخه مستند',exact:true}).click();await page.getByText('ویرایش نسخه 2',{exact:true}).waitFor();
+ await page.getByText('نسخه 2 — نسخه دوم مصنوعی '+suffix,{exact:true}).waitFor();assert.equal((await owner.query('SELECT count(*)::int n FROM user_profiles.provider_reference_revisions WHERE reference_id=$1',[entry.entry_id]))[0].n,2);pass('browser edits use current CAS version and show immutable source/reason history');
+ await page.setViewportSize({width:390,height:844});await page.screenshot({path:'/home/user/yara-care-phase-0/completion-2026-11-09/evidence/provider-catalog-mobile.png',fullPage:true});assert.equal(errors.length,0,errors.join('\n'));pass('Persian RTL catalog renders at mobile width without JavaScript page errors (not a full accessibility audit)');
+ console.log(JSON.stringify({status:'PASS',checks:checks.length,scope:'real PANEL browser + full AppModule JWT HTTP + nonowner PG; preauthenticated synthetic JWT, not login/device APP E2E',labels:checks},null,2));
+})().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{if(browser)await browser.close();if(app)await app.close();if(owner?.isInitialized)await owner.destroy();});

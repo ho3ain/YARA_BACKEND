@@ -195,9 +195,7 @@ export class PharmacyManagementService {
       throw new ForbiddenException('No pharmacist profile for this user');
     }
     if (pharmacy.owner_pharmacist_id !== pharmacist.pharmacist_id) {
-      throw new ForbiddenException(
-        'Cross-pharmacy access is not permitted',
-      );
+      throw new ForbiddenException('Cross-pharmacy access is not permitted');
     }
   }
 

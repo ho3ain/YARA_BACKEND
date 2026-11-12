@@ -7,6 +7,9 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, DataSource, Repository } from 'typeorm';
 import { Connection } from '../entities/connection.entity';
+import { Doctor } from '../../../entities/user-profiles/doctor.entity';
+import { User } from '../../../entities/auth/user.entity';
+import { UserRole } from '../../auth/enums/user-role.enum';
 import { ConnectionStatus } from '../enums/connection-status.enum';
 import { ConnectionType } from '../enums/connection-type.enum';
 import { ConnectionRequestService } from './connectionRequest.service';
@@ -17,6 +20,7 @@ import { derivePatientRef } from '../utils/patient-ref.util';
 import { assertConnectionPermissions } from '../connection-permissions.policy';
 import { RelationshipConsent } from '../../consents/entities/relationship-consent.entity';
 import { CareCircleLifecycleNotifier } from '../../notification/services/care-circle-lifecycle-notifier.service';
+import { ProviderAuthorityService } from '../../security/services/provider-authority.service';
 
 export interface CreateConnectionInput {
   requestId: string;
@@ -51,6 +55,7 @@ export class ConnectionService {
     private readonly dataSource: DataSource,
     private readonly connectionQuery: PharmacyConnectionQueryService,
     private readonly notifier: CareCircleLifecycleNotifier,
+    private readonly providerAuthority: ProviderAuthorityService,
   ) {}
 
   /**
@@ -59,87 +64,132 @@ export class ConnectionService {
    */
   async acceptRequest(input: CreateConnectionInput): Promise<Connection> {
     let requesterAccountId: string | null = null;
-    const savedConnection = await this.dataSource.transaction(async (manager) => {
-      // 1. Mark the request as accepted (locks row)
-      const accepted =
-        await this.requestService.acceptInTransaction(
+    const savedConnection = await this.dataSource.transaction(
+      async (manager) => {
+        // 1. Mark the request as accepted (locks row)
+        const accepted = await this.requestService.acceptInTransaction(
           input.requestId,
           input.acceptorAccountId,
           manager,
         );
 
-      const expectedAcceptor = {
-        [ConnectionType.CAREGIVER]: 'caregiver',
-        [ConnectionType.DOCTOR]: 'doctor',
-        [ConnectionType.PHARMACY]: 'pharmacist',
-      }[accepted.connection_type];
-      if (!expectedAcceptor || expectedAcceptor !== input.acceptorPersonType ||
-          (accepted.connection_type === ConnectionType.PHARMACY && !input.pharmacyId)) {
-        throw new ForbiddenException('Connection type and acceptor do not match');
-      }
-      assertConnectionPermissions(accepted.connection_type, accepted.requested_permissions);
-      // Permissions are copied from the locked request, never trusted from an
-      // external actor or an earlier unlocked read.
-      // 2. Duplicate connection check
-      const existing = await manager.findOne(Connection, {
-        where: {
+        const acceptorTypes: Partial<Record<ConnectionType, string>> = {
+          [ConnectionType.CAREGIVER]: 'caregiver',
+          [ConnectionType.DOCTOR]: 'doctor',
+          [ConnectionType.PHARMACY]: 'pharmacist',
+        };
+        const expectedAcceptor = acceptorTypes[accepted.connection_type];
+        if (
+          !expectedAcceptor ||
+          expectedAcceptor !== input.acceptorPersonType ||
+          (accepted.connection_type === ConnectionType.PHARMACY &&
+            !input.pharmacyId)
+        ) {
+          throw new ForbiddenException(
+            'Connection type and acceptor do not match',
+          );
+        }
+        // Re-check inside the acceptance transaction as well: callers other
+        // than the HTTP controller must not bypass canonical professional authority.
+        if (
+          accepted.connection_type === ConnectionType.DOCTOR ||
+          accepted.connection_type === ConnectionType.PHARMACY
+        ) {
+          if (
+            !(await this.providerAuthority.within(
+              manager,
+              input.acceptorAccountId,
+              null,
+            ))
+          ) {
+            throw new ForbiddenException('PROFESSIONAL_VERIFICATION_REQUIRED');
+          }
+        }
+        if (accepted.connection_type === ConnectionType.DOCTOR) {
+          const account = await manager.findOne(User, {
+            where: { user_id: input.acceptorAccountId },
+          });
+          const doctor = await manager.findOne(Doctor, {
+            where: {
+              user_id: input.acceptorAccountId,
+              doctor_id: input.acceptorPersonId,
+            },
+          });
+          if (
+            account?.status !== 'active' ||
+            account.role !== UserRole.DOCTOR ||
+            doctor?.verification_status !== 'APPROVED'
+          ) {
+            throw new ForbiddenException('PROFESSIONAL_VERIFICATION_REQUIRED');
+          }
+        }
+        assertConnectionPermissions(
+          accepted.connection_type,
+          accepted.requested_permissions,
+        );
+        // Permissions are copied from the locked request, never trusted from an
+        // external actor or an earlier unlocked read.
+        // 2. Duplicate connection check
+        const existing = await manager.findOne(Connection, {
+          where: {
+            requester_person_id: accepted.requester_person_id,
+            acceptor_account_id: input.acceptorAccountId,
+            connection_type: accepted.connection_type,
+            status: ConnectionStatus.ACTIVE,
+          },
+        });
+        if (existing) {
+          throw new ForbiddenException(
+            'A connection of this type already exists between these accounts',
+          );
+        }
+
+        // 3. Create the Connection
+        const connection = manager.create(Connection, {
           requester_person_id: accepted.requester_person_id,
           acceptor_account_id: input.acceptorAccountId,
+          acceptor_person_id: input.acceptorPersonId,
+          target_person_id: accepted.requester_person_id,
           connection_type: accepted.connection_type,
+          // PHARMACY connections are pinned to the acceptor's membership
+          // pharmacy (tenant isolation); all other types keep NULL.
+          pharmacy_id:
+            accepted.connection_type === ConnectionType.PHARMACY
+              ? (input.pharmacyId ?? null)
+              : null,
+          permissions: accepted.requested_permissions,
           status: ConnectionStatus.ACTIVE,
-        },
-      });
-      if (existing) {
-        throw new ForbiddenException(
-          'A connection of this type already exists between these accounts',
-        );
-      }
-
-      // 3. Create the Connection
-      const connection = manager.create(Connection, {
-        requester_person_id: accepted.requester_person_id,
-        acceptor_account_id: input.acceptorAccountId,
-        acceptor_person_id: input.acceptorPersonId,
-        target_person_id: accepted.requester_person_id,
-        connection_type: accepted.connection_type,
-        // PHARMACY connections are pinned to the acceptor's membership
-        // pharmacy (tenant isolation); all other types keep NULL.
-        pharmacy_id:
-          accepted.connection_type === ConnectionType.PHARMACY
-            ? (input.pharmacyId ?? null)
+          // Invite-time relationship validity (spec §10.3): when the request
+          // carried duration_days, the relationship expires that many days
+          // after acceptance; otherwise it does not expire.
+          expires_at: accepted.relationship_duration_days
+            ? new Date(
+                Date.now() + accepted.relationship_duration_days * 86_400_000,
+              )
             : null,
-        permissions: accepted.requested_permissions,
-        status: ConnectionStatus.ACTIVE,
-        // Invite-time relationship validity (spec §10.3): when the request
-        // carried duration_days, the relationship expires that many days
-        // after acceptance; otherwise it does not expire.
-        expires_at: accepted.relationship_duration_days
-          ? new Date(
-              Date.now() + accepted.relationship_duration_days * 86_400_000,
-            )
-          : null,
-        revoked_at: null,
-      });
-      const saved = await manager.save(connection);
+          revoked_at: null,
+        });
+        const saved = await manager.save(connection);
 
-      // 4. Audit
-      await this.auditService.record(
-        'CONNECTION_ACCEPTED',
-        input.acceptorAccountId,
-        {
-          connectionRequestId: accepted.id,
-          connectionId: saved.id,
-          metadata: {
-            connection_type: saved.connection_type,
-            permissions_count: saved.permissions.length,
+        // 4. Audit
+        await this.auditService.record(
+          'CONNECTION_ACCEPTED',
+          input.acceptorAccountId,
+          {
+            connectionRequestId: accepted.id,
+            connectionId: saved.id,
+            metadata: {
+              connection_type: saved.connection_type,
+              permissions_count: saved.permissions.length,
+            },
           },
-        },
-        manager,
-      );
-      requesterAccountId = accepted.requester_account_id;
+          manager,
+        );
+        requesterAccountId = accepted.requester_account_id;
 
-      return saved;
-    });
+        return saved;
+      },
+    );
     // Spec §10.2: tell the requester their invitation was accepted. The
     // notification carries no health data and never blocks the accept.
     if (requesterAccountId && requesterAccountId !== input.acceptorAccountId) {
@@ -162,14 +212,23 @@ export class ConnectionService {
    * Filters: type, status, pagination.
    */
   async list(
-    actor: { accountId: string; personId: string | null; pharmacyPersonId?: string | null },
+    actor: {
+      accountId: string;
+      personId: string | null;
+      pharmacyPersonId?: string | null;
+    },
     options: {
       type?: ConnectionType;
       status?: ConnectionStatus;
       page?: number;
       limit?: number;
     } = {},
-  ): Promise<{ items: Connection[]; total: number; page: number; limit: number }> {
+  ): Promise<{
+    items: Connection[];
+    total: number;
+    page: number;
+    limit: number;
+  }> {
     const page = options.page ?? 1;
     const limit = options.limit ?? 20;
     const where = this.dataSource
@@ -178,14 +237,19 @@ export class ConnectionService {
       .where(
         new Brackets((qb) => {
           qb.where('c.acceptor_account_id = :aid', { aid: actor.accountId });
-          if (actor.personId) qb.orWhere(
-            '(c.target_person_id = :pid AND c.connection_type != :pharmacyType)',
-            { pid: actor.personId, pharmacyType: ConnectionType.PHARMACY },
-          );
-          if (actor.pharmacyPersonId) qb.orWhere(
-            '(c.target_person_id = :pharmacyPid AND c.connection_type = :pharmacyType)',
-            { pharmacyPid: actor.pharmacyPersonId, pharmacyType: ConnectionType.PHARMACY },
-          );
+          if (actor.personId)
+            qb.orWhere(
+              '(c.target_person_id = :pid AND c.connection_type != :pharmacyType)',
+              { pid: actor.personId, pharmacyType: ConnectionType.PHARMACY },
+            );
+          if (actor.pharmacyPersonId)
+            qb.orWhere(
+              '(c.target_person_id = :pharmacyPid AND c.connection_type = :pharmacyType)',
+              {
+                pharmacyPid: actor.pharmacyPersonId,
+                pharmacyType: ConnectionType.PHARMACY,
+              },
+            );
         }),
       );
 
@@ -206,7 +270,12 @@ export class ConnectionService {
       .take(limit)
       .getManyAndCount();
 
-    return { items: await this.withCounterpartyNames(items, actor), total, page, limit };
+    return {
+      items: await this.withCounterpartyNames(items, actor),
+      total,
+      page,
+      limit,
+    };
   }
 
   /**
@@ -234,7 +303,11 @@ export class ConnectionService {
       }
     }
     const nameOf = (
-      rows: Array<{ id: string; first_name: string | null; last_name: string | null }>,
+      rows: Array<{
+        id: string;
+        first_name: string | null;
+        last_name: string | null;
+      }>,
       id: string,
     ): string | null => {
       const row = rows.find((r) => r.id === id);
@@ -245,12 +318,20 @@ export class ConnectionService {
       table: string,
       idCol: string,
       ids: Set<string>,
-    ): Promise<Array<{ id: string; first_name: string | null; last_name: string | null }>> => {
+    ): Promise<
+      Array<{ id: string; first_name: string | null; last_name: string | null }>
+    > => {
       if (ids.size === 0) return [];
-      const rows = (await this.dataSource.query(
+      const rows = await this.dataSource.query<
+        Array<{
+          id: string;
+          first_name: string | null;
+          last_name: string | null;
+        }>
+      >(
         `SELECT ${idCol} AS id, first_name, last_name FROM ${table} WHERE ${idCol} = ANY($1::uuid[])`,
         [[...ids]],
-      )) as Array<{ id: string; first_name: string | null; last_name: string | null }>;
+      );
       return rows;
     };
     const [patients, caregivers, doctors] = await Promise.all([
@@ -293,11 +374,11 @@ export class ConnectionService {
     connectionId: string,
     accountId: string,
   ): Promise<boolean> {
-    const rows = (await this.dataSource.query(
+    const rows = await this.dataSource.query<Array<{ muted: boolean }>>(
       `SELECT muted FROM public.care_circle_notification_mutes
        WHERE user_id = $1 AND connection_id = $2`,
       [accountId, connectionId],
-    )) as Array<{ muted: boolean }>;
+    );
     return rows[0]?.muted === true;
   }
 
@@ -316,7 +397,10 @@ export class ConnectionService {
       throw new ForbiddenException('You do not have access to this connection');
     }
     const [named] = await this.withCounterpartyNames([connection], actor);
-    const muted = await this.notificationMutedFor(connection.id, actor.accountId);
+    const muted = await this.notificationMutedFor(
+      connection.id,
+      actor.accountId,
+    );
     named.notification_muted = muted;
     return named as ConnectionDetailView;
   }
@@ -354,10 +438,7 @@ export class ConnectionService {
     const requestId = acceptedRow?.connection_request_id ?? null;
 
     const where = requestId
-      ? [
-          { connection_id: id },
-          { connection_request_id: requestId },
-        ]
+      ? [{ connection_id: id }, { connection_request_id: requestId }]
       : [{ connection_id: id }];
     const [rows, total] = await auditRepo.findAndCount({
       where,
@@ -399,34 +480,49 @@ export class ConnectionService {
     actorPersonId: string | null,
     permissions: string[],
   ): Promise<Connection> {
-    return this.dataSource.transaction(async (manager) => {
-      const connection = await manager.getRepository(Connection).findOne({
-        where: { id }, lock: { mode: 'pessimistic_write' },
+    return this.dataSource
+      .transaction(async (manager) => {
+        const connection = await manager.getRepository(Connection).findOne({
+          where: { id },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!connection) throw new NotFoundException('Connection not found');
+        if (!actorPersonId || connection.target_person_id !== actorPersonId) {
+          throw new ForbiddenException(
+            'Only the data owner can update connection permissions',
+          );
+        }
+        if (!connection.isActive())
+          throw new ForbiddenException('Connection is not active');
+        assertConnectionPermissions(connection.connection_type, permissions);
+        const oldPermissions = [...(connection.permissions ?? [])];
+        connection.permissions = [...new Set(permissions)];
+        const saved = await manager.getRepository(Connection).save(connection);
+        await this.auditService.record(
+          'CONNECTION_PERMISSIONS_UPDATED',
+          actorAccountId,
+          {
+            connectionId: id,
+            metadata: {
+              old_permissions: oldPermissions,
+              new_permissions: saved.permissions,
+            },
+          },
+          manager,
+        );
+        return saved;
+      })
+      .then(async (saved) => {
+        await this.notifier.notify({
+          userId: saved.acceptor_account_id,
+          event: 'connection.permissions_updated',
+          subject: 'مجوزهای دسترسی شما تغییر کرد',
+          body: 'مجوزهای دسترسی شما در یک رابطهٔ مراقبتی توسط صاحب اطلاعات به‌روزرسانی شد.',
+          entityId: saved.id,
+          connectionId: saved.id,
+        });
+        return saved;
       });
-      if (!connection) throw new NotFoundException('Connection not found');
-      if (!actorPersonId || connection.target_person_id !== actorPersonId) {
-        throw new ForbiddenException('Only the data owner can update connection permissions');
-      }
-      if (!connection.isActive()) throw new ForbiddenException('Connection is not active');
-      assertConnectionPermissions(connection.connection_type, permissions);
-      const oldPermissions = [...(connection.permissions ?? [])];
-      connection.permissions = [...new Set(permissions)];
-      const saved = await manager.getRepository(Connection).save(connection);
-      await this.auditService.record('CONNECTION_PERMISSIONS_UPDATED', actorAccountId, {
-        connectionId: id, metadata: { old_permissions: oldPermissions, new_permissions: saved.permissions },
-      }, manager);
-      return saved;
-    }).then(async (saved) => {
-      await this.notifier.notify({
-        userId: saved.acceptor_account_id,
-        event: 'connection.permissions_updated',
-        subject: 'مجوزهای دسترسی شما تغییر کرد',
-        body: 'مجوزهای دسترسی شما در یک رابطهٔ مراقبتی توسط صاحب اطلاعات به‌روزرسانی شد.',
-        entityId: saved.id,
-        connectionId: saved.id,
-      });
-      return saved;
-    });
   }
 
   /**
@@ -442,44 +538,62 @@ export class ConnectionService {
     actorPersonId: string | null,
     durationDays: number,
   ): Promise<Connection> {
-    return this.dataSource.transaction(async (manager) => {
-      const connection = await manager.getRepository(Connection).findOne({
-        where: { id }, lock: { mode: 'pessimistic_write' },
+    return this.dataSource
+      .transaction(async (manager) => {
+        const connection = await manager.getRepository(Connection).findOne({
+          where: { id },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!connection) throw new NotFoundException('Connection not found');
+        if (!actorPersonId || connection.target_person_id !== actorPersonId) {
+          throw new ForbiddenException(
+            'Only the data owner can extend connection access',
+          );
+        }
+        if (
+          connection.status !== ConnectionStatus.ACTIVE ||
+          connection.revoked_at
+        ) {
+          throw new ForbiddenException('Connection is not active');
+        }
+        if (!connection.expires_at) {
+          throw new ConflictException(
+            'This connection has no expiry to extend',
+          );
+        }
+        const oldExpiresAt = connection.expires_at;
+        const base =
+          oldExpiresAt.getTime() > Date.now() ? oldExpiresAt : new Date();
+        connection.expires_at = new Date(
+          base.getTime() + durationDays * 86_400_000,
+        );
+        const saved = await manager.getRepository(Connection).save(connection);
+        await this.auditService.record(
+          'CONNECTION_ACCESS_EXTENDED',
+          actorAccountId,
+          {
+            connectionId: id,
+            metadata: {
+              old_expires_at: oldExpiresAt.toISOString(),
+              new_expires_at: saved.expires_at?.toISOString() ?? null,
+              duration_days: durationDays,
+            },
+          },
+          manager,
+        );
+        return saved;
+      })
+      .then(async (saved) => {
+        await this.notifier.notify({
+          userId: saved.acceptor_account_id,
+          event: 'connection.access_extended',
+          subject: 'دسترسی شما تمدید شد',
+          body: 'مدت دسترسی شما در یک رابطهٔ مراقبتی توسط صاحب اطلاعات تمدید شد.',
+          entityId: saved.id,
+          connectionId: saved.id,
+        });
+        return saved;
       });
-      if (!connection) throw new NotFoundException('Connection not found');
-      if (!actorPersonId || connection.target_person_id !== actorPersonId) {
-        throw new ForbiddenException('Only the data owner can extend connection access');
-      }
-      if (connection.status !== ConnectionStatus.ACTIVE || connection.revoked_at) {
-        throw new ForbiddenException('Connection is not active');
-      }
-      if (!connection.expires_at) {
-        throw new ConflictException('This connection has no expiry to extend');
-      }
-      const oldExpiresAt = connection.expires_at;
-      const base = oldExpiresAt.getTime() > Date.now() ? oldExpiresAt : new Date();
-      connection.expires_at = new Date(base.getTime() + durationDays * 86_400_000);
-      const saved = await manager.getRepository(Connection).save(connection);
-      await this.auditService.record('CONNECTION_ACCESS_EXTENDED', actorAccountId, {
-        connectionId: id,
-        metadata: {
-          old_expires_at: oldExpiresAt.toISOString(),
-          new_expires_at: saved.expires_at?.toISOString() ?? null,
-          duration_days: durationDays,
-        },
-      }, manager);
-      return saved;
-    }).then(async (saved) => {
-      await this.notifier.notify({
-        userId: saved.acceptor_account_id,
-        event: 'connection.access_extended',
-        subject: 'دسترسی شما تمدید شد',
-        body: 'مدت دسترسی شما در یک رابطهٔ مراقبتی توسط صاحب اطلاعات تمدید شد.',
-        entityId: saved.id,
-        connectionId: saved.id,
-      });
-      return saved;
-    });
   }
 
   async revoke(
@@ -487,45 +601,73 @@ export class ConnectionService {
     actorAccountId: string,
     actorPersonId: string | null,
   ): Promise<void> {
-    await this.dataSource.transaction(async (manager) => {
-      const connection = await manager.getRepository(Connection).findOne({
-        where: { id }, lock: { mode: 'pessimistic_write' },
-      });
-      if (!connection) throw new NotFoundException('Connection not found');
-      if (!actorPersonId || connection.target_person_id !== actorPersonId) {
-        throw new ForbiddenException('Only the data owner can revoke the connection');
-      }
-      if (connection.status !== ConnectionStatus.ACTIVE || connection.revoked_at) {
-        throw new ForbiddenException('Connection is already revoked');
-      }
-      connection.status = ConnectionStatus.REVOKED;
-      connection.revoked_at = new Date();
-      await manager.getRepository(Connection).save(connection);
-      if (connection.connection_type === ConnectionType.CAREGIVER) {
-        const consents = manager.getRepository(RelationshipConsent);
-        const current = await consents.findOne({ where: { relationship_id: id, status: 'granted' },
-          lock: { mode: 'pessimistic_write' } });
-        if (current) {
-          current.status = 'withdrawn'; current.revoked_at = new Date(); current.revoked_by = actorAccountId;
-          await consents.save(current);
-          await this.auditService.record('RELATIONSHIP_CONSENT_WITHDRAWN', actorAccountId,
-            { connectionId: id, metadata: { consent_id: current.id, reason: 'relationship_revoked' } }, manager);
+    await this.dataSource
+      .transaction(async (manager) => {
+        const connection = await manager.getRepository(Connection).findOne({
+          where: { id },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!connection) throw new NotFoundException('Connection not found');
+        if (!actorPersonId || connection.target_person_id !== actorPersonId) {
+          throw new ForbiddenException(
+            'Only the data owner can revoke the connection',
+          );
         }
-      }
-      await this.auditService.record('CONNECTION_REVOKED', actorAccountId, {
-        connectionId: id, metadata: { reason: 'owner_revoked' },
-      }, manager);
-      return connection;
-    }).then(async (connection) => {
-      await this.notifier.notify({
-        userId: connection.acceptor_account_id,
-        event: 'connection.revoked',
-        subject: 'یک رابطهٔ مراقبتی پایان یافت',
-        body: 'دسترسی شما در یک رابطهٔ مراقبتی توسط صاحب اطلاعات پایان یافت.',
-        entityId: connection.id,
-        connectionId: connection.id,
+        if (
+          connection.status !== ConnectionStatus.ACTIVE ||
+          connection.revoked_at
+        ) {
+          throw new ForbiddenException('Connection is already revoked');
+        }
+        connection.status = ConnectionStatus.REVOKED;
+        connection.revoked_at = new Date();
+        await manager.getRepository(Connection).save(connection);
+        if (connection.connection_type === ConnectionType.CAREGIVER) {
+          const consents = manager.getRepository(RelationshipConsent);
+          const current = await consents.findOne({
+            where: { relationship_id: id, status: 'granted' },
+            lock: { mode: 'pessimistic_write' },
+          });
+          if (current) {
+            current.status = 'withdrawn';
+            current.revoked_at = new Date();
+            current.revoked_by = actorAccountId;
+            await consents.save(current);
+            await this.auditService.record(
+              'RELATIONSHIP_CONSENT_WITHDRAWN',
+              actorAccountId,
+              {
+                connectionId: id,
+                metadata: {
+                  consent_id: current.id,
+                  reason: 'relationship_revoked',
+                },
+              },
+              manager,
+            );
+          }
+        }
+        await this.auditService.record(
+          'CONNECTION_REVOKED',
+          actorAccountId,
+          {
+            connectionId: id,
+            metadata: { reason: 'owner_revoked' },
+          },
+          manager,
+        );
+        return connection;
+      })
+      .then(async (connection) => {
+        await this.notifier.notify({
+          userId: connection.acceptor_account_id,
+          event: 'connection.revoked',
+          subject: 'یک رابطهٔ مراقبتی پایان یافت',
+          body: 'دسترسی شما در یک رابطهٔ مراقبتی توسط صاحب اطلاعات پایان یافت.',
+          entityId: connection.id,
+          connectionId: connection.id,
+        });
       });
-    });
   }
 
   /**
@@ -590,10 +732,9 @@ export class ConnectionService {
     // canonical patient subject id (patients.patient_id space) in ONE batch
     // query — prescriptions/refills key on patient_id, and the panel's
     // Create Prescription form selects patients from this projection.
-    const patientIdsByUser =
-      await this.connectionQuery.getPatientIdsByUserIds(
-        rows.map((c) => c.target_person_id),
-      );
+    const patientIdsByUser = await this.connectionQuery.getPatientIdsByUserIds(
+      rows.map((c) => c.target_person_id),
+    );
 
     return {
       items: rows.map((c) => ({

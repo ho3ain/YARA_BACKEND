@@ -1,4 +1,8 @@
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { Patient } from '../../../entities/user-profiles/patient.entity';
 import { PatientProfileService } from './patientProfile.service';
@@ -73,7 +77,7 @@ describe('PatientProfileService self Patient contract', () => {
     (repository.findOne as jest.Mock).mockResolvedValue(null);
 
     await expect(
-      service.createSelfPatient('u1', { preferred_language: 'fa' } as never),
+      service.createSelfPatient('u1', { preferred_language: 'fa' }),
     ).rejects.toThrow(BadRequestException);
     expect(repository.create).not.toHaveBeenCalled();
   });
@@ -82,16 +86,19 @@ describe('PatientProfileService self Patient contract', () => {
     (repository.findOne as jest.Mock).mockResolvedValue({
       patient_id: 'p1',
       user_id: 'u1',
-    } as Patient);
+    });
 
     await service.updatePatientMe('u1', {
       avatar_color: '#7358E8',
       avatar_icon: 'Heart',
-    } as never);
+    });
 
     expect(repository.update).toHaveBeenCalledWith(
       { patient_id: 'p1' },
-      expect.objectContaining({ avatar_color: '#7358E8', avatar_icon: 'Heart' }),
+      expect.objectContaining({
+        avatar_color: '#7358E8',
+        avatar_icon: 'Heart',
+      }),
     );
   });
 
@@ -125,8 +132,10 @@ describe('PatientProfileService completion contract', () => {
     calculate = jest.fn();
     service = new PatientProfileService(
       repository as Repository<Patient>,
-      { emitPatientProfileUpdated: jest.fn() } as unknown as ProfileEventsService,
-      { calculate } as unknown as ProfileCompletionService,
+      {
+        emitPatientProfileUpdated: jest.fn(),
+      } as unknown as ProfileEventsService,
+      { calculate },
     );
   });
 
@@ -139,7 +148,9 @@ describe('PatientProfileService completion contract', () => {
       isComplete: false,
     });
 
-    await expect(service.getPatientProfileWithCompletion('u1')).resolves.toEqual({
+    await expect(
+      service.getPatientProfileWithCompletion('u1'),
+    ).resolves.toEqual({
       patient,
       profile_completion: {
         percentage: 60,

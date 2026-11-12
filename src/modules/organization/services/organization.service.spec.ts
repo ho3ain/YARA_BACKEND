@@ -27,27 +27,56 @@ function makeService(
   const organizations = {
     findOne: jest.fn(async () =>
       params.org === undefined
-        ? { org_id: 'org-1', kind: 'pharmacy', name: 'YARA Pharmacy', status: 'active' }
+        ? {
+            org_id: 'org-1',
+            kind: 'pharmacy',
+            name: 'YARA Pharmacy',
+            status: 'active',
+          }
         : params.org,
     ),
     find: jest.fn(async () => []),
-    create: jest.fn((input: Record<string, unknown>) => ({ org_id: 'org-new', ...input })),
+    create: jest.fn((input: Record<string, unknown>) => ({
+      org_id: 'org-new',
+      ...input,
+    })),
     save: jest.fn(async (entity: Record<string, unknown>) => entity),
   };
   const members = {
-    findOne: jest.fn(async (args: { where: { member_id?: string; user_id?: string } }) => {
-      if (args.where.user_id) return params.existingMembership ?? null;
-      return params.member ?? null;
-    }),
+    findOne: jest.fn(
+      async (args: { where: { member_id?: string; user_id?: string } }) => {
+        if (args.where.user_id) return params.existingMembership ?? null;
+        return params.member ?? null;
+      },
+    ),
     find: jest.fn(async () => []),
-    create: jest.fn((input: Record<string, unknown>) => ({ member_id: 'member-new', ...input })),
+    create: jest.fn((input: Record<string, unknown>) => ({
+      member_id: 'member-new',
+      ...input,
+    })),
     save: jest.fn(async (entity: Record<string, unknown>) => entity),
   };
   const users = {
-    findOne: jest.fn(async () => params.targetUser === undefined ? { user_id: 'u-9', email: 'm@yara.example', role: 'pharmacist', status: 'active' } : params.targetUser),
+    findOne: jest.fn(async () =>
+      params.targetUser === undefined
+        ? {
+            user_id: 'u-9',
+            email: 'm@yara.example',
+            role: 'pharmacist',
+            status: 'active',
+          }
+        : params.targetUser,
+    ),
   };
   const audit = { log: jest.fn() as jest.Mock };
-  const mail = { name: 'logging', send: jest.fn(async () => ({ accepted: true, provider_message_id: 'm', transport: 'logging' })) };
+  const mail = {
+    name: 'logging',
+    send: jest.fn(async () => ({
+      accepted: true,
+      provider_message_id: 'm',
+      transport: 'logging',
+    })),
+  };
   const notifications = { create: jest.fn(async () => []) as jest.Mock };
 
   const service = new OrganizationService(
@@ -55,7 +84,7 @@ function makeService(
     members as never,
     users as never,
     audit as never,
-    mail as never,
+    mail,
     notifications as never,
   );
 
@@ -67,7 +96,7 @@ describe('OrganizationService — createOrganization (OPS-012)', () => {
     const { service, audit } = makeService();
 
     const result = await service.createOrganization(
-      { kind: 'support_team', name: 'YARA Support' } as never,
+      { kind: 'support_team', name: 'YARA Support' },
       ACTOR,
     );
 
@@ -103,49 +132,60 @@ describe('OrganizationService — addMember (OPS-012)', () => {
   it('rejects a role outside the kind vocabulary (fail closed)', async () => {
     const { service, members } = makeService();
 
-    await expect(service.addMember('org-1', dto('agent'), ACTOR)).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
+    await expect(
+      service.addMember('org-1', dto('agent'), ACTOR),
+    ).rejects.toBeInstanceOf(BadRequestException);
     expect(members.create).not.toHaveBeenCalled();
   });
 
   it('rejects ANY role for a kind with no V1 vocabulary (clinic)', async () => {
-    const { service, members } = makeService({ org: { org_id: 'org-1', kind: 'clinic', name: 'c', status: 'active' } });
+    const { service, members } = makeService({
+      org: { org_id: 'org-1', kind: 'clinic', name: 'c', status: 'active' },
+    });
 
-    await expect(service.addMember('org-1', dto('doctor'), ACTOR)).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
+    await expect(
+      service.addMember('org-1', dto('doctor'), ACTOR),
+    ).rejects.toBeInstanceOf(BadRequestException);
     expect(members.create).not.toHaveBeenCalled();
   });
 
   it('404s an unknown target user', async () => {
     const { service } = makeService({ targetUser: null });
 
-    await expect(service.addMember('org-1', dto('staff'), ACTOR)).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
+    await expect(
+      service.addMember('org-1', dto('staff'), ACTOR),
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('409s a live duplicate membership', async () => {
     const { service } = makeService({
-      existingMembership: { member_id: 'm-1', status: 'active', ended_at: null },
+      existingMembership: {
+        member_id: 'm-1',
+        status: 'active',
+        ended_at: null,
+      },
     });
 
-    await expect(service.addMember('org-1', dto('staff'), ACTOR)).rejects.toBeInstanceOf(
-      ConflictException,
-    );
+    await expect(
+      service.addMember('org-1', dto('staff'), ACTOR),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('re-activates an ended membership instead of forking a second row', async () => {
     const { service, members, audit } = makeService({
-      existingMembership: { member_id: 'm-1', status: 'suspended', ended_at: new Date(), invited_by: null },
+      existingMembership: {
+        member_id: 'm-1',
+        status: 'suspended',
+        ended_at: new Date(),
+        invited_by: null,
+      },
     });
 
     const result = await service.addMember('org-1', dto('pharmacist'), ACTOR);
 
     expect(result.status).toBe('active');
     expect(result.ended_at).toBeNull();
-    const saved = members.save.mock.calls[0][0] as Record<string, unknown>;
+    const saved = members.save.mock.calls[0][0];
     expect(saved.role_in_org).toBe('pharmacist');
     expect(audit.log.mock.calls[0][0].payload.reactivated).toBe(true);
   });
@@ -154,10 +194,21 @@ describe('OrganizationService — addMember (OPS-012)', () => {
 describe('OrganizationService — setMemberStatus / removeMember (OPS-012)', () => {
   it('suspends with the locked audit event and before→after payload', async () => {
     const { service, audit } = makeService({
-      member: { member_id: 'm-1', user_id: 'u-9', role_in_org: 'staff', status: 'active', ended_at: null },
+      member: {
+        member_id: 'm-1',
+        user_id: 'u-9',
+        role_in_org: 'staff',
+        status: 'active',
+        ended_at: null,
+      },
     });
 
-    const result = await service.setMemberStatus('org-1', 'm-1', 'suspended', ACTOR);
+    const result = await service.setMemberStatus(
+      'org-1',
+      'm-1',
+      'suspended',
+      ACTOR,
+    );
 
     expect(result.status).toBe('suspended');
     expect(audit.log).toHaveBeenCalledTimes(1);
@@ -168,53 +219,81 @@ describe('OrganizationService — setMemberStatus / removeMember (OPS-012)', () 
 
   it('audits reactivation as a status change, not a suspend', async () => {
     const { service, audit } = makeService({
-      member: { member_id: 'm-1', user_id: 'u-9', role_in_org: 'staff', status: 'suspended', ended_at: null },
+      member: {
+        member_id: 'm-1',
+        user_id: 'u-9',
+        role_in_org: 'staff',
+        status: 'suspended',
+        ended_at: null,
+      },
     });
 
     await service.setMemberStatus('org-1', 'm-1', 'active', ACTOR);
 
-    expect(audit.log.mock.calls[0][0].action).toBe('organization.member.status_change');
+    expect(audit.log.mock.calls[0][0].action).toBe(
+      'organization.member.status_change',
+    );
   });
 
   it('refuses to suspend the owner membership (ownership transfer is the other path)', async () => {
     const { service, members } = makeService({
-      member: { member_id: 'm-1', user_id: 'u-9', role_in_org: 'owner', status: 'active', ended_at: null },
+      member: {
+        member_id: 'm-1',
+        user_id: 'u-9',
+        role_in_org: 'owner',
+        status: 'active',
+        ended_at: null,
+      },
     });
 
-    await expect(service.setMemberStatus('org-1', 'm-1', 'suspended', ACTOR)).rejects.toBeInstanceOf(
-      ConflictException,
-    );
+    await expect(
+      service.setMemberStatus('org-1', 'm-1', 'suspended', ACTOR),
+    ).rejects.toBeInstanceOf(ConflictException);
     expect(members.save).not.toHaveBeenCalled();
   });
 
   it('removes by stamping ended_at and audits organization.member.remove', async () => {
     const { service, audit, members } = makeService({
-      member: { member_id: 'm-1', user_id: 'u-9', role_in_org: 'staff', status: 'active', ended_at: null },
+      member: {
+        member_id: 'm-1',
+        user_id: 'u-9',
+        role_in_org: 'staff',
+        status: 'active',
+        ended_at: null,
+      },
     });
 
     const result = await service.removeMember('org-1', 'm-1', ACTOR);
 
     expect((result.ended_at as Date).getTime()).toBeGreaterThan(0);
-    const saved = members.save.mock.calls[0][0] as Record<string, unknown>;
+    const saved = members.save.mock.calls[0][0];
     expect(saved.ended_at).toBeInstanceOf(Date);
-    expect(audit.log.mock.calls[0][0].action).toBe('organization.member.remove');
+    expect(audit.log.mock.calls[0][0].action).toBe(
+      'organization.member.remove',
+    );
   });
 
   it('refuses to remove a live owner membership', async () => {
     const { service } = makeService({
-      member: { member_id: 'm-1', user_id: 'u-9', role_in_org: 'owner', status: 'active', ended_at: null },
+      member: {
+        member_id: 'm-1',
+        user_id: 'u-9',
+        role_in_org: 'owner',
+        status: 'active',
+        ended_at: null,
+      },
     });
 
-    await expect(service.removeMember('org-1', 'm-1', ACTOR)).rejects.toBeInstanceOf(
-      ConflictException,
-    );
+    await expect(
+      service.removeMember('org-1', 'm-1', ACTOR),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('404s a member from another organization', async () => {
     const { service } = makeService({ member: null });
 
-    await expect(service.setMemberStatus('org-1', 'm-other', 'suspended', ACTOR)).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
+    await expect(
+      service.setMemberStatus('org-1', 'm-other', 'suspended', ACTOR),
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 });

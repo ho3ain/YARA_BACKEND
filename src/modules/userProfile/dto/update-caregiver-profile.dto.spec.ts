@@ -18,7 +18,8 @@ async function validateAvatar(fields: {
   Object.assign(dto, fields);
   const errors = await validate(dto, { skipMissingProperties: true });
   return errors.filter(
-    (error) => error.property === 'avatar_color' || error.property === 'avatar_icon',
+    (error) =>
+      error.property === 'avatar_color' || error.property === 'avatar_icon',
   );
 }
 

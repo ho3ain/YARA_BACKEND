@@ -1,4 +1,14 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, UseGuards } from '@nestjs/common';
+import { ProfessionalAuthorityGuard } from '../../security/guards/professional-authority.guard';
+import { ProfessionalOwnerSurface } from '../../security/decorators/professional-owner-surface.decorator';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 
 import { AuthUser } from '../../auth/decorators/user.decorator';
@@ -26,9 +36,15 @@ import { DoctorProfileService } from '../services/doctorProfile.service';
 @ApiTags('doctor-profile')
 @ApiBearerAuth()
 @Controller('doctor/profile')
-@UseGuards(JwtAccessGuard, RolesGuard, PermissionGuard)
+@UseGuards(
+  JwtAccessGuard,
+  ProfessionalAuthorityGuard,
+  RolesGuard,
+  PermissionGuard,
+)
 @Roles(UserRole.DOCTOR)
 @Permissions('doctor.profile.manage')
+@ProfessionalOwnerSurface()
 export class DoctorProfileController {
   constructor(private readonly doctorService: DoctorProfileService) {}
 
@@ -40,7 +56,10 @@ export class DoctorProfileController {
 
   @ApiBearerAuth('bearer')
   @Patch('me')
-  updateDoctorMe(@AuthUser() user: AuthenticatedUser, @Body() dto: UpdateDoctorProfileDto) {
+  updateDoctorMe(
+    @AuthUser() user: AuthenticatedUser,
+    @Body() dto: UpdateDoctorProfileDto,
+  ) {
     return this.doctorService.updateDoctorMe(user, dto);
   }
 
@@ -63,6 +82,10 @@ export class DoctorProfileController {
     @Body() dto: UpdateDoctorProfileDto,
     @AuthUser() actor: AuthenticatedUser,
   ) {
-    return this.doctorService.updateDoctorProfileForAdmin(actor, targetUserId, dto);
+    return this.doctorService.updateDoctorProfileForAdmin(
+      actor,
+      targetUserId,
+      dto,
+    );
   }
 }

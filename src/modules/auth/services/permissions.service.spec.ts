@@ -10,25 +10,64 @@ import { UserRole } from '../enums/user-role.enum';
 describe('PermissionsService.loadForUser (OPS-011)', () => {
   const makeService = (params: {
     user?: Record<string, unknown> | null;
+    doctor?: Record<string, unknown> | null;
+    authority?: boolean;
     rows?: { permission?: { code?: string } | null; role?: string }[];
   }) => {
     const users = {
-      findOne: jest.fn(async () =>
-        params.user === undefined
-          ? { user_id: 'u-1', role: 'admin', status: 'active' }
-          : params.user,
+      findOne: jest.fn(() =>
+        Promise.resolve(
+          params.user === undefined
+            ? { user_id: 'u-1', role: 'admin', status: 'active' }
+            : params.user,
+        ),
       ),
     };
     const rolePermissions = {
-      find: jest.fn(async () => params.rows ?? []),
+      find: jest.fn(() => Promise.resolve(params.rows ?? [])),
     };
     return {
-      service: new PermissionsService(rolePermissions as never, users as never),
+      service: new PermissionsService(
+        rolePermissions as never,
+        users as never,
+        {
+          findOne: jest.fn().mockResolvedValue(params.doctor ?? null),
+        } as never,
+        {
+          isEligible: jest.fn().mockResolvedValue(params.authority ?? false),
+          delegatedCodes: jest.fn().mockResolvedValue([]),
+        } as never,
+      ),
       users,
       rolePermissions,
     };
   };
 
+  it('legacy APPROVED alone never grants doctor clinical capabilities', async () => {
+    const { service } = makeService({
+      user: { user_id: 'u-1', role: UserRole.DOCTOR, status: 'active' },
+      doctor: { doctor_id: 'doc-1', verification_status: 'APPROVED' },
+      authority: false,
+      rows: [
+        { permission: { code: 'doctor.profile.manage' } },
+        { permission: { code: 'doctor.patients.view' } },
+      ],
+    });
+    await expect(service.loadForUser('u-1')).resolves.toEqual([
+      'doctor.profile.manage',
+    ]);
+  });
+  it('current canonical approval, not a legacy status flag, enables the granted doctor capability', async () => {
+    const { service } = makeService({
+      user: { user_id: 'u-1', role: UserRole.DOCTOR, status: 'active' },
+      doctor: { doctor_id: 'doc-1', verification_status: 'PENDING' },
+      authority: true,
+      rows: [{ permission: { code: 'doctor.patients.view' } }],
+    });
+    await expect(service.loadForUser('u-1')).resolves.toEqual([
+      'doctor.patients.view',
+    ]);
+  });
   it('resolves the codes of the user role', async () => {
     const { service, rolePermissions } = makeService({
       rows: [

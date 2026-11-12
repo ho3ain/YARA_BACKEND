@@ -23,7 +23,6 @@ import { PatientAccessService } from '../../userProfile/services/patientAccess.s
 // was dead. They are supplied below as explicit jest.fn() mocks for exactly the
 // methods recordIntake invokes. No assertion was weakened.
 
-
 import { MedicationIntakeLog } from '../../../entities/medication/medication-intake-log.entity';
 import { PatientMedication } from '../../../entities/medication/patient-medication.entity';
 import { MedicationInventory } from '../../../entities/medication/medication-inventory.entity';
@@ -95,12 +94,20 @@ describe('MedicationIntakeService', () => {
   const makeManager = () => {
     const manager: any = {
       exists: jest.fn().mockResolvedValue(false),
-      create: jest.fn().mockImplementation((_e: unknown, payload: unknown) => payload),
-      save: jest.fn().mockImplementation(async (e: any) => ({ log_id: 'log-1', ...e })),
+      create: jest
+        .fn()
+        .mockImplementation((_e: unknown, payload: unknown) => payload),
+      save: jest
+        .fn()
+        .mockImplementation(async (e: any) => ({ log_id: 'log-1', ...e })),
       findOne: jest.fn().mockResolvedValue(null),
-      getRepository: jest.fn().mockReturnValue({ findOne: jest.fn().mockResolvedValue(null) }),
+      getRepository: jest
+        .fn()
+        .mockReturnValue({ findOne: jest.fn().mockResolvedValue(null) }),
     };
-    manager.transaction = jest.fn().mockImplementation(async (cb: any) => cb(manager));
+    manager.transaction = jest
+      .fn()
+      .mockImplementation(async (cb: any) => cb(manager));
     return manager;
   };
 
@@ -124,8 +131,16 @@ describe('MedicationIntakeService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         MedicationIntakeService,
-        { provide: AuditService, useValue: { log: jest.fn().mockResolvedValue(undefined) } },
-        { provide: PatientAccessService, useValue: { lockCurrentCaregiverAccess: jest.fn().mockResolvedValue('patient') } },
+        {
+          provide: AuditService,
+          useValue: { log: jest.fn().mockResolvedValue(undefined) },
+        },
+        {
+          provide: PatientAccessService,
+          useValue: {
+            lockCurrentCaregiverAccess: jest.fn().mockResolvedValue('patient'),
+          },
+        },
         {
           provide: getRepositoryToken(MedicationIntakeLog),
           useValue: intakeLogRepo,
@@ -141,7 +156,10 @@ describe('MedicationIntakeService', () => {
         // Provided under the CLASS tokens the service actually injects. The
         // previous version registered the string 'MedicationStreakService',
         // which is a different DI token and therefore resolved nothing.
-        { provide: PatientMedicationService, useValue: patientMedicationService },
+        {
+          provide: PatientMedicationService,
+          useValue: patientMedicationService,
+        },
         { provide: MedicationStreakService, useValue: streakService },
         { provide: MedicationDepletionService, useValue: depletionService },
         {
@@ -185,12 +203,12 @@ describe('MedicationIntakeService', () => {
 
       await expect(
         service.recordIntake(
-        patientId,
-        'actor-user-id',
-        intakeDto({
-status: 'taken',
-        }),
-      ),
+          patientId,
+          'actor-user-id',
+          intakeDto({
+            status: 'taken',
+          }),
+        ),
       ).rejects.toBeInstanceOf(NotFoundException);
       // Nothing may be written when the medication cannot be resolved.
       expect(manager.save).not.toHaveBeenCalled();
@@ -205,13 +223,13 @@ status: 'taken',
 
       await expect(
         service.recordIntake(
-        patientId,
-        'actor-user-id',
-        intakeDto({
-          patient_medication_id: patientMedicationId,
-          status: 'taken',
-        }),
-      ),
+          patientId,
+          'actor-user-id',
+          intakeDto({
+            patient_medication_id: patientMedicationId,
+            status: 'taken',
+          }),
+        ),
       ).rejects.toBeInstanceOf(NotFoundException);
       expect(manager.save).not.toHaveBeenCalled();
     });
@@ -271,13 +289,13 @@ status: 'taken',
 
       await expect(
         service.recordIntake(
-        patientId,
-        'actor-user-id',
-        intakeDto({
-          patient_medication_id: patientMedicationId,
-          status: 'taken',
-        }),
-      ),
+          patientId,
+          'actor-user-id',
+          intakeDto({
+            patient_medication_id: patientMedicationId,
+            status: 'taken',
+          }),
+        ),
       ).rejects.toBeInstanceOf(ConflictException);
       expect(manager.save).not.toHaveBeenCalled();
     });
@@ -289,12 +307,15 @@ status: 'taken',
       // ConflictException the probe path raises.
       manager.exists.mockResolvedValue(false);
       manager.save.mockRejectedValue(
-        Object.assign(new Error('duplicate key value violates unique constraint'), {
-          driverError: {
-            code: '23505',
-            constraint: 'UQ_medication_intake_patient_expected',
+        Object.assign(
+          new Error('duplicate key value violates unique constraint'),
+          {
+            driverError: {
+              code: '23505',
+              constraint: 'UQ_medication_intake_patient_expected',
+            },
           },
-        }),
+        ),
       );
 
       await expect(
@@ -365,13 +386,13 @@ status: 'taken',
 
       await expect(
         service.recordIntake(
-        patientId,
-        'actor-user-id',
-        intakeDto({
-          patient_medication_id: patientMedicationId,
-          status: 'taken',
-        }),
-      ),
+          patientId,
+          'actor-user-id',
+          intakeDto({
+            patient_medication_id: patientMedicationId,
+            status: 'taken',
+          }),
+        ),
       ).rejects.toBeInstanceOf(BadRequestException);
 
       // The clamp is not the mechanism — the write is refused.
@@ -471,7 +492,7 @@ status: 'taken',
       const result = await service.listIntakeLogs(
         patientId,
         patientMedicationId,
-        { limit: 10 } as any,
+        { limit: 10 },
       );
 
       expect(intakeLogRepo.createQueryBuilder).toHaveBeenCalledWith('log');
@@ -489,7 +510,7 @@ status: 'taken',
 
       await service.listIntakeLogs(patientId, patientMedicationId, {
         limit: 100000,
-      } as any);
+      });
 
       expect(qb.take).toHaveBeenCalledWith(100);
     });

@@ -10,7 +10,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import {ApiTags, ApiBearerAuth} from '@nestjs/swagger';
+import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 
 import { PatientMedicationService } from '../services/patientMedication.service';
 import { PatientAccessService } from '../../userProfile/services/patientAccess.service';

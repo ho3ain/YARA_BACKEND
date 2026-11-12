@@ -195,7 +195,9 @@ function assertAllowedFields(
     (field) => !Object.prototype.hasOwnProperty.call(row, field),
   );
   if (missing.length > 0) {
-    throw new Error(`${location} is missing required fields: ${missing.join(', ')}`);
+    throw new Error(
+      `${location} is missing required fields: ${missing.join(', ')}`,
+    );
   }
 }
 
@@ -350,7 +352,12 @@ function parseSymptoms(
       'category_name',
       SYMPTOM_CATALOG_SEED_FIELD_LIMITS.category_name,
     );
-    const description = parseOptionalText(entry.description, location, 'description', null);
+    const description = parseOptionalText(
+      entry.description,
+      location,
+      'description',
+      null,
+    );
     const medicalCode = parseOptionalText(
       entry.medical_code,
       location,
@@ -366,7 +373,9 @@ function parseSymptoms(
     const key = symptomCatalogSeedKey(name);
     const duplicateOf = seenNames.get(key);
     if (duplicateOf !== undefined) {
-      throw new Error(`${location}.name "${name}" duplicates symptoms[${duplicateOf}]`);
+      throw new Error(
+        `${location}.name "${name}" duplicates symptoms[${duplicateOf}]`,
+      );
     }
     seenNames.set(key, index);
     parsedLocations.set(index, name);
@@ -449,8 +458,9 @@ function buildStats(
   return {
     sourceCategories: categories.length,
     sourceSymptoms: symptoms.length,
-    symptomsWithAliases: symptoms.filter((symptom) => symptom.aliases.length > 0)
-      .length,
+    symptomsWithAliases: symptoms.filter(
+      (symptom) => symptom.aliases.length > 0,
+    ).length,
     totalAliases: aliases.length,
     symptomsWithoutCategoryAlias: symptoms.filter(
       (symptom) => symptom.aliases.length === 0,
@@ -470,7 +480,10 @@ function buildStats(
           Math.max(longest, symptom.medical_code?.length ?? 0),
         0,
       ),
-      alias: aliases.reduce((longest, alias) => Math.max(longest, alias.length), 0),
+      alias: aliases.reduce(
+        (longest, alias) => Math.max(longest, alias.length),
+        0,
+      ),
     },
   };
 }
@@ -698,7 +711,11 @@ export async function applySymptomCatalogSeed(
           aliasesResult.skippedUserOwnedSymptom += 1;
           continue;
         }
-        plannedAliases.push({ alias, symptomName: entry.name, action: 'insert' });
+        plannedAliases.push({
+          alias,
+          symptomName: entry.name,
+          action: 'insert',
+        });
         aliasesResult.inserted += 1;
         continue;
       }
@@ -717,7 +734,9 @@ export async function applySymptomCatalogSeed(
         continue;
       }
 
-      if (symptomCatalogSeedKey(ownerName) === symptomCatalogSeedKey(entry.name)) {
+      if (
+        symptomCatalogSeedKey(ownerName) === symptomCatalogSeedKey(entry.name)
+      ) {
         plannedAliases.push({
           alias,
           symptomName: entry.name,

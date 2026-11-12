@@ -47,15 +47,17 @@ export class AdminVerificationController {
       'The verification queue (default: PENDING) — the real rows behind the dashboard alert; optional entity_type filter (doctor | pharmacy, ADM-017)',
   })
   queue(@Query() query: VerificationQueueQueryDto) {
-    const status = (query.status ?? 'PENDING') as (typeof VERIFICATION_STATUSES)[number];
+    const status = (query.status ??
+      'PENDING') as (typeof VERIFICATION_STATUSES)[number];
     const entityType = query.entity_type as
-      | (typeof VERIFIABLE_ENTITY_TYPES)[number]
-      | undefined;
+      (typeof VERIFIABLE_ENTITY_TYPES)[number] | undefined;
     return this.verification.listQueue(status, entityType);
   }
 
   @Post(':entity_type/:entity_id/approve')
-  @ApiOperation({ summary: 'Approve a PENDING verification case (never your own), audited' })
+  @ApiOperation({
+    summary: 'Approve a PENDING verification case (never your own), audited',
+  })
   approve(
     @Param('entity_type') entityType: string,
     @Param('entity_id', ParseUUIDPipe) entityId: string,
@@ -73,7 +75,10 @@ export class AdminVerificationController {
   }
 
   @Post(':entity_type/:entity_id/reject')
-  @ApiOperation({ summary: 'Reject a PENDING verification case with a mandatory reason, audited' })
+  @ApiOperation({
+    summary:
+      'Reject a PENDING verification case with a mandatory reason, audited',
+  })
   reject(
     @Param('entity_type') entityType: string,
     @Param('entity_id', ParseUUIDPipe) entityId: string,
@@ -92,7 +97,9 @@ export class AdminVerificationController {
 
   private assertEntityType(entityType: string): void {
     if (!VERIFIABLE_ENTITY_TYPES.includes(entityType as never)) {
-      throw new BadRequestException(`Unknown verification entity type '${entityType}'`);
+      throw new BadRequestException(
+        `Unknown verification entity type '${entityType}'`,
+      );
     }
   }
 }

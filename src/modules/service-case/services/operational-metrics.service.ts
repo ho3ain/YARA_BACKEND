@@ -111,19 +111,57 @@ export class OperationalMetricsService {
       throw new BadRequestException('INVALID_METRIC_INCREMENT');
     }
     const run = async (m: EntityManager): Promise<void> => {
-      const repo = m.getRepository(OperationalMetricCounter);
-      const row = await repo.findOne({ where: { metric_key: key } });
-      if (row) {
-        row.value = Number(row.value) + amount;
-        row.updated_at = new Date();
-        await repo.save(row);
-      } else {
-        await repo.save(
-          repo.create({
-            metric_key: key,
-            value: amount,
-            updated_at: new Date(),
-          }),
+      // Operational counters are a named service-context table, not an
+      // owner-scoped row. Temporarily use the allowlisted service context on
+      // this SAME transaction and restore the caller's actor context before
+      // returning. RLS remains enabled and no policy is disabled.
+      const [before] = await m.query<
+        Array<{
+          user_id: string;
+          service: string;
+          role: string;
+          permissions: string;
+        }>
+      >(
+        `SELECT current_setting('app.user_id',true) user_id,
+                current_setting('app.rls_service',true) service,
+                current_setting('app.rls_actor_role',true) role,
+                current_setting('app.rls_permissions',true) permissions`,
+      );
+      await m.query(
+        `SELECT set_config('app.user_id','',true),
+                set_config('app.rls_actor_role','',true),
+                set_config('app.rls_permissions','',true),
+                set_config('app.rls_service','pharmacist-ops',true)`,
+      );
+      try {
+        const repo = m.getRepository(OperationalMetricCounter);
+        const row = await repo.findOne({ where: { metric_key: key } });
+        if (row) {
+          row.value = Number(row.value) + amount;
+          row.updated_at = new Date();
+          await repo.save(row);
+        } else {
+          await repo.save(
+            repo.create({
+              metric_key: key,
+              value: amount,
+              updated_at: new Date(),
+            }),
+          );
+        }
+      } finally {
+        await m.query(
+          `SELECT set_config('app.user_id',$1,true),
+                  set_config('app.rls_actor_role',$2,true),
+                  set_config('app.rls_permissions',$3,true),
+                  set_config('app.rls_service',$4,true)`,
+          [
+            before?.user_id ?? '',
+            before?.role ?? '',
+            before?.permissions ?? '',
+            before?.service ?? '',
+          ],
         );
       }
     };

@@ -1,6 +1,10 @@
+import { currentProviderAuthorityWithin } from '../../security/services/provider-authority.service';
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { DateTime } from 'luxon';
 import { EntityManager } from 'typeorm';
+import { User } from '../../../entities/auth/user.entity';
+import { Pharmacist } from '../../../entities/user-profiles/pharmacist.entity';
+import { UserRole } from '../../auth/enums/user-role.enum';
 
 import { ServiceCase } from '../../service-case/entities/service-case.entity';
 import { ServicePolicy } from '../../service-case/entities/service-catalog.entity';
@@ -112,6 +116,19 @@ export class PharmacistEligibilityService {
     if (profile.verification_status !== 'verified') return deny('NOT_VERIFIED');
     if (!profile.accepting_cases) return deny('NOT_ACCEPTING_CASES');
 
+    // Background allocation and legacy callers must also use current account
+    // state; they cannot rely on the HTTP JWT guard having run earlier.
+    const account = await manager.getRepository(User).findOne({
+      where: { user_id: profile.user_id },
+    });
+    if (account?.status !== 'active' || account.role !== UserRole.PHARMACIST) {
+      return deny('ACTIVE_PHARMACIST_ACCOUNT_REQUIRED');
+    }
+    const canonical = await manager.getRepository(Pharmacist).findOne({
+      where: { pharmacist_id: profile.pharmacist_id, user_id: profile.user_id },
+    });
+    if (!canonical) return deny('PHARMACIST_IDENTITY_NOT_FOUND');
+
     const credentials = await manager.getRepository(PharmacistCredential).find({
       where: {
         provider_profile_id: profile.provider_profile_id,
@@ -119,6 +136,15 @@ export class PharmacistEligibilityService {
       },
     });
     if (!credentials.length) return deny('CREDENTIALS_NOT_VERIFIED');
+    if (
+      !serviceCase.service_type_id ||
+      !(await currentProviderAuthorityWithin(
+        manager,
+        profile.user_id,
+        serviceCase.service_type_id,
+      ))
+    )
+      return deny('CURRENT_SERVICE_AUTHORIZATION_REQUIRED');
 
     const capabilities = await manager
       .getRepository(PharmacistCapability)

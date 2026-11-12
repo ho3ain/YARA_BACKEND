@@ -38,7 +38,12 @@ import { ActivityAnalyticsController } from './controllers/activityAnalytics.con
     AuditModule,
     ReminderCoreModule,
   ],
-  controllers: [ActivityPlanController, ActivityLogController, ActivityTemplateController, ActivityAnalyticsController],
+  controllers: [
+    ActivityPlanController,
+    ActivityLogController,
+    ActivityTemplateController,
+    ActivityAnalyticsController,
+  ],
   providers: [
     ActivityPlanService,
     ActivityLogService,

@@ -14,7 +14,9 @@ import type { AudienceSubject } from './rules/audience-rule.types';
  * forced every sibling field of a nested group would be copy-pasted out of the type
  * instead of expressing the one fact under test.
  */
-export function subjectFixture(overrides: Record<string, unknown> = {}): AudienceSubject {
+export function subjectFixture(
+  overrides: Record<string, unknown> = {},
+): AudienceSubject {
   const base: AudienceSubject = {
     user: {
       id: 'user-1',
@@ -49,10 +51,16 @@ export function subjectFixture(overrides: Record<string, unknown> = {}): Audienc
       article_id: null,
     },
   };
-  return merge(base as unknown as Record<string, unknown>, overrides) as unknown as AudienceSubject;
+  return merge(
+    base as unknown as Record<string, unknown>,
+    overrides,
+  ) as unknown as AudienceSubject;
 }
 
-function merge(base: Record<string, unknown>, patch: Record<string, unknown>): Record<string, unknown> {
+function merge(
+  base: Record<string, unknown>,
+  patch: Record<string, unknown>,
+): Record<string, unknown> {
   const out: Record<string, unknown> = { ...base };
   // A `Date` must be assigned whole. Merging it as if it were a plain object
   // produced `{}`, which then blew up inside an age check — exactly the kind of
@@ -65,9 +73,13 @@ function merge(base: Record<string, unknown>, patch: Record<string, unknown>): R
 
   for (const [key, value] of Object.entries(patch)) {
     const current = out[key];
-    out[key] = isPlainObject(value) && isPlainObject(current)
-      ? merge(current as Record<string, unknown>, value as Record<string, unknown>)
-      : value;
+    out[key] =
+      isPlainObject(value) && isPlainObject(current)
+        ? merge(
+            current as Record<string, unknown>,
+            value as Record<string, unknown>,
+          )
+        : value;
   }
   return out;
 }
@@ -80,10 +92,12 @@ export function repoStub(overrides: Record<string, unknown> = {}) {
     findAndCount: jest.fn(async () => [[], 0]),
     count: jest.fn(async () => 0),
     create: jest.fn((input: Record<string, unknown>) => ({ ...input })),
-    merge: jest.fn((entity: Record<string, unknown>, patch: Record<string, unknown>) => ({
-      ...entity,
-      ...patch,
-    })),
+    merge: jest.fn(
+      (entity: Record<string, unknown>, patch: Record<string, unknown>) => ({
+        ...entity,
+        ...patch,
+      }),
+    ),
     save: jest.fn(async (entity: Record<string, unknown>) => entity),
     remove: jest.fn(async () => undefined),
     delete: jest.fn(async () => ({ affected: 1 })),

@@ -16,17 +16,27 @@ import {
  *   support_team  → agent | supervisor | admin
  *   clinic        → no V1 member vocabulary yet (fail closed — see service)
  */
-export const ORGANIZATION_KINDS = ['pharmacy', 'support_team', 'clinic'] as const;
+export const ORGANIZATION_KINDS = [
+  'pharmacy',
+  'support_team',
+  'clinic',
+] as const;
 export type OrganizationKind = (typeof ORGANIZATION_KINDS)[number];
 
-export const ORGANIZATION_ROLE_VOCABULARY: Record<OrganizationKind, readonly string[]> = {
+export const ORGANIZATION_ROLE_VOCABULARY: Record<
+  OrganizationKind,
+  readonly string[]
+> = {
   pharmacy: ['owner', 'pharmacist', 'staff'],
   support_team: ['agent', 'supervisor', 'admin'],
   clinic: [],
 };
 
 @Entity({ schema: 'organization', name: 'organization' })
-@Check('CHK_organization_kind', `"kind" IN ('pharmacy', 'support_team', 'clinic')`)
+@Check(
+  'CHK_organization_kind',
+  `"kind" IN ('pharmacy', 'support_team', 'clinic')`,
+)
 @Check('CHK_organization_name_nonempty', `LENGTH("name") > 0`)
 export class Organization {
   @PrimaryGeneratedColumn('uuid', { name: 'org_id' })

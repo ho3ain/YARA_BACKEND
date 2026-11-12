@@ -11,11 +11,7 @@
  */
 
 export type ProgressFieldTone =
-  | 'neutral'
-  | 'positive'
-  | 'warning'
-  | 'danger'
-  | 'info';
+  'neutral' | 'positive' | 'warning' | 'danger' | 'info';
 
 export interface ProgressField {
   key: string;
@@ -76,11 +72,7 @@ export interface ProgressChartAxis {
 }
 
 export type ProgressChartType =
-  | 'line'
-  | 'stacked_bar'
-  | 'bar'
-  | 'distribution'
-  | 'progress';
+  'line' | 'stacked_bar' | 'bar' | 'distribution' | 'progress';
 
 export interface ProgressChart {
   id: string;

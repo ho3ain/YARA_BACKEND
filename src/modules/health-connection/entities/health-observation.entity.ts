@@ -26,7 +26,10 @@ import { HealthConnector } from './health-connector.entity';
  *     write time would make the raw reading unrecoverable.
  */
 @Entity({ schema: 'health', name: 'health_observations' })
-@Unique('UQ_health_observations_connector_native', ['connector_id', 'native_id'])
+@Unique('UQ_health_observations_connector_native', [
+  'connector_id',
+  'native_id',
+])
 @Index(['user_id', 'data_type', 'recorded_at'])
 export class HealthObservation {
   @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })

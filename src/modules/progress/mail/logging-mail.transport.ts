@@ -26,7 +26,10 @@ export class LoggingMailTransport implements MailTransport {
   async send(mail: OutgoingMail): Promise<MailSendResult> {
     this.outbox.push({ ...mail, at: new Date().toISOString() });
     const sizes = (mail.attachments ?? [])
-      .map((attachment) => `${attachment.filename} (${attachment.content.length} bytes)`)
+      .map(
+        (attachment) =>
+          `${attachment.filename} (${attachment.content.length} bytes)`,
+      )
       .join(', ');
     this.logger.log(
       `[outbox] to=${maskEmail(mail.to)} subject="${mail.subject}" attachments=${sizes || 'none'} — not delivered (MAIL_TRANSPORT=logging)`,

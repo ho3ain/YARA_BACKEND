@@ -22,11 +22,13 @@ function setup(input: {
     findOne: jest.fn().mockResolvedValue(input.patient ?? null),
   };
   const userRepo = {
-    findOne: jest.fn().mockResolvedValue(
-      input.accountTimezone === undefined
-        ? null
-        : { user_id: 'u1', timezone: input.accountTimezone },
-    ),
+    findOne: jest
+      .fn()
+      .mockResolvedValue(
+        input.accountTimezone === undefined
+          ? null
+          : { user_id: 'u1', timezone: input.accountTimezone },
+      ),
   };
   const service = new ReminderCoreService(
     {} as Repository<Reminder>,

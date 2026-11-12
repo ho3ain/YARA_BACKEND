@@ -1,3 +1,4 @@
+import { ProfessionalAuthorityGuard } from '../../security/guards/professional-authority.guard';
 import {
   Body,
   Controller,
@@ -26,7 +27,7 @@ import { UserRole } from '../../auth/enums/user-role.enum';
 @ApiTags('pharmacy')
 @ApiBearerAuth()
 @Controller('pharmacy')
-@UseGuards(JwtAccessGuard, RolesGuard)
+@UseGuards(JwtAccessGuard, ProfessionalAuthorityGuard, RolesGuard)
 export class PharmacyController {
   constructor(private readonly pharmacyService: PharmacyManagementService) {}
 
@@ -76,7 +77,12 @@ export class PharmacyController {
    * exposed through this endpoint.
    */
   @Get()
-  @Roles(UserRole.PATIENT, UserRole.PHARMACIST, UserRole.ADMIN, UserRole.CAREGIVER)
+  @Roles(
+    UserRole.PATIENT,
+    UserRole.PHARMACIST,
+    UserRole.ADMIN,
+    UserRole.CAREGIVER,
+  )
   async list(@Query() query: ListPharmaciesQueryDto) {
     return this.pharmacyService.listPharmacies(
       query.search,

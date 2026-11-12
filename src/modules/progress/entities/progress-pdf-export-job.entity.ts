@@ -26,10 +26,14 @@ import { ProgressExportStatus } from '../enums/progress-export-status.enum';
 // Double-submit guard at the database level: one *open* job per requester +
 // subject + month. The service pre-checks for a friendly message, but only the
 // unique index closes the race between two taps.
-@Index('UQ_progress_export_open_job', ['requested_by', 'patient_id', 'month_key'], {
-  unique: true,
-  where: `"status" IN ('pending', 'running')`,
-})
+@Index(
+  'UQ_progress_export_open_job',
+  ['requested_by', 'patient_id', 'month_key'],
+  {
+    unique: true,
+    where: `"status" IN ('pending', 'running')`,
+  },
+)
 export class ProgressPdfExportJob {
   @PrimaryGeneratedColumn('uuid')
   id: string;

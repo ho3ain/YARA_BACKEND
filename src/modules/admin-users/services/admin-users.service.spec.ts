@@ -40,7 +40,9 @@ function makeService(
   const users = {
     findOne: jest.fn() as jest.Mock,
     create: jest.fn() as jest.Mock,
-    save: jest.fn(async (entity: Record<string, unknown>) => entity) as jest.Mock,
+    save: jest.fn(
+      async (entity: Record<string, unknown>) => entity,
+    ) as jest.Mock,
     count: jest.fn(async () => params.adminCount ?? 2) as jest.Mock,
     findAndCount: jest.fn(async () => [[], 0]) as jest.Mock,
   };
@@ -48,7 +50,11 @@ function makeService(
     // The duplicate check queries email OR phone (an array); the target
     // lookup queries by user_id — distinguish by the where shape.
     const where = Array.isArray(args.where) ? args.where : [args.where];
-    if (where.some((w) => w && typeof w === 'object' && 'user_id' in (w as object))) {
+    if (
+      where.some(
+        (w) => w && typeof w === 'object' && 'user_id' in (w as object),
+      )
+    ) {
       return params.target ?? null;
     }
     return params.existing ?? null;
@@ -77,7 +83,7 @@ function makeService(
     users as never,
     audit as never,
     permissions as never,
-    mail as never,
+    mail,
     notifications as never,
     transactionStub(users),
   );
@@ -85,17 +91,18 @@ function makeService(
   return { service, users, audit, permissions, mail, notifications };
 }
 
-const createDto = (overrides: Partial<CreateStaffUserDto> = {}): CreateStaffUserDto =>
-  ({
-    email: 'agent@yara.example',
-    phone_number: '+989120000001',
-    password: 'Sup3r-Secret!',
-    password_confirmation: 'Sup3r-Secret!',
-    first_name: 'Nova',
-    last_name: 'Karimi',
-    role: UserRole.SUPPORT,
-    ...overrides,
-  }) as CreateStaffUserDto;
+const createDto = (
+  overrides: Partial<CreateStaffUserDto> = {},
+): CreateStaffUserDto => ({
+  email: 'agent@yara.example',
+  phone_number: '+989120000001',
+  password: 'Sup3r-Secret!',
+  password_confirmation: 'Sup3r-Secret!',
+  first_name: 'Nova',
+  last_name: 'Karimi',
+  role: UserRole.SUPPORT,
+  ...overrides,
+});
 
 describe('AdminUsersService — createStaffUser (OPS-010)', () => {
   it('provisions a staff account with the canonical password format and invite metadata', async () => {
@@ -114,22 +121,33 @@ describe('AdminUsersService — createStaffUser (OPS-010)', () => {
     // Canonical digest: bcrypt(password + salt, 12) with the stored salt.
     const salt = row.salt as string;
     expect(salt).toMatch(/^[0-9a-f]{32}$/);
-    await expect(bcrypt.compare('Sup3r-Secret!' + salt, row.password_hash as string)).resolves.toBe(
-      true,
-    );
+    await expect(
+      bcrypt.compare('Sup3r-Secret!' + salt, row.password_hash as string),
+    ).resolves.toBe(true);
 
     expect(result.user_id).toBe('new-1');
-    expect((result as { password_hash?: string }).password_hash).toBeUndefined();
+    expect(
+      (result as { password_hash?: string }).password_hash,
+    ).toBeUndefined();
     expect((result as { salt?: string }).salt).toBeUndefined();
 
     // Exactly one audit row; the invite mail outcome is recorded truthfully.
     expect(audit.log).toHaveBeenCalledTimes(1);
     expect(audit.log).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'auth.user.create', entityType: 'auth_user' }),
+      expect.objectContaining({
+        action: 'auth.user.create',
+        entityType: 'auth_user',
+      }),
     );
-    const payload = audit.log.mock.calls[0][0].payload as Record<string, unknown>;
+    const payload = audit.log.mock.calls[0][0].payload as Record<
+      string,
+      unknown
+    >;
     expect(payload.invited_by).toBe('admin-1');
-    expect(payload.invite_mail).toMatchObject({ accepted: true, transport: 'logging' });
+    expect(payload.invite_mail).toMatchObject({
+      accepted: true,
+      transport: 'logging',
+    });
     expect(JSON.stringify(payload)).not.toContain('Sup3r-Secret!');
 
     expect(mail.send).toHaveBeenCalledTimes(1);
@@ -141,16 +159,19 @@ describe('AdminUsersService — createStaffUser (OPS-010)', () => {
 
     await service.createStaffUser(createDto(), ACTOR);
 
-    const payload = audit.log.mock.calls[0][0].payload as Record<string, unknown>;
+    const payload = audit.log.mock.calls[0][0].payload as Record<
+      string,
+      unknown
+    >;
     expect(payload.invite_mail).toMatchObject({ accepted: false });
   });
 
   it('refuses a duplicate email or phone with 409', async () => {
     const { service } = makeService({ existing: { user_id: 'u-9' } });
 
-    await expect(service.createStaffUser(createDto(), ACTOR)).rejects.toBeInstanceOf(
-      ConflictException,
-    );
+    await expect(
+      service.createStaffUser(createDto(), ACTOR),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('refuses end-user roles (patient/caregiver) even against a bypassed DTO', async () => {
@@ -164,20 +185,27 @@ describe('AdminUsersService — createStaffUser (OPS-010)', () => {
 });
 
 describe('AdminUsersService — updateUserRole (OPS-010)', () => {
-  const roleDto = (role: UserRole): UpdateUserRoleDto => ({ role }) as UpdateUserRoleDto;
+  const roleDto = (role: UserRole): UpdateUserRoleDto => ({ role });
 
   it('changes the role and audits before→after', async () => {
     const { service, audit } = makeService({
       target: { user_id: 'u-2', role: UserRole.SUPPORT, status: 'active' },
     });
 
-    const result = await service.updateUserRole('u-2', roleDto(UserRole.PHARMACIST), ACTOR);
+    const result = await service.updateUserRole(
+      'u-2',
+      roleDto(UserRole.PHARMACIST),
+      ACTOR,
+    );
 
     expect(result.role).toBe(UserRole.PHARMACIST);
     expect(audit.log).toHaveBeenCalledTimes(1);
     const call = audit.log.mock.calls[0][0];
     expect(call.action).toBe('auth.user.role_change');
-    expect(call.payload).toMatchObject({ from: UserRole.SUPPORT, to: UserRole.PHARMACIST });
+    expect(call.payload).toMatchObject({
+      from: UserRole.SUPPORT,
+      to: UserRole.PHARMACIST,
+    });
   });
 
   it('forbids an admin from changing their own role (self-lockout)', async () => {
@@ -206,13 +234,17 @@ describe('AdminUsersService — updateUserRole (OPS-010)', () => {
     const { service } = makeService({ target: null });
 
     await expect(
-      service.updateUserRole('00000000-0000-0000-0000-000000000001', roleDto(UserRole.SUPPORT), ACTOR),
+      service.updateUserRole(
+        '00000000-0000-0000-0000-000000000001',
+        roleDto(UserRole.SUPPORT),
+        ACTOR,
+      ),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 });
 
 describe('AdminUsersService — setUserStatus (OPS-010)', () => {
-  const statusDto = (status: string): SetUserStatusDto => ({ status }) as SetUserStatusDto;
+  const statusDto = (status: string): SetUserStatusDto => ({ status });
 
   it('suspends and audits the suspension with before→after', async () => {
     const { service, audit } = makeService({
@@ -289,11 +321,7 @@ describe('AdminUsersService — SUPER-ADMIN FOUNDATION protections', () => {
   it('a plain admin cannot re-role a super_admin account (403, no save, denial audited)', async () => {
     const { service, users, audit } = makeService({ target: superTarget() });
     await expect(
-      service.updateUserRole(
-        'super-2',
-        { role: UserRole.ADMIN } as UpdateUserRoleDto,
-        ACTOR,
-      ),
+      service.updateUserRole('super-2', { role: UserRole.ADMIN }, ACTOR),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(users.save).not.toHaveBeenCalled();
     expect(audit.log).toHaveBeenCalledWith(
@@ -307,11 +335,7 @@ describe('AdminUsersService — SUPER-ADMIN FOUNDATION protections', () => {
   it('a plain admin cannot suspend a super_admin account (403)', async () => {
     const { service, users } = makeService({ target: superTarget() });
     await expect(
-      service.setUserStatus(
-        'super-2',
-        { status: 'suspended' } as SetUserStatusDto,
-        ACTOR,
-      ),
+      service.setUserStatus('super-2', { status: 'suspended' }, ACTOR),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(users.save).not.toHaveBeenCalled();
   });
@@ -323,11 +347,11 @@ describe('AdminUsersService — SUPER-ADMIN FOUNDATION protections', () => {
     });
     const out = await service.updateUserRole(
       'super-2',
-      { role: UserRole.ADMIN } as UpdateUserRoleDto,
+      { role: UserRole.ADMIN },
       SUPER_ACTOR,
     );
     expect(users.save).toHaveBeenCalled();
-    expect((out as Record<string, unknown>).role).toBe(UserRole.ADMIN);
+    expect(out.role).toBe(UserRole.ADMIN);
     expect(audit.log).toHaveBeenCalledWith(
       expect.objectContaining({
         action: 'auth.user.role_change',
@@ -346,11 +370,7 @@ describe('AdminUsersService — SUPER-ADMIN FOUNDATION protections', () => {
       adminCount: 1,
     });
     await expect(
-      service.updateUserRole(
-        'super-2',
-        { role: UserRole.ADMIN } as UpdateUserRoleDto,
-        SUPER_ACTOR,
-      ),
+      service.updateUserRole('super-2', { role: UserRole.ADMIN }, SUPER_ACTOR),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(users.save).not.toHaveBeenCalled();
   });
@@ -360,7 +380,7 @@ describe('AdminUsersService — SUPER-ADMIN FOUNDATION protections', () => {
     await expect(
       last.service.setUserStatus(
         'super-2',
-        { status: 'suspended' } as SetUserStatusDto,
+        { status: 'suspended' },
         SUPER_ACTOR,
       ),
     ).rejects.toBeInstanceOf(ConflictException);
@@ -368,10 +388,13 @@ describe('AdminUsersService — SUPER-ADMIN FOUNDATION protections', () => {
     const pair = makeService({ target: superTarget(), adminCount: 2 });
     const out = await pair.service.setUserStatus(
       'super-2',
-      { status: 'suspended', reason: 'compromised account' } as SetUserStatusDto,
+      {
+        status: 'suspended',
+        reason: 'compromised account',
+      },
       SUPER_ACTOR,
     );
-    expect((out as Record<string, unknown>).status).toBe('suspended');
+    expect(out.status).toBe('suspended');
     expect(pair.audit.log).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'auth.user.suspend' }),
     );
@@ -394,9 +417,11 @@ describe('AdminUsersService — assertLoginAllowed (OPS-010)', () => {
   it('accepts active and refuses suspended', async () => {
     const { service } = makeService();
 
-    await expect(service.assertLoginAllowed({ status: 'active' })).resolves.toBeUndefined();
-    await expect(service.assertLoginAllowed({ status: 'suspended' })).rejects.toBeInstanceOf(
-      UnauthorizedException,
-    );
+    await expect(
+      service.assertLoginAllowed({ status: 'active' }),
+    ).resolves.toBeUndefined();
+    await expect(
+      service.assertLoginAllowed({ status: 'suspended' }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
   });
 });

@@ -95,22 +95,40 @@ export class NotificationDispatcherService {
         const current = await manager.getRepository(Notification).findOne({
           where: { notification_id: notification.notification_id },
         });
-        if (!current) return { status: 'REJECTED' as const, error_code: 'SUBJECT_ACCESS_DENIED' };
-        const decision = await this.authorization.authorizeDelivery(current, manager);
+        if (!current)
+          return {
+            status: 'REJECTED' as const,
+            error_code: 'SUBJECT_ACCESS_DENIED',
+          };
+        const decision = await this.authorization.authorizeDelivery(
+          current,
+          manager,
+        );
         if (!decision.allowed) {
-          return { status: 'REJECTED' as const, error_code: decision.errorCode ?? 'SUBJECT_ACCESS_DENIED',
-            error_message: 'Notification delivery is no longer authorized' };
+          return {
+            status: 'REJECTED' as const,
+            error_code: decision.errorCode ?? 'SUBJECT_ACCESS_DENIED',
+            error_message: 'Notification delivery is no longer authorized',
+          };
         }
         // External-channel previews are neutral by default. Do not pass clinical
         // identifiers or free-text metadata through to a push/email/SMS provider.
-        const safe = current.patient_id ? Object.assign(new Notification(), current, {
-          custom_subject: 'یادآوری یارا',
-          custom_body: 'برای مشاهده جزئیات وارد یارا شوید.',
-          metadata: null, template_id: null, patient_id: null, reminder_id: null,
-          reminder_occurrence_id: null, medication_plan_id: null,
-          patient_medication_id: null, symptom_plan_id: null, activity_plan_id: null,
-          measurement_plan_id: null,
-        }) : current;
+        const safe = current.patient_id
+          ? Object.assign(new Notification(), current, {
+              custom_subject: 'یادآوری یارا',
+              custom_body: 'برای مشاهده جزئیات وارد یارا شوید.',
+              metadata: null,
+              template_id: null,
+              patient_id: null,
+              reminder_id: null,
+              reminder_occurrence_id: null,
+              medication_plan_id: null,
+              patient_medication_id: null,
+              symptom_plan_id: null,
+              activity_plan_id: null,
+              measurement_plan_id: null,
+            })
+          : current;
         return provider.send(safe);
       });
     } catch (err) {

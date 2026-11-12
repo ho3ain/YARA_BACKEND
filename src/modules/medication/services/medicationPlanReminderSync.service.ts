@@ -1,8 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { MedicationPlan } from '../../../entities/medication/medication-plan.entity';
-import {
-  MedicationPlanType,
-} from '../contracts/medication-plan-schedule.contract';
+import { MedicationPlanType } from '../contracts/medication-plan-schedule.contract';
 import {
   buildMedicationReminderSchedule,
   validateDoseQuantity,
@@ -31,9 +29,7 @@ import { planDateOnly } from '../../reminder-core/utils/planDate.util';
  */
 @Injectable()
 export class MedicationPlanReminderSyncService {
-  private readonly logger = new Logger(
-    MedicationPlanReminderSyncService.name,
-  );
+  private readonly logger = new Logger(MedicationPlanReminderSyncService.name);
 
   constructor(private readonly reminderCore: ReminderCoreService) {}
 
@@ -117,7 +113,7 @@ export class MedicationPlanReminderSyncService {
       patient_id: patientId,
       entity_type: ReminderEntityType.MEDICATION_PLAN,
       entity_id: plan.plan_id,
-      schedule_config: { ...schedule } as Record<string, unknown>,
+      schedule_config: { ...schedule },
       timezone,
       metadata,
     });

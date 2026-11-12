@@ -12,18 +12,27 @@ import { repoStub, asRepo } from '../spec-fixtures';
  * unreviewed content — so the check lives here, and the tests below exercise it
  * through the same entry point every caller uses.
  */
-async function codeOf(promise: Promise<unknown>): Promise<Record<string, unknown> | undefined> {
+async function codeOf(
+  promise: Promise<unknown>,
+): Promise<Record<string, unknown> | undefined> {
   return promise.then(
     () => undefined,
-    (error: { getResponse?: () => Record<string, unknown>; message?: string }) =>
-      error?.getResponse?.() ?? { error_code: `UNEXPECTED: ${(error as Error)?.message ?? String(error)}` },
+    (error: {
+      getResponse?: () => Record<string, unknown>;
+      message?: string;
+    }) =>
+      error?.getResponse?.() ?? {
+        error_code: `UNEXPECTED: ${(error as Error)?.message ?? String(error)}`,
+      },
   );
 }
 
-function makeService(params: {
-  article?: Record<string, unknown>;
-  gate?: { can_publish: boolean; blocking: string[]; warnings: string[] };
-} = {}) {
+function makeService(
+  params: {
+    article?: Record<string, unknown>;
+    gate?: { can_publish: boolean; blocking: string[]; warnings: string[] };
+  } = {},
+) {
   const article = {
     id: 'a1',
     slug: 'first-week',
@@ -44,7 +53,11 @@ function makeService(params: {
   const articles = repoStub({
     findOne: jest.fn(async () => article),
     count: jest.fn(async () => 0),
-    create: jest.fn((input: Record<string, unknown>) => ({ id: 'a1', revision: 1, ...input })),
+    create: jest.fn((input: Record<string, unknown>) => ({
+      id: 'a1',
+      revision: 1,
+      ...input,
+    })),
     save: jest.fn(async (entity: Record<string, unknown>) => entity),
     findAndCount: jest.fn(async () => [[article], 1]),
     find: jest.fn(async () => []),
@@ -52,17 +65,31 @@ function makeService(params: {
   const empty = repoStub();
   const users = repoStub({ count: jest.fn(async () => 1) });
   const gate = {
-    evaluate: jest.fn(() => params.gate ?? { can_publish: true, blocking: [], warnings: [] }),
+    evaluate: jest.fn(
+      () => params.gate ?? { can_publish: true, blocking: [], warnings: [] },
+    ),
   };
   const productEligibility = {
     eligibilityFor: jest.fn(async () => new Map()),
     eligibleProductIds: jest.fn(async () => []),
     assertMedicationsExist: jest.fn(async () => []),
   };
-  const slotService = { listForArticle: jest.fn(async () => []), resolveForReader: jest.fn(async () => []) };
-  const eligibility = { evaluate: jest.fn(() => ({ eligible: true, matched_rule_ids: [], excluded_by: [], reason_codes: [] })) };
+  const slotService = {
+    listForArticle: jest.fn(async () => []),
+    resolveForReader: jest.fn(async () => []),
+  };
+  const eligibility = {
+    evaluate: jest.fn(() => ({
+      eligible: true,
+      matched_rule_ids: [],
+      excluded_by: [],
+      reason_codes: [],
+    })),
+  };
   const subjects = { build: jest.fn(async () => ({ content: {} })) };
-  const estimates = { estimateForRuleRow: jest.fn(async () => ({ estimated_count: 10 })) };
+  const estimates = {
+    estimateForRuleRow: jest.fn(async () => ({ estimated_count: 10 })),
+  };
   const audit = { log: jest.fn(async () => undefined) };
   // The audience service and the ranking config are what the gate reads the
   // configured slot ceiling from; the transaction wrapper is exercised by the
@@ -114,7 +141,16 @@ function makeService(params: {
     asRepo(audit),
   );
 
-  return { service, article, articles, users, gate, audit, audience, dataSource };
+  return {
+    service,
+    article,
+    articles,
+    users,
+    gate,
+    audit,
+    audience,
+    dataSource,
+  };
 }
 
 describe('content article lifecycle', () => {
@@ -125,7 +161,9 @@ describe('content article lifecycle', () => {
     // The admin surface needs the rules to explain an audience; a device does not,
     // and `effect` / `priority` / `reason` are exactly the targeting internals the
     // feed contract forbids. One assembly, one switch, so the two cannot drift.
-    const forReader = await service.assemble(article, { includeAudienceRules: false });
+    const forReader = await service.assemble(article, {
+      includeAudienceRules: false,
+    });
     expect(forReader).not.toHaveProperty('audience_rules');
     const forAdmin = await service.assemble(article);
     expect(Array.isArray(forAdmin.audience_rules)).toBe(true);
@@ -164,17 +202,25 @@ describe('content article lifecycle', () => {
         actor_user_id: 'admin-1',
       }),
     );
-    expect(String(response?.error_code ?? response?.message ?? '')).toMatch(/AUTHOR/);
+    expect(String(response?.error_code ?? response?.message ?? '')).toMatch(
+      /AUTHOR/,
+    );
   });
 
   it('locks the text of content that is live', async () => {
-    const { service } = makeService({ article: { status: ContentArticleStatus.PUBLISHED } });
-    const response = await codeOf(service.update('a1', { body: 'changed quietly' }, 'admin-1'));
+    const { service } = makeService({
+      article: { status: ContentArticleStatus.PUBLISHED },
+    });
+    const response = await codeOf(
+      service.update('a1', { body: 'changed quietly' }, 'admin-1'),
+    );
     expect(response?.error_code).toBe('ARTICLE_LOCKED_FOR_EDIT');
   });
 
   it('refuses a jump over review', async () => {
-    const { service } = makeService({ article: { status: ContentArticleStatus.DRAFT } });
+    const { service } = makeService({
+      article: { status: ContentArticleStatus.DRAFT },
+    });
     const response = await codeOf(
       service.changeStatus({
         article_id: 'a1',
@@ -211,7 +257,10 @@ describe('content article lifecycle', () => {
       actor_user_id: 'admin-1',
     });
 
-    const written = (articles.save as jest.Mock).mock.calls[0][0] as Record<string, unknown>;
+    const written = (articles.save as jest.Mock).mock.calls[0][0] as Record<
+      string,
+      unknown
+    >;
     expect(written.status).toBe(ContentArticleStatus.PUBLISHED);
     expect(written.published_at).toBeInstanceOf(Date);
     expect(result.article.id).toBe('a1');
@@ -220,16 +269,24 @@ describe('content article lifecycle', () => {
         entityType: 'content.article',
         action: 'status:published',
         userId: 'admin-1',
-        payload: expect.objectContaining({ from: ContentArticleStatus.APPROVED }),
+        payload: expect.objectContaining({
+          from: ContentArticleStatus.APPROVED,
+        }),
       }),
     );
     expect(articles.save).toHaveBeenCalled();
   });
 
   it('refuses a schedule in the past rather than publishing it silently', async () => {
-    const { service } = makeService({ article: { status: ContentArticleStatus.APPROVED } });
+    const { service } = makeService({
+      article: { status: ContentArticleStatus.APPROVED },
+    });
     const response = await codeOf(
-      service.schedule({ article_id: 'a1', scheduled_at: '2020-01-01T00:00:00Z', actor_user_id: 'admin-1' }),
+      service.schedule({
+        article_id: 'a1',
+        scheduled_at: '2020-01-01T00:00:00Z',
+        actor_user_id: 'admin-1',
+      }),
     );
     expect(String(response?.error_code ?? '')).toMatch(/SCHEDULE/);
   });
@@ -237,9 +294,16 @@ describe('content article lifecycle', () => {
   it('records who set a schedule, so an automatic publish has an author', async () => {
     const { service, articles } = makeService();
     const future = new Date(Date.now() + 86_400_000).toISOString();
-    await service.schedule({ article_id: 'a1', scheduled_at: future, actor_user_id: 'admin-1' });
+    await service.schedule({
+      article_id: 'a1',
+      scheduled_at: future,
+      actor_user_id: 'admin-1',
+    });
 
-    const written = (articles.save as jest.Mock).mock.calls[0][0] as Record<string, unknown>;
+    const written = (articles.save as jest.Mock).mock.calls[0][0] as Record<
+      string,
+      unknown
+    >;
     expect(written.scheduled_by_user_id).toBe('admin-1');
     expect(written.status).toBe(ContentArticleStatus.SCHEDULED);
     expect(written.scheduled_at).toBeInstanceOf(Date);
@@ -261,7 +325,9 @@ describe('content article lifecycle', () => {
       }),
     );
     expect(response?.error_code).toBe('QUALITY_GATE_FAILED');
-    expect(response?.details).toEqual(expect.arrayContaining(['BODY_REQUIRED']));
+    expect(response?.details).toEqual(
+      expect.arrayContaining(['BODY_REQUIRED']),
+    );
   });
 
   it('lets a reviewer record the safety decision at the scheduling door', async () => {
@@ -269,7 +335,10 @@ describe('content article lifecycle', () => {
     // same door. Without this, content that has never been published could never be
     // queued: the stamp it demands could only be written by the publish itself.
     const { service, articles } = makeService({
-      article: { status: ContentArticleStatus.APPROVED, safety_reviewed_at: null },
+      article: {
+        status: ContentArticleStatus.APPROVED,
+        safety_reviewed_at: null,
+      },
     });
     await service.schedule({
       article_id: 'a1',
@@ -277,7 +346,10 @@ describe('content article lifecycle', () => {
       actor_user_id: 'admin-9',
       safety_review: true,
     });
-    const written = (articles.save as jest.Mock).mock.calls[0][0] as Record<string, unknown>;
+    const written = (articles.save as jest.Mock).mock.calls[0][0] as Record<
+      string,
+      unknown
+    >;
     expect(written.safety_reviewed_at).toBeInstanceOf(Date);
     expect(written.safety_reviewed_by).toBe('admin-9');
     expect(written.status).toBe(ContentArticleStatus.SCHEDULED);

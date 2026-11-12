@@ -28,8 +28,12 @@ import {
  * that references ids which do not exist is refused before it is saved, so an
  * audience can never be silently empty because of a typo.
  */
-export const CONTENT_AUDIENCE_SUBJECT_TYPES = ['CONTENT_ARTICLE', 'CAMPAIGN'] as const;
-export type ContentAudienceSubjectType = (typeof CONTENT_AUDIENCE_SUBJECT_TYPES)[number];
+export const CONTENT_AUDIENCE_SUBJECT_TYPES = [
+  'CONTENT_ARTICLE',
+  'CAMPAIGN',
+] as const;
+export type ContentAudienceSubjectType =
+  (typeof CONTENT_AUDIENCE_SUBJECT_TYPES)[number];
 
 @Entity({ schema: 'content', name: 'content_audience_rule' })
 @Index(['subject_type', 'subject_id'])

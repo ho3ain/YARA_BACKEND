@@ -192,7 +192,7 @@ describe('MedicationInventoryService', () => {
         initial_count: 0,
         remaining_count: 0,
         refill_threshold: 5,
-      } as any);
+      });
 
       expect(inventoryRepo.create).toHaveBeenCalledWith({
         patient_medication_id: patientMedicationId,
@@ -232,7 +232,7 @@ describe('MedicationInventoryService', () => {
         patient_medication_id: patientMedicationId,
         initial_count: 10,
         refill_threshold: 30,
-      } as any);
+      });
 
       expect(inventoryRepo.create).toHaveBeenCalledWith(
         expect.objectContaining({ initial_count: 10, refill_threshold: 30 }),
@@ -278,7 +278,7 @@ describe('MedicationInventoryService', () => {
       const result = await service.upsertInventory(patientId, {
         patient_medication_id: patientMedicationId,
         initial_count: 30,
-      } as any);
+      });
 
       // remaining_count defaults to initial_count; refill_threshold defaults to 5.
       expect(inventoryRepo.create).toHaveBeenCalledWith({
@@ -306,7 +306,7 @@ describe('MedicationInventoryService', () => {
         initial_count: 20,
         remaining_count: 20,
         refill_threshold: 4,
-      } as any);
+      });
 
       expect(inventoryRepo.create).not.toHaveBeenCalled();
       expect(result.initial_count).toBe(20);
@@ -327,7 +327,7 @@ describe('MedicationInventoryService', () => {
       const result = await service.upsertInventory(patientId, {
         patient_medication_id: patientMedicationId,
         initial_count: 30,
-      } as any);
+      });
 
       expect(result.remaining_count).toBe(7);
       expect(result.refill_threshold).toBe(3);
@@ -370,7 +370,7 @@ describe('MedicationInventoryService', () => {
         patient_medication_id: patientMedicationId,
         initial_count: 30,
         remaining_count: 5,
-      } as any);
+      });
 
       expect(reminderCore.findActiveReminder).toHaveBeenCalledWith(
         'medication_refill',
@@ -398,7 +398,7 @@ describe('MedicationInventoryService', () => {
         patient_medication_id: patientMedicationId,
         initial_count: 30,
         remaining_count: 2,
-      } as any);
+      });
 
       expect(reminderCore.createReminder).not.toHaveBeenCalled();
     });
@@ -419,7 +419,7 @@ describe('MedicationInventoryService', () => {
         patient_medication_id: patientMedicationId,
         initial_count: 30,
         remaining_count: 20,
-      } as any);
+      });
 
       expect(reminderCore.cancelReminderByEntity).toHaveBeenCalledWith(
         'medication_refill',
@@ -585,7 +585,7 @@ describe('MedicationInventoryService', () => {
           refill_threshold: 2,
           refill_reminder_enabled: false,
           expected_updated_at: updatedAt.toISOString(),
-        } as any,
+        },
       );
 
       expect(saved.refill_threshold).toBe(2);
@@ -614,7 +614,7 @@ describe('MedicationInventoryService', () => {
         {
           refill_threshold: 40,
           expected_updated_at: updatedAt.toISOString(),
-        } as any,
+        },
       );
 
       expect(saved.refill_threshold).toBe(40);

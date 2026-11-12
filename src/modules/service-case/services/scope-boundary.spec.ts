@@ -183,6 +183,7 @@ function consent(overrides: Partial<CaseConsent> = {}): CaseConsent {
   return {
     status: 'granted',
     revoked_at: null,
+    granted_at: new Date(Date.now() - 1000),
     expires_at: new Date(Date.now() + 60_000),
     approval_status: 'legal_approved',
     purpose: 'case_messaging',
@@ -357,15 +358,21 @@ describe('D-10 / D-14 — technically enforced out-of-scope boundary', () => {
     ).rejects.toThrow('CROSS_PATIENT_ACCESS_DENIED');
   });
 
-  it('9. keeps capability denial deduplicated and metric-visible', async () => {
+  it('9. keeps capability denial deduplicated, FK-safe for missing cases, and metric-visible', async () => {
     const ctx = makeContext();
+    const missingCaseId = '00000000-0000-4000-8000-000000000099';
     await expectCapabilityDenied(
-      ctx.controllers.unsupported.realtime(patient, 'case-1', 'corr-9'),
+      ctx.controllers.unsupported.realtime(patient, missingCaseId, 'corr-9'),
     );
     await expectCapabilityDenied(
-      ctx.controllers.unsupported.realtime(patient, 'case-1', 'corr-9'),
+      ctx.controllers.unsupported.realtime(patient, missingCaseId, 'corr-9'),
     );
-    expect(ctx.harness.repository('CapabilityDenial')).toHaveLength(1);
+    const denials = ctx.harness.repository('CapabilityDenial');
+    expect(denials).toHaveLength(1);
+    expect(denials[0].case_id).toBeNull();
+    expect(denials[0].metadata).toMatchObject({
+      requested_case_id: missingCaseId,
+    });
     const snapshot = await ctx.metrics.snapshot();
     expect(snapshot.counts['capability.denied']).toBe(2);
   });

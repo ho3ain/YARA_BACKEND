@@ -1,7 +1,10 @@
+import { SecurityModule } from '../security/security.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { Connection } from '../connection/entities/connection.entity';
+import { Doctor } from '../../entities/user-profiles/doctor.entity';
+import { User } from '../../entities/auth/user.entity';
 import { AuditModule } from '../audit/audit.module';
 import { AuthorizationPolicyService } from './services/authorization-policy.service';
 
@@ -13,7 +16,11 @@ import { AuthorizationPolicyService } from './services/authorization-policy.serv
  * decision contract is `{ allowed, reason }` with stable machine codes.
  */
 @Module({
-  imports: [TypeOrmModule.forFeature([Connection]), AuditModule],
+  imports: [
+    SecurityModule,
+    TypeOrmModule.forFeature([Connection, Doctor, User]),
+    AuditModule,
+  ],
   providers: [AuthorizationPolicyService],
   exports: [AuthorizationPolicyService],
 })

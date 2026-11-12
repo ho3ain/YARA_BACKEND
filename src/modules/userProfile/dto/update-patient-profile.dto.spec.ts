@@ -17,7 +17,8 @@ async function validateAvatar(fields: {
   Object.assign(dto, fields);
   const errors = await validate(dto, { skipMissingProperties: true });
   return errors.filter(
-    (error) => error.property === 'avatar_color' || error.property === 'avatar_icon',
+    (error) =>
+      error.property === 'avatar_color' || error.property === 'avatar_icon',
   );
 }
 
@@ -63,7 +64,13 @@ describe('UpdatePatientProfileDto — avatar validation (P6 §9)', () => {
   });
 
   it('rejects icon ids outside the curated allowlist', async () => {
-    for (const bad of ['panda', 'Bomb', '<script>', 'user; DROP TABLE patients', '']) {
+    for (const bad of [
+      'panda',
+      'Bomb',
+      '<script>',
+      'user; DROP TABLE patients',
+      '',
+    ]) {
       const errors = await validateAvatar({ avatar_icon: bad });
       expect(errors.map((e) => e.property)).toEqual(['avatar_icon']);
     }

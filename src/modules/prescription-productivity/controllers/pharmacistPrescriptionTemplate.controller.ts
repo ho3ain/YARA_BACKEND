@@ -1,3 +1,4 @@
+import { ProfessionalAuthorityGuard } from '../../security/guards/professional-authority.guard';
 import {
   Body,
   Controller,
@@ -44,7 +45,7 @@ const VALIDATION = new ValidationPipe({ whitelist: true, transform: true });
 @ApiTags('prescription')
 @ApiBearerAuth('bearer')
 @Controller('pharmacist/prescription-templates')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, ProfessionalAuthorityGuard, RolesGuard)
 @Roles('pharmacist')
 export class PharmacistPrescriptionTemplateController {
   constructor(private readonly templates: PrescriptionTemplateService) {}

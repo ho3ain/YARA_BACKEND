@@ -13,6 +13,9 @@ import { UserRole } from '../../auth/enums/user-role.enum';
 import { EncryptionService } from '../../security/services/encryption.service';
 import { RlsContextService } from '../../security/services/rls-context.service';
 import { CaseWorkflowService } from '../../service-case/services/workflow.service';
+import { ServiceCase } from '../../service-case/entities/service-case.entity';
+import { PharmacistServiceProfile } from '../../pharmacist-services/entities/pharmacist.entity';
+import { PharmacistEligibilityService } from '../../pharmacist-services/services/eligibility.service';
 import {
   APPEAL_REASON_CODES,
   END_REASON_CODES,
@@ -26,7 +29,6 @@ import {
 import type {
   ApproveCatalogItemDto,
   ApproveTemplateDto,
-  ConfirmSettlementDto,
   ConfirmSettlementLaunchDto,
   CreateAppealDto,
   CreateNotificationTemplateDto,
@@ -37,9 +39,7 @@ import type {
   RecordBackupDrillDto,
   RequestEndDto,
   RespondEndDto,
-  ResolveReportDto,
   ResolveReportLaunchDto,
-  ReviewAppealDto,
   ReviewAppealLaunchDto,
 } from '../dto/lifecycle.dto';
 
@@ -95,6 +95,7 @@ export class ConsultationLifecycleService {
     private readonly rls: RlsContextService,
     private readonly encryption: EncryptionService,
     private readonly workflow: CaseWorkflowService,
+    private readonly eligibility: PharmacistEligibilityService,
   ) {}
 
   private service<T>(work: (manager: EntityManager) => Promise<T>): Promise<T> {
@@ -364,13 +365,7 @@ export class ConsultationLifecycleService {
       const used = num(sub, 'quota_used');
       const total = num(sub, 'quota_total');
       const subId = str(sub, 'subscription_id');
-      if (
-        !sub ||
-        used === null ||
-        total === null ||
-        used >= total ||
-        !subId
-      ) {
+      if (!sub || used === null || total === null || used >= total || !subId) {
         throw new ConflictException('NO_ACTIVE_PRO_QUOTA');
       }
       await this.q(
@@ -437,7 +432,6 @@ export class ConsultationLifecycleService {
       [orderId, price],
     );
     return updated[0] ?? { skipped: true };
-
   }
 
   /**
@@ -453,9 +447,11 @@ export class ConsultationLifecycleService {
     if (actor.role !== UserRole.PHARMACIST)
       throw new ForbiddenException('PROVIDER_ONLY');
     return this.pharmacistOps(async (manager) => {
-      await this.q(manager, `SELECT pg_advisory_xact_lock(hashtext($1)::bigint)`, [
-        caseId,
-      ]);
+      await this.q(
+        manager,
+        `SELECT pg_advisory_xact_lock(hashtext($1)::bigint)`,
+        [caseId],
+      );
       const rows = await this.q(
         manager,
         `SELECT c.case_id, c.status, c.owner_user_id,
@@ -512,14 +508,39 @@ export class ConsultationLifecycleService {
       if (!eligible.length)
         throw new ForbiddenException('PROVIDER_NOT_ELIGIBLE_FOR_CASE');
 
+      // F-003: use the same live evaluator as the offer-based acceptance.
+      // Keep the stricter catalog SQL above; do not replace it with a role or
+      // profile Boolean. The case row is already locked in THIS transaction.
+      const currentCase = await manager.getRepository(ServiceCase).findOne({
+        where: { case_id: caseId },
+      });
+      const profile = await manager
+        .getRepository(PharmacistServiceProfile)
+        .findOne({
+          where: { user_id: actor.user_id },
+        });
+      if (!currentCase || !profile) {
+        throw new ForbiddenException('PROVIDER_NOT_ELIGIBLE_FOR_CASE');
+      }
+      const evaluation = await this.eligibility.evaluate(
+        manager,
+        currentCase,
+        profile,
+        await this.eligibility.assignmentConfig(manager),
+      );
+      if (!evaluation.eligible) {
+        throw new ForbiddenException(
+          evaluation.disqualificationCode ?? 'PROVIDER_NOT_ELIGIBLE_FOR_CASE',
+        );
+      }
+
       const pending = await this.q(
         manager,
         `SELECT order_id FROM consultation_commerce.consultation_orders
           WHERE case_id=$1::uuid AND status='pending_acceptance'`,
         [caseId],
       );
-      if (!pending.length)
-        throw new ConflictException('NO_PENDING_ORDER');
+      if (!pending.length) throw new ConflictException('NO_PENDING_ORDER');
 
       const now = new Date();
       await this.workflow.transition({
@@ -843,16 +864,18 @@ export class ConsultationLifecycleService {
     });
   }
 
-  async approveCatalogItem(
+  approveCatalogItem(
     actor: AuthenticatedUser,
     dto: ApproveCatalogItemDto,
   ): Promise<Record<string, unknown>> {
-    this.assertAdmin(actor);
-    // K04 remains blocked: even with an admin reason, no product-owner
-    // decision reference may be invented or silently substituted.
-    throw new ServiceUnavailableException(
-      'CATALOG_DECISION_PENDING: owner approval required',
-    );
+    return Promise.resolve().then(() => {
+      this.assertAdmin(actor);
+      void dto;
+      // K04 remains blocked: no product-owner approval can be invented.
+      throw new ServiceUnavailableException(
+        'CATALOG_DECISION_PENDING: owner approval required',
+      );
+    });
   }
 
   async healthSnapshot(): Promise<Record<string, unknown>> {
@@ -951,7 +974,11 @@ export class ConsultationLifecycleService {
                 reason_code, created_at, released_at
            FROM consultation_commerce.wallet_holds ORDER BY created_at DESC`,
       );
-      return { items: rows, total: rows.length, hold_policy: 'BLOCKED_OWNER_DECISION' };
+      return {
+        items: rows,
+        total: rows.length,
+        hold_policy: 'BLOCKED_OWNER_DECISION',
+      };
     });
   }
 
@@ -1221,7 +1248,7 @@ export class ConsultationLifecycleService {
         manager,
         caseId,
         to: 'completed',
-          skipLegacyCompletionHook: true,
+        skipLegacyCompletionHook: true,
         actor,
         actorKind: 'patient',
         serviceContext: true,
@@ -1415,11 +1442,7 @@ export class ConsultationLifecycleService {
       const provider = str(serviceCase, 'assigned_provider_user_id');
       const isAdmin =
         actor.role === UserRole.ADMIN || actor.role === UserRole.SUPER_ADMIN;
-      if (
-        actor.user_id !== owner &&
-        actor.user_id !== provider &&
-        !isAdmin
-      )
+      if (actor.user_id !== owner && actor.user_id !== provider && !isAdmin)
         throw new ForbiddenException('CROSS_CASE_ACCESS_DENIED');
       if (dto.reportedUserId !== owner && dto.reportedUserId !== provider)
         throw new ForbiddenException('REPORTED_USER_NOT_CASE_PARTICIPANT');
@@ -1509,13 +1532,17 @@ export class ConsultationLifecycleService {
       const rows = await this.q(
         manager,
         `SELECT c.case_id, c.case_number, c.status, c.topic_id, c.intent_id,
-                c.question_encrypted, c.acceptance_due_at, c.created_at,
+                c.acceptance_due_at, c.created_at,
                 c.priority, c.assigned_provider_user_id,
                 t.key AS topic_key, t.name_fa AS topic_name_fa,
                 i.key AS intent_key, i.name_fa AS intent_name_fa
            FROM service_case.service_cases c
            JOIN pharmacist_services.provider_profiles p
              ON p.user_id=$1::uuid
+           JOIN auth.users u ON u.user_id=p.user_id
+             AND u.status='active' AND u.role='pharmacist'
+           JOIN user_profiles.pharmacists ph ON ph.pharmacist_id=p.pharmacist_id
+             AND ph.user_id=p.user_id
            LEFT JOIN service_case.service_topics t ON t.topic_id=c.topic_id
            LEFT JOIN service_case.service_intents i ON i.intent_id=c.intent_id
           WHERE (c.status='awaiting_assignment'
@@ -1538,6 +1565,11 @@ export class ConsultationLifecycleService {
             AND p.accepting_cases=true
             AND p.verification_status='verified'
             AND EXISTS (
+              SELECT 1 FROM pharmacist_services.credentials cred
+               WHERE cred.provider_profile_id=p.provider_profile_id
+                 AND cred.verification_status='verified'
+            )
+            AND EXISTS (
               SELECT 1 FROM pharmacist_services.availability a
                WHERE a.provider_profile_id=p.provider_profile_id
                  AND a.weekday = EXTRACT(DOW FROM (now() AT TIME ZONE 'Asia/Tehran'))::int
@@ -1549,15 +1581,11 @@ export class ConsultationLifecycleService {
         params,
       );
       const items = rows.map((row) => {
-        let question: string | null = null;
-        const encrypted = str(row, 'question_encrypted');
-        if (encrypted) {
-          try {
-            question = this.encryption.decrypt(encrypted);
-          } catch {
-            question = null;
-          }
-        }
+        // F-002 containment: a queue is NOT a clinical-content API. There is
+        // no approved case-scoped consent contract for disclosing questions
+        // here, so never fetch or decrypt one, including assigned cases.
+        // Keep the nullable key for existing clients; content access must use
+        // a separately authorized case endpoint, not this metadata list.
         return {
           case_id: str(row, 'case_id'),
           case_number: str(row, 'case_number'),
@@ -1572,7 +1600,7 @@ export class ConsultationLifecycleService {
           acceptance_due_at: row.acceptance_due_at ?? null,
           created_at: row.created_at ?? null,
           assigned_provider_user_id: str(row, 'assigned_provider_user_id'),
-          question,
+          question: null,
           capability_verified: true,
           catalog_product_approved: true,
         };
@@ -1650,9 +1678,7 @@ export class ConsultationLifecycleService {
     return this.service(async (manager) => {
       const now = new Date();
       const workflowStatus =
-        dto.outcome === 'NEEDS_MORE_INFO'
-          ? 'needs_more_information'
-          : 'closed';
+        dto.outcome === 'NEEDS_MORE_INFO' ? 'needs_more_information' : 'closed';
       const rows = await this.q(
         manager,
         `UPDATE ${LIFECYCLE_SCHEMA}.appeals
@@ -1830,7 +1856,10 @@ export class ConsultationLifecycleService {
         SYSTEM_ACTOR,
         refundKey,
         reason,
-        { status: str(order, 'status'), price_snapshot: record(order, 'price_snapshot') },
+        {
+          status: str(order, 'status'),
+          price_snapshot: record(order, 'price_snapshot'),
+        },
         now,
       ],
     );

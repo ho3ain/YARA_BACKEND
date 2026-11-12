@@ -33,12 +33,14 @@ function acceptedRequest(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function buildService(opts: {
-  accepted?: Record<string, unknown>;
-  existingConnection?: unknown;
-  rows?: unknown[];
-  total?: number;
-} = {}) {
+function buildService(
+  opts: {
+    accepted?: Record<string, unknown>;
+    existingConnection?: unknown;
+    rows?: unknown[];
+    total?: number;
+  } = {},
+) {
   const savedRows: Record<string, unknown>[] = [];
 
   const requestService = {
@@ -52,10 +54,10 @@ function buildService(opts: {
   const manager = {
     findOne: jest.fn().mockResolvedValue(opts.existingConnection ?? null),
     create: jest.fn((_entity: unknown, row: Record<string, unknown>) => row),
-    save: jest.fn(async (row: Record<string, unknown>) => {
+    save: jest.fn((row: Record<string, unknown>) => {
       const withId = { id: 'conn-1', ...row };
       savedRows.push(withId);
-      return withId;
+      return Promise.resolve(withId);
     }),
   };
 
@@ -68,7 +70,10 @@ function buildService(opts: {
     getMany: jest.fn().mockResolvedValue(opts.rows ?? []),
     getManyAndCount: jest
       .fn()
-      .mockResolvedValue([opts.rows ?? [], opts.total ?? (opts.rows ?? []).length]),
+      .mockResolvedValue([
+        opts.rows ?? [],
+        opts.total ?? (opts.rows ?? []).length,
+      ]),
   };
 
   const connectionRepo = {
@@ -84,7 +89,13 @@ function buildService(opts: {
 
   // Phase-2: the patient_id bridge used by the pharmacy projection.
   const connectionQuery = {
-    getPatientIdsByUserIds: jest.fn(async () => new Map<string, string>()),
+    getPatientIdsByUserIds: jest.fn(() =>
+      Promise.resolve(new Map<string, string>()),
+    ),
+  };
+
+  const providerAuthority = {
+    within: jest.fn().mockResolvedValue(true),
   };
 
   const service = new ConnectionService(
@@ -94,6 +105,7 @@ function buildService(opts: {
     dataSource as never,
     connectionQuery as never,
     { notify: jest.fn(() => Promise.resolve()) } as never,
+    providerAuthority as never,
   );
 
   return {
@@ -104,6 +116,7 @@ function buildService(opts: {
     auditService,
     requestService,
     connectionQuery,
+    providerAuthority,
   };
 }
 
@@ -137,7 +150,10 @@ describe('ConnectionService — pharmacy scoping + safe projection', () => {
 
   it('2. a non-PHARMACY accept keeps pharmacy_id NULL (caregiver semantics untouched)', async () => {
     const { service, savedRows } = buildService({
-      accepted: acceptedRequest({ connection_type: ConnectionType.CAREGIVER, requested_permissions: ['view_medications'] }),
+      accepted: acceptedRequest({
+        connection_type: ConnectionType.CAREGIVER,
+        requested_permissions: ['view_medications'],
+      }),
     });
     await service.acceptRequest({
       requestId: 'req-1',
@@ -269,16 +285,21 @@ describe('ConnectionService.extendAccess — owner-only extension', () => {
     const auditService = { record: jest.fn().mockResolvedValue(undefined) };
     const repo = {
       findOne: jest.fn().mockResolvedValue(existing),
-      save: jest.fn(async (row: Record<string, unknown>) => row),
+      save: jest.fn((row: Record<string, unknown>) => Promise.resolve(row)),
     };
     const manager = { getRepository: jest.fn(() => repo) };
     const service = new ConnectionService(
       {} as never,
       {} as never,
       auditService as never,
-      { transaction: jest.fn(async (fn: (m: unknown) => Promise<unknown>) => fn(manager)) } as never,
+      {
+        transaction: jest.fn(async (fn: (m: unknown) => Promise<unknown>) =>
+          fn(manager),
+        ),
+      } as never,
       {} as never,
       { notify: jest.fn(() => Promise.resolve()) } as never,
+      { within: jest.fn().mockResolvedValue(true) } as never,
     );
     return { service, repo, auditService };
   }
@@ -297,7 +318,12 @@ describe('ConnectionService.extendAccess — owner-only extension', () => {
 
   it('extends from the current expiry, audits and returns the saved row', async () => {
     const { service, repo, auditService } = build(conn());
-    const saved = await service.extendAccess('conn-1', 'owner-account', OWNER, 30);
+    const saved = await service.extendAccess(
+      'conn-1',
+      'owner-account',
+      OWNER,
+      30,
+    );
     const expected = FUTURE.getTime() + 30 * 86_400_000;
     expect((saved.expires_at as Date).getTime()).toBe(expected);
     expect(repo.save).toHaveBeenCalled();
@@ -313,7 +339,12 @@ describe('ConnectionService.extendAccess — owner-only extension', () => {
     const past = new Date(Date.now() - 2 * 86_400_000);
     const { service } = build(conn({ expires_at: past }));
     const before = Date.now();
-    const saved = await service.extendAccess('conn-1', 'owner-account', OWNER, 7);
+    const saved = await service.extendAccess(
+      'conn-1',
+      'owner-account',
+      OWNER,
+      7,
+    );
     const newExpiry = (saved.expires_at as Date).getTime();
     expect(newExpiry).toBeGreaterThanOrEqual(before + 7 * 86_400_000);
     expect(newExpiry).toBeLessThan(before + 7 * 86_400_000 + 5_000);
@@ -324,12 +355,98 @@ describe('ConnectionService.extendAccess — owner-only extension', () => {
       build(conn()).service.extendAccess('conn-1', 'x', 'someone-else', 30),
     ).rejects.toBeInstanceOf(ForbiddenException);
     await expect(
-      build(conn({ status: ConnectionStatus.REVOKED, revoked_at: new Date() })).service.extendAccess(
-        'conn-1', 'x', OWNER, 30,
-      ),
+      build(
+        conn({ status: ConnectionStatus.REVOKED, revoked_at: new Date() }),
+      ).service.extendAccess('conn-1', 'x', OWNER, 30),
     ).rejects.toBeInstanceOf(ForbiddenException);
     await expect(
-      build(conn({ expires_at: null })).service.extendAccess('conn-1', 'x', OWNER, 30),
+      build(conn({ expires_at: null })).service.extendAccess(
+        'conn-1',
+        'x',
+        OWNER,
+        30,
+      ),
     ).rejects.toThrow('no expiry');
+  });
+});
+
+describe('F-001 transactional doctor acceptance boundary', () => {
+  it.each(['PENDING', 'REJECTED', null])(
+    'denies %s canonical approval in service-only calls without creating a connection',
+    async (status) => {
+      const f = buildService({
+        accepted: acceptedRequest({
+          connection_type: ConnectionType.DOCTOR,
+          requested_permissions: ['view_measurements'],
+        }),
+      });
+      f.manager.findOne
+        .mockResolvedValueOnce({ status: 'active', role: 'doctor' })
+        .mockResolvedValueOnce(
+          status === null ? null : { verification_status: status },
+        );
+      await expect(
+        f.service.acceptRequest({
+          requestId: 'req-1',
+          acceptorAccountId: 'doctor-user',
+          acceptorPersonId: 'doctor-profile',
+          acceptorPersonType: 'doctor',
+        } as never),
+      ).rejects.toThrow('PROFESSIONAL_VERIFICATION_REQUIRED');
+      expect(f.manager.save).not.toHaveBeenCalled();
+      expect(f.auditService.record).not.toHaveBeenCalled();
+    },
+  );
+  it('denies an activity-cancelled or canonically ineligible doctor or pharmacist even if legacy status is APPROVED', async () => {
+    for (const [type, personType] of [
+      [ConnectionType.DOCTOR, 'doctor'],
+      [ConnectionType.PHARMACY, 'pharmacist'],
+    ] as const) {
+      const f = buildService({
+        accepted: acceptedRequest({
+          connection_type: type,
+          requested_permissions:
+            type === ConnectionType.DOCTOR
+              ? ['view_measurements']
+              : ['view_prescriptions'],
+        }),
+      });
+      f.providerAuthority.within.mockResolvedValueOnce(false);
+      await expect(
+        f.service.acceptRequest({
+          requestId: 'req-1',
+          acceptorAccountId: `${personType}-user`,
+          acceptorPersonId: `${personType}-profile`,
+          acceptorPersonType: personType,
+          permissions: [],
+          ...(type === ConnectionType.PHARMACY
+            ? { pharmacyId: PHARMACY_A }
+            : {}),
+        }),
+      ).rejects.toThrow('PROFESSIONAL_VERIFICATION_REQUIRED');
+      expect(f.manager.save).not.toHaveBeenCalled();
+      expect(f.auditService.record).not.toHaveBeenCalled();
+    }
+  });
+  it('accepts an approved active doctor without removing the existing relationship permission checks', async () => {
+    const f = buildService({
+      accepted: acceptedRequest({
+        connection_type: ConnectionType.DOCTOR,
+        requested_permissions: ['view_measurements'],
+      }),
+    });
+    f.manager.findOne
+      .mockResolvedValueOnce({ status: 'active', role: 'doctor' })
+      .mockResolvedValueOnce({ verification_status: 'APPROVED' })
+      .mockResolvedValueOnce(null);
+    await expect(
+      f.service.acceptRequest({
+        requestId: 'req-1',
+        acceptorAccountId: 'doctor-user',
+        acceptorPersonId: 'doctor-profile',
+        acceptorPersonType: 'doctor',
+      } as never),
+    ).resolves.toMatchObject({ connection_type: 'doctor', pharmacy_id: null });
+    expect(f.savedRows).toHaveLength(1);
   });
 });

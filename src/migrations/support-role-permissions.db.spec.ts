@@ -53,7 +53,7 @@ const describeDb = enabled ? describe : describe.skip;
 
 if (!enabled) {
   // Loud, actionable skip — not a silent green.
-  // eslint-disable-next-line no-console
+
   console.warn(
     '[support-role-permissions.db.spec] SKIPPED: RUN_DB_TESTS is not "1". ' +
       'This suite verifies the RV-B018 support-role grant against a real ' +
@@ -99,7 +99,8 @@ describeDb('RV-B018 support role permissions (real database)', () => {
     expect(typeof migration.up).toBe('function');
     expect(typeof migration.down).toBe('function');
     expect(EXPECTED_CODES).toHaveLength(11);
-    for (const code of EXPECTED_CODES) expect(code.startsWith('support.')).toBe(true);
+    for (const code of EXPECTED_CODES)
+      expect(code.startsWith('support.')).toBe(true);
   });
 
   it('support role holds EXACTLY the eleven support.* codes (no more, no less)', async () => {

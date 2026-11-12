@@ -48,6 +48,8 @@ export class CreateConsentGrants1789000000002 implements MigrationInterface {
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(`DROP TABLE IF EXISTS user_profiles.consent_grants`);
+    await queryRunner.query(
+      `DROP TABLE IF EXISTS user_profiles.consent_grants`,
+    );
   }
 }

@@ -40,6 +40,10 @@ import { AdminOverviewHealthService } from './services/admin-overview-health.ser
     AuthModule,
   ],
   controllers: [AdminOverviewController],
-  providers: [AdminOverviewService, AdminOverviewTrendService, AdminOverviewHealthService],
+  providers: [
+    AdminOverviewService,
+    AdminOverviewTrendService,
+    AdminOverviewHealthService,
+  ],
 })
 export class AdminOverviewModule {}

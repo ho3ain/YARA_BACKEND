@@ -6,7 +6,12 @@ import {
   BadRequestException,
   Req,
 } from '@nestjs/common';
-import { ApiTags, ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiBearerAuth,
+  ApiOperation,
+  ApiQuery,
+} from '@nestjs/swagger';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
@@ -33,7 +38,11 @@ export class ActivityAnalyticsController {
   @ApiBearerAuth('bearer')
   @Get('stats')
   @ApiOperation({ summary: 'Get daily stats for activity charts' })
-  @ApiQuery({ name: 'plan_id', required: true, description: 'The specific activity plan ID' })
+  @ApiQuery({
+    name: 'plan_id',
+    required: true,
+    description: 'The specific activity plan ID',
+  })
   @ApiQuery({ name: 'from', required: true, description: 'ISO 8601 Date' })
   @ApiQuery({ name: 'to', required: true, description: 'ISO 8601 Date' })
   async getStats(
@@ -60,11 +69,14 @@ export class ActivityAnalyticsController {
         correlationId: request.headers?.['x-request-id'] as string | undefined,
       },
     );
-    
-    // First retrieve the plan to ensure ownership and pass it to rebuild
-    const plan = await this.planService.getOwnedPlan(patient.patient_id, planId);
 
-    // Call the native rebuild function which parses logs and occurrences 
+    // First retrieve the plan to ensure ownership and pass it to rebuild
+    const plan = await this.planService.getOwnedPlan(
+      patient.patient_id,
+      planId,
+    );
+
+    // Call the native rebuild function which parses logs and occurrences
     // to build canonical daily stats across the window
     return this.aggregationService.rebuild(plan, patient, from, to);
   }

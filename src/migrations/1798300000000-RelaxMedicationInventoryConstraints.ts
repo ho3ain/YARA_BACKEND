@@ -27,9 +27,7 @@
  */
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class RelaxMedicationInventoryConstraints1798300000000
-  implements MigrationInterface
-{
+export class RelaxMedicationInventoryConstraints1798300000000 implements MigrationInterface {
   name = 'RelaxMedicationInventoryConstraints1798300000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

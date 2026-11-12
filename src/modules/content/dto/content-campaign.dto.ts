@@ -23,7 +23,8 @@ import {
   ContentCampaignStatus,
 } from '../enums/content-campaign.enum';
 
-const ISO_8601 = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+const ISO_8601 =
+  /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
 
 /** Shared by the campaign admin surface and the audience endpoints. */
 export class AudienceRuleNodeDto {
@@ -37,7 +38,9 @@ export class AudienceRuleNodeDto {
 }
 
 export class UpsertSegmentDto extends AudienceRuleNodeDto {
-  @ApiPropertyOptional({ description: 'omit on create; the id of the segment to edit' })
+  @ApiPropertyOptional({
+    description: 'omit on create; the id of the segment to edit',
+  })
   @IsOptional()
   @IsUUID('4')
   segment_id?: string;
@@ -45,18 +48,38 @@ export class UpsertSegmentDto extends AudienceRuleNodeDto {
   @ApiProperty({ maxLength: 128 }) @IsString() @MaxLength(128) slug!: string;
   @ApiProperty({ maxLength: 160 }) @IsString() @MaxLength(160) name!: string;
 
-  @ApiPropertyOptional({ maxLength: 1000 }) @IsOptional() @IsString() @MaxLength(1000) description?: string;
-  @ApiPropertyOptional({ maxLength: 300 }) @IsOptional() @IsString() @MaxLength(300) purpose?: string;
+  @ApiPropertyOptional({ maxLength: 1000 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  description?: string;
+  @ApiPropertyOptional({ maxLength: 300 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  purpose?: string;
 
-  @ApiPropertyOptional() @IsOptional() @Type(() => Boolean) @IsBoolean() enabled?: boolean;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Boolean)
+  @IsBoolean()
+  enabled?: boolean;
 }
 
 export class CreateCampaignDto {
   @ApiProperty({ maxLength: 128 }) @IsString() @MaxLength(128) slug!: string;
   @ApiProperty({ maxLength: 160 }) @IsString() @MaxLength(160) name!: string;
 
-  @ApiPropertyOptional({ maxLength: 1000 }) @IsOptional() @IsString() @MaxLength(1000) description?: string;
-  @ApiPropertyOptional({ maxLength: 300 }) @IsOptional() @IsString() @MaxLength(300) objective?: string;
+  @ApiPropertyOptional({ maxLength: 1000 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  description?: string;
+  @ApiPropertyOptional({ maxLength: 300 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  objective?: string;
 
   @ApiProperty({ enum: CONTENT_CAMPAIGN_PLACEMENTS })
   @IsIn(CONTENT_CAMPAIGN_PLACEMENTS as readonly string[])
@@ -67,26 +90,48 @@ export class CreateCampaignDto {
   @IsIn(CONTENT_CAMPAIGN_CHANNELS as readonly string[])
   channel?: (typeof CONTENT_CAMPAIGN_CHANNELS)[number];
 
-  @ApiPropertyOptional({ description: 'the article the campaign points a reader at' })
+  @ApiPropertyOptional({
+    description: 'the article the campaign points a reader at',
+  })
   @IsOptional()
   @IsUUID('4')
   article_id?: string;
 
-  @ApiPropertyOptional({ description: 'a saved audience definition this campaign inherits' })
+  @ApiPropertyOptional({
+    description: 'a saved audience definition this campaign inherits',
+  })
   @IsOptional()
   @IsUUID('4')
   segment_id?: string;
 
-  @ApiPropertyOptional({ description: 'id of a content_action to use as the CTA' })
+  @ApiPropertyOptional({
+    description: 'id of a content_action to use as the CTA',
+  })
   @IsOptional()
   @IsUUID('4')
   cta_action_id?: string;
 
-  @ApiPropertyOptional({ description: 'ISO 8601' }) @IsOptional() @IsString() @Matches(ISO_8601) start_at?: string;
-  @ApiPropertyOptional({ description: 'ISO 8601' }) @IsOptional() @IsString() @Matches(ISO_8601) end_at?: string;
-  @ApiPropertyOptional({ maxLength: 64 }) @IsOptional() @IsString() @MaxLength(64) timezone?: string;
+  @ApiPropertyOptional({ description: 'ISO 8601' })
+  @IsOptional()
+  @IsString()
+  @Matches(ISO_8601)
+  start_at?: string;
+  @ApiPropertyOptional({ description: 'ISO 8601' })
+  @IsOptional()
+  @IsString()
+  @Matches(ISO_8601)
+  end_at?: string;
+  @ApiPropertyOptional({ maxLength: 64 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  timezone?: string;
 
-  @ApiPropertyOptional({ minimum: 0, maximum: 20, description: '0 means no per-user limit' })
+  @ApiPropertyOptional({
+    minimum: 0,
+    maximum: 20,
+    description: '0 means no per-user limit',
+  })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -95,16 +140,29 @@ export class CreateCampaignDto {
   impression_cap_per_user_daily?: number;
 
   @ApiPropertyOptional({
-    description: 'refused on purpose: a campaign is created as DRAFT and activated through the status endpoint',
+    description:
+      'refused on purpose: a campaign is created as DRAFT and activated through the status endpoint',
   })
   @IsOptional()
   status?: unknown;
 }
 
 export class UpdateCampaignDto {
-  @ApiPropertyOptional({ maxLength: 160 }) @IsOptional() @IsString() @MaxLength(160) name?: string;
-  @ApiPropertyOptional({ maxLength: 1000 }) @IsOptional() @IsString() @MaxLength(1000) description?: string;
-  @ApiPropertyOptional({ maxLength: 300 }) @IsOptional() @IsString() @MaxLength(300) objective?: string;
+  @ApiPropertyOptional({ maxLength: 160 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  name?: string;
+  @ApiPropertyOptional({ maxLength: 1000 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  description?: string;
+  @ApiPropertyOptional({ maxLength: 300 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  objective?: string;
 
   @ApiPropertyOptional({ enum: CONTENT_CAMPAIGN_PLACEMENTS })
   @IsOptional()
@@ -123,15 +181,29 @@ export class UpdateCampaignDto {
   @Max(20)
   impression_cap_per_user_daily?: number;
 
-  @ApiPropertyOptional({ description: 'refused on purpose; use the status endpoint' })
+  @ApiPropertyOptional({
+    description: 'refused on purpose; use the status endpoint',
+  })
   @IsOptional()
   status?: unknown;
 }
 
 export class ScheduleCampaignDto {
-  @ApiPropertyOptional({ description: 'ISO 8601' }) @IsOptional() @IsString() @Matches(ISO_8601) start_at?: string;
-  @ApiPropertyOptional({ description: 'ISO 8601' }) @IsOptional() @IsString() @Matches(ISO_8601) end_at?: string;
-  @ApiPropertyOptional({ maxLength: 64 }) @IsOptional() @IsString() @MaxLength(64) timezone?: string;
+  @ApiPropertyOptional({ description: 'ISO 8601' })
+  @IsOptional()
+  @IsString()
+  @Matches(ISO_8601)
+  start_at?: string;
+  @ApiPropertyOptional({ description: 'ISO 8601' })
+  @IsOptional()
+  @IsString()
+  @Matches(ISO_8601)
+  end_at?: string;
+  @ApiPropertyOptional({ maxLength: 64 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  timezone?: string;
 }
 
 export class ChangeCampaignStatusDto {
@@ -139,7 +211,11 @@ export class ChangeCampaignStatusDto {
   @IsIn(CONTENT_CAMPAIGN_STATUSES as readonly string[])
   status!: ContentCampaignStatus;
 
-  @ApiPropertyOptional({ maxLength: 300 }) @IsOptional() @IsString() @MaxLength(300) note?: string;
+  @ApiPropertyOptional({ maxLength: 300 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  note?: string;
 }
 
 export class PreviewCampaignDto {
@@ -149,9 +225,15 @@ export class PreviewCampaignDto {
 }
 
 export class CampaignInteractionDto {
-  @ApiProperty({ enum: ['CAMPAIGN_IMPRESSION', 'CAMPAIGN_CLICK', 'CAMPAIGN_DISMISS'] })
+  @ApiProperty({
+    enum: ['CAMPAIGN_IMPRESSION', 'CAMPAIGN_CLICK', 'CAMPAIGN_DISMISS'],
+  })
   @IsIn(['CAMPAIGN_IMPRESSION', 'CAMPAIGN_CLICK', 'CAMPAIGN_DISMISS'])
   kind!: 'CAMPAIGN_IMPRESSION' | 'CAMPAIGN_CLICK' | 'CAMPAIGN_DISMISS';
 
-  @ApiPropertyOptional({ maxLength: 16 }) @IsOptional() @IsString() @MaxLength(16) surface?: string;
+  @ApiPropertyOptional({ maxLength: 16 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(16)
+  surface?: string;
 }

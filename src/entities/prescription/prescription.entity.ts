@@ -42,13 +42,8 @@ export type PrescriptionStatus =
   | 'EXPIRED'
   | 'FILLED';
 
-export const PRESCRIPTION_TERMINAL_STATUSES: ReadonlyArray<PrescriptionStatus> = [
-  'REJECTED',
-  'CONVERTED',
-  'CANCELLED',
-  'EXPIRED',
-  'FILLED',
-];
+export const PRESCRIPTION_TERMINAL_STATUSES: ReadonlyArray<PrescriptionStatus> =
+  ['REJECTED', 'CONVERTED', 'CANCELLED', 'EXPIRED', 'FILLED'];
 
 /**
  * Canonical state machine (PRE-004).

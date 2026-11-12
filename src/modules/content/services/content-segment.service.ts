@@ -45,15 +45,20 @@ export interface SegmentInput {
 @Injectable()
 export class ContentSegmentService {
   constructor(
-    @InjectRepository(ContentSegment) private readonly segments: Repository<ContentSegment>,
-    @InjectRepository(ContentArticle) private readonly articles: Repository<ContentArticle>,
-    @InjectRepository(ContentCampaign) private readonly campaigns: Repository<ContentCampaign>,
+    @InjectRepository(ContentSegment)
+    private readonly segments: Repository<ContentSegment>,
+    @InjectRepository(ContentArticle)
+    private readonly articles: Repository<ContentArticle>,
+    @InjectRepository(ContentCampaign)
+    private readonly campaigns: Repository<ContentCampaign>,
     private readonly audit: AuditService,
     private readonly estimates: ContentAudienceEstimateService,
     private readonly dataSource: DataSource,
   ) {}
 
-  list(params: { enabled_only?: boolean; page?: number; per_page?: number } = {}): Promise<{
+  list(
+    params: { enabled_only?: boolean; page?: number; per_page?: number } = {},
+  ): Promise<{
     items: ContentSegment[];
     total: number;
     page: number;
@@ -86,16 +91,21 @@ export class ContentSegmentService {
     return { segment, estimate, usage: { articles, campaigns } };
   }
 
-  async upsert(input: SegmentInput): Promise<{ segment: ContentSegment; estimate: AudienceEstimate }> {
+  async upsert(
+    input: SegmentInput,
+  ): Promise<{ segment: ContentSegment; estimate: AudienceEstimate }> {
     const slug = (input.slug ?? '').trim().toLowerCase();
     if (!/^[a-z0-9][a-z0-9-]{2,127}$/.test(slug)) {
       throw new BadRequestException({
         error_code: 'CONTENT_SEGMENT_SLUG_INVALID',
-        message: 'slug must be 3-128 characters of lower-case letters, digits or hyphens',
+        message:
+          'slug must be 3-128 characters of lower-case letters, digits or hyphens',
       });
     }
 
-    const validation = validateAudienceRule(input.rule, { allow_per_user_facts: true });
+    const validation = validateAudienceRule(input.rule, {
+      allow_per_user_facts: true,
+    });
     if (validation.errors.length) {
       throw new BadRequestException({
         error_code: 'AUDIENCE_RULE_INVALID',
@@ -109,7 +119,8 @@ export class ContentSegmentService {
     const existing = input.segment_id
       ? await this.segments.findOne({ where: { id: input.segment_id } })
       : null;
-    if (input.segment_id && !existing) throw new NotFoundException('CONTENT_SEGMENT_NOT_FOUND');
+    if (input.segment_id && !existing)
+      throw new NotFoundException('CONTENT_SEGMENT_NOT_FOUND');
 
     const clash = await this.segments.findOne({ where: { slug } });
     if (clash && clash.id !== existing?.id) {
@@ -160,7 +171,10 @@ export class ContentSegmentService {
     return { segment, estimate };
   }
 
-  async estimate(segmentId: string, actorUserId: string): Promise<AudienceEstimate> {
+  async estimate(
+    segmentId: string,
+    actorUserId: string,
+  ): Promise<AudienceEstimate> {
     const segment = await this.segments.findOne({ where: { id: segmentId } });
     if (!segment) throw new NotFoundException('CONTENT_SEGMENT_NOT_FOUND');
     const estimate = await this.estimates.estimateRule(segment.rule);
@@ -183,12 +197,18 @@ export class ContentSegmentService {
       entityId: segmentId,
       action: 'estimate',
       userId: actorUserId,
-      payload: { estimated_count: estimate.estimated_count, slug: segment.slug },
+      payload: {
+        estimated_count: estimate.estimated_count,
+        slug: segment.slug,
+      },
     });
     return estimate;
   }
 
-  async remove(segmentId: string, actorUserId: string): Promise<{ deleted: true }> {
+  async remove(
+    segmentId: string,
+    actorUserId: string,
+  ): Promise<{ deleted: true }> {
     const segment = await this.segments.findOne({ where: { id: segmentId } });
     if (!segment) throw new NotFoundException('CONTENT_SEGMENT_NOT_FOUND');
     const [articles, campaigns] = await Promise.all([

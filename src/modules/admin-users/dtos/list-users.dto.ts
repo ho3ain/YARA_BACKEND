@@ -67,15 +67,19 @@ export class ListUsersQueryDto {
 
   @ApiPropertyOptional({ enum: SETTABLE_USER_STATUSES })
   @IsOptional()
-  @IsIn(SETTABLE_USER_STATUSES as unknown as string[])
+  @IsIn(SETTABLE_USER_STATUSES)
   status?: string;
 
-  @ApiPropertyOptional({ description: 'created_at >= created_from (inclusive, ISO-8601)' })
+  @ApiPropertyOptional({
+    description: 'created_at >= created_from (inclusive, ISO-8601)',
+  })
   @IsOptional()
   @IsISO8601({}, { message: 'created_from must be an ISO-8601 timestamp' })
   created_from?: string;
 
-  @ApiPropertyOptional({ description: 'created_at <= created_to (inclusive, ISO-8601)' })
+  @ApiPropertyOptional({
+    description: 'created_at <= created_to (inclusive, ISO-8601)',
+  })
   @IsOptional()
   @IsISO8601({}, { message: 'created_to must be an ISO-8601 timestamp' })
   created_to?: string;

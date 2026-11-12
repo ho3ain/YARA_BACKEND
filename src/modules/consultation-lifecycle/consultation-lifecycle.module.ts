@@ -8,6 +8,7 @@ import { ConsultationLifecycleProviderController } from './controllers/provider.
 import { ConsultationLifecycleAdminController } from './controllers/admin.controller';
 import { ConsultationLifecycleService } from './services/lifecycle.service';
 import { ConsultationLifecycleScheduler } from './services/lifecycle-scheduler.service';
+import { PharmacistEligibilityService } from '../pharmacist-services/services/eligibility.service';
 
 @Module({
   imports: [AuthModule, SecurityModule, ServiceCaseModule],
@@ -16,7 +17,11 @@ import { ConsultationLifecycleScheduler } from './services/lifecycle-scheduler.s
     ConsultationLifecycleProviderController,
     ConsultationLifecycleAdminController,
   ],
-  providers: [ConsultationLifecycleService, ConsultationLifecycleScheduler],
+  providers: [
+    ConsultationLifecycleService,
+    ConsultationLifecycleScheduler,
+    PharmacistEligibilityService,
+  ],
   exports: [ConsultationLifecycleService],
 })
 export class ConsultationLifecycleModule {}

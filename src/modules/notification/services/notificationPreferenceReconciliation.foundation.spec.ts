@@ -10,7 +10,9 @@ describe('NotificationPreferenceReconciliationService (NOT-002)', () => {
   }) => {
     const canonicalRepo = {
       findOne: jest.fn(async () => overrides.canonical ?? null),
-      find: jest.fn(async () => (overrides.canonical ? [overrides.canonical] : [])),
+      find: jest.fn(async () =>
+        overrides.canonical ? [overrides.canonical] : [],
+      ),
       create: jest.fn((v: Partial<Canonical>) => v as Canonical),
       save: jest.fn(async (v: Canonical) => v),
     };
@@ -40,20 +42,19 @@ describe('NotificationPreferenceReconciliationService (NOT-002)', () => {
       ...overrides,
     }) as unknown as Canonical;
 
-  const baseLegacy = (overrides: Partial<Legacy> = {}): Legacy =>
-    ({
-      id: 'l-1',
-      user_id: 'u1',
-      medication_reminders: true,
-      refill_alerts: true,
-      caregiver_alerts: true,
-      email_notifications: true,
-      push_notifications: true,
-      sms_notifications: false,
-      created_at: new Date(),
-      updated_at: new Date(),
-      ...overrides,
-    }) as unknown as Legacy;
+  const baseLegacy = (overrides: Partial<Legacy> = {}): Legacy => ({
+    id: 'l-1',
+    user_id: 'u1',
+    medication_reminders: true,
+    refill_alerts: true,
+    caregiver_alerts: true,
+    email_notifications: true,
+    push_notifications: true,
+    sms_notifications: false,
+    created_at: new Date(),
+    updated_at: new Date(),
+    ...overrides,
+  });
 
   it('creates a canonical row when neither side exists', async () => {
     const { service } = buildService({});

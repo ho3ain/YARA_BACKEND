@@ -33,7 +33,11 @@ describe('Application bootstrap (e2e)', () => {
 
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: false }),
+      new ValidationPipe({
+        whitelist: true,
+        transform: true,
+        forbidNonWhitelisted: false,
+      }),
     );
     app.useGlobalFilters(new AllExceptionsFilter());
     await app.init();
@@ -61,7 +65,9 @@ describe('Application bootstrap (e2e)', () => {
   });
 
   it('answers an unknown path with 404 rather than 500', async () => {
-    const res = await request(app.getHttpServer()).get('/definitely-not-a-route');
+    const res = await request(app.getHttpServer()).get(
+      '/definitely-not-a-route',
+    );
 
     expect(res.status).toBe(404);
     expect(res.body.path).toBe('/definitely-not-a-route');
@@ -73,7 +79,9 @@ describe('Application bootstrap (e2e)', () => {
       .send({ email: 'nobody@nowhere.local', password: 'wrong-password' });
     expect(withToken.status).toBeGreaterThanOrEqual(400);
 
-    const res = await request(app.getHttpServer()).get('/content/articles/not-a-uuid');
+    const res = await request(app.getHttpServer()).get(
+      '/content/articles/not-a-uuid',
+    );
     expect([400, 401]).toContain(res.status);
   });
 });

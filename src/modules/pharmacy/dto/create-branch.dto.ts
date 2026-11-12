@@ -50,7 +50,7 @@ export class CreatePharmacyBranchDto {
 
   @ApiProperty({
     description: 'Branch latitude (-90 to 90)',
-    example: 35.7000,
+    example: 35.7,
     required: false,
     minimum: -90,
     maximum: 90,
@@ -64,7 +64,7 @@ export class CreatePharmacyBranchDto {
 
   @ApiProperty({
     description: 'Branch longitude (-180 to 180)',
-    example: 51.4000,
+    example: 51.4,
     required: false,
     minimum: -180,
     maximum: 180,

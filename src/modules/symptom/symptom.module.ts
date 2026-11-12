@@ -59,7 +59,11 @@ import { AuditModule } from '../audit/audit.module';
     AuditModule,
   ],
 
-  controllers: [SymptomController, SymptomLogController, SymptomAnalyticsController],
+  controllers: [
+    SymptomController,
+    SymptomLogController,
+    SymptomAnalyticsController,
+  ],
 
   providers: [
     // Core

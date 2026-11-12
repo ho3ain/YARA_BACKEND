@@ -49,9 +49,7 @@ export class ReminderSyncService {
       item.id,
     );
     if (existing) {
-      this.logger.debug(
-        `Reminder already exists for routine item ${item.id}`,
-      );
+      this.logger.debug(`Reminder already exists for routine item ${item.id}`);
       return existing;
     }
 
@@ -76,10 +74,7 @@ export class ReminderSyncService {
    * Cancel the canonical Reminder for a RoutineItem.
    * `actor` is the user performing the cancel.
    */
-  async cancelRoutineItemReminder(
-    actor: AuthenticatedUser,
-    itemId: string,
-  ) {
+  async cancelRoutineItemReminder(actor: AuthenticatedUser, itemId: string) {
     const existing = await this.reminderCore.findActiveReminder(
       'routine_item',
       itemId,

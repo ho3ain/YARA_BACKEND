@@ -1,3 +1,4 @@
+import { ProfessionalAuthorityGuard } from '../../security/guards/professional-authority.guard';
 import {
   Body,
   Controller,
@@ -9,7 +10,7 @@ import {
   UseGuards,
   ValidationPipe,
 } from '@nestjs/common';
-import {ApiTags, ApiBearerAuth} from '@nestjs/swagger';
+import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { PrescriptionManagementService } from '../services/prescriptionManagement.service';
 import { CreatePrescriptionDto } from '../dto/create-prescription.dto';
 import { SearchPrescriptionsDto } from '../dto/search-prescription.dto';
@@ -22,7 +23,7 @@ import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user
 @ApiTags('prescription')
 @ApiBearerAuth('bearer')
 @Controller('pharmacist/prescriptions')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, ProfessionalAuthorityGuard, RolesGuard)
 @Roles('pharmacist')
 export class PharmacistPrescriptionController {
   constructor(

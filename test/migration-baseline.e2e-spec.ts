@@ -45,7 +45,6 @@ const DIST_MAIN = path.join(__dirname, '..', 'dist', 'src', 'main.js');
 const describeDb = DB_READY ? describe : describe.skip;
 
 if (!DB_READY) {
-  // eslint-disable-next-line no-console
   console.warn(
     'BLOCKED_ENVIRONMENT: migration-baseline e2e did not run — DB_HOST/DB_NAME are not set. ' +
       'Create an EMPTY database and run with DB_* env; see the file header.',
@@ -125,31 +124,37 @@ function bootAndProbeAuth(
   port: number,
   dbEnv: NodeJS.ProcessEnv,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
-  const child = spawn(
-    process.execPath,
-    [DIST_MAIN],
-    {
-      env: {
-        ...process.env,
-        ...dbEnv,
-        PORT: String(port),
-        DB_SYNCHRONIZE: 'false',
-        // Runtime-generated CI-grade secrets — never committed, never reused.
-        MEDICAL_DATA_KEY: crypto.randomBytes(32).toString('hex'),
-        JWT_ACCESS_SECRET: crypto.randomBytes(48).toString('hex'),
-        JWT_REFRESH_SECRET: crypto.randomBytes(48).toString('hex'),
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
+  const child = spawn(process.execPath, [DIST_MAIN], {
+    env: {
+      ...process.env,
+      ...dbEnv,
+      PORT: String(port),
+      DB_SYNCHRONIZE: 'false',
+      // Runtime-generated CI-grade secrets — never committed, never reused.
+      MEDICAL_DATA_KEY: crypto.randomBytes(32).toString('hex'),
+      JWT_ACCESS_SECRET: crypto.randomBytes(48).toString('hex'),
+      JWT_REFRESH_SECRET: crypto.randomBytes(48).toString('hex'),
     },
-  );
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
   let stderr = '';
   child.stderr.on('data', (d) => (stderr += String(d)));
 
   const deadline = Date.now() + 90_000;
-  const attempt = (): Promise<{ status: number; body: Record<string, unknown> }> =>
+  const attempt = (): Promise<{
+    status: number;
+    body: Record<string, unknown>;
+  }> =>
     new Promise((resolve, reject) => {
       const req = http.request(
-        { host: '127.0.0.1', port, path: '/auth/login', method: 'POST', headers: { 'Content-Type': 'application/json' }, timeout: 4000 },
+        {
+          host: '127.0.0.1',
+          port,
+          path: '/auth/login',
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          timeout: 4000,
+        },
         (res) => {
           let raw = '';
           res.on('data', (c) => (raw += String(c)));

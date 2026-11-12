@@ -21,7 +21,10 @@ interface Claimed {
 }
 
 function claimQuery(harness: InMemoryHarness) {
-  harness.queryImpl.current = () => {
+  harness.queryImpl.current = (sql: string) => {
+    if (!sql.includes('UPDATE service_case.outbox_events')) {
+      return Promise.resolve([]);
+    }
     const now = Date.now();
     const rows = harness
       .repository('CaseOutboxEvent')

@@ -1,3 +1,4 @@
+import { ProfessionalAuthorityGuard } from '../../security/guards/professional-authority.guard';
 import { Controller, Get, UseGuards } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
@@ -15,7 +16,12 @@ import { SettlementService } from '../services/settlement.service';
 @ApiTags('consultation-commerce-provider')
 @ApiBearerAuth('bearer')
 @Controller('consultation-commerce/provider')
-@UseGuards(JwtAccessGuard, PermissionGuard, RolesGuard)
+@UseGuards(
+  JwtAccessGuard,
+  ProfessionalAuthorityGuard,
+  PermissionGuard,
+  RolesGuard,
+)
 @Roles(UserRole.PHARMACIST)
 export class ConsultationProviderController {
   constructor(

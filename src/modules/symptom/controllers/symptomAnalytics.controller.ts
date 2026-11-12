@@ -5,7 +5,12 @@ import {
   UseGuards,
   BadRequestException,
 } from '@nestjs/common';
-import { ApiTags, ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiBearerAuth,
+  ApiOperation,
+  ApiQuery,
+} from '@nestjs/swagger';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
@@ -53,25 +58,27 @@ export class SymptomAnalyticsController {
     );
 
     await this.patientAccess.resolvePatientForActor(
-      actor, patient.patient_id, CaregiverPermission.VIEW_MOOD,
+      actor,
+      patient.patient_id,
+      CaregiverPermission.VIEW_MOOD,
     );
 
     // Resolving through the unified aggregation service instead of direct repo bypass
     const logs = await this.aggregationService.getAggregationByDateRange(
       patient.patient_id,
       new Date(from),
-      new Date(to)
+      new Date(to),
     );
 
-    return logs.map(log => ({
+    return logs.map((log) => ({
       id: log.log_id,
       logged_at: log.logged_at,
       mood_score: log.mood_score,
-      items: log.items.map(item => ({
+      items: log.items.map((item) => ({
         symptom_id: item.symptom_id,
         symptom_name: item.symptom.name,
-        severity: item.severity
-      }))
+        severity: item.severity,
+      })),
     }));
   }
 }
