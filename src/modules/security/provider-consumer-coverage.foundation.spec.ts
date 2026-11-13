@@ -58,6 +58,7 @@ const PROFESSIONAL_CAPABILITY_PREFIX = [
   /^\/provider\/catalog\/active$/,
   /^\/provider\/public-profile\/me$/,
   /^\/service-cases(?:\/|$)/,
+  /^\/clinical-review(?:\/|$)/,
 ];
 const CASE_SCOPED_PATH = [
   /^\/service-cases\/:[^/]+/,

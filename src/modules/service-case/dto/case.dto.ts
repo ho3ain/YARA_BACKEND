@@ -123,6 +123,19 @@ export class AttachmentDto {
   @IsString()
   @MinLength(1)
   contentBase64!: string;
+
+  @IsOptional()
+  @IsUUID('4')
+  intakeSessionId?: string;
+
+  @IsOptional()
+  @IsUUID('4')
+  questionId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  documentType?: string;
 }
 
 export class PaymentVerifyDto {

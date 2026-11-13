@@ -41,17 +41,19 @@ export class CaseConsentGuard implements CanActivate {
     )
       return true;
 
+    const path = String(request.path ?? request.originalUrl ?? '').split(
+      '?',
+    )[0];
     const raw =
       request.params?.caseId ??
-      request.params?.id ??
+      (path.endsWith('/intake-summary') || !path.includes('/data-sharing')
+        ? (request.params?.case_id ?? request.params?.id)
+        : request.params?.id) ??
       request.query?.caseId ??
       request.query?.case_id;
     if (typeof raw !== 'string' || !raw) return true;
     if (!UUID.test(raw)) throw new ForbiddenException('CASE_ID_INVALID');
 
-    const path = String(request.path ?? request.originalUrl ?? '').split(
-      '?',
-    )[0];
     const operation = path.includes('/messages')
       ? 'messages'
       : path.includes('/attachments') || path.includes('/health-records')

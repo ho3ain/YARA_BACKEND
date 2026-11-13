@@ -141,6 +141,9 @@ export class CaseAttachmentService {
       fileName: string;
       contentBase64: string;
       idempotencyKey?: string;
+      intakeSessionId?: string;
+      questionId?: string;
+      documentType?: string;
     },
   ): Promise<CaseAttachment> {
     return this.dataSource.transaction(async (manager) => {
@@ -152,6 +155,27 @@ export class CaseAttachmentService {
         actor,
         'upload',
       );
+      if (input.intakeSessionId) {
+        const linked = await manager.query<
+          Array<{
+            session_id: string;
+            owner_user_id: string;
+            case_id: string | null;
+          }>
+        >(
+          `SELECT session_id, owner_user_id, case_id FROM intake.intake_sessions WHERE session_id = $1`,
+          [input.intakeSessionId],
+        );
+        if (!linked.length) {
+          throw new NotFoundException('INTAKE_SESSION_NOT_FOUND');
+        }
+        if (linked[0].owner_user_id !== serviceCase.owner_user_id) {
+          throw new ForbiddenException('INTAKE_SESSION_ACCESS_DENIED');
+        }
+        if (linked[0].case_id && linked[0].case_id !== caseId) {
+          throw new BadRequestException('INTAKE_SESSION_CASE_MISMATCH');
+        }
+      }
       const repo = manager.getRepository(CaseAttachment);
       const dedupeKey = input.idempotencyKey
         ? scopedKey([caseId, actor.user_id, 'attachment', input.idempotencyKey])
@@ -163,7 +187,7 @@ export class CaseAttachmentService {
         if (replay) return replay;
       }
       const current = (await repo.find({ where: { case_id: caseId } })).filter(
-        (row) => row.deleted_at === null,
+        (row) => row.deleted_at === null && row.archived_at === null,
       );
       if (current.length >= policy.maxFiles) {
         throw new BadRequestException('ATTACHMENT_COUNT_LIMIT');
@@ -201,6 +225,10 @@ export class CaseAttachmentService {
             size_bytes: detected.bytes.length,
             sha256: detected.sha256,
             dedupe_key: dedupeKey,
+            intake_session_id: input.intakeSessionId ?? null,
+            question_id: input.questionId ?? null,
+            document_type: input.documentType ?? null,
+            archived_at: null,
             scan_status: 'quarantined',
             scan_state: 'quarantined',
             scan_attempts: 0,
@@ -241,9 +269,29 @@ export class CaseAttachmentService {
           mime_type: detected.mimeType,
           size_bytes: detected.bytes.length,
           case_number: serviceCase.case_number,
+          intake_session_id: input.intakeSessionId ?? null,
+          question_id: input.questionId ?? null,
+          document_type: input.documentType ?? null,
         }),
       });
       return row;
+    });
+  }
+
+  async listForCase(
+    caseId: string,
+    actor: AuthenticatedUser,
+  ): Promise<CaseAttachment[]> {
+    return this.dataSource.transaction(async (manager) => {
+      await this.rls.applyActor(manager, actor.user_id);
+      await this.authorize(manager, caseId, actor, 'download');
+      const rows = await manager.getRepository(CaseAttachment).find({
+        where: { case_id: caseId },
+        order: { created_at: 'DESC' },
+      });
+      return rows.filter(
+        (r) => r.deleted_at === null && r.archived_at === null,
+      );
     });
   }
 
@@ -261,10 +309,13 @@ export class CaseAttachmentService {
         where: {
           attachment_id: attachmentId,
           case_id: caseId,
-          deleted_at: undefined,
         },
       });
-      if (!attachment || attachment.deleted_at !== null) {
+      if (
+        !attachment ||
+        Boolean(attachment.deleted_at) ||
+        Boolean(attachment.archived_at)
+      ) {
         throw new NotFoundException('ATTACHMENT_NOT_FOUND');
       }
       if (attachment.scan_state !== 'clean') {
@@ -307,7 +358,11 @@ export class CaseAttachmentService {
       const attachment = await manager.getRepository(CaseAttachment).findOne({
         where: { attachment_id: attachmentId, case_id: caseId },
       });
-      if (!attachment || attachment.deleted_at !== null) {
+      if (
+        !attachment ||
+        Boolean(attachment.deleted_at) ||
+        Boolean(attachment.archived_at)
+      ) {
         throw new NotFoundException('ATTACHMENT_NOT_FOUND');
       }
       if (attachment.scan_state !== 'clean') {
@@ -335,5 +390,115 @@ export class CaseAttachmentService {
       });
       return { bytes, mimeType: attachment.detected_mime_type };
     });
+  }
+
+  /**
+   * Canonical attachment signed-URL minting for a Phase 2 DataSharingGrant-authorized
+   * consultation download (`ATTACHMENTS` / `LAB_RESULTS`). Caller MUST already
+   * verify assigned provider, service authority, grant validity, and time range;
+   * this method strictly enforces non-deleted, non-archived, and `scan_state === 'clean'`.
+   */
+  async issueGrantScopedSignedUrl(
+    manager: EntityManager,
+    caseId: string,
+    attachmentId: string,
+    actor: AuthenticatedUser,
+    timeRange?: { from?: Date | null; to?: Date | null },
+  ): Promise<{ url: string; expires_at: string; attachment: CaseAttachment }> {
+    const policy = await this.filePolicy(manager);
+    const attachment = await manager.getRepository(CaseAttachment).findOne({
+      where: { attachment_id: attachmentId, case_id: caseId },
+    });
+    if (
+      !attachment ||
+      Boolean(attachment.deleted_at) ||
+      Boolean(attachment.archived_at)
+    ) {
+      throw new NotFoundException('ATTACHMENT_NOT_FOUND');
+    }
+    if (
+      (timeRange?.from && attachment.created_at < timeRange.from) ||
+      (timeRange?.to && attachment.created_at > timeRange.to)
+    ) {
+      await this.metrics.increment(manager, 'attachment.download_denied');
+      throw new ForbiddenException('ATTACHMENT_OUTSIDE_GRANT_TIME_RANGE');
+    }
+    if (attachment.scan_state !== 'clean') {
+      await this.metrics.increment(manager, 'attachment.download_denied');
+      throw new ForbiddenException('ATTACHMENT_NOT_CLEAN');
+    }
+    const expiresAt = Date.now() + policy.tokenTtlSeconds * 1000;
+    const token = this.crypto.signToken({
+      attachmentId,
+      caseId,
+      userId: actor.user_id,
+      expiresAt,
+      nonce: randomUUID(),
+    });
+    return {
+      url: `/service-cases/${caseId}/data-sharing/shared/attachments/${attachmentId}/content?token=${encodeURIComponent(token)}&expires=${expiresAt}`,
+      expires_at: new Date(expiresAt).toISOString(),
+      attachment,
+    };
+  }
+
+  async downloadGrantScopedAttachment(
+    manager: EntityManager,
+    caseId: string,
+    attachmentId: string,
+    actor: AuthenticatedUser,
+    token: string,
+    timeRange?: { from?: Date | null; to?: Date | null },
+  ): Promise<AttachmentDownload> {
+    const payload = this.crypto.verifyToken(token);
+    if (
+      payload.attachmentId !== attachmentId ||
+      payload.caseId !== caseId ||
+      payload.userId !== actor.user_id
+    ) {
+      throw new ForbiddenException('ATTACHMENT_TOKEN_SCOPE_MISMATCH');
+    }
+    const policy = await this.filePolicy(manager);
+    const attachment = await manager.getRepository(CaseAttachment).findOne({
+      where: { attachment_id: attachmentId, case_id: caseId },
+    });
+    if (
+      !attachment ||
+      Boolean(attachment.deleted_at) ||
+      Boolean(attachment.archived_at)
+    ) {
+      throw new NotFoundException('ATTACHMENT_NOT_FOUND');
+    }
+    if (
+      (timeRange?.from && attachment.created_at < timeRange.from) ||
+      (timeRange?.to && attachment.created_at > timeRange.to)
+    ) {
+      await this.metrics.increment(manager, 'attachment.download_denied');
+      throw new ForbiddenException('ATTACHMENT_OUTSIDE_GRANT_TIME_RANGE');
+    }
+    if (attachment.scan_state !== 'clean') {
+      await this.metrics.increment(manager, 'attachment.download_denied');
+      throw new ForbiddenException('ATTACHMENT_NOT_CLEAN');
+    }
+    const storageKey = attachment.storage_key;
+    if (!/^[a-f0-9]{32}$/.test(storageKey)) {
+      throw new ForbiddenException('ATTACHMENT_STORAGE_KEY_INVALID');
+    }
+    const encrypted = await fs.readFile(join(policy.storageDir, storageKey));
+    const bytes = this.crypto.decryptFile(encrypted.toString('utf8'));
+    await this.audit.log({
+      entityManager: manager,
+      entityType: 'service_case_attachment',
+      entityId: attachmentId,
+      action: 'attachment.accessed',
+      userId: actor.user_id,
+      result: 'allowed',
+      payload: safeMetadata({
+        case_id: caseId,
+        attachment_id: attachmentId,
+        via: 'data_sharing_grant',
+      }),
+    });
+    return { bytes, mimeType: attachment.detected_mime_type };
   }
 }

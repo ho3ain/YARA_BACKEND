@@ -40,6 +40,8 @@
  */
 import 'reflect-metadata';
 import { PROVIDER_ENTITIES } from './modules/provider-foundation/provider.entities';
+import { INTAKE_ENTITIES } from './modules/intake/entities/intake.entities';
+import { DATA_SHARING_ENTITIES } from './modules/data-sharing/entities/data-sharing.entities';
 import { CareHandover } from './modules/care-handover/entities/care-handover.entity';
 import * as dotenv from 'dotenv';
 import { readdirSync } from 'fs';
@@ -496,6 +498,8 @@ export const ENTITIES = [
   OperationsIncident,
   IncidentAction,
   AdminActionLog,
+  ...INTAKE_ENTITIES,
+  ...DATA_SHARING_ENTITIES,
 ];
 
 /**

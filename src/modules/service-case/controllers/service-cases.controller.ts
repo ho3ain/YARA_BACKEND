@@ -62,7 +62,7 @@ import { parseIdempotencyKey } from '../services/helpers';
   PermissionGuard,
   RolesGuard,
 )
-@Roles(UserRole.PATIENT)
+@Roles(UserRole.PATIENT, UserRole.CAREGIVER)
 export class ServiceCasesController {
   constructor(
     private readonly cases: ServiceCaseService,
@@ -264,6 +264,16 @@ export class ServiceCasesController {
     );
   }
 
+  @Get(':id/attachments')
+  async listAttachments(
+    @AuthUser() actor: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return (await this.attachments.listForCase(id, actor)).map(
+      attachmentResponse,
+    );
+  }
+
   @Post(':id/attachments')
   @HttpCode(200)
   @ApiHeader({ name: 'Idempotency-Key', required: false })
@@ -279,6 +289,9 @@ export class ServiceCasesController {
         fileName: dto.fileName,
         contentBase64: dto.contentBase64,
         idempotencyKey: this.optionalKey(key),
+        intakeSessionId: dto.intakeSessionId,
+        questionId: dto.questionId,
+        documentType: dto.documentType,
       }),
     );
   }

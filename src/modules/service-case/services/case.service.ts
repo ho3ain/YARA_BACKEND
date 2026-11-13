@@ -705,6 +705,13 @@ export class ServiceCaseService {
       service_type_key: row.service_type_key,
       status: row.status,
       priority: row.priority,
+      owner_user_id: row.owner_user_id,
+      patient_user_id: row.patient_user_id,
+      requester_type: row.requester_type,
+      actual_patient_id: row.actual_patient_id,
+      physical_country_code: row.physical_country_code,
+      intake_session_id: row.intake_session_id,
+      safety_disposition: row.safety_disposition,
       created_at: row.created_at?.toISOString() ?? null,
       submitted_at: row.submitted_at?.toISOString() ?? null,
       completed_at: row.completed_at?.toISOString() ?? null,
@@ -963,7 +970,8 @@ export class ServiceCaseService {
       const row = await repo.save(
         repo.create({
           case_id: caseId,
-          patient_user_id: serviceCase.patient_user_id,
+          patient_user_id:
+            serviceCase.patient_user_id ?? serviceCase.owner_user_id,
           purpose: dto.purpose,
           scopes: dto.scopes,
           policy_version: version,

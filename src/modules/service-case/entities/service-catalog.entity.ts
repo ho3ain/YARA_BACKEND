@@ -120,6 +120,82 @@ export class ServiceTopic {
   approval_status: string;
   @Column({ type: 'int', default: 1, name: 'schema_version' })
   schema_version: number;
+  @Column({ type: 'varchar', length: 200, nullable: true, name: 'name_en' })
+  name_en: string | null;
+  @Column({ type: 'text', nullable: true, name: 'description_fa' })
+  description_fa: string | null;
+  @Column({ type: 'text', nullable: true, name: 'description_en' })
+  description_en: string | null;
+  @Column({
+    type: 'varchar',
+    length: 40,
+    default: 'general',
+    name: 'topic_scope',
+  })
+  topic_scope: string;
+  @Column({
+    type: 'jsonb',
+    default: () => `'[]'::jsonb`,
+    name: 'service_type_keys',
+  })
+  service_type_keys: string[];
+  @Column({ type: 'uuid', nullable: true, name: 'specialty_entry_id' })
+  specialty_entry_id: string | null;
+  @Column({
+    type: 'jsonb',
+    default: () => `'[]'::jsonb`,
+    name: 'required_provider_types',
+  })
+  required_provider_types: string[];
+  @Column({ type: 'uuid', nullable: true, name: 'linked_questionnaire_id' })
+  linked_questionnaire_id: string | null;
+  @Column({
+    type: 'jsonb',
+    default: () => `'[]'::jsonb`,
+    name: 'allowed_document_types',
+  })
+  allowed_document_types: string[];
+  @Column({
+    type: 'jsonb',
+    default: () => `'{}'::jsonb`,
+    name: 'safety_rule_config',
+  })
+  safety_rule_config: Record<string, unknown>;
+  @Column({
+    type: 'jsonb',
+    default: () => `'{}'::jsonb`,
+    name: 'eligibility_rules',
+  })
+  eligibility_rules: Record<string, unknown>;
+  @Column({ type: 'boolean', default: true, name: 'requires_clinical_intake' })
+  requires_clinical_intake: boolean;
+  @Column({
+    type: 'varchar',
+    length: 30,
+    default: 'LEGACY_PHASE1',
+    name: 'governance_status',
+  })
+  governance_status: string;
+  @Column({ type: 'uuid', nullable: true, name: 'created_by' })
+  created_by: string | null;
+  @Column({ type: 'uuid', nullable: true, name: 'submitted_by' })
+  submitted_by: string | null;
+  @Column({ type: 'timestamptz', nullable: true, name: 'submitted_at' })
+  submitted_at: Date | null;
+  @Column({ type: 'uuid', nullable: true, name: 'clinical_reviewed_by' })
+  clinical_reviewed_by: string | null;
+  @Column({ type: 'timestamptz', nullable: true, name: 'clinical_approved_at' })
+  clinical_approved_at: Date | null;
+  @Column({ type: 'uuid', nullable: true, name: 'published_by' })
+  published_by: string | null;
+  @Column({ type: 'timestamptz', nullable: true, name: 'published_at' })
+  published_at: Date | null;
+  @Column({ type: 'timestamptz', nullable: true, name: 'deprecated_at' })
+  deprecated_at: Date | null;
+  @Column({ type: 'text', nullable: true, name: 'review_notes' })
+  review_notes: string | null;
+  @Column({ type: 'text', nullable: true, name: 'change_reason' })
+  change_reason: string | null;
   @CreateDateColumn({ type: 'timestamptz' })
   created_at: Date;
   @UpdateDateColumn({ type: 'timestamptz' })

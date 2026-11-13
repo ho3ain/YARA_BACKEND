@@ -135,7 +135,7 @@ export class CaseAccessPolicyService {
     const grants = await manager.getRepository(CaseConsent).find({
       where: {
         case_id: liveCase.case_id,
-        patient_user_id: liveCase.patient_user_id,
+        patient_user_id: liveCase.patient_user_id ?? liveCase.owner_user_id,
         status: 'granted',
         policy_version: version,
       },
@@ -230,7 +230,11 @@ export class CaseAccessPolicyService {
       return { allowed: false, reason: 'OPERATION_FORBIDDEN_FOR_PROVIDER' };
     }
 
-    if (actor.role !== UserRole.PATIENT) {
+    const isRepresentativeCaregiverOwner =
+      actor.role === UserRole.CAREGIVER &&
+      serviceCase.requester_type === 'representative' &&
+      actor.user_id === serviceCase.owner_user_id;
+    if (actor.role !== UserRole.PATIENT && !isRepresentativeCaregiverOwner) {
       return { allowed: false, reason: 'UNSUPPORTED_ROLE' };
     }
     if (!isOwner) {

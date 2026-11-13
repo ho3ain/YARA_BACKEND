@@ -40,6 +40,8 @@ import { ServiceCaseModule } from './modules/service-case/service-case.module';
 import { PharmacistServicesModule } from './modules/pharmacist-services/pharmacist-services.module';
 import { ConsultationCommerceModule } from './modules/consultation-commerce/consultation-commerce.module';
 import { ConsultationLifecycleModule } from './modules/consultation-lifecycle/consultation-lifecycle.module';
+import { IntakeModule } from './modules/intake/intake.module';
+import { DataSharingModule } from './modules/data-sharing/data-sharing.module';
 
 import {
   SecurityModule,
@@ -215,6 +217,8 @@ import { LoggingModule } from './utils/logging.module';
     PharmacistServicesModule,
     ConsultationCommerceModule,
     ConsultationLifecycleModule,
+    IntakeModule,
+    DataSharingModule,
   ],
 
   providers: [

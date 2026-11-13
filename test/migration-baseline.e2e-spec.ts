@@ -69,6 +69,8 @@ const EXPECTED_SCHEMAS = [
   'symptom',
   'tracking',
   'user_profiles',
+  'intake',
+  'data_sharing',
   'public',
 ];
 /**

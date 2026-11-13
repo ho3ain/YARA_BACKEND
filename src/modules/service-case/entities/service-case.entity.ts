@@ -61,8 +61,38 @@ export class ServiceCase {
   service_type_version: number;
   @Column({ type: 'uuid', name: 'owner_user_id' })
   owner_user_id: string;
-  @Column({ type: 'uuid', name: 'patient_user_id' })
-  patient_user_id: string;
+  @Column({ type: 'uuid', nullable: true, name: 'patient_user_id' })
+  patient_user_id: string | null;
+  @Column({ type: 'uuid', nullable: true, name: 'actual_patient_id' })
+  actual_patient_id: string | null;
+  @Column({
+    type: 'varchar',
+    length: 20,
+    default: 'self',
+    name: 'requester_type',
+  })
+  requester_type: 'self' | 'representative';
+  @Column({
+    type: 'uuid',
+    nullable: true,
+    name: 'representative_relationship_id',
+  })
+  representative_relationship_id: string | null;
+  @Column({
+    type: 'varchar',
+    length: 8,
+    nullable: true,
+    name: 'physical_country_code',
+  })
+  physical_country_code: string | null;
+  @Column({ type: 'uuid', nullable: true, name: 'target_provider_user_id' })
+  target_provider_user_id: string | null;
+  @Column({ type: 'uuid', nullable: true, name: 'intake_session_id' })
+  intake_session_id: string | null;
+  @Column({ type: 'uuid', nullable: true, name: 'matching_profile_id' })
+  matching_profile_id: string | null;
+  @Column({ type: 'jsonb', nullable: true, name: 'safety_disposition' })
+  safety_disposition: Record<string, unknown> | null;
   @Column({ type: 'uuid', nullable: true, name: 'topic_id' })
   topic_id: string | null;
   @Column({ type: 'uuid', nullable: true, name: 'intent_id' })
@@ -313,6 +343,19 @@ export class CaseAttachment {
   sha256: string;
   @Column({ type: 'varchar', length: 128, nullable: true, name: 'dedupe_key' })
   dedupe_key: string | null;
+  @Column({ type: 'uuid', nullable: true, name: 'intake_session_id' })
+  intake_session_id: string | null;
+  @Column({ type: 'uuid', nullable: true, name: 'question_id' })
+  question_id: string | null;
+  @Column({
+    type: 'varchar',
+    length: 80,
+    nullable: true,
+    name: 'document_type',
+  })
+  document_type: string | null;
+  @Column({ type: 'timestamptz', nullable: true, name: 'archived_at' })
+  archived_at: Date | null;
   @Column({
     type: 'varchar',
     length: 30,

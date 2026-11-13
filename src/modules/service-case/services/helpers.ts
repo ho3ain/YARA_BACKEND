@@ -74,8 +74,10 @@ export function requiredObject(
 export function actorKindFor(actor: AuthenticatedUser): CaseActorKind {
   switch (actor.role) {
     case UserRole.PATIENT:
+    case UserRole.CAREGIVER:
       return 'patient';
     case UserRole.PHARMACIST:
+    case UserRole.DOCTOR:
       return 'provider';
     case UserRole.ADMIN:
     case UserRole.SUPER_ADMIN:
