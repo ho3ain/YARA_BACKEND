@@ -1,0 +1,241 @@
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource, EntityManager } from 'typeorm';
+
+import { BOOKING_OPS_SERVICE, isEffectivePolicy } from './booking.constants';
+
+export type PolicyKind =
+  'cancellation' | 'pro_benefit' | 'payout' | 'scheduling';
+
+const TABLE_BY_KIND: Record<PolicyKind, string> = {
+  cancellation: 'cancellation_policies',
+  pro_benefit: 'pro_benefit_policies',
+  payout: 'payout_policies',
+  scheduling: 'service_scheduling_policies',
+};
+
+/**
+ * Versioned policy management (§10, §12, §14). Creating a version never
+ * activates it; activation requires an explicit reason and records the
+ * approver. No commercial value is invented here — values come from the
+ * admin payload or stay NULL/pending.
+ */
+@Injectable()
+export class PolicyService {
+  constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
+
+  private async withBookingOps<T>(
+    fn: (manager: EntityManager) => Promise<T>,
+  ): Promise<T> {
+    return this.dataSource.transaction(async (manager) => {
+      await manager.query<Record<string, unknown>[]>(
+        `SELECT set_config('app.rls_service', $1, true)`,
+        [BOOKING_OPS_SERVICE],
+      );
+      return fn(manager);
+    });
+  }
+
+  async list(kind: PolicyKind): Promise<Record<string, unknown>[]> {
+    return this.withBookingOps(async (manager) => {
+      const rows = await manager.query<Record<string, unknown>[]>(
+        `SELECT * FROM booking.${TABLE_BY_KIND[kind]} ORDER BY version DESC`,
+      );
+      return rows;
+    });
+  }
+
+  async createVersion(input: {
+    kind: PolicyKind;
+    version: number;
+    active?: boolean;
+    changeReason?: string;
+    config?: Record<string, unknown>;
+    actorUserId: string;
+    fields: Record<string, unknown>;
+  }): Promise<Record<string, unknown>> {
+    const table = TABLE_BY_KIND[input.kind];
+    return this.withBookingOps(async (manager) => {
+      const existing = await manager.query<Record<string, unknown>[]>(
+        `SELECT 1 FROM booking.${table} WHERE version = $1 LIMIT 1`,
+        [input.version],
+      );
+      if (existing.length > 0) {
+        throw new ConflictException(`POLICY_VERSION_EXISTS: ${input.version}`);
+      }
+
+      const columns: string[] = ['version', 'config', 'created_by'];
+      const values: unknown[] = [
+        input.version,
+        JSON.stringify({
+          ...(input.config ?? {}),
+          change_reason: input.changeReason ?? null,
+        }),
+        input.actorUserId,
+      ];
+      const allowed = new Set([
+        'active',
+        'discount_bps',
+        'stacking',
+        'enabled',
+        'cancellation_fee_minor',
+        'free_cancellation_until_minutes',
+        'refund_mode',
+        'reschedule_allowed',
+        'reschedule_until_minutes',
+        'duration_minutes',
+        'buffer_before_minutes',
+        'buffer_after_minutes',
+        'capacity',
+        'hold_ttl_minutes',
+        'payment_timing',
+        'service_type_id',
+      ]);
+      for (const [key, value] of Object.entries(input.fields)) {
+        if (!allowed.has(key) || value === undefined) continue;
+        columns.push(key);
+        values.push(value);
+      }
+
+      const rows = await manager.query<Record<string, unknown>[]>(
+        `INSERT INTO booking.${table} (${columns.join(', ')})
+         VALUES (${values.map((_, i) => `$${i + 1}`).join(', ')})
+         RETURNING *`,
+        values,
+      );
+      return rows[0];
+    });
+  }
+
+  async activate(input: {
+    kind: PolicyKind;
+    version: number;
+    actorUserId: string;
+    reason: string;
+  }): Promise<Record<string, unknown>> {
+    const table = TABLE_BY_KIND[input.kind];
+    return this.withBookingOps(async (manager) => {
+      const rows = await manager.query<Record<string, unknown>[]>(
+        `SELECT * FROM booking.${table} WHERE version = $1 LIMIT 1`,
+        [input.version],
+      );
+      if (rows.length === 0) {
+        throw new NotFoundException('POLICY_VERSION_NOT_FOUND');
+      }
+      const row = rows[0];
+      if (row.active === true) {
+        throw new ConflictException('POLICY_ALREADY_ACTIVE');
+      }
+
+      // Deactivate the current active version (if any).
+      await manager.query<Record<string, unknown>[]>(
+        `UPDATE booking.${table}
+         SET active = false, updated_at = now()
+         WHERE active = true`,
+      );
+      const updated = await manager.query<Record<string, unknown>[]>(
+        `UPDATE booking.${table}
+         SET active = true,
+             validation_status = 'validated',
+             approval_status = 'product_approved',
+             approved_by = $2,
+             effective_from = COALESCE(effective_from, now()),
+             config = config || $3::jsonb,
+             updated_at = now()
+         WHERE version = $1
+         RETURNING *`,
+        [
+          input.version,
+          input.actorUserId,
+          JSON.stringify({ activation_reason: input.reason }),
+        ],
+      );
+      return updated[0];
+    });
+  }
+
+  /**
+   * Create a promotion code (inactive until approved — never auto-active).
+   */
+  async createPromotion(input: {
+    code: string;
+    promotionType: 'PERCENTAGE' | 'FIXED_AMOUNT';
+    valueBps?: number;
+    amountMinor?: number;
+    maxUses?: number;
+    startsAt?: string;
+    endsAt?: string;
+    actorUserId: string;
+  }): Promise<Record<string, unknown>> {
+    return this.withBookingOps(async (manager) => {
+      const existing = await manager.query<Record<string, unknown>[]>(
+        `SELECT 1 FROM booking.promotions WHERE code = $1 LIMIT 1`,
+        [input.code],
+      );
+      if (existing.length > 0) {
+        throw new ConflictException(`PROMOTION_CODE_EXISTS: ${input.code}`);
+      }
+      if (input.promotionType === 'PERCENTAGE') {
+        if (
+          input.valueBps === undefined ||
+          input.valueBps <= 0 ||
+          input.valueBps > 10000
+        ) {
+          throw new ConflictException('INVALID_PROMOTION_VALUE_BPS');
+        }
+      } else if (input.amountMinor === undefined || input.amountMinor <= 0) {
+        throw new ConflictException('INVALID_PROMOTION_AMOUNT_MINOR');
+      }
+      const rows = await manager.query<Record<string, unknown>[]>(
+        `INSERT INTO booking.promotions
+           (code, promotion_type, value_bps, amount_minor, max_uses,
+            starts_at, ends_at, active, approval_status, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, false, 'awaiting_product_approval', $8)
+         RETURNING *`,
+        [
+          input.code,
+          input.promotionType,
+          input.valueBps ?? null,
+          input.amountMinor ?? null,
+          input.maxUses ?? null,
+          input.startsAt ?? null,
+          input.endsAt ?? null,
+          input.actorUserId,
+        ],
+      );
+      return rows[0];
+    });
+  }
+
+  async effective(kind: PolicyKind): Promise<Record<string, unknown> | null> {
+    return this.withBookingOps(async (manager) => {
+      const table = TABLE_BY_KIND[input_kind(kind)];
+      const rows = await manager.query<Record<string, unknown>[]>(
+        `SELECT * FROM booking.${table} WHERE active = true ORDER BY version DESC LIMIT 1`,
+      );
+      if (rows.length === 0) return null;
+      const row = rows[0];
+      if (
+        !isEffectivePolicy({
+          active: row.active as boolean,
+          validation_status: row.validation_status as string,
+          approval_status: row.approval_status as string,
+          effective_from: row.effective_from
+            ? new Date(row.effective_from as string)
+            : null,
+        })
+      ) {
+        return null;
+      }
+      return row;
+    });
+  }
+}
+
+function input_kind(kind: PolicyKind): PolicyKind {
+  return kind;
+}

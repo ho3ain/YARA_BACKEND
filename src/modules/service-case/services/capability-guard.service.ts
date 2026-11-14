@@ -71,6 +71,8 @@ export const ALLOWED_EVENT_PREFIXES = [
   'matching',
   'care_match',
   'care_assignment',
+  'booking',
+  'payout',
 ] as const;
 
 export interface CapabilityContext {

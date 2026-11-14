@@ -69,7 +69,7 @@ describeDb('MIG-01 migration revert chain (empty database)', () => {
     await dataSource.runMigrations();
     const atHead = await recorded();
     expect(atHead.length).toBe(EXPECTED_COUNT);
-    expect(atHead[0]).toContain('Phase3GapClosureFinal');
+    expect(atHead[0]).toContain('Phase4BookingFinance');
 
     const phase2Policies = await dataSource.query<Array<{ n: number }>>(
       `SELECT count(*)::int AS n FROM pg_policies WHERE policyname LIKE '%_caregiver_read_v1'`,
@@ -80,6 +80,7 @@ describeDb('MIG-01 migration revert chain (empty database)', () => {
     // then the MIG-01 Care Circle RLS/hash/consent chain down to
     // RelationshipConsentAndLegacyBridge so no policy references a dropped consent table.
     const expectedOrder = [
+      'Phase4BookingFinance',
       'Phase3GapClosureFinal',
       'Phase31GapClosureAndSafetyControls',
       'Phase3MatchingEngineAndAvailability',

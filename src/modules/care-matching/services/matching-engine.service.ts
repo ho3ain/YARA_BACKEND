@@ -2,9 +2,11 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
@@ -24,6 +26,10 @@ import { SafetyAssessment } from '../../safety/entities/safety.entities';
 import { SafetyEvaluatorService } from '../../safety/services/safety-evaluator.service';
 import { RlsContextService } from '../../security/services/rls-context.service';
 import { EncryptionService } from '../../security/services/encryption.service';
+import {
+  BOOKING_HOOK,
+  type BookingHook,
+} from '../../booking/booking.hook';
 import {
   ServiceTopic,
   ServiceTypeConfig,
@@ -150,6 +156,9 @@ export class MatchingEngineService {
     private readonly outbox: DomainOutboxService,
     private readonly audit: AuditService,
     private readonly encryption: EncryptionService,
+    @Optional()
+    @Inject(BOOKING_HOOK)
+    private readonly bookingHook: BookingHook | null = null,
   ) {}
 
   // ═══════════════════════════════════════════════════════════════════
@@ -2444,6 +2453,18 @@ export class MatchingEngineService {
         },
       });
 
+      // Phase 4: booking -> IN_PROGRESS (same transaction).
+      if (this.bookingHook) {
+        await this.bookingHook.onSessionStarted({
+          manager,
+          careRequestId: req.care_request_id,
+          assignmentId: assignment.assignment_id,
+          serviceCaseId: createdCase.case_id,
+          patientUserId: req.owner_user_id,
+          providerUserId: assignment.provider_user_id,
+        });
+      }
+
       return { assignment, service_case: createdCase };
     });
   }
@@ -2794,6 +2815,21 @@ export class MatchingEngineService {
         reservedForUserId: params.req.owner_user_id,
         expiresAt,
       });
+      // Phase 4: mirror the slot hold as a HELD booking (same transaction).
+      if (this.bookingHook) {
+        await this.bookingHook.onOfferDispatched({
+          manager,
+          careRequestId: params.req.care_request_id,
+          offerId: offer.offer_id,
+          slotId: params.slotId,
+          reservationId: null,
+          patientUserId: params.req.owner_user_id,
+          providerUserId: params.candidate.provider_user_id,
+          providerType: params.candidate.provider_type,
+          serviceTypeKey: params.req.service_modality,
+          expiresAt,
+        });
+      }
     }
 
     await this.outbox.enqueue(manager, {
@@ -3099,6 +3135,20 @@ export class MatchingEngineService {
         provider_type: offer.provider_type,
       },
     });
+
+    // Phase 4: confirm the mirrored booking (same transaction).
+    if (this.bookingHook) {
+      await this.bookingHook.onAssignmentFinalized({
+        manager,
+        careRequestId: req.care_request_id,
+        assignmentId: assignment.assignment_id,
+        offerId: offer.offer_id,
+        patientUserId: req.owner_user_id,
+        providerUserId: offer.provider_user_id,
+        providerType: offer.provider_type,
+        serviceTypeKey: req.service_modality,
+      });
+    }
 
     return assignment;
   }
@@ -3463,6 +3513,16 @@ export class MatchingEngineService {
         actor_role: String(actor.role),
         payload: { assignment_id: assignment.assignment_id },
       });
+      // Phase 4: cancel the mirrored booking (same transaction).
+      if (this.bookingHook) {
+        await this.bookingHook.onAssignmentCancelled({
+          manager,
+          careRequestId: assignment.care_request_id,
+          assignmentId: assignment.assignment_id,
+          actorUserId: actor.user_id,
+          reason: dto?.reason ?? 'Assignment cancelled pre-session',
+        });
+      }
       return assignment;
     });
   }

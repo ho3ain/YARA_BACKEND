@@ -1,0 +1,683 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource, EntityManager } from 'typeorm';
+import { createHash, randomUUID } from 'crypto';
+
+import {
+  BOOKING_OPS_SERVICE,
+  assertPaymentIntentTransition,
+} from './booking.constants';
+import { BookingService } from './booking.service';
+import { PricingService } from './pricing.service';
+
+export interface GatewayAdapter {
+  name: string;
+  initiate(input: {
+    paymentReference: string;
+    amountMinor: number;
+    currency: string;
+    callbackUrl: string;
+  }): Promise<{ gatewayUrl: string | null; authority: string | null }>;
+  verify(input: {
+    paymentReference: string;
+    authority: string | null;
+    amountMinor: number;
+    currency: string;
+  }): Promise<{
+    ok: boolean;
+    transactionReference: string | null;
+    errorCode: string | null;
+  }>;
+  verifyCallback(input: {
+    paymentReference: string;
+    authority: string | null;
+    signature: string | null;
+    gatewayTimestamp: string | null;
+  }): Promise<{ ok: boolean; errorCode: string | null }>;
+  refund(input: {
+    paymentReference: string;
+    transactionReference: string | null;
+    amountMinor: number;
+  }): Promise<{
+    ok: boolean;
+    transactionReference: string | null;
+    errorCode: string | null;
+  }>;
+}
+
+/**
+ * Fail-closed gateway: until a real PSP is configured, initiation throws
+ * `PAYMENT_GATEWAY_NOT_CONFIGURED` and no money movement is faked.
+ * A client redirect is NEVER accepted as proof of payment.
+ */
+@Injectable()
+export class UnconfiguredBookingGateway implements GatewayAdapter {
+  readonly name = 'unconfigured';
+
+  initiate(_input: {
+    paymentReference: string;
+    amountMinor: number;
+    currency: string;
+    callbackUrl: string;
+  }): Promise<{ gatewayUrl: string | null; authority: string | null }> {
+    void _input;
+    return Promise.reject(
+      new ConflictException('PAYMENT_GATEWAY_NOT_CONFIGURED'),
+    );
+  }
+
+  verify(_input: {
+    paymentReference: string;
+    authority: string | null;
+    amountMinor: number;
+    currency: string;
+  }): Promise<{
+    ok: boolean;
+    transactionReference: string | null;
+    errorCode: string | null;
+  }> {
+    void _input;
+    return Promise.reject(
+      new ConflictException('PAYMENT_GATEWAY_NOT_CONFIGURED'),
+    );
+  }
+
+  verifyCallback(_input: {
+    paymentReference: string;
+    authority: string | null;
+    signature: string | null;
+    gatewayTimestamp: string | null;
+  }): Promise<{ ok: boolean; errorCode: string | null }> {
+    void _input;
+    return Promise.reject(
+      new ConflictException('PAYMENT_GATEWAY_NOT_CONFIGURED'),
+    );
+  }
+
+  refund(_input: {
+    paymentReference: string;
+    transactionReference: string | null;
+    amountMinor: number;
+  }): Promise<{
+    ok: boolean;
+    transactionReference: string | null;
+    errorCode: string | null;
+  }> {
+    void _input;
+    return Promise.reject(
+      new ConflictException('PAYMENT_GATEWAY_NOT_CONFIGURED'),
+    );
+  }
+}
+
+export const BOOKING_PAYMENT_GATEWAY = Symbol('BOOKING_PAYMENT_GATEWAY');
+
+function sha256(value: string): string {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+/**
+ * Booking payment service. Mirrors the Phase 3 CasePaymentService posture:
+ * idempotent initiation, server-side verification, callback hash + idempotency,
+ * reconciliation on ambiguity, refund guards (no over-refund).
+ */
+@Injectable()
+export class BookingPaymentService {
+  constructor(
+    @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly bookings: BookingService,
+    private readonly pricing: PricingService,
+  ) {}
+
+  private async withBookingOps<T>(
+    fn: (manager: EntityManager) => Promise<T>,
+  ): Promise<T> {
+    return this.dataSource.transaction(async (manager) => {
+      await manager.query<Record<string, unknown>[]>(
+        `SELECT set_config('app.rls_service', $1, true)`,
+        [BOOKING_OPS_SERVICE],
+      );
+      return fn(manager);
+    });
+  }
+
+  private async loadBooking(
+    manager: EntityManager,
+    bookingId: string,
+    forUpdate = false,
+  ): Promise<Record<string, unknown>> {
+    const rows = await manager.query<Record<string, unknown>[]>(
+      `SELECT * FROM booking.bookings WHERE booking_id = $1 ${forUpdate ? 'FOR UPDATE' : ''}`,
+      [bookingId],
+    );
+    if (rows.length === 0) throw new NotFoundException('BOOKING_NOT_FOUND');
+    return rows[0];
+  }
+
+  private async loadIntent(
+    manager: EntityManager,
+    intentId: string,
+    forUpdate = false,
+  ): Promise<Record<string, unknown>> {
+    const rows = await manager.query<Record<string, unknown>[]>(
+      `SELECT * FROM booking.payment_intents WHERE intent_id = $1 ${forUpdate ? 'FOR UPDATE' : ''}`,
+      [intentId],
+    );
+    if (rows.length === 0)
+      throw new NotFoundException('PAYMENT_INTENT_NOT_FOUND');
+    return rows[0];
+  }
+
+  private async transitionIntent(
+    manager: EntityManager,
+    intent: Record<string, unknown>,
+    to: string,
+    actor: 'system' | 'patient' | 'admin',
+    extra?: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> {
+    assertPaymentIntentTransition(intent.status as never, to as never, actor);
+    const rows = await manager.query<Record<string, unknown>[]>(
+      `UPDATE booking.payment_intents
+       SET status = $2::varchar,
+           transaction_reference = COALESCE($3, transaction_reference),
+           last_error_code = COALESCE($4, last_error_code),
+           verified_at = CASE WHEN $2::varchar = 'CAPTURED' THEN now() ELSE verified_at END,
+           failed_at = CASE WHEN $2::varchar = 'FAILED' THEN now() ELSE failed_at END,
+           expired_at = CASE WHEN $2::varchar = 'EXPIRED' THEN now() ELSE expired_at END,
+           updated_at = now()
+       WHERE intent_id = $1
+       RETURNING *`,
+      [
+        intent.intent_id,
+        to,
+        (extra?.transaction_reference as string | null) ?? null,
+        (extra?.error_code as string | null) ?? null,
+      ],
+    );
+    // TypeORM returns [rows, count] for UPDATE...RETURNING.
+    const result: Record<string, unknown> =
+      Array.isArray(rows) && Array.isArray(rows[0])
+        ? (rows[0][0] as Record<string, unknown>)
+        : rows[0];
+    return result;
+  }
+
+  /** Initiate (or replay) a payment for a HELD booking. */
+  async initiatePayment(input: {
+    bookingId: string;
+    patientUserId: string;
+    idempotencyKey: string;
+    promotionCode?: string | null;
+  }): Promise<{
+    intent_id: string;
+    payment_reference: string;
+    status: string;
+    amount_minor: number;
+    currency: string;
+    gateway_url: string | null;
+    replayed: boolean;
+  }> {
+    return this.withBookingOps(async (manager) => {
+      const booking = await this.loadBooking(manager, input.bookingId, true);
+      if (booking.patient_user_id !== input.patientUserId) {
+        throw new ForbiddenException('BOOKING_NOT_OWNED');
+      }
+      if (booking.status !== 'HELD') {
+        throw new ConflictException(
+          `BOOKING_NOT_PAYABLE: ${booking.status as string}`,
+        );
+      }
+
+      const existing = await manager.query<Record<string, unknown>[]>(
+        `SELECT * FROM booking.payment_intents
+         WHERE patient_user_id = $1 AND idempotency_key = $2
+         LIMIT 1`,
+        [input.patientUserId, input.idempotencyKey],
+      );
+      if (existing.length > 0) {
+        return {
+          intent_id: existing[0].intent_id as string,
+          payment_reference: existing[0].payment_reference as string,
+          status: existing[0].status as string,
+          amount_minor: Number(existing[0].amount_minor),
+          currency: existing[0].currency as string,
+          gateway_url: null,
+          replayed: true,
+        };
+      }
+
+      const snapshot = (booking.pricing_snapshot ?? {}) as Record<
+        string,
+        unknown
+      >;
+      const amountMinor = Number(snapshot.final_amount_minor ?? 0);
+      const currency = String(
+        (snapshot.currency as string | undefined) ?? 'IRR',
+      );
+      if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
+        throw new ConflictException('PRICE_SNAPSHOT_MISSING');
+      }
+
+      const paymentReference = `PAY-${randomUUID().slice(0, 12).toUpperCase()}`;
+      const rows = await manager.query<Record<string, unknown>[]>(
+        `INSERT INTO booking.payment_intents
+           (booking_id, patient_user_id, gateway, payment_reference,
+            amount_minor, currency, status, idempotency_key, policy_snapshot)
+         VALUES ($1, $2, 'unconfigured', $3, $4, $5, 'CREATED', $6, $7)
+         RETURNING *`,
+        [
+          input.bookingId,
+          input.patientUserId,
+          paymentReference,
+          amountMinor,
+          currency,
+          input.idempotencyKey,
+          JSON.stringify(snapshot),
+        ],
+      );
+      const intent = rows[0];
+
+      await manager.query<Record<string, unknown>[]>(
+        `INSERT INTO booking.payment_transactions
+           (intent_id, attempt_no, gateway, payment_reference, amount_minor,
+            currency, status, payload_hash)
+         VALUES ($1, 1, 'unconfigured', $2, $3, $4, 'CREATED', $5)`,
+        [
+          intent.intent_id,
+          paymentReference,
+          amountMinor,
+          currency,
+          sha256(`${paymentReference}:${amountMinor}:${currency}`),
+        ],
+      );
+
+      // Gateway initiation is fail-closed until a PSP is configured.
+      const gateway = new UnconfiguredBookingGateway();
+      let gatewayUrl: string | null = null;
+      try {
+        const initiated = await gateway.initiate({
+          paymentReference,
+          amountMinor,
+          currency,
+          callbackUrl: '',
+        });
+        gatewayUrl = initiated.gatewayUrl;
+        await manager.query<Record<string, unknown>[]>(
+          `UPDATE booking.payment_intents SET authority = $2, updated_at = now()
+           WHERE intent_id = $1`,
+          [intent.intent_id, initiated.authority],
+        );
+      } catch (err) {
+        const code =
+          err instanceof ConflictException
+            ? err.message
+            : 'GATEWAY_INITIATE_FAILED';
+        await manager.query<Record<string, unknown>[]>(
+          `UPDATE booking.payment_intents
+           SET status = 'FAILED', last_error_code = $2, failed_at = now(), updated_at = now()
+           WHERE intent_id = $1`,
+          [intent.intent_id, code],
+        );
+        throw err;
+      }
+
+      const updated = await this.transitionIntent(
+        manager,
+        intent,
+        'PENDING',
+        'system',
+      );
+      return {
+        intent_id: updated.intent_id as string,
+        payment_reference: updated.payment_reference as string,
+        status: updated.status as string,
+        amount_minor: Number(updated.amount_minor),
+        currency: updated.currency as string,
+        gateway_url: gatewayUrl,
+        replayed: false,
+      };
+    });
+  }
+
+  /**
+   * Verify a payment server-side. The client redirect is never proof:
+   * the gateway adapter's `verify` decides, and the booking is confirmed
+   * only on CAPTURED.
+   */
+  async verifyPayment(input: {
+    paymentReference: string;
+    authority?: string | null;
+    signature?: string | null;
+    gatewayTimestamp?: string | null;
+  }): Promise<{ status: string; booking_status: string }> {
+    return this.withBookingOps(async (manager) => {
+      const rows = await manager.query<Record<string, unknown>[]>(
+        `SELECT * FROM booking.payment_intents
+         WHERE payment_reference = $1
+         ORDER BY created_at DESC LIMIT 1
+         FOR UPDATE`,
+        [input.paymentReference],
+      );
+      if (rows.length === 0) {
+        throw new NotFoundException('PAYMENT_INTENT_NOT_FOUND');
+      }
+      const intent = rows[0];
+
+      const callbackKey = sha256(
+        `${input.paymentReference}:${input.authority ?? ''}:${input.signature ?? ''}`,
+      );
+      const seen = await manager.query<Record<string, unknown>[]>(
+        `SELECT 1 FROM booking.payment_transactions WHERE idempotency_key = $1 LIMIT 1`,
+        [callbackKey],
+      );
+      if (seen.length > 0) {
+        return {
+          status: intent.status as string,
+          booking_status: 'REPLAYED',
+        };
+      }
+
+      const gateway = new UnconfiguredBookingGateway();
+      const callbackCheck = await gateway.verifyCallback({
+        paymentReference: input.paymentReference,
+        authority: input.authority ?? null,
+        signature: input.signature ?? null,
+        gatewayTimestamp: input.gatewayTimestamp ?? null,
+      });
+
+      const attemptRows = await manager.query<Record<string, unknown>[]>(
+        `SELECT count(*)::int AS n FROM booking.payment_transactions WHERE intent_id = $1`,
+        [intent.intent_id],
+      );
+      const attemptNo = Number(attemptRows[0].n) + 1;
+
+      if (!callbackCheck.ok) {
+        await manager.query<Record<string, unknown>[]>(
+          `INSERT INTO booking.payment_transactions
+             (intent_id, attempt_no, gateway, payment_reference, authority,
+              amount_minor, currency, status, signature_hash, idempotency_key,
+              error_code, processed_at)
+           VALUES ($1, $2, 'unconfigured', $3, $4, $5, $6, 'RECONCILIATION_REQUIRED', $7, $8, $9, now())`,
+          [
+            intent.intent_id,
+            attemptNo,
+            input.paymentReference,
+            input.authority ?? null,
+            Number(intent.amount_minor),
+            intent.currency,
+            sha256(input.signature ?? ''),
+            callbackKey,
+            callbackCheck.errorCode ?? 'CALLBACK_VERIFICATION_FAILED',
+          ],
+        );
+        const updated = await this.transitionIntent(
+          manager,
+          intent,
+          'RECONCILIATION_REQUIRED',
+          'system',
+          {
+            error_code:
+              callbackCheck.errorCode ?? 'CALLBACK_VERIFICATION_FAILED',
+          },
+        );
+        return {
+          status: updated.status as string,
+          booking_status: 'RECONCILIATION_REQUIRED',
+        };
+      }
+
+      const verification = await gateway.verify({
+        paymentReference: input.paymentReference,
+        authority: input.authority ?? null,
+        amountMinor: Number(intent.amount_minor),
+        currency: intent.currency as string,
+      });
+
+      await manager.query<Record<string, unknown>[]>(
+        `INSERT INTO booking.payment_transactions
+           (intent_id, attempt_no, gateway, payment_reference, authority,
+            amount_minor, currency, status, signature_hash, idempotency_key,
+            transaction_reference, error_code, processed_at)
+         VALUES ($1, $2, 'unconfigured', $3, $4, $5, $6, $7, $8, $9, $10, $11, now())`,
+        [
+          intent.intent_id,
+          attemptNo,
+          input.paymentReference,
+          input.authority ?? null,
+          Number(intent.amount_minor),
+          intent.currency,
+          verification.ok ? 'CAPTURED' : 'FAILED',
+          sha256(input.signature ?? ''),
+          callbackKey,
+          verification.transactionReference,
+          verification.errorCode,
+        ],
+      );
+
+      if (!verification.ok) {
+        const updated = await this.transitionIntent(
+          manager,
+          intent,
+          'FAILED',
+          'system',
+          {
+            error_code: verification.errorCode ?? 'PAYMENT_VERIFICATION_FAILED',
+          },
+        );
+        return {
+          status: updated.status as string,
+          booking_status: 'PAYMENT_FAILED',
+        };
+      }
+
+      await manager.query<Record<string, unknown>[]>(
+        `UPDATE booking.payment_intents
+         SET gateway_transaction_hash = $2, verification_attempts = verification_attempts + 1,
+             updated_at = now()
+         WHERE intent_id = $1`,
+        [intent.intent_id, sha256(verification.transactionReference ?? '')],
+      );
+      const updated = await this.transitionIntent(
+        manager,
+        intent,
+        'CAPTURED',
+        'system',
+        {
+          transaction_reference: verification.transactionReference,
+        },
+      );
+
+      // Confirm the booking (payment lifecycle stays independent afterwards).
+      const confirmed = await this.bookings.confirmAfterPayment({
+        bookingId: intent.booking_id as string,
+        actorUserId: 'system',
+        actorRole: 'system',
+      });
+
+      return {
+        status: updated.status as string,
+        booking_status: confirmed.status,
+      };
+    });
+  }
+
+  /** Request a refund (admin or patient for own booking). */
+  async requestRefund(input: {
+    bookingId: string;
+    actorUserId: string;
+    actorRole: 'patient' | 'admin';
+    amountMinor: number;
+    reason: string;
+    idempotencyKey: string;
+  }): Promise<{ refund_id: string; status: string; replayed: boolean }> {
+    return this.withBookingOps(async (manager) => {
+      const booking = await this.loadBooking(manager, input.bookingId, true);
+      if (
+        input.actorRole === 'patient' &&
+        booking.patient_user_id !== input.actorUserId
+      ) {
+        throw new ForbiddenException('BOOKING_NOT_OWNED');
+      }
+
+      const existing = await manager.query<Record<string, unknown>[]>(
+        `SELECT * FROM booking.booking_refunds
+         WHERE booking_id = $1 AND idempotency_key = $2
+         LIMIT 1`,
+        [input.bookingId, input.idempotencyKey],
+      );
+      if (existing.length > 0) {
+        return {
+          refund_id: existing[0].refund_id as string,
+          status: existing[0].status as string,
+          replayed: true,
+        };
+      }
+
+      const intentRows = await manager.query<Record<string, unknown>[]>(
+        `SELECT * FROM booking.payment_intents
+         WHERE booking_id = $1 AND status IN ('CAPTURED', 'PARTIALLY_REFUNDED')
+         ORDER BY created_at DESC LIMIT 1
+         FOR UPDATE`,
+        [input.bookingId],
+      );
+      if (intentRows.length === 0) {
+        throw new ConflictException('NO_CAPTURED_PAYMENT_TO_REFUND');
+      }
+      const intent = intentRows[0];
+      const remaining =
+        Number(intent.amount_minor) - Number(intent.refunded_minor);
+      if (input.amountMinor <= 0 || input.amountMinor > remaining) {
+        throw new ConflictException('REFUND_EXCEEDS_REMAINING_AMOUNT');
+      }
+
+      const rows = await manager.query<Record<string, unknown>[]>(
+        `INSERT INTO booking.booking_refunds
+           (booking_id, intent_id, amount_minor, reason, idempotency_key,
+            status, requested_by)
+         VALUES ($1, $2, $3, $4, $5, 'REQUESTED', $6)
+         RETURNING *`,
+        [
+          input.bookingId,
+          intent.intent_id,
+          input.amountMinor,
+          input.reason,
+          input.idempotencyKey,
+          input.actorUserId,
+        ],
+      );
+      const refund = rows[0];
+
+      // Gateway refund is fail-closed until a PSP is configured.
+      const gateway = new UnconfiguredBookingGateway();
+      const result = await gateway.refund({
+        paymentReference: intent.payment_reference as string,
+        transactionReference:
+          (intent.transaction_reference as string | null) ?? null,
+        amountMinor: input.amountMinor,
+      });
+
+      if (!result.ok) {
+        await manager.query<Record<string, unknown>[]>(
+          `UPDATE booking.booking_refunds
+           SET status = 'FAILED', last_error_code = $2, updated_at = now()
+           WHERE refund_id = $1`,
+          [refund.refund_id, result.errorCode ?? 'REFUND_FAILED'],
+        );
+        throw new ConflictException(
+          `REFUND_GATEWAY_FAILED: ${result.errorCode ?? 'REFUND_FAILED'}`,
+        );
+      }
+
+      const isFull = input.amountMinor === remaining;
+      await manager.query<Record<string, unknown>[]>(
+        `UPDATE booking.booking_refunds
+         SET status = $2, transaction_reference = $3, completed_at = now(), updated_at = now()
+         WHERE refund_id = $1`,
+        [
+          refund.refund_id,
+          isFull ? 'SUCCEEDED' : 'PARTIAL',
+          result.transactionReference,
+        ],
+      );
+      await manager.query<Record<string, unknown>[]>(
+        `UPDATE booking.payment_intents
+         SET refunded_minor = refunded_minor + $2, updated_at = now()
+         WHERE intent_id = $1`,
+        [intent.intent_id, input.amountMinor],
+      );
+      await this.transitionIntent(
+        manager,
+        intent,
+        isFull ? 'REFUNDED' : 'PARTIALLY_REFUNDED',
+        'admin',
+      );
+
+      return {
+        refund_id: refund.refund_id as string,
+        status: isFull ? 'SUCCEEDED' : 'PARTIAL',
+        replayed: false,
+      };
+    });
+  }
+
+  /** Expire stale PENDING intents (worker). */
+  async expireStaleIntents(limit = 100): Promise<{ expired: number }> {
+    return this.withBookingOps(async (manager) => {
+      const rows = await manager.query<Record<string, unknown>[]>(
+        `SELECT * FROM booking.payment_intents
+         WHERE status IN ('CREATED', 'PENDING')
+           AND created_at <= now() - interval '30 minutes'
+         ORDER BY created_at ASC
+         LIMIT $1
+         FOR UPDATE SKIP LOCKED`,
+        [limit],
+      );
+      let expired = 0;
+      for (const intent of rows) {
+        await this.transitionIntent(manager, intent, 'EXPIRED', 'system');
+        expired += 1;
+      }
+      return { expired };
+    });
+  }
+
+  async getIntent(intentId: string): Promise<Record<string, unknown>> {
+    return this.withBookingOps(async (manager) => {
+      const intent = await this.loadIntent(manager, intentId);
+      return intent;
+    });
+  }
+
+  async listIntentsForBooking(
+    bookingId: string,
+  ): Promise<Record<string, unknown>[]> {
+    return this.withBookingOps(async (manager) => {
+      const rows = await manager.query<Record<string, unknown>[]>(
+        `SELECT * FROM booking.payment_intents
+         WHERE booking_id = $1
+         ORDER BY created_at DESC`,
+        [bookingId],
+      );
+      return rows;
+    });
+  }
+
+  async listRefundsForBooking(
+    bookingId: string,
+  ): Promise<Record<string, unknown>[]> {
+    return this.withBookingOps(async (manager) => {
+      const rows = await manager.query<Record<string, unknown>[]>(
+        `SELECT * FROM booking.booking_refunds
+         WHERE booking_id = $1
+         ORDER BY created_at DESC`,
+        [bookingId],
+      );
+      return rows;
+    });
+  }
+}
