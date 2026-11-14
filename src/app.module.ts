@@ -42,6 +42,8 @@ import { ConsultationCommerceModule } from './modules/consultation-commerce/cons
 import { ConsultationLifecycleModule } from './modules/consultation-lifecycle/consultation-lifecycle.module';
 import { IntakeModule } from './modules/intake/intake.module';
 import { DataSharingModule } from './modules/data-sharing/data-sharing.module';
+import { SafetyModule } from './modules/safety/safety.module';
+import { CareMatchingModule } from './modules/care-matching/care-matching.module';
 
 import {
   SecurityModule,
@@ -219,6 +221,8 @@ import { LoggingModule } from './utils/logging.module';
     ConsultationLifecycleModule,
     IntakeModule,
     DataSharingModule,
+    SafetyModule,
+    CareMatchingModule,
   ],
 
   providers: [

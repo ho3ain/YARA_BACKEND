@@ -28,6 +28,7 @@ export const CRON_SCHEDULES = Object.freeze({
   attachmentScan: '15 * * * * *',
   reminderDispatch: '20 * * * * *',
   consultationLifecycleSweep: '25 * * * * *',
+  offerTimeoutSweep: '32 * * * * *',
   // ── every five minutes, distinct seconds ─────────────────────────────────
   paymentExpiry: '30 */5 * * * *',
   notificationRecovery: '35 */5 * * * *',

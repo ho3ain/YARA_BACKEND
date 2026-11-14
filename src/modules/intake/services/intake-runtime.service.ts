@@ -133,6 +133,7 @@ export class IntakeRuntimeService {
         name_en: c.name_en,
         dial_code: c.dial_code,
         service_allowed: c.service_allowed,
+        phase3_jurisdiction_active: Boolean(c.phase3_jurisdiction_active),
         requires_additional_notice: c.requires_additional_notice,
         notice_fa: c.notice_fa,
         notice_en: c.notice_en,

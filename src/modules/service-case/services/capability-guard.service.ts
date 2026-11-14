@@ -66,6 +66,11 @@ export const ALLOWED_EVENT_PREFIXES = [
   'settlement',
   'incident',
   'admin_policy',
+  'safety',
+  'care_request',
+  'matching',
+  'care_match',
+  'care_assignment',
 ] as const;
 
 export interface CapabilityContext {

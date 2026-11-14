@@ -42,6 +42,8 @@ import 'reflect-metadata';
 import { PROVIDER_ENTITIES } from './modules/provider-foundation/provider.entities';
 import { INTAKE_ENTITIES } from './modules/intake/entities/intake.entities';
 import { DATA_SHARING_ENTITIES } from './modules/data-sharing/entities/data-sharing.entities';
+import { SAFETY_ENTITIES } from './modules/safety/entities/safety.entities';
+import { CARE_MATCHING_ENTITIES } from './modules/care-matching/entities/matching.entities';
 import { CareHandover } from './modules/care-handover/entities/care-handover.entity';
 import * as dotenv from 'dotenv';
 import { readdirSync } from 'fs';
@@ -500,6 +502,8 @@ export const ENTITIES = [
   AdminActionLog,
   ...INTAKE_ENTITIES,
   ...DATA_SHARING_ENTITIES,
+  ...SAFETY_ENTITIES,
+  ...CARE_MATCHING_ENTITIES,
 ];
 
 /**

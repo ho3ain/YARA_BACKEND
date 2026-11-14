@@ -50,6 +50,9 @@ export const RLS_SERVICE_CONTEXTS = [
   // Consolidated consultation lifecycle: acceptance/response/chat/appeal/
   // settlement scheduler and structured quality workflows.
   'consultation-lifecycle-ops',
+  // Phase 3 Safety & Matching Engines: RLS-gated service contexts.
+  'safety-engine',
+  'matching-engine',
 ] as const;
 
 export type RlsServiceContext = (typeof RLS_SERVICE_CONTEXTS)[number];

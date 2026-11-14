@@ -779,6 +779,9 @@ export class SupportedCountry {
   service_allowed: boolean;
 
   @Column({ type: 'boolean', default: false })
+  phase3_jurisdiction_active: boolean;
+
+  @Column({ type: 'boolean', default: false })
   requires_additional_notice: boolean;
 
   @Column({ type: 'text', nullable: true })
