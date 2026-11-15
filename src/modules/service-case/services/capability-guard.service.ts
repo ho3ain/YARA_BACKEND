@@ -80,7 +80,15 @@ export const ALLOWED_EVENT_PREFIXES = [
   'referral',
   'follow_up',
   'call',
+  // Phase 6 — Care Community Foundation
   'community',
+  'membership',
+  'invitation',
+  'follow',
+  'post',
+  'comment',
+  'report',
+  'moderation',
 ] as const;
 
 export interface CapabilityContext {
