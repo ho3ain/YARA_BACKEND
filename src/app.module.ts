@@ -45,6 +45,7 @@ import { DataSharingModule } from './modules/data-sharing/data-sharing.module';
 import { SafetyModule } from './modules/safety/safety.module';
 import { CareMatchingModule } from './modules/care-matching/care-matching.module';
 import { BookingModule } from './modules/booking/booking.module';
+import { ConsultationModule } from './modules/consultation/consultation.module';
 
 import {
   SecurityModule,
@@ -225,6 +226,7 @@ import { LoggingModule } from './utils/logging.module';
     SafetyModule,
     CareMatchingModule,
     BookingModule,
+    ConsultationModule,
   ],
 
   providers: [

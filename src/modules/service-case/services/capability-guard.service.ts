@@ -73,6 +73,14 @@ export const ALLOWED_EVENT_PREFIXES = [
   'care_assignment',
   'booking',
   'payout',
+  // Phase 5 — Consultation Lifecycle & Communication
+  'session',
+  'conversation',
+  'clinical_record',
+  'referral',
+  'follow_up',
+  'call',
+  'community',
 ] as const;
 
 export interface CapabilityContext {
