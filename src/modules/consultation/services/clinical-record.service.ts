@@ -464,14 +464,15 @@ export class ClinicalRecordService {
 
       const rows = await manager.query<Record<string, unknown>[]>(
         `INSERT INTO clinical.clinical_findings
-           (record_id, finding_type, description, source)
-         VALUES ($1, $2, $3, $4)
+           (record_id, finding_type, description, source, recorded_by)
+         VALUES ($1, $2, $3, $4, $5)
          RETURNING *`,
         [
           input.recordId,
           input.findingType,
           input.description,
           input.source ?? 'PROVIDER_OBSERVED',
+          input.authorUserId,
         ],
       );
 
@@ -542,10 +543,10 @@ export class ClinicalRecordService {
 
       const rows = await manager.query<Record<string, unknown>[]>(
         `INSERT INTO clinical.care_plans
-           (record_id, item_type, description)
-         VALUES ($1, $2, $3)
+           (record_id, item_type, description, created_by)
+         VALUES ($1, $2, $3, $4)
          RETURNING *`,
-        [input.recordId, input.itemType, input.description],
+        [input.recordId, input.itemType, input.description, input.authorUserId],
       );
 
       // Audit

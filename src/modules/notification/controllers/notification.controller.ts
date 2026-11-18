@@ -45,6 +45,8 @@ export class NotificationController {
   @Roles(
     UserRole.PATIENT,
     UserRole.CAREGIVER,
+    UserRole.DOCTOR,
+    UserRole.PHARMACIST,
     UserRole.SUPPORT,
     UserRole.ADMIN,
     UserRole.SUPER_ADMIN,
@@ -58,6 +60,8 @@ export class NotificationController {
   @Roles(
     UserRole.PATIENT,
     UserRole.CAREGIVER,
+    UserRole.DOCTOR,
+    UserRole.PHARMACIST,
     UserRole.SUPPORT,
     UserRole.ADMIN,
     UserRole.SUPER_ADMIN,
@@ -75,6 +79,8 @@ export class NotificationController {
   @Roles(
     UserRole.PATIENT,
     UserRole.CAREGIVER,
+    UserRole.DOCTOR,
+    UserRole.PHARMACIST,
     UserRole.ADMIN,
     UserRole.SUPER_ADMIN,
   )
@@ -100,6 +106,8 @@ export class NotificationController {
   @Roles(
     UserRole.PATIENT,
     UserRole.CAREGIVER,
+    UserRole.DOCTOR,
+    UserRole.PHARMACIST,
     UserRole.ADMIN,
     UserRole.SUPER_ADMIN,
   )
@@ -128,6 +136,8 @@ export class NotificationController {
   @Roles(
     UserRole.PATIENT,
     UserRole.CAREGIVER,
+    UserRole.DOCTOR,
+    UserRole.PHARMACIST,
     UserRole.ADMIN,
     UserRole.SUPER_ADMIN,
   )
