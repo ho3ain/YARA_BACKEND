@@ -107,6 +107,12 @@ async function main() {
       const salt = crypto.randomBytes(16).toString('hex');
       const hash = await bcrypt.hash(defaultPassword + salt, 12);
 
+      // Clean up any stale record with this phone number or email having a different auto-generated UUID
+      await client.query(
+        `DELETE FROM auth.users WHERE (phone_number = $1 OR email = $2) AND user_id != $3`,
+        [u.phone, u.email, u.id],
+      );
+
       await client.query(
         `INSERT INTO auth.users (user_id, email, phone_number, password_hash, salt, role, status)
          VALUES ($1, $2, $3, $4, $5, $6, 'active')
@@ -115,6 +121,7 @@ async function main() {
            phone_number = EXCLUDED.phone_number,
            password_hash = EXCLUDED.password_hash,
            salt = EXCLUDED.salt,
+           role = EXCLUDED.role,
            status = 'active'`,
         [u.id, u.email, u.phone, hash, salt, u.role],
       );
