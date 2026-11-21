@@ -6,6 +6,7 @@
  * referrals, follow-ups, care communities, and in-app notifications.
  */
 
+import 'dotenv/config';
 import pg from 'pg';
 import bcrypt from 'bcrypt';
 import crypto from 'crypto';
@@ -15,14 +16,14 @@ const { Client } = pg;
 const DB_CONFIG = {
   host: process.env.DB_HOST || '127.0.0.1',
   port: Number(process.env.DB_PORT || 5432),
-  user: process.env.DB_USERNAME || 'user',
-  password: process.env.DB_PASSWORD || 'postgres',
-  database: process.env.DB_NAME || 'yara_care_test',
+  user: process.env.DB_USERNAME || 'postgres',
+  password: process.env.DB_PASSWORD || '@Hossein2287040',
+  database: process.env.DB_NAME || 'salamat_application',
 };
 
 const MEDICAL_DATA_KEY =
   process.env.MEDICAL_DATA_KEY ||
-  '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+  '17f3a9c1e5b8d2a604c9e7b1f3d6a8c2e91f4b7d0e3a6c8f1529b4e7d0a3c6f8';
 
 // Helper: Encrypt message content with AES-256-GCM
 function encryptMessage(plaintext) {
