@@ -47,6 +47,7 @@ import { CareMatchingModule } from './modules/care-matching/care-matching.module
 import { BookingModule } from './modules/booking/booking.module';
 import { ConsultationModule } from './modules/consultation/consultation.module';
 import { CommunityModule } from './modules/community/community.module';
+import { ForYouModule } from './modules/for-you/for-you.module';
 
 import {
   SecurityModule,
@@ -229,6 +230,7 @@ import { LoggingModule } from './utils/logging.module';
     BookingModule,
     ConsultationModule,
     CommunityModule,
+    ForYouModule,
   ],
 
   providers: [
