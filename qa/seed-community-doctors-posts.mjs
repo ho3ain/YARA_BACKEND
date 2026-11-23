@@ -4,6 +4,9 @@
  * Seeds verified doctors, clinical pharmacists, care community hubs,
  * rich structured articles with scientific reviews, short clinical posts,
  * image posts, polls with votes, provider follows, and multi-reaction interactions.
+ *
+ * Designed to be 100% idempotent and conflict-free even when run multiple times
+ * or after other test seeders.
  */
 
 import 'dotenv/config';
@@ -108,7 +111,7 @@ export async function seedCommunityData(clientInstance = null) {
       const salt = crypto.randomBytes(16).toString('hex');
       const hash = await bcrypt.hash(defaultPassword + salt, 12);
 
-      // Clean up stale users with same phone or email
+      // Clean up stale users with same phone or email having a different UUID
       await client.query(
         `DELETE FROM auth.users WHERE (phone_number = $1 OR email = $2) AND user_id != $3`,
         [p.phone, p.email, p.id],
@@ -203,6 +206,13 @@ export async function seedCommunityData(clientInstance = null) {
     ];
 
     for (const c of communities) {
+      // 1. Delete any conflicting community record with the same slug or provider but different UUID
+      await client.query(
+        `DELETE FROM community.communities WHERE (slug = $1 OR provider_user_id = $2) AND community_id != $3`,
+        [c.slug, c.providerId, c.id],
+      );
+
+      // 2. Insert or update community
       await client.query(
         `INSERT INTO community.communities (
            community_id, provider_user_id, name, slug, description, category, access_mode, status, created_at, updated_at
@@ -212,17 +222,19 @@ export async function seedCommunityData(clientInstance = null) {
            name = EXCLUDED.name,
            slug = EXCLUDED.slug,
            description = EXCLUDED.description,
+           category = EXCLUDED.category,
+           provider_user_id = EXCLUDED.provider_user_id,
            status = 'ACTIVE'`,
         [c.id, c.providerId, c.name, c.slug, c.description, c.category],
       );
 
-      // Add owner membership
+      // 3. Add owner membership
       await client.query(
         `INSERT INTO community.community_memberships (
            community_id, user_id, role, status, created_at, updated_at
          ) VALUES (
            $1, $2, 'OWNER', 'ACTIVE', now(), now()
-         ) ON CONFLICT (community_id, user_id) DO NOTHING`,
+         ) ON CONFLICT (community_id, user_id) DO UPDATE SET status = 'ACTIVE', role = 'OWNER'`,
         [c.id, c.providerId],
       );
     }
@@ -341,7 +353,7 @@ export async function seedCommunityData(clientInstance = null) {
         },
       },
       {
-        id: '70000000-0000-0000-0000-000000000004',
+        id: '70000000-0000-0000-0000-000000000002',
         communityId: '80000000-0000-0000-0000-000000000002',
         authorId: '20000000-0000-0000-0000-000000000102',
         postType: 'POST',
