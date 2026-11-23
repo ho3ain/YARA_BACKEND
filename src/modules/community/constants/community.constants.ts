@@ -75,6 +75,37 @@ export enum ScientificReviewStatus {
   IN_PROGRESS = 'IN_PROGRESS',
   COMPLETED = 'COMPLETED',
   REVISED_PENDING_REVIEW = 'REVISED_PENDING_REVIEW',
+  REJECTED = 'REJECTED',
+}
+
+export enum SuggestionStatus {
+  PENDING = 'PENDING',
+  ACCEPTED = 'ACCEPTED',
+  REJECTED = 'REJECTED',
+}
+
+export enum ReviewerQualificationStatus {
+  NOT_APPLIED = 'NOT_APPLIED',
+  PENDING_APPROVAL = 'PENDING_APPROVAL',
+  QUALIFIED = 'QUALIFIED',
+  REVOKED = 'REVOKED',
+  SUSPENDED = 'SUSPENDED',
+}
+
+export enum PublicationPolicyMode {
+  DIRECT_PUBLISHING = 'DIRECT_PUBLISHING',
+  MANDATORY_PRE_APPROVAL = 'MANDATORY_PRE_APPROVAL',
+}
+
+export enum EvidenceType {
+  CLINICAL_GUIDELINE = 'CLINICAL_GUIDELINE',
+  SYSTEMATIC_REVIEW = 'SYSTEMATIC_REVIEW',
+  META_ANALYSIS = 'META_ANALYSIS',
+  RCT = 'RCT',
+  OBSERVATIONAL_STUDY = 'OBSERVATIONAL_STUDY',
+  REVIEW_ARTICLE = 'REVIEW_ARTICLE',
+  OFFICIAL_HEALTH_ORG = 'OFFICIAL_HEALTH_ORG',
+  OTHER = 'OTHER',
 }
 
 export enum ReportTargetType {
@@ -213,6 +244,10 @@ export const COMMUNITY_EVENTS = {
   SCIENTIFIC_REVIEW_ACCEPTED: 'scientific_review.accepted',
   SCIENTIFIC_REVIEW_SUGGESTION: 'scientific_review.suggestion',
   SCIENTIFIC_REVIEW_COMPLETED: 'scientific_review.completed',
+  SCIENTIFIC_REVIEW_REJECTED: 'scientific_review.rejected',
+
+  AUTHOR_POLICY_CHANGED: 'author.policy_changed',
+  REVIEWER_QUALIFICATION_CHANGED: 'reviewer.qualification_changed',
 
   COMMENT_CREATED: 'comment.created',
   COMMENT_UPDATED: 'comment.updated',

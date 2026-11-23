@@ -34,6 +34,14 @@ import { CommunityModerationService } from './services/community-moderation.serv
 import { CommunityNotificationService } from './services/community-notification.service';
 import { CommunityEventsService } from './services/community-events.service';
 import { CommunityAuditService } from './services/community-audit.service';
+import { SeoAnalysisService } from './services/seo-analysis.service';
+import { ReadabilityService } from './services/readability.service';
+import { MedicalContentAssistantService } from './services/medical-content-assistant.service';
+import { CommunityReferencesService } from './services/community-references.service';
+import { CommunitySeoService } from './services/community-seo.service';
+import { CommunityKnowledgeGraphService } from './services/community-knowledge-graph.service';
+import { CommunityAnalyticsService } from './services/community-analytics.service';
+import { CommunitySitemapService } from './services/community-sitemap.service';
 
 @Module({
   imports: [
@@ -68,6 +76,14 @@ import { CommunityAuditService } from './services/community-audit.service';
     CommunityNotificationService,
     CommunityEventsService,
     CommunityAuditService,
+    SeoAnalysisService,
+    ReadabilityService,
+    MedicalContentAssistantService,
+    CommunityReferencesService,
+    CommunitySeoService,
+    CommunityKnowledgeGraphService,
+    CommunityAnalyticsService,
+    CommunitySitemapService,
   ],
   exports: [
     CommunityService,
@@ -80,6 +96,14 @@ import { CommunityAuditService } from './services/community-audit.service';
     CommunityNotificationService,
     CommunityEventsService,
     CommunityAuditService,
+    SeoAnalysisService,
+    ReadabilityService,
+    MedicalContentAssistantService,
+    CommunityReferencesService,
+    CommunitySeoService,
+    CommunityKnowledgeGraphService,
+    CommunityAnalyticsService,
+    CommunitySitemapService,
   ],
 })
 export class CommunityModule {}

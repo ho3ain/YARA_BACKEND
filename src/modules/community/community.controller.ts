@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -21,6 +22,12 @@ import { CommunityCommentService } from './services/community-comment.service';
 import { CommunityReportService } from './services/community-report.service';
 import { CommunityModerationService } from './services/community-moderation.service';
 import { CommunityNotificationService } from './services/community-notification.service';
+import { SeoAnalysisService } from './services/seo-analysis.service';
+import { ReadabilityService } from './services/readability.service';
+import { MedicalContentAssistantService } from './services/medical-content-assistant.service';
+import { CommunityKnowledgeGraphService } from './services/community-knowledge-graph.service';
+import { CommunityAnalyticsService } from './services/community-analytics.service';
+import { CommunitySitemapService } from './services/community-sitemap.service';
 import {
   CreateCommunityDto,
   UpdateCommunityDto,
@@ -36,6 +43,13 @@ import {
   UpdatePostDto,
   PinPostDto,
   LockCommentsDto,
+  AnalyzeSeoDto,
+  AnalyzeReadabilityDto,
+  AnalyzeMedicalSafetyDto,
+  ScientificReviewInviteDto,
+  SubmitReviewSuggestionDto,
+  RespondReviewSuggestionDto,
+  CompleteScientificReviewDto,
 } from './dtos/post.dto';
 import {
   CreateCommentDto,
@@ -48,11 +62,13 @@ import {
   SubmitAppealDto,
 } from './dtos/report-moderation.dto';
 import { UpdateCommunityNotificationPreferencesDto } from './dtos/notification-preference.dto';
+import { parseMarkdownToBlocks } from './domain/content-blocks';
+import { EmojiReactionType } from './constants/community.constants';
 
 /**
- * Phase 6 — Care Community Controller.
- * Provides endpoints for community discovery, membership, feed, posting,
- * commenting, provider following, notifications, reports, and moderation.
+ * Phase 6 & Contents Integration — Care Community Controller.
+ * Unified endpoints for feed, knowledge hub, content editor, SEO studio,
+ * Persian readability, medical safety assistant, references, and scientific reviews.
  */
 @Controller('community')
 export class CommunityController {
@@ -65,6 +81,12 @@ export class CommunityController {
     private readonly reportService: CommunityReportService,
     private readonly moderationService: CommunityModerationService,
     private readonly notificationService: CommunityNotificationService,
+    private readonly seoAnalysisService: SeoAnalysisService,
+    private readonly readabilityService: ReadabilityService,
+    private readonly medicalAssistant: MedicalContentAssistantService,
+    private readonly knowledgeGraphService: CommunityKnowledgeGraphService,
+    private readonly analyticsService: CommunityAnalyticsService,
+    private readonly sitemapService: CommunitySitemapService,
   ) {}
 
   // ── Community Discovery & CRUD ─────────────────────────────────────
@@ -87,15 +109,37 @@ export class CommunityController {
     });
   }
 
+  // ── Feeds: Community Feed & Knowledge Hub ──────────────────────────
+
   @Get('feed/home')
   @Roles('patient', 'doctor', 'pharmacist', 'admin')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   async getHomeFeed(
     @AuthUser() user: AuthenticatedUser,
+    @Query('tab') tab?: 'for_you' | 'following',
     @Query('limit') limit?: number,
     @Query('offset') offset?: number,
   ) {
     return this.postService.getDiscoveryFeed(user.user_id, {
+      tab,
+      limit: limit ? Number(limit) : undefined,
+      offset: offset ? Number(offset) : undefined,
+    });
+  }
+
+  @Get('feed/knowledge-hub')
+  @Roles('patient', 'doctor', 'pharmacist', 'admin')
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  async getKnowledgeHub(
+    @AuthUser() user: AuthenticatedUser,
+    @Query('specialty') specialty?: string,
+    @Query('topic') topic?: string,
+    @Query('limit') limit?: number,
+    @Query('offset') offset?: number,
+  ) {
+    return this.postService.getKnowledgeHubFeed(user.user_id, {
+      specialty,
+      topic,
       limit: limit ? Number(limit) : undefined,
       offset: offset ? Number(offset) : undefined,
     });
@@ -118,185 +162,11 @@ export class CommunityController {
     return this.communityService.createCommunity(user.user_id, dto);
   }
 
-  @Get(':communityId')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
-  @Throttle({ default: { limit: 60, ttl: 60000 } })
-  async getCommunity(
-    @AuthUser() user: AuthenticatedUser,
-    @Param('communityId') communityId: string,
-  ) {
-    return this.communityService.getCommunity(user.user_id, communityId);
-  }
-
-  @Patch(':communityId')
-  @Roles('doctor', 'pharmacist', 'admin')
-  @Throttle({ default: { limit: 20, ttl: 60000 } })
-  async updateCommunity(
-    @AuthUser() user: AuthenticatedUser,
-    @Param('communityId', ParseUUIDPipe) communityId: string,
-    @Body() dto: UpdateCommunityDto,
-  ) {
-    const isAdmin = user.role === 'admin';
-    return this.communityService.updateCommunity(
-      user.user_id,
-      communityId,
-      dto,
-      isAdmin,
-    );
-  }
-
-  @Post(':communityId/pause')
-  @Roles('doctor', 'pharmacist')
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
-  async pauseCommunity(
-    @AuthUser() user: AuthenticatedUser,
-    @Param('communityId', ParseUUIDPipe) communityId: string,
-  ) {
-    return this.communityService.togglePauseCommunity(
-      user.user_id,
-      communityId,
-      true,
-    );
-  }
-
-  @Post(':communityId/resume')
-  @Roles('doctor', 'pharmacist')
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
-  async resumeCommunity(
-    @AuthUser() user: AuthenticatedUser,
-    @Param('communityId', ParseUUIDPipe) communityId: string,
-  ) {
-    return this.communityService.togglePauseCommunity(
-      user.user_id,
-      communityId,
-      false,
-    );
-  }
-
-  @Delete(':communityId')
-  @Roles('doctor', 'pharmacist', 'admin')
-  @Throttle({ default: { limit: 5, ttl: 60000 } })
-  async archiveCommunity(
-    @AuthUser() user: AuthenticatedUser,
-    @Param('communityId', ParseUUIDPipe) communityId: string,
-  ) {
-    const isAdmin = user.role === 'admin';
-    return this.communityService.archiveCommunity(
-      user.user_id,
-      communityId,
-      isAdmin,
-    );
-  }
-
-  // ── Membership ─────────────────────────────────────────────────────
-
-  @Get('my/memberships')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
-  @Throttle({ default: { limit: 60, ttl: 60000 } })
-  async getMyMemberships(@AuthUser() user: AuthenticatedUser) {
-    return this.membershipService.getMyMemberships(user.user_id);
-  }
-
-  @Post(':communityId/join')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
-  @Throttle({ default: { limit: 20, ttl: 60000 } })
-  async joinCommunity(
-    @AuthUser() user: AuthenticatedUser,
-    @Param('communityId', ParseUUIDPipe) communityId: string,
-    @Body() dto: JoinCommunityDto,
-  ) {
-    return this.membershipService.joinCommunity(user.user_id, communityId, dto);
-  }
-
-  @Post(':communityId/leave')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
-  @Throttle({ default: { limit: 20, ttl: 60000 } })
-  async leaveCommunity(
-    @AuthUser() user: AuthenticatedUser,
-    @Param('communityId', ParseUUIDPipe) communityId: string,
-  ) {
-    return this.membershipService.leaveCommunity(user.user_id, communityId);
-  }
-
-  @Get(':communityId/members')
-  @Roles('doctor', 'pharmacist', 'admin')
-  @Throttle({ default: { limit: 30, ttl: 60000 } })
-  async listMembers(
-    @AuthUser() user: AuthenticatedUser,
-    @Param('communityId', ParseUUIDPipe) communityId: string,
-    @Query('role') role?: string,
-    @Query('status') status?: string,
-    @Query('limit') limit?: number,
-    @Query('offset') offset?: number,
-  ) {
-    const isAdmin = user.role === 'admin';
-    return this.membershipService.listMembers(
-      user.user_id,
-      communityId,
-      {
-        role,
-        status,
-        limit: limit ? Number(limit) : undefined,
-        offset: offset ? Number(offset) : undefined,
-      },
-      isAdmin,
-    );
-  }
-
-  @Post(':communityId/members/:targetUserId/review')
-  @Roles('doctor', 'pharmacist')
-  @Throttle({ default: { limit: 30, ttl: 60000 } })
-  async reviewMembershipRequest(
-    @AuthUser() user: AuthenticatedUser,
-    @Param('communityId', ParseUUIDPipe) communityId: string,
-    @Param('targetUserId', ParseUUIDPipe) targetUserId: string,
-    @Body() dto: ReviewMembershipRequestDto,
-  ) {
-    return this.membershipService.reviewMembershipRequest(
-      user.user_id,
-      communityId,
-      targetUserId,
-      dto,
-    );
-  }
-
-  @Patch(':communityId/members/:targetUserId/role')
-  @Roles('doctor', 'pharmacist')
-  @Throttle({ default: { limit: 20, ttl: 60000 } })
-  async updateMemberRole(
-    @AuthUser() user: AuthenticatedUser,
-    @Param('communityId', ParseUUIDPipe) communityId: string,
-    @Param('targetUserId', ParseUUIDPipe) targetUserId: string,
-    @Body() dto: UpdateMemberRoleDto,
-  ) {
-    return this.membershipService.updateMemberRole(
-      user.user_id,
-      communityId,
-      targetUserId,
-      dto,
-    );
-  }
-
-  @Post(':communityId/invitations')
-  @Roles('doctor', 'pharmacist')
-  @Throttle({ default: { limit: 30, ttl: 60000 } })
-  async createInvitation(
-    @AuthUser() user: AuthenticatedUser,
-    @Param('communityId', ParseUUIDPipe) communityId: string,
-    @Body() dto: CreateInvitationDto,
-  ) {
-    return this.membershipService.createInvitation(
-      user.user_id,
-      communityId,
-      dto,
-    );
-  }
-
   // ── Provider Follow ────────────────────────────────────────────────
 
   @Post('follow/:providerUserId')
   @Roles('patient', 'doctor', 'pharmacist', 'admin')
-  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
   async followProvider(
     @AuthUser() user: AuthenticatedUser,
     @Param('providerUserId', ParseUUIDPipe) providerUserId: string,
@@ -306,7 +176,7 @@ export class CommunityController {
 
   @Delete('follow/:providerUserId')
   @Roles('patient', 'doctor', 'pharmacist', 'admin')
-  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
   async unfollowProvider(
     @AuthUser() user: AuthenticatedUser,
     @Param('providerUserId', ParseUUIDPipe) providerUserId: string,
@@ -314,31 +184,78 @@ export class CommunityController {
     return this.followService.unfollowProvider(user.user_id, providerUserId);
   }
 
-  @Get('my/follows')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
-  @Throttle({ default: { limit: 60, ttl: 60000 } })
-  async getMyFollows(@AuthUser() user: AuthenticatedUser) {
-    return this.followService.getFollowedProviders(user.user_id);
-  }
+  // ── Analysis & Content Studio Engines (SEO, Readability, Safety) ───
 
-  // ── Posts ──────────────────────────────────────────────────────────
-
-  @Get(':communityId/posts')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
-  @Throttle({ default: { limit: 60, ttl: 60000 } })
-  async listCommunityPosts(
-    @AuthUser() user: AuthenticatedUser,
-    @Param('communityId', ParseUUIDPipe) communityId: string,
-    @Query('post_type') postType?: string,
-    @Query('limit') limit?: number,
-    @Query('offset') offset?: number,
-  ) {
-    return this.postService.listCommunityFeed(user.user_id, communityId, {
-      post_type: postType,
-      limit: limit ? Number(limit) : undefined,
-      offset: offset ? Number(offset) : undefined,
+  @Post('analyze/seo')
+  @Roles('doctor', 'pharmacist', 'admin')
+  @Throttle({ default: { limit: 120, ttl: 60000 } })
+  async analyzeSeo(@Body() dto: AnalyzeSeoDto) {
+    const blocks = dto.blocks || (dto.body_markdown ? parseMarkdownToBlocks(dto.body_markdown).blocks : []);
+    return this.seoAnalysisService.analyze({
+      title: dto.title,
+      slug: dto.slug,
+      summary: dto.summary,
+      seoTitle: dto.seo_title,
+      seoDescription: dto.seo_description,
+      focusKeyword: dto.focus_keyword,
+      relatedKeywords: dto.related_keywords,
+      blocks,
+      language: dto.language,
     });
   }
+
+  @Post('analyze/readability')
+  @Roles('doctor', 'pharmacist', 'admin')
+  @Throttle({ default: { limit: 120, ttl: 60000 } })
+  async analyzeReadability(@Body() dto: AnalyzeReadabilityDto) {
+    return this.readabilityService.analyze(dto.text, dto.language);
+  }
+
+  @Post('analyze/medical-safety')
+  @Roles('doctor', 'pharmacist', 'admin')
+  @Throttle({ default: { limit: 120, ttl: 60000 } })
+  async analyzeMedicalSafety(@Body() dto: AnalyzeMedicalSafetyDto) {
+    return this.medicalAssistant.evaluate(dto.text, dto.blocks);
+  }
+
+  @Get('knowledge-graph')
+  @Roles('doctor', 'pharmacist', 'admin', 'patient')
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  async getKnowledgeGraph() {
+    return this.knowledgeGraphService.getKnowledgeGraph();
+  }
+
+  @Get('link-suggestions')
+  @Roles('doctor', 'pharmacist', 'admin')
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  async getLinkSuggestions(@Query('sourceArticleId') sourceArticleId: string) {
+    return this.knowledgeGraphService.getLinkSuggestions(sourceArticleId);
+  }
+
+  @Get('sitemap.xml')
+  @Header('Content-Type', 'application/xml')
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  async getSitemapXml() {
+    return this.sitemapService.generateSitemapXml();
+  }
+
+  // ── Content Analytics ──────────────────────────────────────────────
+
+  @Get('posts/:postId/analytics')
+  @Roles('doctor', 'pharmacist', 'admin')
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  async getPostAnalytics(@Param('postId', ParseUUIDPipe) postId: string) {
+    return this.analyticsService.getPostAnalytics(postId);
+  }
+
+  @Get('analytics/author-summary')
+  @Roles('doctor', 'pharmacist', 'admin')
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  async getAuthorAnalyticsSummary(@AuthUser() user: AuthenticatedUser) {
+    return this.analyticsService.getAuthorSummary(user.user_id);
+  }
+
+  // ── Posts & Publishing ─────────────────────────────────────────────
 
   @Post(':communityId/posts')
   @Roles('patient', 'doctor', 'pharmacist', 'admin')
@@ -353,12 +270,29 @@ export class CommunityController {
 
   @Get('posts/:postId')
   @Roles('patient', 'doctor', 'pharmacist', 'admin')
-  @Throttle({ default: { limit: 60, ttl: 60000 } })
-  async getPost(
+  @Throttle({ default: { limit: 100, ttl: 60000 } })
+  async getPostById(
     @AuthUser() user: AuthenticatedUser,
     @Param('postId', ParseUUIDPipe) postId: string,
   ) {
     return this.postService.getPostById(user.user_id, postId);
+  }
+
+  @Get('posts/:postId/seo-meta')
+  @Roles('patient', 'doctor', 'pharmacist', 'admin')
+  @Throttle({ default: { limit: 100, ttl: 60000 } })
+  async getPostSeoMeta(@Param('postId', ParseUUIDPipe) postId: string) {
+    return this.postService.getPostSeoMetadata(postId);
+  }
+
+  @Get('posts/:postId/revisions')
+  @Roles('doctor', 'pharmacist', 'admin')
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  async getPostRevisions(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('postId', ParseUUIDPipe) postId: string,
+  ) {
+    return this.postService.getPostRevisions(user.user_id, postId);
   }
 
   @Patch('posts/:postId')
@@ -372,181 +306,133 @@ export class CommunityController {
     return this.postService.updatePost(user.user_id, postId, dto);
   }
 
-  @Post('posts/:postId/pin')
-  @Roles('doctor', 'pharmacist')
-  @Throttle({ default: { limit: 20, ttl: 60000 } })
-  async pinPost(
-    @AuthUser() user: AuthenticatedUser,
-    @Param('postId', ParseUUIDPipe) postId: string,
-    @Body() dto: PinPostDto,
-  ) {
-    return this.postService.setPinPost(user.user_id, postId, dto);
-  }
+  // ── Interactions: Like, Reactions, Bookmark, Poll Vote, Share ──────
 
-  @Post('posts/:postId/lock-comments')
-  @Roles('doctor', 'pharmacist')
-  @Throttle({ default: { limit: 20, ttl: 60000 } })
-  async lockComments(
-    @AuthUser() user: AuthenticatedUser,
-    @Param('postId', ParseUUIDPipe) postId: string,
-    @Body() dto: LockCommentsDto,
-  ) {
-    return this.postService.setLockComments(user.user_id, postId, dto);
-  }
-
-  // ── Comments ───────────────────────────────────────────────────────
-
-  @Get('posts/:postId/comments')
+  @Post('posts/:postId/like')
   @Roles('patient', 'doctor', 'pharmacist', 'admin')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
-  async listComments(
+  async likePost(
     @AuthUser() user: AuthenticatedUser,
     @Param('postId', ParseUUIDPipe) postId: string,
-    @Query('limit') limit?: number,
-    @Query('offset') offset?: number,
   ) {
-    return this.commentService.listCommentsForPost(user.user_id, postId, {
-      limit: limit ? Number(limit) : undefined,
-      offset: offset ? Number(offset) : undefined,
-    });
+    return this.postService.likePost(user.user_id, postId);
   }
 
-  @Post('posts/:postId/comments')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
-  @Throttle({ default: { limit: 40, ttl: 60000 } })
-  async createComment(
-    @AuthUser() user: AuthenticatedUser,
-    @Param('postId', ParseUUIDPipe) postId: string,
-    @Body() dto: CreateCommentDto,
-  ) {
-    return this.commentService.createComment(user.user_id, postId, dto);
-  }
-
-  @Patch('comments/:commentId')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
-  @Throttle({ default: { limit: 40, ttl: 60000 } })
-  async updateComment(
-    @AuthUser() user: AuthenticatedUser,
-    @Param('commentId', ParseUUIDPipe) commentId: string,
-    @Body() dto: UpdateCommentDto,
-  ) {
-    return this.commentService.updateComment(user.user_id, commentId, dto);
-  }
-
-  @Delete('comments/:commentId')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
-  @Throttle({ default: { limit: 40, ttl: 60000 } })
-  async deleteComment(
-    @AuthUser() user: AuthenticatedUser,
-    @Param('commentId', ParseUUIDPipe) commentId: string,
-  ) {
-    const isAdmin = user.role === 'admin';
-    return this.commentService.deleteComment(
-      user.user_id,
-      commentId,
-      isAdmin,
-    );
-  }
-
-  // ── Reporting & Member Moderation ──────────────────────────────────
-
-  @Post(':communityId/reports')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
-  @Throttle({ default: { limit: 20, ttl: 60000 } })
-  async submitReport(
-    @AuthUser() user: AuthenticatedUser,
-    @Param('communityId', ParseUUIDPipe) communityId: string,
-    @Body() dto: CreateReportDto,
-  ) {
-    return this.reportService.submitReport(user.user_id, communityId, dto);
-  }
-
-  @Get(':communityId/reports')
-  @Roles('doctor', 'pharmacist', 'admin')
-  @Throttle({ default: { limit: 30, ttl: 60000 } })
-  async listCommunityReports(
-    @AuthUser() user: AuthenticatedUser,
-    @Param('communityId', ParseUUIDPipe) communityId: string,
-    @Query('status') status?: string,
-    @Query('limit') limit?: number,
-    @Query('offset') offset?: number,
-  ) {
-    const isAdmin = user.role === 'admin';
-    return this.reportService.listReports(
-      user.user_id,
-      {
-        communityId,
-        status,
-        limit: limit ? Number(limit) : undefined,
-        offset: offset ? Number(offset) : undefined,
-      },
-      isAdmin,
-    );
-  }
-
-  @Post('reports/:reportId/resolve')
-  @Roles('doctor', 'pharmacist', 'admin')
-  @Throttle({ default: { limit: 30, ttl: 60000 } })
-  async resolveReport(
-    @AuthUser() user: AuthenticatedUser,
-    @Param('reportId', ParseUUIDPipe) reportId: string,
-    @Body() dto: ResolveReportDto,
-  ) {
-    return this.reportService.resolveReport(user.user_id, reportId, dto);
-  }
-
-  @Post(':communityId/moderation/actions')
-  @Roles('doctor', 'pharmacist', 'admin')
-  @Throttle({ default: { limit: 30, ttl: 60000 } })
-  async executeModerationAction(
-    @AuthUser() user: AuthenticatedUser,
-    @Param('communityId', ParseUUIDPipe) communityId: string,
-    @Body() dto: ExecuteModerationActionDto,
-  ) {
-    const isAdmin = user.role === 'admin';
-    return this.moderationService.executeAction(
-      user.user_id,
-      communityId,
-      dto,
-      isAdmin,
-    );
-  }
-
-  @Post('moderation/actions/:actionId/appeal')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
-  async submitAppeal(
-    @AuthUser() user: AuthenticatedUser,
-    @Param('actionId', ParseUUIDPipe) actionId: string,
-    @Body() dto: SubmitAppealDto,
-  ) {
-    return this.moderationService.submitAppeal(user.user_id, actionId, dto);
-  }
-
-  // ── Notification Preferences ───────────────────────────────────────
-
-  @Get(':communityId/notifications/preferences')
+  @Delete('posts/:postId/like')
   @Roles('patient', 'doctor', 'pharmacist', 'admin')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
-  async getNotificationPreferences(
+  async unlikePost(
     @AuthUser() user: AuthenticatedUser,
-    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('postId', ParseUUIDPipe) postId: string,
   ) {
-    return this.notificationService.getPreferences(user.user_id, communityId);
+    return this.postService.unlikePost(user.user_id, postId);
   }
 
-  @Patch(':communityId/notifications/preferences')
+  @Post('posts/:postId/react')
+  @Roles('patient', 'doctor', 'pharmacist', 'admin')
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  async reactPost(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('postId', ParseUUIDPipe) postId: string,
+    @Body('reaction') reaction: EmojiReactionType,
+  ) {
+    return this.postService.reactPost(user.user_id, postId, reaction);
+  }
+
+  @Delete('posts/:postId/react')
+  @Roles('patient', 'doctor', 'pharmacist', 'admin')
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  async removeReaction(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('postId', ParseUUIDPipe) postId: string,
+  ) {
+    return this.postService.removeReaction(user.user_id, postId);
+  }
+
+  @Post('posts/:postId/bookmark')
+  @Roles('patient', 'doctor', 'pharmacist', 'admin')
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  async bookmarkPost(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('postId', ParseUUIDPipe) postId: string,
+  ) {
+    return this.postService.bookmarkPost(user.user_id, postId);
+  }
+
+  @Delete('posts/:postId/bookmark')
+  @Roles('patient', 'doctor', 'pharmacist', 'admin')
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  async unbookmarkPost(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('postId', ParseUUIDPipe) postId: string,
+  ) {
+    return this.postService.unbookmarkPost(user.user_id, postId);
+  }
+
+  @Post('posts/:postId/poll/vote')
   @Roles('patient', 'doctor', 'pharmacist', 'admin')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
-  async updateNotificationPreferences(
+  async votePoll(
     @AuthUser() user: AuthenticatedUser,
-    @Param('communityId', ParseUUIDPipe) communityId: string,
-    @Body() dto: UpdateCommunityNotificationPreferencesDto,
+    @Param('postId', ParseUUIDPipe) postId: string,
+    @Body('option_id') optionId: string,
   ) {
-    return this.notificationService.updatePreferences(
-      user.user_id,
-      communityId,
-      dto,
-    );
+    return this.postService.votePoll(user.user_id, postId, optionId);
+  }
+
+  @Post('posts/:postId/share')
+  @Roles('patient', 'doctor', 'pharmacist', 'admin')
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  async sharePost(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('postId', ParseUUIDPipe) postId: string,
+  ) {
+    return this.postService.sharePost(user.user_id, postId);
+  }
+
+  // ── Scientific Review Endpoints ────────────────────────────────────
+
+  @Post('posts/:postId/scientific-review/invite')
+  @Roles('doctor', 'pharmacist', 'admin')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  async inviteReviewer(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('postId', ParseUUIDPipe) postId: string,
+    @Body() dto: ScientificReviewInviteDto,
+  ) {
+    return this.postService.inviteScientificReviewer(user.user_id, postId, dto);
+  }
+
+  @Post('posts/:postId/scientific-review/suggestions')
+  @Roles('doctor', 'pharmacist', 'admin')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  async submitSuggestion(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('postId', ParseUUIDPipe) postId: string,
+    @Body() dto: SubmitReviewSuggestionDto,
+  ) {
+    return this.postService.submitReviewSuggestion(user.user_id, postId, dto);
+  }
+
+  @Post('posts/:postId/scientific-review/respond')
+  @Roles('doctor', 'pharmacist', 'admin')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  async respondSuggestion(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('postId', ParseUUIDPipe) postId: string,
+    @Body() dto: RespondReviewSuggestionDto,
+  ) {
+    return this.postService.respondReviewSuggestion(user.user_id, postId, dto);
+  }
+
+  @Post('posts/:postId/scientific-review/complete')
+  @Roles('doctor', 'pharmacist', 'admin')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  async completeReview(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('postId', ParseUUIDPipe) postId: string,
+    @Body() dto: CompleteScientificReviewDto,
+  ) {
+    return this.postService.completeScientificReview(user.user_id, postId, dto);
   }
 }
