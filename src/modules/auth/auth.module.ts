@@ -5,6 +5,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 
 import { JwtAccessGuard } from './guards/jwt-access.guard';
+import { OptionalJwtAccessGuard } from './guards/optional-jwt-access.guard';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { UserDeviceController } from './controllers/user-device.controller';
@@ -61,6 +62,7 @@ import { PermissionGuard } from './guards/permission.guard';
     RolesGuard,
     PermissionGuard,
     JwtAccessGuard,
+    OptionalJwtAccessGuard,
     UserDeviceService,
     UserSettingsService,
   ],
@@ -74,6 +76,7 @@ import { PermissionGuard } from './guards/permission.guard';
     // @UseGuards resolve lazily; a guard injected into a provider resolves at boot,
     // so an unexported JwtAccessGuard makes the whole application fail to start.
     JwtAccessGuard,
+    OptionalJwtAccessGuard,
     UserDeviceService,
     UserSettingsService,
   ],

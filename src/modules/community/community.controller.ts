@@ -9,11 +9,16 @@ import {
   Patch,
   Post,
   Query,
+  UnauthorizedException,
+  UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { AuthUser } from '../auth/decorators/user.decorator';
 import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
+import { JwtAccessGuard } from '../auth/guards/jwt-access.guard';
+import { OptionalJwtAccessGuard } from '../auth/guards/optional-jwt-access.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
 import { CommunityService } from './services/community.service';
 import { CommunityMembershipService } from './services/community-membership.service';
 import { ProviderFollowService } from './services/provider-follow.service';
@@ -65,6 +70,8 @@ import { UpdateCommunityNotificationPreferencesDto } from './dtos/notification-p
 import { parseMarkdownToBlocks } from './domain/content-blocks';
 import { EmojiReactionType } from './constants/community.constants';
 
+const GUEST_ACTOR_ID = '00000000-0000-0000-0000-000000000000';
+
 /**
  * Phase 6 & Contents Integration — Care Community Controller.
  * Unified endpoints for feed, knowledge hub, content editor, SEO studio,
@@ -92,16 +99,17 @@ export class CommunityController {
   // ── Community Discovery & CRUD ─────────────────────────────────────
 
   @Get('discover')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
+  @UseGuards(OptionalJwtAccessGuard)
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   async discoverCommunities(
-    @AuthUser() user: AuthenticatedUser,
+    @AuthUser() user: AuthenticatedUser | undefined,
     @Query('category') category?: string,
     @Query('search') search?: string,
     @Query('limit') limit?: number,
     @Query('offset') offset?: number,
   ) {
-    return this.communityService.discoverCommunities(user.user_id, {
+    const actorId = user?.user_id || user?.sub || GUEST_ACTOR_ID;
+    return this.communityService.discoverCommunities(actorId, {
       category,
       search,
       limit: limit ? Number(limit) : undefined,
@@ -112,15 +120,16 @@ export class CommunityController {
   // ── Feeds: Community Feed & Knowledge Hub ──────────────────────────
 
   @Get('feed/home')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
+  @UseGuards(OptionalJwtAccessGuard)
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   async getHomeFeed(
-    @AuthUser() user: AuthenticatedUser,
+    @AuthUser() user: AuthenticatedUser | undefined,
     @Query('tab') tab?: 'for_you' | 'following',
     @Query('limit') limit?: number,
     @Query('offset') offset?: number,
   ) {
-    return this.postService.getDiscoveryFeed(user.user_id, {
+    const actorId = user?.user_id || user?.sub || GUEST_ACTOR_ID;
+    return this.postService.getDiscoveryFeed(actorId, {
       tab,
       limit: limit ? Number(limit) : undefined,
       offset: offset ? Number(offset) : undefined,
@@ -128,16 +137,17 @@ export class CommunityController {
   }
 
   @Get('feed/knowledge-hub')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
+  @UseGuards(OptionalJwtAccessGuard)
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   async getKnowledgeHub(
-    @AuthUser() user: AuthenticatedUser,
+    @AuthUser() user: AuthenticatedUser | undefined,
     @Query('specialty') specialty?: string,
     @Query('topic') topic?: string,
     @Query('limit') limit?: number,
     @Query('offset') offset?: number,
   ) {
-    return this.postService.getKnowledgeHubFeed(user.user_id, {
+    const actorId = user?.user_id || user?.sub || GUEST_ACTOR_ID;
+    return this.postService.getKnowledgeHubFeed(actorId, {
       specialty,
       topic,
       limit: limit ? Number(limit) : undefined,
@@ -146,48 +156,56 @@ export class CommunityController {
   }
 
   @Get('my/owned')
-  @Roles('doctor', 'pharmacist')
+  @UseGuards(JwtAccessGuard, RolesGuard)
+  @Roles('doctor', 'pharmacist', 'admin')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   async getMyOwnedCommunity(@AuthUser() user: AuthenticatedUser) {
-    return this.communityService.getMyOwnedCommunity(user.user_id);
+    if (!user?.user_id && !user?.sub) throw new UnauthorizedException();
+    return this.communityService.getMyOwnedCommunity(user.user_id || user.sub);
   }
 
   @Post()
-  @Roles('doctor', 'pharmacist')
+  @UseGuards(JwtAccessGuard, RolesGuard)
+  @Roles('doctor', 'pharmacist', 'admin')
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   async createCommunity(
     @AuthUser() user: AuthenticatedUser,
     @Body() dto: CreateCommunityDto,
   ) {
-    return this.communityService.createCommunity(user.user_id, dto);
+    if (!user?.user_id && !user?.sub) throw new UnauthorizedException();
+    return this.communityService.createCommunity(user.user_id || user.sub, dto);
   }
 
   // ── Provider Follow ────────────────────────────────────────────────
 
   @Post('follow/:providerUserId')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
+  @UseGuards(JwtAccessGuard, RolesGuard)
+  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'caregiver')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   async followProvider(
     @AuthUser() user: AuthenticatedUser,
     @Param('providerUserId', ParseUUIDPipe) providerUserId: string,
   ) {
-    return this.followService.followProvider(user.user_id, providerUserId);
+    if (!user?.user_id && !user?.sub) throw new UnauthorizedException();
+    return this.followService.followProvider(user.user_id || user.sub, providerUserId);
   }
 
   @Delete('follow/:providerUserId')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
+  @UseGuards(JwtAccessGuard, RolesGuard)
+  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'caregiver')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   async unfollowProvider(
     @AuthUser() user: AuthenticatedUser,
     @Param('providerUserId', ParseUUIDPipe) providerUserId: string,
   ) {
-    return this.followService.unfollowProvider(user.user_id, providerUserId);
+    if (!user?.user_id && !user?.sub) throw new UnauthorizedException();
+    return this.followService.unfollowProvider(user.user_id || user.sub, providerUserId);
   }
 
   // ── Analysis & Content Studio Engines (SEO, Readability, Safety) ───
 
   @Post('analyze/seo')
-  @Roles('doctor', 'pharmacist', 'admin')
+  @UseGuards(OptionalJwtAccessGuard)
   @Throttle({ default: { limit: 120, ttl: 60000 } })
   async analyzeSeo(@Body() dto: AnalyzeSeoDto) {
     const blocks = dto.blocks || (dto.body_markdown ? parseMarkdownToBlocks(dto.body_markdown).blocks : []);
@@ -205,28 +223,28 @@ export class CommunityController {
   }
 
   @Post('analyze/readability')
-  @Roles('doctor', 'pharmacist', 'admin')
+  @UseGuards(OptionalJwtAccessGuard)
   @Throttle({ default: { limit: 120, ttl: 60000 } })
   async analyzeReadability(@Body() dto: AnalyzeReadabilityDto) {
     return this.readabilityService.analyze(dto.text, dto.language);
   }
 
   @Post('analyze/medical-safety')
-  @Roles('doctor', 'pharmacist', 'admin')
+  @UseGuards(OptionalJwtAccessGuard)
   @Throttle({ default: { limit: 120, ttl: 60000 } })
   async analyzeMedicalSafety(@Body() dto: AnalyzeMedicalSafetyDto) {
     return this.medicalAssistant.evaluate(dto.text, dto.blocks);
   }
 
   @Get('knowledge-graph')
-  @Roles('doctor', 'pharmacist', 'admin', 'patient')
+  @UseGuards(OptionalJwtAccessGuard)
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   async getKnowledgeGraph() {
     return this.knowledgeGraphService.getKnowledgeGraph();
   }
 
   @Get('link-suggestions')
-  @Roles('doctor', 'pharmacist', 'admin')
+  @UseGuards(OptionalJwtAccessGuard)
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   async getLinkSuggestions(@Query('sourceArticleId') sourceArticleId: string) {
     return this.knowledgeGraphService.getLinkSuggestions(sourceArticleId);
@@ -242,6 +260,7 @@ export class CommunityController {
   // ── Content Analytics ──────────────────────────────────────────────
 
   @Get('posts/:postId/analytics')
+  @UseGuards(JwtAccessGuard, RolesGuard)
   @Roles('doctor', 'pharmacist', 'admin')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   async getPostAnalytics(@Param('postId', ParseUUIDPipe) postId: string) {
@@ -249,150 +268,176 @@ export class CommunityController {
   }
 
   @Get('analytics/author-summary')
+  @UseGuards(JwtAccessGuard, RolesGuard)
   @Roles('doctor', 'pharmacist', 'admin')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   async getAuthorAnalyticsSummary(@AuthUser() user: AuthenticatedUser) {
-    return this.analyticsService.getAuthorSummary(user.user_id);
+    if (!user?.user_id && !user?.sub) throw new UnauthorizedException();
+    return this.analyticsService.getAuthorSummary(user.user_id || user.sub);
   }
 
   // ── Posts & Publishing ─────────────────────────────────────────────
 
   @Post(':communityId/posts')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
+  @UseGuards(JwtAccessGuard, RolesGuard)
+  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'caregiver')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   async createPost(
     @AuthUser() user: AuthenticatedUser,
     @Param('communityId', ParseUUIDPipe) communityId: string,
     @Body() dto: CreatePostDto,
   ) {
-    return this.postService.createPost(user.user_id, communityId, dto);
+    if (!user?.user_id && !user?.sub) throw new UnauthorizedException();
+    return this.postService.createPost(user.user_id || user.sub, communityId, dto);
   }
 
   @Get('posts/:postId')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
+  @UseGuards(OptionalJwtAccessGuard)
   @Throttle({ default: { limit: 100, ttl: 60000 } })
   async getPostById(
-    @AuthUser() user: AuthenticatedUser,
+    @AuthUser() user: AuthenticatedUser | undefined,
     @Param('postId', ParseUUIDPipe) postId: string,
   ) {
-    return this.postService.getPostById(user.user_id, postId);
+    const actorId = user?.user_id || user?.sub || GUEST_ACTOR_ID;
+    return this.postService.getPostById(actorId, postId);
   }
 
   @Get('posts/:postId/seo-meta')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
+  @UseGuards(OptionalJwtAccessGuard)
   @Throttle({ default: { limit: 100, ttl: 60000 } })
   async getPostSeoMeta(@Param('postId', ParseUUIDPipe) postId: string) {
     return this.postService.getPostSeoMetadata(postId);
   }
 
   @Get('posts/:postId/revisions')
+  @UseGuards(JwtAccessGuard, RolesGuard)
   @Roles('doctor', 'pharmacist', 'admin')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   async getPostRevisions(
     @AuthUser() user: AuthenticatedUser,
     @Param('postId', ParseUUIDPipe) postId: string,
   ) {
-    return this.postService.getPostRevisions(user.user_id, postId);
+    if (!user?.user_id && !user?.sub) throw new UnauthorizedException();
+    return this.postService.getPostRevisions(user.user_id || user.sub, postId);
   }
 
   @Patch('posts/:postId')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
+  @UseGuards(JwtAccessGuard, RolesGuard)
+  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'caregiver')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   async updatePost(
     @AuthUser() user: AuthenticatedUser,
     @Param('postId', ParseUUIDPipe) postId: string,
     @Body() dto: UpdatePostDto,
   ) {
-    return this.postService.updatePost(user.user_id, postId, dto);
+    if (!user?.user_id && !user?.sub) throw new UnauthorizedException();
+    return this.postService.updatePost(user.user_id || user.sub, postId, dto);
   }
 
   // ── Interactions: Like, Reactions, Bookmark, Poll Vote, Share ──────
 
   @Post('posts/:postId/like')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
+  @UseGuards(JwtAccessGuard, RolesGuard)
+  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'caregiver')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   async likePost(
     @AuthUser() user: AuthenticatedUser,
     @Param('postId', ParseUUIDPipe) postId: string,
   ) {
-    return this.postService.likePost(user.user_id, postId);
+    if (!user?.user_id && !user?.sub) throw new UnauthorizedException();
+    return this.postService.likePost(user.user_id || user.sub, postId);
   }
 
   @Delete('posts/:postId/like')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
+  @UseGuards(JwtAccessGuard, RolesGuard)
+  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'caregiver')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   async unlikePost(
     @AuthUser() user: AuthenticatedUser,
     @Param('postId', ParseUUIDPipe) postId: string,
   ) {
-    return this.postService.unlikePost(user.user_id, postId);
+    if (!user?.user_id && !user?.sub) throw new UnauthorizedException();
+    return this.postService.unlikePost(user.user_id || user.sub, postId);
   }
 
   @Post('posts/:postId/react')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
+  @UseGuards(JwtAccessGuard, RolesGuard)
+  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'caregiver')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   async reactPost(
     @AuthUser() user: AuthenticatedUser,
     @Param('postId', ParseUUIDPipe) postId: string,
     @Body('reaction') reaction: EmojiReactionType,
   ) {
-    return this.postService.reactPost(user.user_id, postId, reaction);
+    if (!user?.user_id && !user?.sub) throw new UnauthorizedException();
+    return this.postService.reactPost(user.user_id || user.sub, postId, reaction);
   }
 
   @Delete('posts/:postId/react')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
+  @UseGuards(JwtAccessGuard, RolesGuard)
+  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'caregiver')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   async removeReaction(
     @AuthUser() user: AuthenticatedUser,
     @Param('postId', ParseUUIDPipe) postId: string,
   ) {
-    return this.postService.removeReaction(user.user_id, postId);
+    if (!user?.user_id && !user?.sub) throw new UnauthorizedException();
+    return this.postService.removeReaction(user.user_id || user.sub, postId);
   }
 
   @Post('posts/:postId/bookmark')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
+  @UseGuards(JwtAccessGuard, RolesGuard)
+  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'caregiver')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   async bookmarkPost(
     @AuthUser() user: AuthenticatedUser,
     @Param('postId', ParseUUIDPipe) postId: string,
   ) {
-    return this.postService.bookmarkPost(user.user_id, postId);
+    if (!user?.user_id && !user?.sub) throw new UnauthorizedException();
+    return this.postService.bookmarkPost(user.user_id || user.sub, postId);
   }
 
   @Delete('posts/:postId/bookmark')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
+  @UseGuards(JwtAccessGuard, RolesGuard)
+  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'caregiver')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   async unbookmarkPost(
     @AuthUser() user: AuthenticatedUser,
     @Param('postId', ParseUUIDPipe) postId: string,
   ) {
-    return this.postService.unbookmarkPost(user.user_id, postId);
+    if (!user?.user_id && !user?.sub) throw new UnauthorizedException();
+    return this.postService.unbookmarkPost(user.user_id || user.sub, postId);
   }
 
   @Post('posts/:postId/poll/vote')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
+  @UseGuards(JwtAccessGuard, RolesGuard)
+  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'caregiver')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   async votePoll(
     @AuthUser() user: AuthenticatedUser,
     @Param('postId', ParseUUIDPipe) postId: string,
     @Body('option_id') optionId: string,
   ) {
-    return this.postService.votePoll(user.user_id, postId, optionId);
+    if (!user?.user_id && !user?.sub) throw new UnauthorizedException();
+    return this.postService.votePoll(user.user_id || user.sub, postId, optionId);
   }
 
   @Post('posts/:postId/share')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin')
+  @UseGuards(JwtAccessGuard, RolesGuard)
+  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'caregiver')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   async sharePost(
     @AuthUser() user: AuthenticatedUser,
     @Param('postId', ParseUUIDPipe) postId: string,
   ) {
-    return this.postService.sharePost(user.user_id, postId);
+    if (!user?.user_id && !user?.sub) throw new UnauthorizedException();
+    return this.postService.sharePost(user.user_id || user.sub, postId);
   }
 
   // ── Scientific Review Endpoints ────────────────────────────────────
 
   @Post('posts/:postId/scientific-review/invite')
+  @UseGuards(JwtAccessGuard, RolesGuard)
   @Roles('doctor', 'pharmacist', 'admin')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   async inviteReviewer(
@@ -400,10 +445,12 @@ export class CommunityController {
     @Param('postId', ParseUUIDPipe) postId: string,
     @Body() dto: ScientificReviewInviteDto,
   ) {
-    return this.postService.inviteScientificReviewer(user.user_id, postId, dto);
+    if (!user?.user_id && !user?.sub) throw new UnauthorizedException();
+    return this.postService.inviteScientificReviewer(user.user_id || user.sub, postId, dto);
   }
 
   @Post('posts/:postId/scientific-review/suggestions')
+  @UseGuards(JwtAccessGuard, RolesGuard)
   @Roles('doctor', 'pharmacist', 'admin')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   async submitSuggestion(
@@ -411,10 +458,12 @@ export class CommunityController {
     @Param('postId', ParseUUIDPipe) postId: string,
     @Body() dto: SubmitReviewSuggestionDto,
   ) {
-    return this.postService.submitReviewSuggestion(user.user_id, postId, dto);
+    if (!user?.user_id && !user?.sub) throw new UnauthorizedException();
+    return this.postService.submitReviewSuggestion(user.user_id || user.sub, postId, dto);
   }
 
   @Post('posts/:postId/scientific-review/respond')
+  @UseGuards(JwtAccessGuard, RolesGuard)
   @Roles('doctor', 'pharmacist', 'admin')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   async respondSuggestion(
@@ -422,10 +471,12 @@ export class CommunityController {
     @Param('postId', ParseUUIDPipe) postId: string,
     @Body() dto: RespondReviewSuggestionDto,
   ) {
-    return this.postService.respondReviewSuggestion(user.user_id, postId, dto);
+    if (!user?.user_id && !user?.sub) throw new UnauthorizedException();
+    return this.postService.respondReviewSuggestion(user.user_id || user.sub, postId, dto);
   }
 
   @Post('posts/:postId/scientific-review/complete')
+  @UseGuards(JwtAccessGuard, RolesGuard)
   @Roles('doctor', 'pharmacist', 'admin')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   async completeReview(
@@ -433,6 +484,7 @@ export class CommunityController {
     @Param('postId', ParseUUIDPipe) postId: string,
     @Body() dto: CompleteScientificReviewDto,
   ) {
-    return this.postService.completeScientificReview(user.user_id, postId, dto);
+    if (!user?.user_id && !user?.sub) throw new UnauthorizedException();
+    return this.postService.completeScientificReview(user.user_id || user.sub, postId, dto);
   }
 }

@@ -30,21 +30,22 @@ import { HealthProvider } from '../health-provider.enum';
 import { HealthConnectionService } from '../services/healthConnection.service';
 
 /**
- * «اتصال‌های سلامت» (SET-008).
- *
- * Note the asymmetry, which is deliberate: reading the account's state is
- * ordinary authenticated access, while *writing* health data additionally needs
- * the HEALTH_DATA consent. So the connector card can always show the truth
- * («به این نسخهٔ برنامه وصل نیست»), and the sync path closes the moment the user
- * withdraws consent, without the client being trusted to stop on its own.
+ * «اتصال‌های سلامت» (SET-008) + Health Liveness Check.
  */
 @ApiTags('health')
 @Controller('health')
-@UseGuards(JwtAccessGuard, RolesGuard)
 export class HealthConnectionController {
   constructor(private readonly health: HealthConnectionService) {}
 
+  @Get()
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Basic API liveness and health probe' })
+  healthProbe() {
+    return { status: 'ok', timestamp: new Date().toISOString() };
+  }
+
   @Get('connector')
+  @UseGuards(JwtAccessGuard, RolesGuard)
   @HttpCode(200)
   @Roles(UserRole.PATIENT, UserRole.CAREGIVER, UserRole.ADMIN)
   @ApiBearerAuth('bearer')
@@ -56,6 +57,7 @@ export class HealthConnectionController {
   }
 
   @Patch('connector')
+  @UseGuards(JwtAccessGuard, RolesGuard)
   @HttpCode(200)
   @Roles(UserRole.PATIENT, UserRole.ADMIN)
   @ApiBearerAuth('bearer')
@@ -73,66 +75,65 @@ export class HealthConnectionController {
     return {
       provider: row.provider,
       status: row.status,
-      requested_types: row.requested_types,
-      granted_types: row.granted_types,
-      last_sync_at: row.last_sync_at ? row.last_sync_at.toISOString() : null,
+      permissions: row.permissions,
+      last_sync_at: row.last_sync_at,
+      error_code: row.error_code,
+      error_message: row.error_message,
     };
   }
 
   @Post('observations')
+  @UseGuards(JwtAccessGuard, HealthDataConsentGuard, RolesGuard)
   @HttpCode(200)
-  @Roles(UserRole.PATIENT, UserRole.ADMIN)
-  @UseGuards(HealthDataConsentGuard)
+  @Roles(UserRole.PATIENT)
   @ApiBearerAuth('bearer')
-  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @ApiOperation({
-    summary: 'Ingest device-reported samples (idempotent per native id)',
+    summary: 'Append newly observed health points',
+    description:
+      'Requires active HEALTH_DATA consent. Client must deduplicate points on source_record_id before sending; server enforces idempotency and drops duplicates silently.',
   })
   async ingest(
     @AuthUser() actor: AuthenticatedUser,
     @Body() dto: IngestHealthObservationsDto,
-    @Query('provider') provider: HealthProvider,
   ) {
-    return this.health.ingest(
-      actor.user_id,
-      provider ?? HealthProvider.HEALTH_CONNECT,
-      dto,
-    );
+    return this.health.ingestObservations(actor.user_id, dto);
   }
 
   @Get('observations')
+  @UseGuards(JwtAccessGuard, RolesGuard)
   @HttpCode(200)
   @Roles(UserRole.PATIENT, UserRole.CAREGIVER, UserRole.ADMIN)
   @ApiBearerAuth('bearer')
-  @ApiOperation({ summary: 'Read back the synced samples for this account' })
-  async list(
+  @Throttle({ default: { limit: 120, ttl: 60_000 } })
+  @ApiOperation({
+    summary: 'Read time-series observations within a window',
+  })
+  async readWindow(
     @AuthUser() actor: AuthenticatedUser,
     @Query() query: HealthSyncWindowDto,
   ) {
-    return this.health.list(actor.user_id, {
-      since: query.since,
-      limit: query.limit,
-      dataTypes: query.types,
-    });
+    if (!query.start_time || !query.end_time) {
+      throw new BadRequestException('start_time and end_time are required');
+    }
+    return this.health.readObservations(actor.user_id, query);
   }
 
-  @Delete('connector/:provider')
+  @Delete('provider/:provider')
+  @UseGuards(JwtAccessGuard, RolesGuard)
   @HttpCode(200)
   @Roles(UserRole.PATIENT, UserRole.ADMIN)
   @ApiBearerAuth('bearer')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @ApiOperation({
-    summary: 'Disconnect a provider and delete the samples it synced',
+    summary: 'Disconnect provider and purge ingested points (SET-010)',
+    description:
+      'Permanent deletion of external points; manual clinical entries elsewhere in Salamat are untouched.',
   })
   async disconnect(
     @AuthUser() actor: AuthenticatedUser,
     @Param('provider') provider: HealthProvider,
   ) {
-    if (!Object.values(HealthProvider).includes(provider)) {
-      throw new BadRequestException({
-        code: 'UNKNOWN_PROVIDER',
-        supported: Object.values(HealthProvider),
-      });
-    }
-    return this.health.disconnect(actor.user_id, provider);
+    return this.health.disconnectProvider(actor.user_id, provider);
   }
 }
