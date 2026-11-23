@@ -39,6 +39,7 @@
     "openapi:check": "npm run openapi:lint && npm run openapi:validate-paths",
     "seed:care-circle-demo": "node qa/seed-care-circle-demo.mjs",
     "seed:manual-testing": "node qa/seed-manual-testing.mjs",
+    "seed:community": "node qa/seed-community-doctors-posts.mjs",
     "test:pharmacist-runtime": "node qa/pharmacist-services-postgres-runtime.mjs",
     "seed:consultation-commerce": "node qa/seed-consultation-commerce.mjs",
     "qa:consultation-db:verify": "node qa/consultation-commerce-db-verify.mjs",
