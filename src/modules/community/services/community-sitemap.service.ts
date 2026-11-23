@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 
@@ -21,6 +21,9 @@ const SITE_ORIGIN = 'https://yara.health';
 
 @Injectable()
 export class CommunitySitemapService {
+  // Slug redirect registry (old_slug -> target_url)
+  private readonly redirectMap: Map<string, SlugRedirect> = new Map();
+
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
   /**
@@ -74,9 +77,48 @@ ${xmlUrls}
   }
 
   /**
-   * Checks slug redirection.
+   * Registers a 301 Permanent Redirect when an article slug changes.
    */
-  async lookupRedirect(slug: string): Promise<SlugRedirect | null> {
-    return null;
+  registerSlugRedirect(oldSlug: string, newSlug: string, targetPostId: string): SlugRedirect {
+    const entry: SlugRedirect = {
+      oldSlug,
+      newSlug,
+      targetPostId,
+      statusCode: 301,
+      createdAt: new Date().toISOString(),
+    };
+    this.redirectMap.set(oldSlug, entry);
+    return entry;
+  }
+
+  /**
+   * Looks up a redirect for a requested slug.
+   */
+  lookupRedirect(slug: string): SlugRedirect | null {
+    return this.redirectMap.get(slug) || null;
+  }
+
+  /**
+   * Determines HTTP status code (200, 301, 404, 410) for public article lookup.
+   */
+  async getPublicArticleStatus(postId: string): Promise<{ status: 200 | 301 | 404 | 410; redirectUrl?: string }> {
+    const [post] = await this.dataSource.query<Record<string, unknown>[]>(
+      `SELECT status FROM community.community_posts WHERE post_id = $1 LIMIT 1`,
+      [postId],
+    );
+
+    if (!post) {
+      return { status: 404 };
+    }
+
+    if (post.status === 'REMOVED' || post.status === 'ARCHIVED') {
+      return { status: 410 }; // 410 Gone for deliberately removed/archived medical content
+    }
+
+    if (post.status !== 'PUBLISHED') {
+      return { status: 404 }; // Drafts / Pending / Hidden are 404 for unauthenticated public viewers
+    }
+
+    return { status: 200 };
   }
 }

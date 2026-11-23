@@ -237,7 +237,7 @@ export class CommunityPostService {
         throw new BadRequestException('Cannot edit a removed or archived post');
       }
 
-      // Record revision
+      // Record revision snapshot
       await manager.query(
         `INSERT INTO community.community_post_revisions (
            post_id, author_user_id, title, body, edit_summary, created_at
@@ -389,6 +389,10 @@ export class CommunityPostService {
       if (!post || !post.poll_data) throw new NotFoundException('Poll not found');
 
       const poll = post.poll_data as any;
+      if (poll.is_closed || (poll.ends_at && new Date(poll.ends_at) < new Date())) {
+        throw new BadRequestException('نظرسنجی به پایان رسیده است و امکان ثبت رأی وجود ندارد.');
+      }
+
       const options = poll.options || [];
       const opt = options.find((o: any) => o.id === optionId);
       if (!opt) throw new BadRequestException('Invalid poll option');
@@ -528,7 +532,7 @@ export class CommunityPostService {
       params.push(offset);
       const offsetIdx = pIdx++;
 
-      // Deterministic Ranking Score
+      // Deterministic Ranking Score with Bounded Decay and Engagement
       const items = await manager.query<Record<string, unknown>[]>(
         `SELECT p.*,
                 COALESCE(d.first_name, pat.first_name, '') as first_name,
