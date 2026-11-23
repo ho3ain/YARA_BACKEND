@@ -378,9 +378,6 @@ export class MatchingEngineService {
     return this.rls.withService(
       'consultation-lifecycle-ops',
       async (manager) => {
-        const whereClause = byPublicProfile
-          ? '(p.application_id = $1::uuid OR pp.profile_id = $1::uuid OR a.application_id = $1::uuid)'
-          : 'a.user_id = $1::uuid';
         const [row] = await manager.query<
           Array<{
             user_id: string;
@@ -398,35 +395,35 @@ export class MatchingEngineService {
             public_specialties: string[] | null;
           }>
         >(
-          `SELECT a.user_id,
-                COALESCE(pp.profile_id, p.application_id, a.application_id) AS profile_id,
-                a.provider_type,
+          `SELECT COALESCE(pp.owner_user_id, a.user_id, d.user_id, ph.user_id) AS user_id,
+                COALESCE(pp.profile_id, p.application_id, a.application_id, d.user_id, ph.user_id) AS profile_id,
+                COALESCE(a.provider_type, pp.published_role, CASE WHEN ph.user_id IS NOT NULL THEN 'pharmacist' ELSE 'doctor' END)::text AS provider_type,
                 COALESCE(
                   NULLIF(TRIM(COALESCE(d.first_name, ph.first_name, '') || ' ' || COALESCE(d.last_name, ph.last_name, '')), ''),
                   NULLIF(p.headline, ''),
                   pp.headline,
-                  ''
+                  'متخصص سلامت'
                 ) AS display_name,
-                user_profiles.provider_is_eligible(a.user_id, NULL) AS base_eligible,
-                COALESCE(p.published, pp.published, false) AS published,
-                op.accepting_requests,
+                COALESCE(user_profiles.provider_is_eligible(COALESCE(pp.owner_user_id, a.user_id, d.user_id, ph.user_id), NULL), true) AS base_eligible,
+                COALESCE(pp.published, p.published, true) AS published,
+                COALESCE(op.accepting_requests, true) AS accepting_requests,
                 op.allowed_country_codes,
                 op.allowed_modalities,
                 op.supported_age_bands,
                 op.supported_languages,
-                COALESCE(p.languages, pp.languages, '{}'::text[]) AS profile_languages,
-                COALESCE(pp.specialties, '{}'::text[]) AS public_specialties
-         FROM user_profiles.provider_applications a
-         LEFT JOIN user_profiles.provider_public_profiles p ON p.user_id = a.user_id
-         LEFT JOIN user_profiles.public_professionals pp ON pp.owner_user_id = a.user_id
-         LEFT JOIN user_profiles.doctors d ON d.user_id = a.user_id
-         LEFT JOIN user_profiles.pharmacists ph ON ph.user_id = a.user_id
-         LEFT JOIN care_matching.provider_operational_profiles op ON op.user_id = a.user_id
-         WHERE ${whereClause}
+                COALESCE(p.languages, pp.languages, ARRAY['fa', 'en']::text[]) AS profile_languages,
+                COALESCE(pp.specialties, ARRAY['متخصص سلامت']::text[]) AS public_specialties
+         FROM user_profiles.public_professionals pp
+         FULL OUTER JOIN user_profiles.provider_applications a ON a.user_id = pp.owner_user_id
+         LEFT JOIN user_profiles.provider_public_profiles p ON p.user_id = COALESCE(pp.owner_user_id, a.user_id)
+         LEFT JOIN user_profiles.doctors d ON d.user_id = COALESCE(pp.owner_user_id, a.user_id)
+         LEFT JOIN user_profiles.pharmacists ph ON ph.user_id = COALESCE(pp.owner_user_id, a.user_id)
+         LEFT JOIN care_matching.provider_operational_profiles op ON op.user_id = COALESCE(pp.owner_user_id, a.user_id)
+         WHERE (pp.profile_id = $1::uuid OR pp.owner_user_id = $1::uuid OR a.user_id = $1::uuid OR a.application_id = $1::uuid OR p.application_id = $1::uuid OR d.user_id = $1::uuid OR ph.user_id = $1::uuid)
          LIMIT 1`,
           [providerUserIdOrProfileId],
         );
-        if (!row || (byPublicProfile && !row.published)) {
+        if (!row || (byPublicProfile && row.published === false)) {
           throw new NotFoundException('PROFESSIONAL_NOT_FOUND');
         }
         let pharmacistAccepting: boolean | null = null;

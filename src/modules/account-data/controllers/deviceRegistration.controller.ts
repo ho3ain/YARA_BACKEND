@@ -56,8 +56,9 @@ export class DeviceRegistrationController {
   })
   @ApiOperation({ summary: 'Claim or refresh this installation’s identity' })
   async register(@Body() dto: RegisterInstallDto, @Req() request: Request) {
+    const secret = dto.secret ?? dto.install_secret;
     return this.principals.register({
-      secret: dto.secret,
+      secret: secret ?? '',
       platform: dto.platform,
       appVersion: dto.app_version,
       ip: request.ip ?? null,

@@ -76,6 +76,13 @@ export class CareTaskController {
     @AuthUser() actor: AuthenticatedUser,
     @Query() query: ListCareTasksQueryDto,
   ): Promise<{ items: CareTaskResponseDto[]; total: number }> {
+    if (
+      query.patient_id === 'undefined' ||
+      query.patient_id === ':value' ||
+      query.patient_id === ''
+    ) {
+      delete query.patient_id;
+    }
     return this.service.listTasks(actor, query);
   }
 

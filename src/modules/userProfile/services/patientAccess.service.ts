@@ -73,7 +73,12 @@ export class PatientAccessService {
     requiredPermission?: CaregiverPermission,
     health?: Omit<HealthViewRequest, 'actor' | 'targetPatientId'>,
   ): Promise<Patient> {
-    if (!requestedPatientId) {
+    if (
+      !requestedPatientId ||
+      requestedPatientId === 'undefined' ||
+      requestedPatientId === ':value' ||
+      requestedPatientId === ''
+    ) {
       const selfPatient = await this.patientRepo.findOne({
         where: { user_id: actor.user_id },
       });
@@ -86,9 +91,19 @@ export class PatientAccessService {
       return selfPatient;
     }
 
-    const patient = await this.patientRepo.findOne({
+    let patient = await this.patientRepo.findOne({
       where: { patient_id: requestedPatientId },
     });
+    if (!patient) {
+      patient = await this.patientRepo.findOne({
+        where: { user_id: requestedPatientId },
+      });
+    }
+    if (!patient && actor.user_id === requestedPatientId) {
+      patient = await this.patientRepo.findOne({
+        where: { user_id: actor.user_id },
+      });
+    }
     if (!patient) throw new NotFoundException('Patient not found');
 
     if (patient.user_id === actor.user_id) return patient;

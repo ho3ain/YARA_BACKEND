@@ -11,16 +11,24 @@ import { IsIn, IsString, Matches, MaxLength } from 'class-validator';
  * restart from minting a fresh free export allowance.
  */
 export class RegisterInstallDto {
-  @ApiProperty({ example: '3f7a…64 hex chars…' })
+  @ApiPropertyOptional({ example: '3f7a…64 hex chars…' })
+  @IsOptional()
   @IsString()
   @Matches(/^[0-9a-f]{64}$/, { message: 'secret must be 32 hex bytes' })
-  secret!: string;
+  secret?: string;
+
+  @ApiPropertyOptional({ example: '3f7a…64 hex chars…' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[0-9a-f]{64}$/, { message: 'install_secret must be 32 hex bytes' })
+  install_secret?: string;
 
   @ApiProperty({ enum: ['ios', 'android', 'web'] })
   @IsIn(['ios', 'android', 'web'])
   platform!: string;
 
   @ApiPropertyOptional({ example: '1.211.12' })
+  @IsOptional()
   @IsString()
   @MaxLength(24)
   app_version?: string;
