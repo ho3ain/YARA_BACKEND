@@ -575,8 +575,9 @@ export class CommunityPostService {
       }
 
       const [doctor] = await manager.query<Record<string, unknown>[]>(
-        `SELECT d.*, u.first_name, u.last_name FROM user_profiles.doctors d
+        `SELECT d.*, u.first_name, u.last_name, pp.specialties FROM user_profiles.doctors d
          JOIN auth.users u ON u.user_id = d.user_id
+         LEFT JOIN user_profiles.public_professionals pp ON pp.owner_user_id = d.user_id
          WHERE d.user_id = $1 LIMIT 1`,
         [dto.reviewer_user_id],
       );
@@ -584,10 +585,13 @@ export class CommunityPostService {
         throw new BadRequestException('Selected reviewer is not a verified medical provider');
       }
 
+      const specs = doctor.specialties as string[];
+      const reviewerSpecialty = (specs && specs.length > 0 ? specs[0] : null) || 'پزشک متخصص';
+
       const reviewInfo = {
         reviewer_user_id: dto.reviewer_user_id,
         reviewer_name: `${doctor.first_name || ''} ${doctor.last_name || ''}`.trim() || 'دکتر بازبین',
-        reviewer_specialty: doctor.specialization || 'پزشک متخصص',
+        reviewer_specialty: reviewerSpecialty,
         status: ScientificReviewStatus.IN_PROGRESS,
         scope: dto.scope || 'بازبینی جامع بالینی و انطباق با گایدلاین‌ها',
         suggestions: [],
@@ -724,10 +728,11 @@ export class CommunityPostService {
       `SELECT p.*,
               COALESCE(d.first_name, pat.first_name, '') as first_name,
               COALESCE(d.last_name, pat.last_name, '') as last_name,
-              d.specialization as author_specialty
+              COALESCE(pp.specialties[1], p.specialty, 'متخصص سلامت') as author_specialty
        FROM community.community_posts p
        LEFT JOIN user_profiles.doctors d ON d.user_id = p.author_user_id
        LEFT JOIN user_profiles.patients pat ON pat.user_id = p.author_user_id
+       LEFT JOIN user_profiles.public_professionals pp ON pp.owner_user_id = p.author_user_id
        WHERE p.post_id = $1 LIMIT 1`,
       [postId],
     );

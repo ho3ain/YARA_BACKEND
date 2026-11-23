@@ -17,7 +17,7 @@ const DB_CONFIG = {
   host: process.env.DB_HOST || '127.0.0.1',
   port: Number(process.env.DB_PORT || 5432),
   user: process.env.DB_USERNAME || 'postgres',
-  password: process.env.DB_PASSWORD || 'postgres',
+  password: process.env.DB_PASSWORD || '@Hossein2287040',
   database: process.env.DB_NAME || 'salamat_application',
 };
 
@@ -108,6 +108,12 @@ export async function seedCommunityData(clientInstance = null) {
       const salt = crypto.randomBytes(16).toString('hex');
       const hash = await bcrypt.hash(defaultPassword + salt, 12);
 
+      // Clean up stale users with same phone or email
+      await client.query(
+        `DELETE FROM auth.users WHERE (phone_number = $1 OR email = $2) AND user_id != $3`,
+        [p.phone, p.email, p.id],
+      );
+
       await client.query(
         `INSERT INTO auth.users (user_id, email, phone_number, password_hash, salt, role, status)
          VALUES ($1, $2, $3, $4, $5, $6, 'active')
@@ -123,15 +129,14 @@ export async function seedCommunityData(clientInstance = null) {
 
       if (p.role === 'doctor') {
         await client.query(
-          `INSERT INTO user_profiles.doctors (user_id, first_name, last_name, license_number, specialization, verification_status)
-           VALUES ($1, $2, $3, $4, $5, 'APPROVED')
+          `INSERT INTO user_profiles.doctors (user_id, first_name, last_name, license_number, verification_status)
+           VALUES ($1, $2, $3, $4, 'APPROVED')
            ON CONFLICT (user_id) DO UPDATE SET
              first_name = EXCLUDED.first_name,
              last_name = EXCLUDED.last_name,
              license_number = EXCLUDED.license_number,
-             specialization = EXCLUDED.specialization,
              verification_status = 'APPROVED'`,
-          [p.id, p.first_name, p.last_name, p.license, p.specialty],
+          [p.id, p.first_name, p.last_name, p.license],
         );
 
         await client.query(
@@ -144,7 +149,8 @@ export async function seedCommunityData(clientInstance = null) {
            ) ON CONFLICT (profile_id) DO UPDATE SET
              published = true,
              headline = EXCLUDED.headline,
-             about = EXCLUDED.about`,
+             about = EXCLUDED.about,
+             specialties = ARRAY[$4]::text[]`,
           [p.id, p.headline, p.about, p.specialty],
         );
       } else if (p.role === 'pharmacist') {
