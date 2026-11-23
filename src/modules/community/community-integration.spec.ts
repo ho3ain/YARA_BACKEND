@@ -185,7 +185,7 @@ describe('Phase 6 — Community Security & Clinical Isolation (CLIN-01 to CLIN-1
     queryQueue.push([{ community_id: 'comm-1', status: 'ACTIVE' }]);
     queryQueue.push([{ community_id: 'comm-1', status: 'SUSPENDED', suspension_reason: 'Policy breach' }]);
 
-    const suspended = await communityService.suspendCommunity('admin-1', 'comm-1', 'Policy breach');
+    const suspended = await communityService.suspendCommunity('admin-1', 'comm-1', { reason: 'Policy breach' });
     expect(suspended.status).toBe('SUSPENDED');
 
     const touchedClinical = queryLog.some(

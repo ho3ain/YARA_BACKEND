@@ -75,14 +75,16 @@ export class HealthConnectionController {
     return {
       provider: row.provider,
       status: row.status,
-      permissions: row.permissions,
-      last_sync_at: row.last_sync_at,
-      error_code: row.error_code,
-      error_message: row.error_message,
+      requested_types: row.requested_types,
+      granted_types: row.granted_types,
+      last_sync_at: row.last_sync_at ? row.last_sync_at.toISOString() : null,
+      observation_count: row.observation_count,
+      error_code: row.last_error_code,
+      device_timezone: row.device_timezone,
     };
   }
 
-  @Post('observations')
+  @Post('observations/:provider')
   @UseGuards(JwtAccessGuard, HealthDataConsentGuard, RolesGuard)
   @HttpCode(200)
   @Roles(UserRole.PATIENT)
@@ -91,13 +93,14 @@ export class HealthConnectionController {
   @ApiOperation({
     summary: 'Append newly observed health points',
     description:
-      'Requires active HEALTH_DATA consent. Client must deduplicate points on source_record_id before sending; server enforces idempotency and drops duplicates silently.',
+      'Requires active HEALTH_DATA consent. Client must deduplicate points on native_id before sending; server enforces idempotency.',
   })
   async ingest(
     @AuthUser() actor: AuthenticatedUser,
+    @Param('provider') provider: HealthProvider,
     @Body() dto: IngestHealthObservationsDto,
   ) {
-    return this.health.ingestObservations(actor.user_id, dto);
+    return this.health.ingest(actor.user_id, provider, dto);
   }
 
   @Get('observations')
@@ -113,10 +116,11 @@ export class HealthConnectionController {
     @AuthUser() actor: AuthenticatedUser,
     @Query() query: HealthSyncWindowDto,
   ) {
-    if (!query.start_time || !query.end_time) {
-      throw new BadRequestException('start_time and end_time are required');
-    }
-    return this.health.readObservations(actor.user_id, query);
+    return this.health.list(actor.user_id, {
+      dataTypes: query.types,
+      since: query.since,
+      limit: query.limit,
+    });
   }
 
   @Delete('provider/:provider')
@@ -134,6 +138,6 @@ export class HealthConnectionController {
     @AuthUser() actor: AuthenticatedUser,
     @Param('provider') provider: HealthProvider,
   ) {
-    return this.health.disconnectProvider(actor.user_id, provider);
+    return this.health.disconnect(actor.user_id, provider);
   }
 }

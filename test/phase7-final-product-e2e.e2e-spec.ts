@@ -416,12 +416,14 @@ describe('Phase 7 — Master Full-Stack Product Integration & Launch Readiness (
           description: 'Official clinical community for cardiology care and wellness.',
           category: 'CARDIOLOGY',
           access_mode: 'PUBLIC' as any,
-          rules: ['Be respectful', 'No self-prescribing'],
+          rules: [
+            { id: 'rule-1', title: 'Be respectful', description: 'Maintain clinical decorum' },
+            { id: 'rule-2', title: 'No self-prescribing', description: 'Consult healthcare providers' },
+          ],
         },
-        'doctor',
       );
       expect(comm).toBeDefined();
-      testCommunityId = comm.community_id;
+      testCommunityId = (comm.community_id as string) || '';
 
       // Approve community by admin so it is ACTIVE
       const qr = dataSource.createQueryRunner();
@@ -435,7 +437,6 @@ describe('Phase 7 — Master Full-Stack Product Integration & Launch Readiness (
       const follow = await followService.followProvider(
         testPatientId,
         testDoctorId,
-        testCommunityId,
       );
       expect(follow).toBeDefined();
     });
@@ -447,8 +448,8 @@ describe('Phase 7 — Master Full-Stack Product Integration & Launch Readiness (
         {
           title: 'Understanding Resting Heart Rate and Hydration',
           body: 'Proper hydration is essential for maintaining optimal cardiac output...',
-          post_type: 'EDUCATIONAL_POST' as any,
-          tags: ['cardiology', 'hydration'],
+          post_type: 'POST' as any,
+          topics: ['cardiology', 'hydration'],
         },
       );
       expect(post).toBeDefined();

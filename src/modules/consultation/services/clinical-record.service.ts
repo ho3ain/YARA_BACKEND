@@ -210,6 +210,7 @@ export class ClinicalRecordService {
   async finalize(input: {
     recordId: string;
     authorUserId: string;
+    authorRole?: string;
   }): Promise<Record<string, unknown>> {
     return this.withActor(input.authorUserId, async (manager) => {
       const rows = await manager.query<Record<string, unknown>[]>(
@@ -444,6 +445,7 @@ export class ClinicalRecordService {
   async createFinding(input: {
     recordId: string;
     authorUserId: string;
+    authorRole?: string;
     findingType: string;
     description: string;
     source?: string;
@@ -524,6 +526,7 @@ export class ClinicalRecordService {
   async createCarePlanItem(input: {
     recordId: string;
     authorUserId: string;
+    authorRole?: string;
     itemType: string;
     description: string;
   }): Promise<Record<string, unknown>> {
