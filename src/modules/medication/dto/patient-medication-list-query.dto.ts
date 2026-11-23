@@ -10,6 +10,11 @@ export class PatientMedicationListQueryDto {
     format: 'uuid',
   })
   @IsOptional()
+  @Transform(({ value }) =>
+    !value || value === 'undefined' || value === ':value' || value === 'null'
+      ? undefined
+      : value,
+  )
   @IsUUID()
   patient_id?: string;
 

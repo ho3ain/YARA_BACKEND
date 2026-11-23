@@ -11,7 +11,7 @@ import {
   Max,
   Min,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { ProgressTab } from '../enums/progress-tab.enum';
 import { ProgressTimeRange } from '../enums/progress-time-range.enum';
 
@@ -26,6 +26,11 @@ export class ProgressPatientQueryDto {
     description: "Health subject. Omit for the actor's own profile.",
   })
   @IsOptional()
+  @Transform(({ value }) =>
+    !value || value === 'undefined' || value === ':value' || value === 'null'
+      ? undefined
+      : value,
+  )
   @IsUUID()
   patient_id?: string;
 }

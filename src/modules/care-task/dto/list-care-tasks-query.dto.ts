@@ -1,11 +1,16 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { IsDateString, IsEnum, IsOptional, IsUUID, Min } from 'class-validator';
 import { CareTaskStatus, CareTaskType } from '../entities/care-task.entity';
 
 export class ListCareTasksQueryDto {
   @ApiPropertyOptional({ description: 'Filter by patient id', format: 'uuid' })
   @IsOptional()
+  @Transform(({ value }) =>
+    !value || value === 'undefined' || value === ':value' || value === 'null'
+      ? undefined
+      : value,
+  )
   @IsUUID()
   patient_id?: string;
 

@@ -11,6 +11,10 @@ import { CommunityModerationService } from './services/community-moderation.serv
 import { CommunityNotificationService } from './services/community-notification.service';
 import { CommunityEventsService } from './services/community-events.service';
 import { CommunityAuditService } from './services/community-audit.service';
+import { MedicalContentAssistantService } from './services/medical-content-assistant.service';
+import { CommunityReferencesService } from './services/community-references.service';
+import { CommunitySeoService } from './services/community-seo.service';
+import { CommunityKnowledgeGraphService } from './services/community-knowledge-graph.service';
 import { AuditService } from '../audit/services/audit.service';
 import { CaseOutboxService } from '../service-case/services/outbox.service';
 import {
@@ -36,6 +40,9 @@ describe('Phase 6 — Community Security & Clinical Isolation (CLIN-01 to CLIN-1
     queryLog.push(sql);
     if (sql.includes('set_config')) {
       return [];
+    }
+    if (sql.includes('mandatory_pre_approval')) {
+      return [{ mandatory_pre_approval: false }];
     }
     const next = queryQueue.shift();
     return next !== undefined ? next : [];
@@ -72,6 +79,10 @@ describe('Phase 6 — Community Security & Clinical Isolation (CLIN-01 to CLIN-1
         CommunityNotificationService,
         CommunityEventsService,
         CommunityAuditService,
+        MedicalContentAssistantService,
+        CommunityReferencesService,
+        CommunitySeoService,
+        CommunityKnowledgeGraphService,
         { provide: DataSource, useValue: mockDataSource },
         { provide: CaseOutboxService, useValue: mockOutbox },
         { provide: AuditService, useValue: mockAudit },
@@ -279,6 +290,7 @@ describe('Phase 6 — Community Security & Clinical Isolation (CLIN-01 to CLIN-1
         first_name: 'Reza',
         last_name: 'Tehrani',
         title_prefix: 'Dr.',
+        status: 'PUBLISHED',
       },
     ]);
 

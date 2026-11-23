@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { Transform } from 'class-transformer';
 
 /** Optional explicit Health Subject for caregiver-managed operations. */
 export class PatientContextQueryDto {
@@ -11,6 +12,11 @@ export class PatientContextQueryDto {
     format: 'uuid',
   })
   @IsOptional()
+  @Transform(({ value }) =>
+    !value || value === 'undefined' || value === ':value' || value === 'null'
+      ? undefined
+      : value,
+  )
   @IsUUID()
   patient_id?: string;
 

@@ -20,11 +20,11 @@ export class DirectoryOptionsQuery {
   @Max(100000)
   page = 1;
 
-  @ApiPropertyOptional({ default: 100, minimum: 1, maximum: 1000 })
+  @ApiPropertyOptional({ default: 100, minimum: 1, maximum: 100 })
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  @Max(1000)
+  @Max(100)
   limit = 100;
 }
 

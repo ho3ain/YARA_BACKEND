@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import { IsDateString, IsOptional, IsUUID } from 'class-validator';
 
 export class ReminderPerformanceQueryDto {
@@ -8,6 +9,11 @@ export class ReminderPerformanceQueryDto {
     required: false,
   })
   @IsOptional()
+  @Transform(({ value }) =>
+    !value || value === 'undefined' || value === ':value' || value === 'null'
+      ? undefined
+      : value,
+  )
   @IsUUID()
   patient_id?: string;
 

@@ -133,6 +133,24 @@ const PUBLIC_ROUTE_ALLOWLIST: Array<{
     reason:
       'DEVELOPMENT-ONLY login bypass — answers 404 unless DEV_LOGIN_DISABLED is off; never a production path',
   },
+  {
+    method: 'GET',
+    pathPrefix: '/health',
+    reason:
+      'Public health probe / liveness check for orchestrator and monitoring tools',
+  },
+  {
+    method: 'ANY',
+    pathPrefix: '/community',
+    reason:
+      'Public community discovery, feed reads, and content assistant endpoints',
+  },
+  {
+    method: 'ANY',
+    pathPrefix: '/api/v1/for-you',
+    reason:
+      'Public recommendation and personalized feed endpoints',
+  },
 ];
 
 /**

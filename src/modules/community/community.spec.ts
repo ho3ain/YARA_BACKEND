@@ -11,6 +11,10 @@ import { CommunityModerationService } from './services/community-moderation.serv
 import { CommunityNotificationService } from './services/community-notification.service';
 import { CommunityEventsService } from './services/community-events.service';
 import { CommunityAuditService } from './services/community-audit.service';
+import { MedicalContentAssistantService } from './services/medical-content-assistant.service';
+import { CommunityReferencesService } from './services/community-references.service';
+import { CommunitySeoService } from './services/community-seo.service';
+import { CommunityKnowledgeGraphService } from './services/community-knowledge-graph.service';
 import { AuditService } from '../audit/services/audit.service';
 import { CaseOutboxService } from '../service-case/services/outbox.service';
 import {
@@ -33,6 +37,9 @@ describe('Phase 6 — Community Domain Unit Tests', () => {
   const mockQuery = jest.fn(async (sql: string) => {
     if (sql.includes('set_config')) {
       return [];
+    }
+    if (sql.includes('mandatory_pre_approval')) {
+      return [{ mandatory_pre_approval: false }];
     }
     const next = queryQueue.shift();
     return next !== undefined ? next : [];
@@ -68,6 +75,10 @@ describe('Phase 6 — Community Domain Unit Tests', () => {
         CommunityNotificationService,
         CommunityEventsService,
         CommunityAuditService,
+        MedicalContentAssistantService,
+        CommunityReferencesService,
+        CommunitySeoService,
+        CommunityKnowledgeGraphService,
         { provide: DataSource, useValue: mockDataSource },
         { provide: CaseOutboxService, useValue: mockOutbox },
         { provide: AuditService, useValue: mockAudit },
