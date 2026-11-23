@@ -39,6 +39,10 @@ export enum MembershipJoinSource {
 }
 
 export enum PostType {
+  ARTICLE = 'ARTICLE',
+  POST = 'POST',
+  IMAGE = 'IMAGE',
+  POLL = 'POLL',
   ANNOUNCEMENT = 'ANNOUNCEMENT',
   EDUCATIONAL_POST = 'EDUCATIONAL_POST',
   COMMUNITY_QA = 'COMMUNITY_QA',
@@ -47,6 +51,7 @@ export enum PostType {
 
 export enum PostStatus {
   DRAFT = 'DRAFT',
+  PENDING_APPROVAL = 'PENDING_APPROVAL',
   PUBLISHED = 'PUBLISHED',
   HIDDEN = 'HIDDEN',
   REMOVED = 'REMOVED',
@@ -57,6 +62,19 @@ export enum CommentStatus {
   PUBLISHED = 'PUBLISHED',
   HIDDEN = 'HIDDEN',
   REMOVED = 'REMOVED',
+}
+
+export enum EmojiReactionType {
+  CLAP = 'CLAP',
+  INSIGHT = 'INSIGHT',
+  HEART = 'HEART',
+}
+
+export enum ScientificReviewStatus {
+  NOT_REVIEWED = 'NOT_REVIEWED',
+  IN_PROGRESS = 'IN_PROGRESS',
+  COMPLETED = 'COMPLETED',
+  REVISED_PENDING_REVIEW = 'REVISED_PENDING_REVIEW',
 }
 
 export enum ReportTargetType {
@@ -143,7 +161,6 @@ export function unwrapRows<T = Record<string, unknown>>(result: unknown): T[] {
   return [result as T];
 }
 
-
 export const COMMUNITY_EVENTS = {
   COMMUNITY_CREATED: 'community.created',
   COMMUNITY_SUBMITTED_FOR_REVIEW: 'community.submitted_for_review',
@@ -175,13 +192,27 @@ export const COMMUNITY_EVENTS = {
 
   POST_CREATED: 'post.created',
   POST_PUBLISHED: 'post.published',
+  POST_PENDING_APPROVAL: 'post.pending_approval',
+  POST_APPROVED: 'post.approved',
+  POST_REJECTED: 'post.rejected',
   POST_UPDATED: 'post.updated',
   POST_HIDDEN: 'post.hidden',
+  POST_RESTORED: 'post.restored',
   POST_REMOVED: 'post.removed',
   POST_PINNED: 'post.pinned',
   POST_UNPINNED: 'post.unpinned',
-  POST_COMMENTS_LOCKED: 'post.comments_locked',
-  POST_COMMENTS_UNLOCKED: 'post.comments_unlocked',
+
+  INTERACTION_LIKE: 'interaction.like',
+  INTERACTION_UNLIKE: 'interaction.unlike',
+  INTERACTION_REACTION: 'interaction.reaction',
+  INTERACTION_BOOKMARK: 'interaction.bookmark',
+  INTERACTION_SHARE: 'interaction.share',
+  POLL_VOTED: 'poll.voted',
+
+  SCIENTIFIC_REVIEW_REQUESTED: 'scientific_review.requested',
+  SCIENTIFIC_REVIEW_ACCEPTED: 'scientific_review.accepted',
+  SCIENTIFIC_REVIEW_SUGGESTION: 'scientific_review.suggestion',
+  SCIENTIFIC_REVIEW_COMPLETED: 'scientific_review.completed',
 
   COMMENT_CREATED: 'comment.created',
   COMMENT_UPDATED: 'comment.updated',
