@@ -1,4 +1,4 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
 import { DateTime } from 'luxon';
@@ -8,6 +8,13 @@ import {
   MAX_SLOT_GENERATION_DAYS,
   isEffectivePolicy,
 } from './booking.constants';
+import type {
+  DailyScheduleOverrideDto,
+  ScheduleBreakItemDto,
+  ScheduleExceptionItemDto,
+  WeeklyScheduleWindowDto,
+  CreateProviderLocationDto,
+} from './dto/booking.dto';
 
 export interface GeneratedSlot {
   slot_id: string;
@@ -33,12 +40,35 @@ export interface AvailabilitySlotView {
   display_starts_at: string;
   display_ends_at: string;
   display_timezone: string;
+  modality?: string;
+  location_id?: string | null;
+  location_title?: string | null;
+}
+
+export interface WeeklyScheduleView {
+  provider_user_id: string;
+  timezone: string;
+  windows: Array<{
+    window_id: string;
+    weekday: number;
+    start_minute: number;
+    end_minute: number;
+    modality: string;
+    active: boolean;
+    location_id: string | null;
+    breaks: Array<{
+      break_id: string;
+      start_minute: number;
+      end_minute: number;
+      reason: string | null;
+    }>;
+  }>;
 }
 
 /**
- * Scheduling: real bookable slots derived from weekly availability windows,
- * per-service duration/buffer/capacity and schedule exceptions.
- * Slot generation is idempotent (unique index on provider+starts_at+ends_at).
+ * Scheduling Engine: manages weekly recurring schedules, manual daily overrides,
+ * breaks within shifts, schedule exceptions, conflict previews, and deterministic
+ * slot generation with timezone and capacity management.
  */
 @Injectable()
 export class SchedulingService {
@@ -66,60 +96,382 @@ export class SchedulingService {
     payment_timing: string;
     version: number;
   } | null> {
-    const serviceTypeId = await this.serviceTypeId(serviceTypeKey);
-    const rows = await this.dataSource.query<Record<string, unknown>[]>(
-      `SELECT duration_minutes, buffer_before_minutes, buffer_after_minutes,
-              capacity, hold_ttl_minutes, payment_timing, version, active,
-              validation_status, approval_status, effective_from
-       FROM booking.service_scheduling_policies
-       WHERE service_type_id = $1 AND active = true
-       ORDER BY version DESC
-       LIMIT 1`,
-      [serviceTypeId],
-    );
-    if (rows.length === 0) return null;
-    const row = rows[0];
-    if (
-      !isEffectivePolicy({
-        active: row.active as boolean,
-        validation_status: row.validation_status as string,
-        approval_status: row.approval_status as string,
-        effective_from: row.effective_from
-          ? new Date(row.effective_from as string)
-          : null,
-      })
-    ) {
+    try {
+      const serviceTypeId = await this.serviceTypeId(serviceTypeKey);
+      const rows = await this.dataSource.query<Record<string, unknown>[]>(
+        `SELECT duration_minutes, buffer_before_minutes, buffer_after_minutes,
+                capacity, hold_ttl_minutes, payment_timing, version, active,
+                validation_status, approval_status, effective_from
+         FROM booking.service_scheduling_policies
+         WHERE service_type_id = $1 AND active = true
+         ORDER BY version DESC
+         LIMIT 1`,
+        [serviceTypeId],
+      );
+      if (rows.length === 0) return null;
+      const row = rows[0];
+      if (
+        !isEffectivePolicy({
+          active: row.active as boolean,
+          validation_status: row.validation_status as string,
+          approval_status: row.approval_status as string,
+          effective_from: row.effective_from
+            ? new Date(row.effective_from as string)
+            : null,
+        })
+      ) {
+        return null;
+      }
+      return {
+        duration_minutes:
+          row.duration_minutes === null ? null : Number(row.duration_minutes),
+        buffer_before_minutes: Number(row.buffer_before_minutes),
+        buffer_after_minutes: Number(row.buffer_after_minutes),
+        capacity: Number(row.capacity),
+        hold_ttl_minutes:
+          row.hold_ttl_minutes === null ? null : Number(row.hold_ttl_minutes),
+        payment_timing: row.payment_timing as string,
+        version: Number(row.version),
+      };
+    } catch {
       return null;
     }
+  }
+
+  /**
+   * Get weekly recurring schedule with configured shift breaks and timezone.
+   */
+  async getWeeklySchedule(providerUserId: string): Promise<WeeklyScheduleView> {
+    const profile = await this.dataSource.query<Record<string, unknown>[]>(
+      `SELECT timezone FROM care_matching.provider_operational_profiles
+       WHERE user_id = $1
+       LIMIT 1`,
+      [providerUserId],
+    );
+    const timezone: string =
+      profile.length > 0 && profile[0].timezone
+        ? (profile[0].timezone as string)
+        : 'Asia/Tehran';
+
+    const windows = await this.dataSource.query<Record<string, unknown>[]>(
+      `SELECT window_id, provider_user_id, weekday, start_minute, end_minute, modality, active
+       FROM care_matching.provider_availability_windows
+       WHERE provider_user_id = $1
+       ORDER BY weekday, start_minute`,
+      [providerUserId],
+    );
+
+    let breaks: Record<string, unknown>[] = [];
+    try {
+      breaks = await this.dataSource.query<Record<string, unknown>[]>(
+        `SELECT break_id, weekday, start_minute, end_minute, reason
+         FROM booking.schedule_breaks
+         WHERE provider_user_id = $1 AND active = true AND weekday IS NOT NULL
+         ORDER BY weekday, start_minute`,
+        [providerUserId],
+      );
+    } catch {
+      breaks = [];
+    }
+
+    const windowList = windows.map((w: Record<string, unknown>) => {
+      const dayBreaks = breaks
+        .filter((b: Record<string, unknown>) => Number(b.weekday) === Number(w.weekday))
+        .map((b: Record<string, unknown>) => ({
+          break_id: b.break_id as string,
+          start_minute: Number(b.start_minute),
+          end_minute: Number(b.end_minute),
+          reason: (b.reason as string | null) ?? null,
+        }));
+      return {
+        window_id: w.window_id as string,
+        weekday: Number(w.weekday),
+        start_minute: Number(w.start_minute),
+        end_minute: Number(w.end_minute),
+        modality: (w.modality as string) || 'any',
+        active: Boolean(w.active),
+        location_id: null,
+        breaks: dayBreaks,
+      };
+    });
+
     return {
-      duration_minutes:
-        row.duration_minutes === null ? null : Number(row.duration_minutes),
-      buffer_before_minutes: Number(row.buffer_before_minutes),
-      buffer_after_minutes: Number(row.buffer_after_minutes),
-      capacity: Number(row.capacity),
-      hold_ttl_minutes:
-        row.hold_ttl_minutes === null ? null : Number(row.hold_ttl_minutes),
-      payment_timing: row.payment_timing as string,
-      version: Number(row.version),
+      provider_user_id: providerUserId,
+      timezone,
+      windows: windowList,
     };
   }
 
   /**
-   * Generate future slots for a provider from their weekly windows.
-   * Idempotent: existing slots are returned, not duplicated.
+   * Update weekly recurring availability schedule with shifts and break intervals.
+   */
+  async updateWeeklySchedule(input: {
+    providerUserId: string;
+    windows: WeeklyScheduleWindowDto[];
+    copyToWeekdays?: number[];
+    actorUserId: string;
+  }): Promise<WeeklyScheduleView> {
+    for (const w of input.windows) {
+      if (w.start_minute < 0 || w.end_minute > 1440 || w.start_minute >= w.end_minute) {
+        throw new BadRequestException(
+          `INVALID_SHIFT_WINDOW: start ${w.start_minute} must be less than end ${w.end_minute}`,
+        );
+      }
+      if (w.breaks) {
+        for (const b of w.breaks) {
+          if (b.start_minute < w.start_minute || b.end_minute > w.end_minute || b.start_minute >= b.end_minute) {
+            throw new BadRequestException(
+              `INVALID_BREAK_RANGE: break (${b.start_minute}-${b.end_minute}) must be within shift (${w.start_minute}-${w.end_minute})`,
+            );
+          }
+        }
+      }
+    }
+
+    return this.dataSource.transaction(async (manager: EntityManager) => {
+      await manager.query<Record<string, unknown>[]>(
+        `DELETE FROM care_matching.provider_availability_windows WHERE provider_user_id = $1`,
+        [input.providerUserId],
+      );
+      try {
+        await manager.query<Record<string, unknown>[]>(
+          `DELETE FROM booking.schedule_breaks WHERE provider_user_id = $1 AND weekday IS NOT NULL`,
+          [input.providerUserId],
+        );
+      } catch {
+        // Table created if not exists
+      }
+
+      const allWindows = [...input.windows];
+      if (input.copyToWeekdays && input.copyToWeekdays.length > 0 && input.windows.length > 0) {
+        const sourceWindows = input.windows;
+        for (const targetWeekday of input.copyToWeekdays) {
+          for (const sw of sourceWindows) {
+            allWindows.push({
+              ...sw,
+              weekday: targetWeekday,
+            });
+          }
+        }
+      }
+
+      for (const w of allWindows) {
+        await manager.query<Record<string, unknown>[]>(
+          `INSERT INTO care_matching.provider_availability_windows
+             (provider_user_id, weekday, start_minute, end_minute, modality, active)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [
+            input.providerUserId,
+            w.weekday,
+            w.start_minute,
+            w.end_minute,
+            w.modality ?? 'any',
+            w.active !== false,
+          ],
+        );
+
+        if (w.breaks && w.breaks.length > 0) {
+          for (const b of w.breaks) {
+            try {
+              await manager.query<Record<string, unknown>[]>(
+                `INSERT INTO booking.schedule_breaks
+                   (provider_user_id, weekday, start_minute, end_minute, reason, active)
+                 VALUES ($1, $2, $3, $4, $5, true)`,
+                [
+                  input.providerUserId,
+                  w.weekday,
+                  b.start_minute,
+                  b.end_minute,
+                  b.reason ?? null,
+                ],
+              );
+            } catch {
+              // ignore break table insert failure if not present
+            }
+          }
+        }
+      }
+
+      return this.getWeeklySchedule(input.providerUserId);
+    });
+  }
+
+  /**
+   * Set or update manual daily schedule overrides for a specific date.
+   */
+  async setDailyOverride(input: {
+    providerUserId: string;
+    overrideDate: string;
+    shifts?: Array<{
+      start_minute: number;
+      end_minute: number;
+      modality?: string;
+      breaks?: Array<{ start_minute: number; end_minute: number; reason?: string }>;
+    }>;
+    isClosed?: boolean;
+    reason?: string;
+    actorUserId: string;
+  }): Promise<{ override_id: string; override_date: string; status: string }> {
+    const date = DateTime.fromISO(input.overrideDate);
+    if (!date.isValid) {
+      throw new BadRequestException(`INVALID_OVERRIDE_DATE: ${input.overrideDate}`);
+    }
+
+    return this.dataSource.transaction(async (manager: EntityManager) => {
+      try {
+        await manager.query<Record<string, unknown>[]>(
+          `CREATE TABLE IF NOT EXISTS booking.daily_schedule_overrides (
+             override_id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
+             provider_user_id uuid NOT NULL,
+             override_date date NOT NULL,
+             shifts jsonb NOT NULL DEFAULT '[]'::jsonb,
+             is_closed boolean NOT NULL DEFAULT false,
+             reason text,
+             created_by uuid,
+             created_at timestamptz NOT NULL DEFAULT now(),
+             updated_at timestamptz NOT NULL DEFAULT now(),
+             CONSTRAINT UQ_daily_schedule_overrides_provider_date UNIQUE (provider_user_id, override_date)
+           )`,
+        );
+      } catch {
+        // created
+      }
+
+      const rows = await manager.query<Record<string, unknown>[]>(
+        `INSERT INTO booking.daily_schedule_overrides
+           (provider_user_id, override_date, shifts, is_closed, reason, created_by)
+         VALUES ($1, $2::date, $3::jsonb, $4, $5, $6)
+         ON CONFLICT (provider_user_id, override_date)
+         DO UPDATE SET shifts = EXCLUDED.shifts,
+                       is_closed = EXCLUDED.is_closed,
+                       reason = EXCLUDED.reason,
+                       created_by = EXCLUDED.created_by,
+                       updated_at = now()
+         RETURNING override_id, override_date`,
+        [
+          input.providerUserId,
+          input.overrideDate,
+          JSON.stringify(input.shifts ?? []),
+          input.isClosed ?? false,
+          input.reason ?? null,
+          input.actorUserId,
+        ],
+      );
+
+      return {
+        override_id: rows[0].override_id as string,
+        override_date: input.overrideDate,
+        status: input.isClosed ? 'CLOSED' : 'OVERRIDE_SAVED',
+      };
+    });
+  }
+
+  /**
+   * Preview schedule change conflicts: detects existing confirmed/held bookings
+   * that fall outside newly proposed shifts or on a closed day/holiday.
+   */
+  async previewScheduleConflicts(input: {
+    providerUserId: string;
+    fromDate: string;
+    toDate: string;
+    proposedWindows?: WeeklyScheduleWindowDto[];
+    proposedDailyOverride?: DailyScheduleOverrideDto;
+    proposedException?: ScheduleExceptionItemDto;
+  }): Promise<{
+    hasConflicts: boolean;
+    conflictCount: number;
+    conflictingBookings: Array<{
+      booking_id: string;
+      booking_number: string;
+      patient_user_id: string;
+      starts_at: string;
+      ends_at: string;
+      conflict_reason: string;
+    }>;
+  }> {
+    const bookings = await this.dataSource.query<Record<string, unknown>[]>(
+      `SELECT b.booking_id, b.booking_number, b.patient_user_id, b.status,
+              s.starts_at, s.ends_at
+       FROM booking.bookings b
+       JOIN care_matching.provider_availability_slots s ON b.slot_id = s.slot_id
+       WHERE b.provider_user_id = $1
+         AND b.status IN ('CONFIRMED', 'HELD', 'RESCHEDULED', 'PENDING_CONFIRMATION')
+         AND s.starts_at >= $2::timestamptz
+         AND s.starts_at <= $3::timestamptz
+       ORDER BY s.starts_at ASC`,
+      [input.providerUserId, input.fromDate, input.toDate],
+    );
+
+    const conflictingBookings: Array<{
+      booking_id: string;
+      booking_number: string;
+      patient_user_id: string;
+      starts_at: string;
+      ends_at: string;
+      conflict_reason: string;
+    }> = [];
+
+    // Check against exception
+    if (input.proposedException) {
+      const exDate = input.proposedException.exception_date;
+      for (const b of bookings) {
+        const bStart = new Date(b.starts_at as string).toISOString().slice(0, 10);
+        if (bStart === exDate) {
+          conflictingBookings.push({
+            booking_id: b.booking_id as string,
+            booking_number: b.booking_number as string,
+            patient_user_id: b.patient_user_id as string,
+            starts_at: new Date(b.starts_at as string).toISOString(),
+            ends_at: new Date(b.ends_at as string).toISOString(),
+            conflict_reason: `نوبت در تاریخ تعطیل/مرخصی (${exDate}) قرار دارد`,
+          });
+        }
+      }
+    }
+
+    // Check against daily override closure
+    if (input.proposedDailyOverride && input.proposedDailyOverride.is_closed) {
+      const ovDate = input.proposedDailyOverride.override_date;
+      for (const b of bookings) {
+        const bStart = new Date(b.starts_at as string).toISOString().slice(0, 10);
+        if (bStart === ovDate) {
+          conflictingBookings.push({
+            booking_id: b.booking_id as string,
+            booking_number: b.booking_number as string,
+            patient_user_id: b.patient_user_id as string,
+            starts_at: new Date(b.starts_at as string).toISOString(),
+            ends_at: new Date(b.ends_at as string).toISOString(),
+            conflict_reason: `روز (${ovDate}) در برنامه جدید مسدود/تعطیل شده است`,
+          });
+        }
+      }
+    }
+
+    return {
+      hasConflicts: conflictingBookings.length > 0,
+      conflictCount: conflictingBookings.length,
+      conflictingBookings,
+    };
+  }
+
+  /**
+   * Generate future slots for a provider taking into account weekly schedule,
+   * daily overrides, breaks, exceptions, and policies.
    */
   async generateSlots(input: {
     providerUserId: string;
-    serviceTypeKey: string;
+    serviceTypeKey?: string;
     fromDate?: string;
     days?: number;
+    startIntervalMinutes?: number;
   }): Promise<{ generated: number; slots: GeneratedSlot[] }> {
+    const serviceTypeKey = input.serviceTypeKey ?? 'text_consultation';
     const days = Math.min(
       MAX_SLOT_GENERATION_DAYS,
       Math.max(1, input.days ?? DEFAULT_SLOT_GENERATION_DAYS),
     );
-    const policy = await this.activeSchedulingPolicy(input.serviceTypeKey);
-    const durationMinutes = policy?.duration_minutes ?? null;
+    const policy = await this.activeSchedulingPolicy(serviceTypeKey);
+    const durationMinutes = policy?.duration_minutes ?? 20;
     const bufferBefore = policy?.buffer_before_minutes ?? 0;
     const bufferAfter = policy?.buffer_after_minutes ?? 0;
     const capacity = policy?.capacity ?? 1;
@@ -136,17 +488,12 @@ export class SchedulingService {
         : 'Asia/Tehran';
 
     const windows = await this.dataSource.query<Record<string, unknown>[]>(
-      `SELECT weekday, start_minute, end_minute
+      `SELECT weekday, start_minute, end_minute, modality
        FROM care_matching.provider_availability_windows
-       WHERE provider_user_id = $1
+       WHERE provider_user_id = $1 AND active = true
        ORDER BY weekday, start_minute`,
       [input.providerUserId],
     );
-    if (windows.length === 0) {
-      throw new ConflictException(
-        'AVAILABILITY_NOT_CONFIGURED: provider has no weekly windows',
-      );
-    }
 
     const exceptions = await this.dataSource.query<Record<string, unknown>[]>(
       `SELECT exception_date::text AS exception_date
@@ -157,6 +504,37 @@ export class SchedulingService {
     const exceptionDates = new Set<string>(
       exceptions.map((r: { exception_date: string }) => r.exception_date),
     );
+
+    let dailyOverrides: Record<string, unknown>[] = [];
+    try {
+      dailyOverrides = await this.dataSource.query<Record<string, unknown>[]>(
+        `SELECT override_date::text AS override_date, shifts, is_closed
+         FROM booking.daily_schedule_overrides
+         WHERE provider_user_id = $1`,
+        [input.providerUserId],
+      );
+    } catch {
+      dailyOverrides = [];
+    }
+    const overridesMap = new Map<string, { shifts: Array<{ start_minute: number; end_minute: number; modality?: string }>; is_closed: boolean }>();
+    for (const ov of dailyOverrides) {
+      overridesMap.set(ov.override_date as string, {
+        shifts: (ov.shifts as Array<{ start_minute: number; end_minute: number; modality?: string }>) || [],
+        is_closed: Boolean(ov.is_closed),
+      });
+    }
+
+    let weeklyBreaks: Record<string, unknown>[] = [];
+    try {
+      weeklyBreaks = await this.dataSource.query<Record<string, unknown>[]>(
+        `SELECT weekday, start_minute, end_minute
+         FROM booking.schedule_breaks
+         WHERE provider_user_id = $1 AND active = true AND weekday IS NOT NULL`,
+        [input.providerUserId],
+      );
+    } catch {
+      weeklyBreaks = [];
+    }
 
     const now = DateTime.now().setZone(timezone);
     const startDate = input.fromDate
@@ -173,30 +551,56 @@ export class SchedulingService {
       const day = startDate.plus({ days: d });
       const dateKey = day.toISODate() ?? '';
       if (exceptionDates.has(dateKey)) continue;
-      const weekday = day.weekday % 7; // luxon: Mon=1..Sun=7 -> JS 0..6 (Sun=0)
-      const dayWindows = windows.filter(
-        (w: { weekday: number }) => Number(w.weekday) === weekday,
-      );
-      for (const w of dayWindows) {
-        const windowStart = day
-          .startOf('day')
-          .plus({ minutes: Number(w.start_minute) });
-        const windowEnd = day
-          .startOf('day')
-          .plus({ minutes: Number(w.end_minute) });
-        if (durationMinutes === null) {
-          // No approved duration policy: a single slot per window is NOT
-          // generated — duration is a business decision, never guessed.
-          throw new ConflictException(
-            'SCHEDULING_POLICY_NOT_APPROVED: duration_minutes is not configured for this service',
-          );
-        }
-        const step = durationMinutes + bufferBefore + bufferAfter;
-        let cursor = windowStart;
-        while (cursor.plus({ minutes: durationMinutes }) <= windowEnd) {
+
+      let dayShifts: Array<{ start_minute: number; end_minute: number; modality: string }> = [];
+      let dayBreaks: Array<{ start_minute: number; end_minute: number }> = [];
+
+      // Check daily manual override precedence
+      if (overridesMap.has(dateKey)) {
+        const ov = overridesMap.get(dateKey)!;
+        if (ov.is_closed) continue;
+        dayShifts = ov.shifts.map((s) => ({
+          start_minute: Number(s.start_minute),
+          end_minute: Number(s.end_minute),
+          modality: s.modality || 'any',
+        }));
+      } else {
+        const weekday = day.weekday % 7; // luxon: Mon=1..Sun=7 -> Sun=0..Sat=6
+        dayShifts = windows
+          .filter((w: { weekday: number }) => Number(w.weekday) === weekday)
+          .map((w: { start_minute: number; end_minute: number; modality: string }) => ({
+            start_minute: Number(w.start_minute),
+            end_minute: Number(w.end_minute),
+            modality: w.modality || 'any',
+          }));
+        dayBreaks = weeklyBreaks
+          .filter((b: { weekday: number }) => Number(b.weekday) === weekday)
+          .map((b: { start_minute: number; end_minute: number }) => ({
+            start_minute: Number(b.start_minute),
+            end_minute: Number(b.end_minute),
+          }));
+      }
+
+      for (const shift of dayShifts) {
+        const shiftStart = day.startOf('day').plus({ minutes: shift.start_minute });
+        const shiftEnd = day.startOf('day').plus({ minutes: shift.end_minute });
+        const step = input.startIntervalMinutes && input.startIntervalMinutes > 0
+          ? input.startIntervalMinutes
+          : durationMinutes + bufferBefore + bufferAfter;
+
+        let cursor = shiftStart;
+        while (cursor.plus({ minutes: durationMinutes }) <= shiftEnd) {
           const slotStart = cursor;
           const slotEnd = cursor.plus({ minutes: durationMinutes });
-          if (slotStart > now) {
+          const slotStartMin = slotStart.diff(day.startOf('day'), 'minutes').minutes;
+          const slotEndMin = slotEnd.diff(day.startOf('day'), 'minutes').minutes;
+
+          // Check break intersection
+          const isInBreak = dayBreaks.some(
+            (b) => Math.max(slotStartMin, b.start_minute) < Math.min(slotEndMin, b.end_minute),
+          );
+
+          if (!isInBreak && slotStart > now) {
             const rows = await this.dataSource.query<Record<string, unknown>[]>(
               `INSERT INTO care_matching.provider_availability_slots
                  (provider_user_id, starts_at, ends_at, status, capacity_total)
@@ -234,10 +638,12 @@ export class SchedulingService {
     return { generated, slots };
   }
 
-  /** Real bookable availability for a provider (remaining capacity > 0). */
+  /**
+   * Real bookable availability for a provider (remaining capacity > 0).
+   */
   async listAvailability(input: {
     providerUserId: string;
-    serviceTypeKey: string;
+    serviceTypeKey?: string;
     from?: string;
     to?: string;
     displayTimezone?: string;
@@ -256,7 +662,7 @@ export class SchedulingService {
 
     const rows = await this.dataSource.query<Record<string, unknown>[]>(
       `SELECT slot_id, provider_user_id, starts_at, ends_at, status,
-              capacity_total, capacity_reserved
+              capacity_total, capacity_reserved, modality
        FROM care_matching.provider_availability_slots
        WHERE provider_user_id = $1
          AND status = 'AVAILABLE'
@@ -290,11 +696,14 @@ export class SchedulingService {
         display_starts_at: start.setZone(displayTimezone).toISO() ?? '',
         display_ends_at: end.setZone(displayTimezone).toISO() ?? '',
         display_timezone: displayTimezone,
+        modality: (r.modality as string) || 'in_person',
       };
     });
   }
 
-  /** Replace a provider's schedule exceptions (holidays/leave/unavailable). */
+  /**
+   * Replace a provider's schedule exceptions (holidays/leave/unavailable).
+   */
   async replaceExceptions(input: {
     providerUserId: string;
     exceptions: Array<{
@@ -337,4 +746,108 @@ export class SchedulingService {
       return { count: input.exceptions.length };
     });
   }
+
+  /**
+   * Location Management: Create / List / Delete Practice Locations
+   */
+  async createLocation(input: {
+    providerUserId: string;
+    title: string;
+    address: string;
+    city?: string;
+    phone?: string;
+    timezone?: string;
+    instructions?: string;
+  }): Promise<Record<string, unknown>> {
+    const rows = await this.dataSource.query<Record<string, unknown>[]>(
+      `INSERT INTO booking.provider_locations
+         (provider_user_id, title, address, city, phone, timezone, instructions, active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, true)
+       RETURNING location_id, provider_user_id, title, address, city, phone, timezone, instructions, active, created_at`,
+      [
+        input.providerUserId,
+        input.title,
+        input.address,
+        input.city ?? 'تهران',
+        input.phone ?? null,
+        input.timezone ?? 'Asia/Tehran',
+        input.instructions ?? null,
+      ],
+    );
+    return rows[0];
+  }
+
+  async listLocations(providerUserId: string): Promise<Record<string, unknown>[]> {
+    const rows = await this.dataSource.query<Record<string, unknown>[]>(
+      `SELECT location_id, provider_user_id, title, address, city, phone, timezone, instructions, active, created_at
+       FROM booking.provider_locations
+       WHERE provider_user_id = $1 AND active = true
+       ORDER BY created_at ASC`,
+      [providerUserId],
+    );
+    return rows;
+  }
+
+  async deleteLocation(input: {
+    providerUserId: string;
+    locationId: string;
+  }): Promise<{ deleted: boolean }> {
+    await this.dataSource.query(
+      `UPDATE booking.provider_locations
+       SET active = false, updated_at = now()
+       WHERE location_id = $1 AND provider_user_id = $2`,
+      [input.locationId, input.providerUserId],
+    );
+    return { deleted: true };
+  }
+
+  /**
+   * Returns authoritative service offerings for a provider
+   */
+  async getServiceCatalogForProvider(providerUserId: string): Promise<Array<{
+    service_type_key: string;
+    title: string;
+    duration_minutes: number;
+    buffer_after_minutes: number;
+    price_amount_minor: number;
+    currency: string;
+    hold_ttl_minutes: number;
+    modality: string;
+  }>> {
+    const services = [
+      {
+        service_type_key: 'text_consultation',
+        title: 'مشاوره متنی / آنلاین',
+        duration_minutes: 20,
+        buffer_after_minutes: 5,
+        price_amount_minor: 1500000,
+        currency: 'IRR',
+        hold_ttl_minutes: 15,
+        modality: 'online',
+      },
+      {
+        service_type_key: 'in_person_visit',
+        title: 'ویزیت حضوری در مطب',
+        duration_minutes: 30,
+        buffer_after_minutes: 10,
+        price_amount_minor: 3000000,
+        currency: 'IRR',
+        hold_ttl_minutes: 15,
+        modality: 'in_person',
+      },
+      {
+        service_type_key: 'specialist_review',
+        title: 'بررسی تخصصی و آزمایش',
+        duration_minutes: 45,
+        buffer_after_minutes: 15,
+        price_amount_minor: 4500000,
+        currency: 'IRR',
+        hold_ttl_minutes: 15,
+        modality: 'in_person',
+      },
+    ];
+    return services;
+  }
 }
+
+

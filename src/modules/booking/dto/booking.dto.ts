@@ -451,3 +451,328 @@ export class OpsListQueryDto {
   @Min(0)
   offset?: number;
 }
+
+export class ScheduleBreakItemDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(6)
+  weekday?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsDateString()
+  break_date?: string;
+
+  @ApiProperty({ example: 780, description: '13:00 = 780' })
+  @IsInt()
+  @Min(0)
+  @Max(1440)
+  start_minute!: number;
+
+  @ApiProperty({ example: 840, description: '14:00 = 840' })
+  @IsInt()
+  @Min(0)
+  @Max(1440)
+  end_minute!: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  reason?: string;
+}
+
+export class WeeklyScheduleWindowDto {
+  @ApiProperty({ example: 0, description: '0=Sun, 1=Mon, ..., 6=Sat' })
+  @IsInt()
+  @Min(0)
+  @Max(6)
+  weekday!: number;
+
+  @ApiProperty({ example: 540, description: '09:00 = 540' })
+  @IsInt()
+  @Min(0)
+  @Max(1440)
+  start_minute!: number;
+
+  @ApiProperty({ example: 1020, description: '17:00 = 1020' })
+  @IsInt()
+  @Min(0)
+  @Max(1440)
+  end_minute!: number;
+
+  @ApiPropertyOptional({ default: 'any' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  modality?: string;
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  active?: boolean;
+
+  @ApiPropertyOptional({ type: [ScheduleBreakItemDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ScheduleBreakItemDto)
+  breaks?: ScheduleBreakItemDto[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  location_id?: string;
+}
+
+export class UpdateWeeklyScheduleDto {
+  @ApiProperty({ type: [WeeklyScheduleWindowDto] })
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => WeeklyScheduleWindowDto)
+  windows!: WeeklyScheduleWindowDto[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsArray()
+  copy_to_weekdays?: number[];
+}
+
+export class ShiftItemDto {
+  @ApiProperty({ example: 540 })
+  @IsInt()
+  @Min(0)
+  @Max(1440)
+  start_minute!: number;
+
+  @ApiProperty({ example: 1020 })
+  @IsInt()
+  @Min(0)
+  @Max(1440)
+  end_minute!: number;
+
+  @ApiPropertyOptional({ default: 'any' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  modality?: string;
+
+  @ApiPropertyOptional({ type: [ScheduleBreakItemDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ScheduleBreakItemDto)
+  breaks?: ScheduleBreakItemDto[];
+}
+
+export class DailyScheduleOverrideDto {
+  @ApiProperty({ example: '2026-12-10' })
+  @IsDateString()
+  override_date!: string;
+
+  @ApiPropertyOptional({ type: [ShiftItemDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ShiftItemDto)
+  shifts?: ShiftItemDto[];
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  is_closed?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
+}
+
+export class ScheduleConflictPreviewDto {
+  @ApiProperty({ example: '2026-12-01' })
+  @IsDateString()
+  from_date!: string;
+
+  @ApiProperty({ example: '2026-12-14' })
+  @IsDateString()
+  to_date!: string;
+
+  @ApiPropertyOptional({ type: [WeeklyScheduleWindowDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => WeeklyScheduleWindowDto)
+  proposed_windows?: WeeklyScheduleWindowDto[];
+
+  @ApiPropertyOptional({ type: DailyScheduleOverrideDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DailyScheduleOverrideDto)
+  proposed_daily_override?: DailyScheduleOverrideDto;
+
+  @ApiPropertyOptional({ type: ScheduleExceptionItemDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ScheduleExceptionItemDto)
+  proposed_exception?: ScheduleExceptionItemDto;
+}
+
+export class CreateDirectBookingDto {
+  @ApiProperty()
+  @IsUUID()
+  patient_user_id!: string;
+
+  @ApiProperty()
+  @IsUUID()
+  provider_user_id!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  slot_id?: string;
+
+  @ApiPropertyOptional({ default: 'text_consultation' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  service_type_key?: string;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  overbooking?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  overbooking_reason?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MinLength(8)
+  @MaxLength(128)
+  idempotency_key?: string;
+}
+
+export class JoinWaitlistDto {
+  @ApiProperty()
+  @IsUUID()
+  provider_user_id!: string;
+
+  @ApiPropertyOptional({ default: 'text_consultation' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  service_type_key?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  location_id?: string;
+
+  @ApiProperty({ example: '2026-12-01' })
+  @IsDateString()
+  preferred_date_from!: string;
+
+  @ApiProperty({ example: '2026-12-07' })
+  @IsDateString()
+  preferred_date_to!: string;
+
+  @ApiPropertyOptional({ enum: ['morning', 'afternoon', 'evening', 'any'], default: 'any' })
+  @IsOptional()
+  @IsIn(['morning', 'afternoon', 'evening', 'any'])
+  preferred_time_of_day?: 'morning' | 'afternoon' | 'evening' | 'any';
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  notes?: string;
+}
+
+export class ClaimWaitlistSlotDto {
+  @ApiProperty()
+  @IsUUID()
+  slot_id!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MinLength(8)
+  @MaxLength(128)
+  idempotency_key?: string;
+}
+
+export class DelegateStaffAccessDto {
+  @ApiProperty()
+  @IsUUID()
+  staff_user_id!: string;
+
+  @ApiPropertyOptional({ enum: ['secretary', 'assistant', 'clinic_manager'], default: 'secretary' })
+  @IsOptional()
+  @IsIn(['secretary', 'assistant', 'clinic_manager'])
+  role?: 'secretary' | 'assistant' | 'clinic_manager';
+
+  @ApiProperty({ type: [String], example: ['view_calendar', 'manage_appointments', 'manage_schedule', 'overbooking'] })
+  @IsArray()
+  permissions!: string[];
+}
+
+export class CreateProviderLocationDto {
+  @ApiProperty({ example: 'مطب دکتر کریمی' })
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  title!: string;
+
+  @ApiProperty({ example: 'تهران، خیابان ولیعصر، جنب بیمارستان دی، پلاک ۱۲' })
+  @IsString()
+  @MinLength(5)
+  @MaxLength(500)
+  address!: string;
+
+  @ApiPropertyOptional({ default: 'تهران' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  city?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  phone?: string;
+
+  @ApiPropertyOptional({ default: 'Asia/Tehran' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  timezone?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  instructions?: string;
+}
+
+export class AnalyticsQueryDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  provider_user_id?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsDateString()
+  from_date?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsDateString()
+  to_date?: string;
+}

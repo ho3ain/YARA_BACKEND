@@ -12,12 +12,15 @@ const S = 'booking';
 
 export const BOOKING_STATUSES = [
   'HELD',
+  'PENDING_CONFIRMATION',
   'CONFIRMED',
   'IN_PROGRESS',
   'COMPLETED',
   'CANCELLED',
   'EXPIRED',
   'RESCHEDULED',
+  'REJECTED',
+  'NO_SHOW',
 ] as const;
 export type BookingStatus = (typeof BOOKING_STATUSES)[number];
 
@@ -920,6 +923,222 @@ export class AttendanceEvent {
   created_at: Date;
 }
 
+/**
+ * Daily schedule overrides: date-specific custom shifts or closed dates,
+ * taking precedence over weekly recurring windows.
+ */
+@Entity({ schema: S, name: 'daily_schedule_overrides' })
+@Index(
+  'UQ_daily_schedule_overrides_provider_date',
+  ['provider_user_id', 'override_date'],
+  {
+    unique: true,
+  },
+)
+export class DailyScheduleOverride {
+  @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })
+  override_id: string;
+
+  @Column({ type: 'uuid' })
+  provider_user_id: string;
+
+  @Column({ type: 'date' })
+  override_date: string;
+
+  /** Array of shifts for this day: [{ start_minute, end_minute, modality?, breaks? }] */
+  @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
+  shifts: Array<{
+    start_minute: number;
+    end_minute: number;
+    modality?: string;
+    breaks?: Array<{
+      start_minute: number;
+      end_minute: number;
+      reason?: string;
+    }>;
+  }>;
+
+  @Column({ type: 'boolean', default: false })
+  is_closed: boolean;
+
+  @Column({ type: 'text', nullable: true })
+  reason: string | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  created_by: string | null;
+
+  @CreateDateColumn({ type: 'timestamptz' })
+  created_at: Date;
+
+  @UpdateDateColumn({ type: 'timestamptz' })
+  updated_at: Date;
+}
+
+/**
+ * Schedule break intervals inside shifts (e.g. lunch break, team meeting).
+ * Can be recurring per weekday (0..6) or date-specific.
+ */
+@Entity({ schema: S, name: 'schedule_breaks' })
+@Index('IX_schedule_breaks_provider', ['provider_user_id', 'active'])
+export class ScheduleBreak {
+  @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })
+  break_id: string;
+
+  @Column({ type: 'uuid' })
+  provider_user_id: string;
+
+  @Column({ type: 'int', nullable: true })
+  weekday: number | null;
+
+  @Column({ type: 'date', nullable: true })
+  break_date: string | null;
+
+  @Column({ type: 'int' })
+  start_minute: number;
+
+  @Column({ type: 'int' })
+  end_minute: number;
+
+  @Column({ type: 'varchar', length: 120, nullable: true })
+  reason: string | null;
+
+  @Column({ type: 'boolean', default: true })
+  active: boolean;
+
+  @CreateDateColumn({ type: 'timestamptz' })
+  created_at: Date;
+
+  @UpdateDateColumn({ type: 'timestamptz' })
+  updated_at: Date;
+}
+
+/**
+ * Waitlist entries: patients waiting for capacity to open up on full days/slots.
+ */
+@Entity({ schema: S, name: 'waitlist_entries' })
+@Index('IX_waitlist_provider_status', ['provider_user_id', 'status'])
+@Index('IX_waitlist_patient', ['patient_user_id', 'status'])
+export class WaitlistEntry {
+  @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })
+  waitlist_id: string;
+
+  @Column({ type: 'uuid' })
+  patient_user_id: string;
+
+  @Column({ type: 'uuid' })
+  provider_user_id: string;
+
+  @Column({ type: 'varchar', length: 80, default: 'text_consultation' })
+  service_type_key: string;
+
+  @Column({ type: 'uuid', nullable: true })
+  location_id: string | null;
+
+  @Column({ type: 'date' })
+  preferred_date_from: string;
+
+  @Column({ type: 'date' })
+  preferred_date_to: string;
+
+  @Column({ type: 'varchar', length: 24, default: 'any' })
+  preferred_time_of_day: 'morning' | 'afternoon' | 'evening' | 'any';
+
+  @Column({ type: 'varchar', length: 24, default: 'ACTIVE' })
+  status: 'ACTIVE' | 'OFFERED' | 'CLAIMED' | 'EXPIRED' | 'CANCELLED';
+
+  @Column({ type: 'uuid', nullable: true })
+  offered_slot_id: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  offer_expires_at: Date | null;
+
+  @Column({ type: 'text', nullable: true })
+  notes: string | null;
+
+  @CreateDateColumn({ type: 'timestamptz' })
+  created_at: Date;
+
+  @UpdateDateColumn({ type: 'timestamptz' })
+  updated_at: Date;
+}
+
+/**
+ * Secretary & staff delegation connecting assistants/secretaries to doctors.
+ */
+@Entity({ schema: S, name: 'staff_delegations' })
+@Index(
+  'UQ_staff_delegations_provider_staff',
+  ['provider_user_id', 'staff_user_id'],
+  {
+    unique: true,
+  },
+)
+export class StaffDelegation {
+  @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })
+  delegation_id: string;
+
+  @Column({ type: 'uuid' })
+  provider_user_id: string;
+
+  @Column({ type: 'uuid' })
+  staff_user_id: string;
+
+  @Column({ type: 'varchar', length: 24, default: 'secretary' })
+  role: 'secretary' | 'assistant' | 'clinic_manager';
+
+  @Column({ type: 'text', array: true, default: () => "'{view_calendar,manage_appointments}'" })
+  permissions: string[];
+
+  @Column({ type: 'boolean', default: true })
+  active: boolean;
+
+  @CreateDateColumn({ type: 'timestamptz' })
+  created_at: Date;
+
+  @UpdateDateColumn({ type: 'timestamptz' })
+  updated_at: Date;
+}
+
+/**
+ * Provider practice locations (clinics, hospitals, private offices).
+ */
+@Entity({ schema: S, name: 'provider_locations' })
+@Index('IX_provider_locations_provider', ['provider_user_id', 'active'])
+export class ProviderLocation {
+  @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })
+  location_id: string;
+
+  @Column({ type: 'uuid' })
+  provider_user_id: string;
+
+  @Column({ type: 'varchar', length: 120 })
+  title: string;
+
+  @Column({ type: 'text' })
+  address: string;
+
+  @Column({ type: 'varchar', length: 80, default: 'تهران' })
+  city: string;
+
+  @Column({ type: 'varchar', length: 30, nullable: true })
+  phone: string | null;
+
+  @Column({ type: 'varchar', length: 64, default: 'Asia/Tehran' })
+  timezone: string;
+
+  @Column({ type: 'text', nullable: true })
+  instructions: string | null;
+
+  @Column({ type: 'boolean', default: true })
+  active: boolean;
+
+  @CreateDateColumn({ type: 'timestamptz' })
+  created_at: Date;
+
+  @UpdateDateColumn({ type: 'timestamptz' })
+  updated_at: Date;
+}
+
 export const BOOKING_ENTITIES = [
   Booking,
   BookingEvent,
@@ -935,4 +1154,9 @@ export const BOOKING_ENTITIES = [
   CancellationPolicy,
   PayoutPolicy,
   AttendanceEvent,
+  DailyScheduleOverride,
+  ScheduleBreak,
+  WaitlistEntry,
+  StaffDelegation,
+  ProviderLocation,
 ];

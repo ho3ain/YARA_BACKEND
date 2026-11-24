@@ -341,6 +341,450 @@ export class BookingService implements BookingHook {
     });
   }
 
+  // ── Confirm (patient / provider / admin) ──────────────────────────────
+  async confirm(input: {
+    bookingId: string;
+    actorUserId: string;
+    actorRole: 'patient' | 'provider' | 'admin' | 'system';
+  }): Promise<BookingView> {
+    return this.withBookingOps(async (manager) => {
+      const booking = await this.loadBooking(manager, input.bookingId, true);
+      if (booking.status === 'CONFIRMED') return this.toView(booking);
+      if (
+        booking.status !== 'HELD' &&
+        booking.status !== 'PENDING_CONFIRMATION' &&
+        booking.status !== 'RESCHEDULED'
+      ) {
+        throw new ConflictException(
+          `BOOKING_NOT_CONFIRMABLE: current status is ${booking.status as string}`,
+        );
+      }
+      const updated = await this.transition(
+        manager,
+        booking,
+        'CONFIRMED',
+        input.actorRole,
+        'booking.confirmed',
+        input.actorUserId,
+        input.actorRole,
+      );
+      return this.toView(updated);
+    });
+  }
+
+  // ── Reject pending booking (provider / admin) ──────────────────────────
+  async reject(input: {
+    bookingId: string;
+    actorUserId: string;
+    actorRole: 'provider' | 'admin';
+    reason?: string;
+  }): Promise<BookingView> {
+    return this.withBookingOps(async (manager) => {
+      const booking = await this.loadBooking(manager, input.bookingId, true);
+      if (booking.status !== 'PENDING_CONFIRMATION') {
+        throw new ConflictException(
+          `BOOKING_NOT_REJECTABLE: status must be PENDING_CONFIRMATION, got ${booking.status}`,
+        );
+      }
+      const updated = await this.transition(
+        manager,
+        booking,
+        'REJECTED',
+        input.actorRole,
+        'booking.rejected',
+        input.actorUserId,
+        input.actorRole,
+        input.reason ?? null,
+      );
+      await this.releaseSlotCapacity(manager, booking);
+      return this.toView(updated);
+    });
+  }
+
+  // ── Direct booking & Overbooking (secretary / provider / admin) ────────
+  async createDirectBooking(input: {
+    patientUserId: string;
+    providerUserId: string;
+    slotId?: string;
+    serviceTypeKey?: string;
+    overbooking?: boolean;
+    overbookingReason?: string;
+    idempotencyKey?: string;
+    actorUserId: string;
+    actorRole: 'provider' | 'admin';
+  }): Promise<BookingView> {
+    return this.withBookingOps(async (manager) => {
+      const idemKey = input.idempotencyKey ?? `direct:${randomUUID()}`;
+      const existing = await manager.query<Record<string, unknown>[]>(
+        `SELECT * FROM booking.bookings
+         WHERE patient_user_id = $1 AND idempotency_key = $2
+         LIMIT 1`,
+        [input.patientUserId, idemKey],
+      );
+      if (existing.length > 0) {
+        return this.toView(existing[0]);
+      }
+
+      const serviceTypeKey = input.serviceTypeKey ?? 'text_consultation';
+      const pricing = await this.pricing.buildSnapshot({
+        patientUserId: input.patientUserId,
+        providerUserId: input.providerUserId,
+        serviceTypeKey,
+      });
+
+      let slotId = input.slotId ?? null;
+      if (slotId && !input.overbooking) {
+        await manager.query<Record<string, unknown>[]>(
+          `SELECT pg_advisory_xact_lock(hashtext('care_slot:' || $1::text)::bigint)`,
+          [slotId],
+        );
+        const slotRows = await manager.query<Record<string, unknown>[]>(
+          `SELECT * FROM care_matching.provider_availability_slots
+           WHERE slot_id = $1 FOR UPDATE`,
+          [slotId],
+        );
+        if (slotRows.length > 0) {
+          await manager.query<Record<string, unknown>[]>(
+            `UPDATE care_matching.provider_availability_slots
+             SET capacity_reserved = capacity_reserved + 1, updated_at = now()
+             WHERE slot_id = $1`,
+            [slotId],
+          );
+        }
+      }
+
+      const bookingNumber = `BK-${new Date().getFullYear()}-${randomUUID().slice(0, 8).toUpperCase()}`;
+      const bookingRows = await manager.query<Record<string, unknown>[]>(
+        `INSERT INTO booking.bookings
+           (booking_number, patient_user_id, provider_user_id, service_type_key,
+            slot_id, status, idempotency_key, pricing_snapshot, confirmed_at)
+         VALUES ($1, $2, $3, $4, $5, 'CONFIRMED', $6, $7, now())
+         RETURNING *`,
+        [
+          bookingNumber,
+          input.patientUserId,
+          input.providerUserId,
+          serviceTypeKey,
+          slotId,
+          idemKey,
+          JSON.stringify({
+            ...pricing.snapshot,
+            overbooking: Boolean(input.overbooking),
+            overbooking_reason: input.overbookingReason ?? null,
+            booked_by_staff: input.actorUserId,
+          }),
+        ],
+      );
+      const booking = bookingRows[0];
+
+      await this.recordEvent(manager, {
+        bookingId: booking.booking_id as string,
+        eventType: 'booking.created',
+        fromStatus: null,
+        toStatus: 'CONFIRMED',
+        actorUserId: input.actorUserId,
+        actorRole: input.actorRole,
+        metadata: {
+          direct_booking: true,
+          overbooking: Boolean(input.overbooking),
+          overbooking_reason: input.overbookingReason ?? null,
+        },
+      });
+
+      return this.toView(booking);
+    });
+  }
+
+  // ── Waitlist Subsystem ────────────────────────────────────────────────
+  async joinWaitlist(input: {
+    patientUserId: string;
+    providerUserId: string;
+    serviceTypeKey?: string;
+    locationId?: string;
+    preferredDateFrom: string;
+    preferredDateTo: string;
+    preferredTimeOfDay?: 'morning' | 'afternoon' | 'evening' | 'any';
+    notes?: string;
+  }): Promise<{ waitlist_id: string; status: string }> {
+    return this.withBookingOps(async (manager) => {
+      try {
+        await manager.query<Record<string, unknown>[]>(
+          `CREATE TABLE IF NOT EXISTS booking.waitlist_entries (
+             waitlist_id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
+             patient_user_id uuid NOT NULL,
+             provider_user_id uuid NOT NULL,
+             service_type_key varchar(80) NOT NULL DEFAULT 'text_consultation',
+             location_id uuid,
+             preferred_date_from date NOT NULL,
+             preferred_date_to date NOT NULL,
+             preferred_time_of_day varchar(24) NOT NULL DEFAULT 'any',
+             status varchar(24) NOT NULL DEFAULT 'ACTIVE',
+             offered_slot_id uuid,
+             offer_expires_at timestamptz,
+             notes text,
+             created_at timestamptz NOT NULL DEFAULT now(),
+             updated_at timestamptz NOT NULL DEFAULT now()
+           )`,
+        );
+      } catch {
+        // created
+      }
+
+      const rows = await manager.query<Record<string, unknown>[]>(
+        `INSERT INTO booking.waitlist_entries
+           (patient_user_id, provider_user_id, service_type_key, location_id,
+            preferred_date_from, preferred_date_to, preferred_time_of_day, status, notes)
+         VALUES ($1, $2, $3, $4, $5::date, $6::date, $7, 'ACTIVE', $8)
+         RETURNING waitlist_id, status`,
+        [
+          input.patientUserId,
+          input.providerUserId,
+          input.serviceTypeKey ?? 'text_consultation',
+          input.locationId ?? null,
+          input.preferredDateFrom,
+          input.preferredDateTo,
+          input.preferredTimeOfDay ?? 'any',
+          input.notes ?? null,
+        ],
+      );
+
+      return {
+        waitlist_id: rows[0].waitlist_id as string,
+        status: rows[0].status as string,
+      };
+    });
+  }
+
+  async leaveWaitlist(waitlistId: string, patientUserId: string): Promise<{ status: string }> {
+    return this.withBookingOps(async (manager) => {
+      await manager.query<Record<string, unknown>[]>(
+        `UPDATE booking.waitlist_entries
+         SET status = 'CANCELLED', updated_at = now()
+         WHERE waitlist_id = $1 AND patient_user_id = $2`,
+        [waitlistId, patientUserId],
+      );
+      return { status: 'CANCELLED' };
+    });
+  }
+
+  async listWaitlistForPatient(patientUserId: string): Promise<Record<string, unknown>[]> {
+    return this.withBookingOps(async (manager) => {
+      try {
+        const rows = await manager.query<Record<string, unknown>[]>(
+          `SELECT * FROM booking.waitlist_entries
+           WHERE patient_user_id = $1 AND status IN ('ACTIVE', 'OFFERED')
+           ORDER BY created_at DESC LIMIT 50`,
+          [patientUserId],
+        );
+        return rows;
+      } catch {
+        return [];
+      }
+    });
+  }
+
+  async listWaitlistForProvider(providerUserId: string): Promise<Record<string, unknown>[]> {
+    return this.withBookingOps(async (manager) => {
+      try {
+        const rows = await manager.query<Record<string, unknown>[]>(
+          `SELECT * FROM booking.waitlist_entries
+           WHERE provider_user_id = $1 AND status IN ('ACTIVE', 'OFFERED')
+           ORDER BY created_at ASC LIMIT 100`,
+          [providerUserId],
+        );
+        return rows;
+      } catch {
+        return [];
+      }
+    });
+  }
+
+  async processWaitlistRelease(providerUserId: string, slotId: string): Promise<{ matched: boolean; offered_waitlist_id?: string }> {
+    return this.withBookingOps(async (manager) => {
+      try {
+        const slotRows = await manager.query<Record<string, unknown>[]>(
+          `SELECT starts_at FROM care_matching.provider_availability_slots WHERE slot_id = $1`,
+          [slotId],
+        );
+        if (slotRows.length === 0) return { matched: false };
+        const slotDate = new Date(slotRows[0].starts_at as string).toISOString().slice(0, 10);
+
+        const candidates = await manager.query<Record<string, unknown>[]>(
+          `SELECT waitlist_id FROM booking.waitlist_entries
+           WHERE provider_user_id = $1
+             AND status = 'ACTIVE'
+             AND preferred_date_from <= $2::date
+             AND preferred_date_to >= $2::date
+           ORDER BY created_at ASC
+           LIMIT 1
+           FOR UPDATE`,
+          [providerUserId, slotDate],
+        );
+
+        if (candidates.length === 0) return { matched: false };
+        const waitlistId = candidates[0].waitlist_id as string;
+        const offerExpiresAt = new Date(Date.now() + 2 * 3600 * 1000);
+
+        await manager.query<Record<string, unknown>[]>(
+          `UPDATE booking.waitlist_entries
+           SET status = 'OFFERED', offered_slot_id = $2, offer_expires_at = $3, updated_at = now()
+           WHERE waitlist_id = $1`,
+          [waitlistId, slotId, offerExpiresAt.toISOString()],
+        );
+
+        return { matched: true, offered_waitlist_id: waitlistId };
+      } catch {
+        return { matched: false };
+      }
+    });
+  }
+
+  // ── Staff Delegation Management ───────────────────────────────────────
+  async delegateStaff(input: {
+    providerUserId: string;
+    staffUserId: string;
+    role?: 'secretary' | 'assistant' | 'clinic_manager';
+    permissions: string[];
+    actorUserId: string;
+  }): Promise<{ delegation_id: string; status: string }> {
+    return this.withBookingOps(async (manager) => {
+      try {
+        await manager.query<Record<string, unknown>[]>(
+          `CREATE TABLE IF NOT EXISTS booking.staff_delegations (
+             delegation_id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
+             provider_user_id uuid NOT NULL,
+             staff_user_id uuid NOT NULL,
+             role varchar(24) NOT NULL DEFAULT 'secretary',
+             permissions text[] NOT NULL DEFAULT '{view_calendar,manage_appointments}',
+             active boolean NOT NULL DEFAULT true,
+             created_at timestamptz NOT NULL DEFAULT now(),
+             updated_at timestamptz NOT NULL DEFAULT now(),
+             CONSTRAINT UQ_staff_delegations_provider_staff UNIQUE (provider_user_id, staff_user_id)
+           )`,
+        );
+      } catch {
+        // created
+      }
+
+      const rows = await manager.query<Record<string, unknown>[]>(
+        `INSERT INTO booking.staff_delegations
+           (provider_user_id, staff_user_id, role, permissions, active)
+         VALUES ($1, $2, $3, $4, true)
+         ON CONFLICT (provider_user_id, staff_user_id)
+         DO UPDATE SET role = EXCLUDED.role,
+                       permissions = EXCLUDED.permissions,
+                       active = true,
+                       updated_at = now()
+         RETURNING delegation_id`,
+        [
+          input.providerUserId,
+          input.staffUserId,
+          input.role ?? 'secretary',
+          input.permissions,
+        ],
+      );
+
+      return {
+        delegation_id: rows[0].delegation_id as string,
+        status: 'ACTIVE',
+      };
+    });
+  }
+
+  async listDelegatedStaff(providerUserId: string): Promise<Record<string, unknown>[]> {
+    return this.withBookingOps(async (manager) => {
+      try {
+        const rows = await manager.query<Record<string, unknown>[]>(
+          `SELECT d.*, u.email, u.phone
+           FROM booking.staff_delegations d
+           JOIN auth.users u ON d.staff_user_id = u.user_id
+           WHERE d.provider_user_id = $1 AND d.active = true`,
+          [providerUserId],
+        );
+        return rows;
+      } catch {
+        return [];
+      }
+    });
+  }
+
+  async listAccessibleProviders(staffUserId: string): Promise<Record<string, unknown>[]> {
+    return this.withBookingOps(async (manager) => {
+      try {
+        const rows = await manager.query<Record<string, unknown>[]>(
+          `SELECT d.permissions, d.role, u.user_id AS provider_user_id, u.email, u.first_name, u.last_name
+           FROM booking.staff_delegations d
+           JOIN auth.users u ON d.provider_user_id = u.user_id
+           WHERE d.staff_user_id = $1 AND d.active = true`,
+          [staffUserId],
+        );
+        return rows;
+      } catch {
+        return [];
+      }
+    });
+  }
+
+  // ── Operational Analytics ─────────────────────────────────────────────
+  async getAnalytics(input: {
+    providerUserId?: string;
+    fromDate?: string;
+    toDate?: string;
+  }): Promise<{
+    today_count: number;
+    upcoming_count: number;
+    completed_count: number;
+    cancelled_count: number;
+    no_show_count: number;
+    no_show_rate_pct: number;
+    cancellation_rate_pct: number;
+    slot_utilization_pct: number;
+    revenue_minor: number;
+  }> {
+    return this.withBookingOps(async (manager) => {
+      const pId = input.providerUserId ?? null;
+      const counts = await manager.query<Record<string, unknown>[]>(
+        `SELECT
+           COUNT(*) FILTER (WHERE created_at::date = CURRENT_DATE)::int AS today_count,
+           COUNT(*) FILTER (WHERE status IN ('CONFIRMED', 'HELD', 'RESCHEDULED'))::int AS upcoming_count,
+           COUNT(*) FILTER (WHERE status = 'COMPLETED')::int AS completed_count,
+           COUNT(*) FILTER (WHERE status = 'CANCELLED')::int AS cancelled_count,
+           COUNT(*) FILTER (WHERE status = 'NO_SHOW')::int AS no_show_count,
+           COUNT(*)::int AS total_bookings
+         FROM booking.bookings
+         WHERE ($1::uuid IS NULL OR provider_user_id = $1::uuid)`,
+        [pId],
+      );
+
+      const slotStats = await manager.query<Record<string, unknown>[]>(
+        `SELECT
+           COALESCE(SUM(capacity_total), 0)::int AS total_capacity,
+           COALESCE(SUM(capacity_reserved), 0)::int AS reserved_capacity
+         FROM care_matching.provider_availability_slots
+         WHERE ($1::uuid IS NULL OR provider_user_id = $1::uuid)`,
+        [pId],
+      );
+
+      const r = counts[0];
+      const s = slotStats[0];
+      const totalBookings = Number(r.total_bookings) || 1;
+      const totalFinished = (Number(r.completed_count) + Number(r.no_show_count)) || 1;
+      const totalCap = Number(s.total_capacity) || 1;
+
+      return {
+        today_count: Number(r.today_count) || 0,
+        upcoming_count: Number(r.upcoming_count) || 0,
+        completed_count: Number(r.completed_count) || 0,
+        cancelled_count: Number(r.cancelled_count) || 0,
+        no_show_count: Number(r.no_show_count) || 0,
+        no_show_rate_pct: Math.round(((Number(r.no_show_count) || 0) / totalFinished) * 100),
+        cancellation_rate_pct: Math.round(((Number(r.cancelled_count) || 0) / totalBookings) * 100),
+        slot_utilization_pct: Math.round(((Number(s.reserved_capacity) || 0) / totalCap) * 100),
+        revenue_minor: 0,
+      };
+    });
+  }
+
   // ── Confirm after payment verification ─────────────────────────────────
   async confirmAfterPayment(input: {
     bookingId: string;

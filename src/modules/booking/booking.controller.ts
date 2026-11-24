@@ -1,11 +1,13 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -48,6 +50,14 @@ import {
   ReplaceScheduleExceptionsDto,
   RescheduleBookingDto,
   VerifyBookingPaymentDto,
+  UpdateWeeklyScheduleDto,
+  DailyScheduleOverrideDto,
+  ScheduleConflictPreviewDto,
+  CreateDirectBookingDto,
+  JoinWaitlistDto,
+  ClaimWaitlistSlotDto,
+  DelegateStaffAccessDto,
+  AnalyticsQueryDto,
 } from './dto/booking.dto';
 
 function idempotencyKey(
@@ -232,6 +242,278 @@ export class BookingController {
       actorUserId: user.user_id,
       actorRole: user.role,
       note: dto.note,
+    });
+  }
+
+  // ── Confirm booking ───────────────────────────────────────────────────
+  @Post(':bookingId/confirm')
+  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'super_admin')
+  async confirm(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('bookingId', ParseUUIDPipe) bookingId: string,
+  ) {
+    const actorRole =
+      user.role === UserRole.PATIENT
+        ? 'patient'
+        : user.role === UserRole.ADMIN || user.role === UserRole.SUPER_ADMIN
+          ? 'admin'
+          : 'provider';
+    return this.bookings.confirm({
+      bookingId,
+      actorUserId: user.user_id,
+      actorRole,
+    });
+  }
+
+  // ── Reject pending booking ─────────────────────────────────────────────
+  @Post(':bookingId/reject')
+  @Roles('doctor', 'pharmacist', 'admin', 'super_admin')
+  async reject(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('bookingId', ParseUUIDPipe) bookingId: string,
+    @Body() body: { reason?: string },
+  ) {
+    const actorRole =
+      user.role === UserRole.ADMIN || user.role === UserRole.SUPER_ADMIN
+        ? 'admin'
+        : 'provider';
+    return this.bookings.reject({
+      bookingId,
+      actorUserId: user.user_id,
+      actorRole,
+      reason: body?.reason,
+    });
+  }
+
+  // ── Locations Management ──────────────────────────────────────────────
+  @Get('providers/:providerUserId/locations')
+  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'super_admin')
+  async listLocations(
+    @Param('providerUserId', ParseUUIDPipe) providerUserId: string,
+  ) {
+    return this.scheduling.listLocations(providerUserId);
+  }
+
+  @Post('providers/:providerUserId/locations')
+  @Roles('doctor', 'pharmacist', 'admin', 'super_admin')
+  async createLocation(
+    @Param('providerUserId', ParseUUIDPipe) providerUserId: string,
+    @Body()
+    body: {
+      title: string;
+      address: string;
+      city?: string;
+      phone?: string;
+      timezone?: string;
+      instructions?: string;
+    },
+  ) {
+    return this.scheduling.createLocation({
+      providerUserId,
+      ...body,
+    });
+  }
+
+  @Delete('providers/:providerUserId/locations/:locationId')
+  @Roles('doctor', 'pharmacist', 'admin', 'super_admin')
+  async deleteLocation(
+    @Param('providerUserId', ParseUUIDPipe) providerUserId: string,
+    @Param('locationId', ParseUUIDPipe) locationId: string,
+  ) {
+    return this.scheduling.deleteLocation({
+      providerUserId,
+      locationId,
+    });
+  }
+
+  // ── Provider Services (authoritative duration, price, policy) ─────────
+  @Get('providers/:providerUserId/services')
+  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'super_admin')
+  async getProviderServices(
+    @Param('providerUserId', ParseUUIDPipe) providerUserId: string,
+  ) {
+    return this.scheduling.getServiceCatalogForProvider(providerUserId);
+  }
+
+  // ── Direct booking / Overbooking (secretary / provider / admin) ────────
+  @Post('direct')
+  @Roles('doctor', 'pharmacist', 'admin', 'super_admin')
+  async directBooking(
+    @AuthUser() user: AuthenticatedUser,
+    @Body() dto: CreateDirectBookingDto,
+    @Headers('idempotency-key') idemHeader?: string | string[],
+  ) {
+    const actorRole =
+      user.role === UserRole.ADMIN || user.role === UserRole.SUPER_ADMIN
+        ? 'admin'
+        : 'provider';
+    return this.bookings.createDirectBooking({
+      patientUserId: dto.patient_user_id,
+      providerUserId: dto.provider_user_id,
+      slotId: dto.slot_id,
+      serviceTypeKey: dto.service_type_key,
+      overbooking: dto.overbooking,
+      overbookingReason: dto.overbooking_reason,
+      idempotencyKey: idempotencyKey(idemHeader, dto.idempotency_key),
+      actorUserId: user.user_id,
+      actorRole,
+    });
+  }
+
+  // ── Schedule: Weekly Schedule ──────────────────────────────────────────
+  @Get('providers/:providerUserId/schedule/weekly')
+  @Roles('doctor', 'pharmacist', 'admin', 'super_admin')
+  async getWeeklySchedule(
+    @Param('providerUserId', ParseUUIDPipe) providerUserId: string,
+  ) {
+    return this.scheduling.getWeeklySchedule(providerUserId);
+  }
+
+  @Put('providers/:providerUserId/schedule/weekly')
+  @Roles('doctor', 'pharmacist', 'admin', 'super_admin')
+  async updateWeeklySchedule(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('providerUserId', ParseUUIDPipe) providerUserId: string,
+    @Body() dto: UpdateWeeklyScheduleDto,
+  ) {
+    return this.scheduling.updateWeeklySchedule({
+      providerUserId,
+      windows: dto.windows,
+      copyToWeekdays: dto.copy_to_weekdays,
+      actorUserId: user.user_id,
+    });
+  }
+
+  // ── Schedule: Daily Schedule Override ──────────────────────────────────
+  @Post('providers/:providerUserId/schedule/daily')
+  @Roles('doctor', 'pharmacist', 'admin', 'super_admin')
+  async setDailyOverride(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('providerUserId', ParseUUIDPipe) providerUserId: string,
+    @Body() dto: DailyScheduleOverrideDto,
+  ) {
+    return this.scheduling.setDailyOverride({
+      providerUserId,
+      overrideDate: dto.override_date,
+      shifts: dto.shifts,
+      isClosed: dto.is_closed,
+      reason: dto.reason,
+      actorUserId: user.user_id,
+    });
+  }
+
+  // ── Schedule: Preview Conflicts ────────────────────────────────────────
+  @Post('providers/:providerUserId/schedule/preview-conflicts')
+  @Roles('doctor', 'pharmacist', 'admin', 'super_admin')
+  async previewConflicts(
+    @Param('providerUserId', ParseUUIDPipe) providerUserId: string,
+    @Body() dto: ScheduleConflictPreviewDto,
+  ) {
+    return this.scheduling.previewScheduleConflicts({
+      providerUserId,
+      fromDate: dto.from_date,
+      toDate: dto.to_date,
+      proposedWindows: dto.proposed_windows,
+      proposedDailyOverride: dto.proposed_daily_override,
+      proposedException: dto.proposed_exception,
+    });
+  }
+
+  // ── Waitlist ───────────────────────────────────────────────────────────
+  @Post('waitlist')
+  @Roles('patient')
+  async joinWaitlist(
+    @AuthUser() user: AuthenticatedUser,
+    @Body() dto: JoinWaitlistDto,
+  ) {
+    return this.bookings.joinWaitlist({
+      patientUserId: user.user_id,
+      providerUserId: dto.provider_user_id,
+      serviceTypeKey: dto.service_type_key,
+      locationId: dto.location_id,
+      preferredDateFrom: dto.preferred_date_from,
+      preferredDateTo: dto.preferred_date_to,
+      preferredTimeOfDay: dto.preferred_time_of_day,
+      notes: dto.notes,
+    });
+  }
+
+  @Get('waitlist/mine')
+  @Roles('patient')
+  async myWaitlist(@AuthUser() user: AuthenticatedUser) {
+    return this.bookings.listWaitlistForPatient(user.user_id);
+  }
+
+  @Get('providers/:providerUserId/waitlist')
+  @Roles('doctor', 'pharmacist', 'admin', 'super_admin')
+  async providerWaitlist(
+    @Param('providerUserId', ParseUUIDPipe) providerUserId: string,
+  ) {
+    return this.bookings.listWaitlistForProvider(providerUserId);
+  }
+
+  @Delete('waitlist/:waitlistId')
+  @Roles('patient')
+  async leaveWaitlist(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('waitlistId', ParseUUIDPipe) waitlistId: string,
+  ) {
+    return this.bookings.leaveWaitlist(waitlistId, user.user_id);
+  }
+
+  @Post('waitlist/process-released')
+  @Roles('doctor', 'pharmacist', 'admin', 'super_admin')
+  async processWaitlistRelease(
+    @Body() body: { provider_user_id: string; slot_id: string },
+  ) {
+    return this.bookings.processWaitlistRelease(
+      body.provider_user_id,
+      body.slot_id,
+    );
+  }
+
+  // ── Staff Delegation ───────────────────────────────────────────────────
+  @Post('providers/:providerUserId/staff')
+  @Roles('doctor', 'pharmacist', 'admin', 'super_admin')
+  async delegateStaff(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('providerUserId', ParseUUIDPipe) providerUserId: string,
+    @Body() dto: DelegateStaffAccessDto,
+  ) {
+    return this.bookings.delegateStaff({
+      providerUserId,
+      staffUserId: dto.staff_user_id,
+      role: dto.role,
+      permissions: dto.permissions,
+      actorUserId: user.user_id,
+    });
+  }
+
+  @Get('providers/:providerUserId/staff')
+  @Roles('doctor', 'pharmacist', 'admin', 'super_admin')
+  async listDelegatedStaff(
+    @Param('providerUserId', ParseUUIDPipe) providerUserId: string,
+  ) {
+    return this.bookings.listDelegatedStaff(providerUserId);
+  }
+
+  @Get('staff/accessible-providers')
+  @Roles('doctor', 'pharmacist', 'admin', 'super_admin')
+  async listAccessibleProviders(@AuthUser() user: AuthenticatedUser) {
+    return this.bookings.listAccessibleProviders(user.user_id);
+  }
+
+  // ── Provider Analytics ─────────────────────────────────────────────────
+  @Get('providers/:providerUserId/analytics')
+  @Roles('doctor', 'pharmacist', 'admin', 'super_admin')
+  async providerAnalytics(
+    @Param('providerUserId', ParseUUIDPipe) providerUserId: string,
+    @Query() query: AnalyticsQueryDto,
+  ) {
+    return this.bookings.getAnalytics({
+      providerUserId,
+      fromDate: query.from_date,
+      toDate: query.to_date,
     });
   }
 
@@ -470,6 +752,17 @@ export class BookingOpsController {
     return this.finance.ensureCommission({
       bookingId,
       intentId: body.intent_id,
+    });
+  }
+
+  @Get('analytics')
+  @Roles('admin', 'super_admin')
+  @Permissions(BOOKING_OPERATIONS_READ)
+  async getAnalytics(@Query() query: AnalyticsQueryDto) {
+    return this.bookings.getAnalytics({
+      providerUserId: query.provider_user_id,
+      fromDate: query.from_date,
+      toDate: query.to_date,
     });
   }
 

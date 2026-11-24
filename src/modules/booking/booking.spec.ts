@@ -72,6 +72,51 @@ describe('Phase 4 — booking state machines', () => {
       ).not.toThrow();
     });
 
+    it('allows HELD -> PENDING_CONFIRMATION by patient and system', () => {
+      expect(() =>
+        assertBookingTransition('HELD', 'PENDING_CONFIRMATION', 'patient'),
+      ).not.toThrow();
+      expect(() =>
+        assertBookingTransition('HELD', 'PENDING_CONFIRMATION', 'system'),
+      ).not.toThrow();
+    });
+
+    it('allows PENDING_CONFIRMATION -> CONFIRMED by provider and admin', () => {
+      expect(() =>
+        assertBookingTransition('PENDING_CONFIRMATION', 'CONFIRMED', 'provider'),
+      ).not.toThrow();
+      expect(() =>
+        assertBookingTransition('PENDING_CONFIRMATION', 'CONFIRMED', 'admin'),
+      ).not.toThrow();
+    });
+
+    it('allows PENDING_CONFIRMATION -> REJECTED by provider and admin', () => {
+      expect(() =>
+        assertBookingTransition('PENDING_CONFIRMATION', 'REJECTED', 'provider'),
+      ).not.toThrow();
+      expect(() =>
+        assertBookingTransition('PENDING_CONFIRMATION', 'REJECTED', 'admin'),
+      ).not.toThrow();
+    });
+
+    it('allows CONFIRMED -> NO_SHOW by provider and admin', () => {
+      expect(() =>
+        assertBookingTransition('CONFIRMED', 'NO_SHOW', 'provider'),
+      ).not.toThrow();
+      expect(() =>
+        assertBookingTransition('CONFIRMED', 'NO_SHOW', 'admin'),
+      ).not.toThrow();
+    });
+
+    it('allows CONFIRMED -> COMPLETED by provider and admin', () => {
+      expect(() =>
+        assertBookingTransition('CONFIRMED', 'COMPLETED', 'provider'),
+      ).not.toThrow();
+      expect(() =>
+        assertBookingTransition('CONFIRMED', 'COMPLETED', 'admin'),
+      ).not.toThrow();
+    });
+
     it('rejects provider starting a booking (system-only)', () => {
       expect(() =>
         assertBookingTransition('CONFIRMED', 'IN_PROGRESS', 'provider'),
