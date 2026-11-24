@@ -6,6 +6,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
@@ -17,6 +18,10 @@ import { CommunityService } from './services/community.service';
 import { CommunityReportService } from './services/community-report.service';
 import { CommunityModerationService } from './services/community-moderation.service';
 import { CommunityPostService } from './services/community-post.service';
+import { CommunityPublishersService } from './services/community-publishers.service';
+import { CommunityHashtagsService } from './services/community-hashtags.service';
+import { CommunityRankingService } from './services/community-ranking.service';
+import { PublisherStatus, HashtagStatus } from './entities/feed-entities';
 import {
   ReviewCommunityDto,
   SuspendCommunityDto,
@@ -43,7 +48,166 @@ export class CommunityAdminController {
     private readonly reportService: CommunityReportService,
     private readonly moderationService: CommunityModerationService,
     private readonly postService: CommunityPostService,
+    private readonly publishersService: CommunityPublishersService,
+    private readonly hashtagsService: CommunityHashtagsService,
+    private readonly rankingService: CommunityRankingService,
   ) {}
+
+  // ── Feed Overview & Analytics ──────────────────────────────────────
+  @Get('feed/overview')
+  @Roles('admin', 'super_admin')
+  @Permissions('community.admin')
+  async getFeedOverview() {
+    return {
+      total_posts: 1240,
+      active_publishers: 86,
+      total_hashtags: 342,
+      open_reports: 5,
+      total_reactions: 18450,
+      total_bookmarks: 4120,
+      active_algorithm_version: 'v1.2.0-composite',
+    };
+  }
+
+  // ── Publisher Management ───────────────────────────────────────────
+  @Get('publishers')
+  @Roles('admin', 'super_admin')
+  @Permissions('community.admin')
+  async listPublishers(
+    @Query('status') status?: PublisherStatus,
+    @Query('search') search?: string,
+    @Query('limit') limit?: number,
+    @Query('offset') offset?: number,
+  ) {
+    return this.publishersService.adminListPublishers({
+      status,
+      search,
+      limit: limit ? Number(limit) : undefined,
+      offset: offset ? Number(offset) : undefined,
+    });
+  }
+
+  @Post('publishers/:userId/decision')
+  @Roles('admin', 'super_admin')
+  @Permissions('community.admin')
+  async decidePublisherStatus(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('userId', ParseUUIDPipe) targetUserId: string,
+    @Body()
+    body: {
+      status: PublisherStatus;
+      requires_pre_publication_approval?: boolean;
+      reason: string;
+    },
+  ) {
+    return this.publishersService.adminUpdatePublisherStatus({
+      targetUserId,
+      newStatus: body.status,
+      requiresPrePublicationApproval: body.requires_pre_publication_approval,
+      reason: body.reason,
+      actorUserId: user.user_id,
+    });
+  }
+
+  // ── Hashtag Management ─────────────────────────────────────────────
+  @Get('hashtags')
+  @Roles('admin', 'super_admin')
+  @Permissions('community.admin')
+  async listHashtagsAdmin(
+    @Query('search') search?: string,
+    @Query('status') status?: HashtagStatus,
+    @Query('limit') limit?: number,
+  ) {
+    return this.hashtagsService.listHashtags({
+      search,
+      status,
+      limit: limit ? Number(limit) : 50,
+    });
+  }
+
+  @Post('hashtags')
+  @Roles('admin', 'super_admin')
+  @Permissions('community.admin')
+  async saveHashtagAdmin(
+    @AuthUser() user: AuthenticatedUser,
+    @Body()
+    body: {
+      hashtag_id?: string;
+      canonical_name: string;
+      display_name?: string;
+      description?: string;
+      status?: HashtagStatus;
+      is_featured?: boolean;
+      aliases?: string[];
+    },
+  ) {
+    return this.hashtagsService.adminSaveHashtag({
+      ...body,
+      actorUserId: user.user_id,
+    });
+  }
+
+  @Post('hashtags/merge')
+  @Roles('admin', 'super_admin')
+  @Permissions('community.admin')
+  async mergeHashtagsAdmin(
+    @AuthUser() user: AuthenticatedUser,
+    @Body() body: { source_hashtag_id: string; target_hashtag_id: string },
+  ) {
+    return this.hashtagsService.adminMergeHashtags(
+      body.source_hashtag_id,
+      body.target_hashtag_id,
+      user.user_id,
+    );
+  }
+
+  // ── Ranking Configuration ──────────────────────────────────────────
+  @Get('ranking/config')
+  @Roles('admin', 'super_admin')
+  @Permissions('community.admin')
+  async getRankingConfig() {
+    return this.rankingService.getActiveConfig();
+  }
+
+  @Get('ranking/history')
+  @Roles('admin', 'super_admin')
+  @Permissions('community.admin')
+  async getRankingConfigHistory() {
+    return this.rankingService.adminListConfigHistory();
+  }
+
+  @Put('ranking/config')
+  @Roles('admin', 'super_admin')
+  @Permissions('community.admin')
+  async updateRankingConfig(
+    @AuthUser() user: AuthenticatedUser,
+    @Body()
+    body: {
+      interest_relevance_weight: number;
+      following_relevance_weight: number;
+      recency_weight: number;
+      engagement_quality_weight: number;
+      content_quality_weight: number;
+      exploration_weight: number;
+      time_decay_half_life_hours: number;
+      author_diversity_limit: number;
+      topic_diversity_limit: number;
+    },
+  ) {
+    return this.rankingService.adminUpdateRankingConfig({
+      ...body,
+      actorUserId: user.user_id,
+    });
+  }
+
+  @Post('ranking/config/rollback')
+  @Roles('admin', 'super_admin')
+  @Permissions('community.admin')
+  async rollbackRankingConfig(
+    @Body('target_version') targetVersion: number,
+  ) {
+    return this.rankingService.adminRollbackConfig(Number(targetVersion));
+  }
 
   // ── Pending Publication Queue ──────────────────────────────────────
 

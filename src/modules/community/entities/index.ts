@@ -9,3 +9,5 @@ export * from './community-moderation-appeal.entity';
 export * from './community-invitation.entity';
 export * from './provider-follow.entity';
 export * from './community-notification-preference.entity';
+export * from './feed-entities';
+

@@ -18,11 +18,13 @@ import {
   CommunityInvitationEntity,
   ProviderFollowEntity,
   CommunityNotificationPreferenceEntity,
+  COMMUNITY_FEED_ENTITIES,
 } from './entities';
 import { MedicalAuditLog } from '../../entities/audit/medical-audit-log.entity';
 
 import { CommunityController } from './community.controller';
 import { CommunityAdminController } from './community-admin.controller';
+import { CommunityFeedController } from './community-feed.controller';
 
 import { CommunityService } from './services/community.service';
 import { CommunityMembershipService } from './services/community-membership.service';
@@ -42,6 +44,10 @@ import { CommunitySeoService } from './services/community-seo.service';
 import { CommunityKnowledgeGraphService } from './services/community-knowledge-graph.service';
 import { CommunityAnalyticsService } from './services/community-analytics.service';
 import { CommunitySitemapService } from './services/community-sitemap.service';
+import { CommunityHashtagsService } from './services/community-hashtags.service';
+import { CommunityPublishersService } from './services/community-publishers.service';
+import { CommunityPreferencesService } from './services/community-preferences.service';
+import { CommunityRankingService } from './services/community-ranking.service';
 
 @Module({
   imports: [
@@ -57,6 +63,7 @@ import { CommunitySitemapService } from './services/community-sitemap.service';
       CommunityInvitationEntity,
       ProviderFollowEntity,
       CommunityNotificationPreferenceEntity,
+      ...COMMUNITY_FEED_ENTITIES,
       MedicalAuditLog,
     ]),
     AuthModule,
@@ -64,7 +71,11 @@ import { CommunitySitemapService } from './services/community-sitemap.service';
     SecurityModule,
     ServiceCaseModule,
   ],
-  controllers: [CommunityController, CommunityAdminController],
+  controllers: [
+    CommunityController,
+    CommunityAdminController,
+    CommunityFeedController,
+  ],
   providers: [
     CommunityService,
     CommunityMembershipService,
@@ -84,6 +95,10 @@ import { CommunitySitemapService } from './services/community-sitemap.service';
     CommunityKnowledgeGraphService,
     CommunityAnalyticsService,
     CommunitySitemapService,
+    CommunityHashtagsService,
+    CommunityPublishersService,
+    CommunityPreferencesService,
+    CommunityRankingService,
   ],
   exports: [
     CommunityService,
@@ -104,6 +119,10 @@ import { CommunitySitemapService } from './services/community-sitemap.service';
     CommunityKnowledgeGraphService,
     CommunityAnalyticsService,
     CommunitySitemapService,
+    CommunityHashtagsService,
+    CommunityPublishersService,
+    CommunityPreferencesService,
+    CommunityRankingService,
   ],
 })
 export class CommunityModule {}

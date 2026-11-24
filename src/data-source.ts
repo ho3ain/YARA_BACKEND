@@ -45,6 +45,7 @@ import { DATA_SHARING_ENTITIES } from './modules/data-sharing/entities/data-shar
 import { SAFETY_ENTITIES } from './modules/safety/entities/safety.entities';
 import { CARE_MATCHING_ENTITIES } from './modules/care-matching/entities/matching.entities';
 import { BOOKING_ENTITIES } from './modules/booking/entities/booking.entities';
+import { COMMUNITY_FEED_ENTITIES } from './modules/community/entities/feed-entities';
 import { CareHandover } from './modules/care-handover/entities/care-handover.entity';
 import * as dotenv from 'dotenv';
 import { readdirSync } from 'fs';
@@ -506,6 +507,7 @@ export const ENTITIES = [
   ...SAFETY_ENTITIES,
   ...CARE_MATCHING_ENTITIES,
   ...BOOKING_ENTITIES,
+  ...COMMUNITY_FEED_ENTITIES,
 ];
 
 /**
