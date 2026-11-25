@@ -35,6 +35,7 @@ import { MedicalConditionService } from './services/medicalCondition.service';
 import { Medication } from '../../entities/medication/medication.entity';
 import { MedicationCategory } from '../../entities/medication/medication-category.entity';
 import { PatientMedication } from '../../entities/medication/patient-medication.entity';
+import { PatientInjectionLog } from '../../entities/medication/patient-injection-log.entity';
 import { MedicationPlan } from '../../entities/medication/medication-plan.entity';
 import { MedicationInventory } from '../../entities/medication/medication-inventory.entity';
 import { MedicationInventoryEvent } from '../../entities/medication/medication-inventory-event.entity';
@@ -65,6 +66,7 @@ import { AuditModule } from '../audit/audit.module';
       MedicationInventoryEvent,
       Patient,
       MedicationIntakeLog,
+      PatientInjectionLog,
       MedicationStreak,
       DrugInteraction,
       RefillRequest,

@@ -20,6 +20,7 @@ import {
   MedicationInventoryEventType,
 } from '../../../entities/medication/medication-inventory-event.entity';
 import { MedicationIntakeLog } from '../../../entities/medication/medication-intake-log.entity';
+import { PatientInjectionLog } from '../../../entities/medication/patient-injection-log.entity';
 import { MedicationIntakeStatus } from '../utils/medicationIntakeStatus.enum';
 
 import { RecordIntakeDto } from '../dto/record-intake.dto';
@@ -40,6 +41,9 @@ export class MedicationIntakeService {
   constructor(
     @InjectRepository(MedicationIntakeLog)
     private readonly intakeLogRepo: Repository<MedicationIntakeLog>,
+
+    @InjectRepository(PatientInjectionLog)
+    private readonly injectionLogRepo: Repository<PatientInjectionLog>,
 
     private readonly patientMedicationService: PatientMedicationService,
 
@@ -283,6 +287,24 @@ export class MedicationIntakeService {
           }
         }
 
+        if (
+          dto.injection_site &&
+          mappedStatus === MedicationIntakeStatus.TAKEN &&
+          createdLog.log_id
+        ) {
+          const injectionLog = manager.create(PatientInjectionLog, {
+            patient_id: patientId,
+            patient_medication_id: pm.patient_medication_id,
+            intake_log_id: createdLog.log_id,
+            occurrence_id: dto.occurrence_id ?? null,
+            injection_site: dto.injection_site,
+            injected_at: createdLog.taken_at ?? takenAt ?? new Date(),
+            created_by_user_id: recordedByUserId,
+            is_voided: false,
+          });
+          await manager.save(injectionLog);
+        }
+
         // Keep the projection and replay evidence in the same transaction as
         // the authorized intake; failures cannot leave a false replay result.
         const projection = await this.adherenceSyncService.syncFromIntake(
@@ -455,5 +477,133 @@ export class MedicationIntakeService {
     );
 
     return qb.getMany();
+  }
+
+  /**
+   * Voids / undoes an intake log, reversing the inventory consumption
+   * and marking any associated injection history event as voided.
+   */
+  async voidIntake(patientId: string, actorUserId: string, logId: string) {
+    return this.intakeLogRepo.manager.transaction(async (manager) => {
+      await this.patientAccess.lockCurrentCaregiverAccess(
+        manager,
+        patientId,
+        actorUserId,
+        CaregiverPermission.LOG_MEDICATIONS,
+      );
+
+      const log = await manager.findOne(MedicationIntakeLog, {
+        where: { log_id: logId },
+        relations: ['patient_medication'],
+      });
+
+      if (!log || log.patient_medication?.patient_id !== patientId) {
+        throw new BadRequestException('Intake log not found for this patient');
+      }
+
+      if (log.status === MedicationIntakeStatus.SKIPPED) {
+        throw new ConflictException('Intake log is already voided');
+      }
+
+      const wasTaken = log.status === MedicationIntakeStatus.TAKEN;
+      const patientMedicationId = log.patient_medication_id;
+      const doseTaken = log.dose_taken && log.dose_taken > 0 ? log.dose_taken : 1;
+
+      // 1. Revert inventory if it was consumed
+      if (wasTaken) {
+        const inventory = await manager.findOne(MedicationInventory, {
+          where: { patient_medication_id: patientMedicationId },
+          lock: { mode: 'pessimistic_write' },
+        });
+
+        if (inventory) {
+          inventory.remaining_count = inventory.remaining_count + doseTaken;
+          await manager.save(inventory);
+
+          await manager.save(MedicationInventoryEvent, {
+            inventory_id: inventory.inventory_id,
+            patient_medication_id: patientMedicationId,
+            client_event_id: `void:${log.log_id}`,
+            event_type: MedicationInventoryEventType.MANUAL_ADJUSTMENT,
+            quantity_delta: doseTaken,
+            resulting_remaining_count: inventory.remaining_count,
+            note: 'Intake voided / reversed',
+            created_by_user_id: actorUserId,
+          });
+        }
+      }
+
+      // 2. Void any associated injection log
+      await manager.update(
+        PatientInjectionLog,
+        { intake_log_id: log.log_id, is_voided: false },
+        { is_voided: true, voided_at: new Date() },
+      );
+
+      // 3. Mark intake log as SKIPPED / voided
+      log.status = MedicationIntakeStatus.SKIPPED;
+      log.note = log.note ? `${log.note} (VOIDED)` : 'VOIDED';
+      await manager.save(log);
+
+      // 4. Audit log
+      await this.audit.log({
+        entityType: 'medication_intake_log',
+        entityId: log.log_id,
+        action: 'medication.intake_voided',
+        userId: actorUserId,
+        entityManager: manager,
+        payload: {
+          patient_id: patientId,
+          patient_medication_id: patientMedicationId,
+          was_taken: wasTaken,
+          reverted_units: wasTaken ? doseTaken : 0,
+        },
+      });
+
+      return {
+        success: true,
+        log_id: log.log_id,
+        status: 'VOIDED',
+      };
+    });
+  }
+
+  /**
+   * Retrieves authoritative patient-level injection history across all
+   * injectable medications for a given patient.
+   */
+  async getPatientInjectionHistory(patientId: string, actorUserId: string) {
+    const manager = this.intakeLogRepo.manager;
+    await this.patientAccess.lockCurrentCaregiverAccess(
+      manager,
+      patientId,
+      actorUserId,
+      CaregiverPermission.VIEW_ADHERENCE,
+    );
+
+    const logs = await this.injectionLogRepo
+      .createQueryBuilder('inj')
+      .leftJoinAndSelect('inj.patient_medication', 'pm')
+      .leftJoinAndSelect('pm.medication', 'med')
+      .where('inj.patient_id = :patientId', { patientId })
+      .andWhere('inj.is_voided = false')
+      .orderBy('inj.injected_at', 'DESC')
+      .take(100)
+      .getMany();
+
+    return logs.map((item) => ({
+      id: item.id,
+      patient_id: item.patient_id,
+      patient_medication_id: item.patient_medication_id,
+      medication_name:
+        item.patient_medication?.custom_name ??
+        item.patient_medication?.medication?.name ??
+        'داروی تزریقی',
+      occurrence_id: item.occurrence_id,
+      intake_log_id: item.intake_log_id,
+      injection_site: item.injection_site,
+      injected_at: item.injected_at,
+      created_at: item.created_at,
+    }));
   }
 }

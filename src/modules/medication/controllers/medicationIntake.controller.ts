@@ -49,6 +49,21 @@ export class MedicationIntakeController {
     return this.service.listIntakeLogs(patientId, patientMedicationId, filters);
   }
 
+  @ApiBearerAuth('bearer')
+  @Get('injections')
+  @Roles('patient', 'caregiver', 'pharmacist')
+  async listInjections(
+    @AuthUser() actor: AuthenticatedUser,
+    @Query() context: PatientContextQueryDto,
+  ) {
+    const patientId = await this.patientAccess.resolvePatientIdForActor(
+      actor,
+      context.patient_id,
+      CaregiverPermission.VIEW_ADHERENCE,
+    );
+    return this.service.getPatientInjectionHistory(patientId, actor.user_id);
+  }
+
   @ApiHeader({
     name: 'Idempotency-Key',
     required: false,
@@ -74,5 +89,21 @@ export class MedicationIntakeController {
       dto,
       idempotencyKey,
     );
+  }
+
+  @ApiBearerAuth('bearer')
+  @Post('intake/:logId/void')
+  @Roles('patient', 'caregiver')
+  async voidIntake(
+    @AuthUser() actor: AuthenticatedUser,
+    @Param('logId', ParseUUIDPipe) logId: string,
+    @Query() context: PatientContextQueryDto,
+  ) {
+    const patientId = await this.patientAccess.resolvePatientIdForActor(
+      actor,
+      context.patient_id,
+      CaregiverPermission.LOG_MEDICATIONS,
+    );
+    return this.service.voidIntake(patientId, actor.user_id, logId);
   }
 }

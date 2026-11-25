@@ -24,6 +24,7 @@ import { PatientAccessService } from '../../userProfile/services/patientAccess.s
 // methods recordIntake invokes. No assertion was weakened.
 
 import { MedicationIntakeLog } from '../../../entities/medication/medication-intake-log.entity';
+import { PatientInjectionLog } from '../../../entities/medication/patient-injection-log.entity';
 import { PatientMedication } from '../../../entities/medication/patient-medication.entity';
 import { MedicationInventory } from '../../../entities/medication/medication-inventory.entity';
 
@@ -152,6 +153,10 @@ describe('MedicationIntakeService', () => {
         {
           provide: getRepositoryToken(MedicationInventory),
           useValue: inventoryRepo,
+        },
+        {
+          provide: getRepositoryToken(PatientInjectionLog),
+          useValue: createMockRepository(),
         },
         // Provided under the CLASS tokens the service actually injects. The
         // previous version registered the string 'MedicationStreakService',
@@ -551,6 +556,84 @@ describe('MedicationIntakeService', () => {
         } as any),
       ).rejects.toBeInstanceOf(NotFoundException);
       expect(intakeLogRepo.createQueryBuilder).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('voidIntake', () => {
+    it('successfully voids a taken intake and reverts inventory', async () => {
+      const mockLog = {
+        log_id: 'log-1',
+        patient_medication_id: patientMedicationId,
+        status: MedicationIntakeStatus.TAKEN,
+        dose_taken: 2,
+        patient_medication: { patient_id: patientId },
+      };
+      const mockInventory = {
+        inventory_id: 'inv-1',
+        patient_medication_id: patientMedicationId,
+        remaining_count: 8,
+      };
+
+      manager.findOne = jest.fn().mockImplementation(async (entity: any) => {
+        if (entity === MedicationIntakeLog) return mockLog;
+        if (entity === MedicationInventory) return mockInventory;
+        return null;
+      });
+      manager.update = jest.fn().mockResolvedValue({ affected: 1 });
+
+      const result = await service.voidIntake(patientId, 'user-1', 'log-1');
+      expect(result.success).toBe(true);
+      expect(result.status).toBe('VOIDED');
+      expect(mockInventory.remaining_count).toBe(10); // 8 + 2
+      expect(manager.save).toHaveBeenCalled();
+    });
+
+    it('rejects voiding if intake log is not found for patient', async () => {
+      manager.findOne = jest.fn().mockResolvedValue(null);
+      await expect(
+        service.voidIntake(patientId, 'user-1', 'nonexistent-log'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('rejects double voiding if already skipped/voided', async () => {
+      manager.findOne = jest.fn().mockResolvedValue({
+        log_id: 'log-1',
+        status: MedicationIntakeStatus.SKIPPED,
+        patient_medication: { patient_id: patientId },
+      });
+      await expect(
+        service.voidIntake(patientId, 'user-1', 'log-1'),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+  });
+
+  describe('getPatientInjectionHistory', () => {
+    it('returns injection history logs for the given patient', async () => {
+      const qb = createMockQueryBuilder();
+      qb.getMany.mockResolvedValue([
+        {
+          id: 'inj-1',
+          patient_id: patientId,
+          patient_medication_id: patientMedicationId,
+          injection_site: 'abdomen_right_upper',
+          injected_at: new Date('2026-11-09T10:00:00Z'),
+          created_at: new Date('2026-11-09T10:00:00Z'),
+          patient_medication: {
+            custom_name: 'انسولین لانتوس',
+          },
+        },
+      ]);
+      (service as any).injectionLogRepo.createQueryBuilder = jest
+        .fn()
+        .mockReturnValue(qb);
+
+      const history = await service.getPatientInjectionHistory(
+        patientId,
+        'user-1',
+      );
+      expect(history.length).toBe(1);
+      expect(history[0].injection_site).toBe('abdomen_right_upper');
+      expect(history[0].medication_name).toBe('انسولین لانتوس');
     });
   });
 });

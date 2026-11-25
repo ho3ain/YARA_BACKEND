@@ -103,4 +103,27 @@ export class RecordIntakeDto {
   @IsString()
   @MaxLength(1000)
   note?: string;
+
+  @ApiProperty({
+    description:
+      'Anatomical injection site identifier (e.g. abdomen_right_lower, thigh_left_anterior)',
+    example: 'abdomen_right_lower',
+    required: false,
+    maxLength: 80,
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  injection_site?: string;
+
+  @ApiProperty({
+    description: 'Optional occurrence/dose client or server ID reference',
+    example: 'occ-12345',
+    required: false,
+    maxLength: 100,
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  occurrence_id?: string;
 }

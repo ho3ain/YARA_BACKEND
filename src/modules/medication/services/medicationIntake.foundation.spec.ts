@@ -41,6 +41,7 @@ function setup(duplicate = false) {
   };
   const service = new MedicationIntakeService(
     intakeRepo as unknown as Repository<MedicationIntakeLog>,
+    {} as any,
     {
       getPatientMedicationOrFail: jest.fn().mockResolvedValue({
         patient_medication_id: 'pm1',

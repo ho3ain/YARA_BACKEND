@@ -98,6 +98,7 @@ import { MedicationPlan } from './entities/medication/medication-plan.entity';
 import { MedicationStreak } from './entities/medication/medication-streak.entity';
 import { Medication } from './entities/medication/medication.entity';
 import { PatientMedication } from './entities/medication/patient-medication.entity';
+import { PatientInjectionLog } from './entities/medication/patient-injection-log.entity';
 import { RefillRequest } from './entities/medication/refill-request.entity';
 import { NotificationAttempt } from './entities/notification/notification-attempt.entity';
 // Canonical (Epic 9 / STAB-11). Legacy `user-profiles/notification-preferences`
@@ -382,6 +383,7 @@ export const ENTITIES = [
   MedicationStreak,
   Medication,
   PatientMedication,
+  PatientInjectionLog,
   RefillRequest,
   NotificationAttempt,
   NotificationPreferences,
