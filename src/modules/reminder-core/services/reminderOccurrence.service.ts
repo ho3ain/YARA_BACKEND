@@ -402,7 +402,115 @@ export class ReminderOccurrenceService {
         'Cannot apply action: occurrence is already ' + fresh.status,
       );
     }
+    if (targetStatus === ReminderOccurrenceStatus.COMPLETED) {
+      await this.handleMedicationCompletionEffects(
+        fresh,
+        actor.user_id,
+        reason,
+      );
+    }
     return fresh;
+  }
+
+  private async handleMedicationCompletionEffects(
+    occurrence: ReminderOccurrence,
+    actorUserId: string,
+    reason?: string,
+  ): Promise<void> {
+    try {
+      // 1. Cancel / Dismiss any pending scheduled notifications for this occurrence
+      await this.dataSource
+        .query(
+          `UPDATE notification.notifications
+           SET status = 'CANCELLED', updated_at = NOW()
+           WHERE reminder_occurrence_id = $1 AND status = 'PENDING'`,
+          [occurrence.occurrence_id],
+        )
+        .catch(() => undefined);
+
+      // 2. If it is a medication plan reminder, deduct inventory and log intake
+      const reminder = occurrence.reminder;
+      if (!reminder) return;
+
+      const isMedication =
+        reminder.entity_type === 'medication_plan' ||
+        reminder.entity_type === 'medication';
+
+      if (!isMedication) return;
+
+      const planId = reminder.entity_id;
+      let patientMedicationId =
+        (reminder.metadata?.patient_medication_id as string) ?? null;
+
+      if (!patientMedicationId && planId) {
+        const planRows: any[] = await this.dataSource
+          .query(
+            `SELECT patient_medication_id FROM medication.medication_plans WHERE plan_id = $1 LIMIT 1`,
+            [planId],
+          )
+          .catch(() => []);
+        if (planRows.length > 0 && planRows[0].patient_medication_id) {
+          patientMedicationId = planRows[0].patient_medication_id;
+        }
+      }
+
+      if (!patientMedicationId) return;
+
+      const doseAmount = occurrence.override_dose
+        ? parseFloat(occurrence.override_dose) || 1
+        : 1;
+
+      // Deduct inventory
+      const invRows: any[] = await this.dataSource
+        .query(
+          `SELECT inventory_id, remaining_count
+           FROM medication.medication_inventory
+           WHERE patient_medication_id = $1
+           LIMIT 1`,
+          [patientMedicationId],
+        )
+        .catch(() => []);
+
+      if (invRows.length > 0) {
+        const inv = invRows[0];
+        const newRemaining = Math.max(
+          0,
+          Number(inv.remaining_count) - doseAmount,
+        );
+        const actualDelta = newRemaining - Number(inv.remaining_count);
+
+        await this.dataSource
+          .query(
+            `UPDATE medication.medication_inventory
+             SET remaining_count = $1, last_taken_at = $2, updated_at = NOW()
+             WHERE inventory_id = $3`,
+            [newRemaining, new Date(), inv.inventory_id],
+          )
+          .catch(() => undefined);
+
+        if (actualDelta < 0) {
+          await this.dataSource
+            .query(
+              `INSERT INTO medication.medication_inventory_events
+               (inventory_id, patient_medication_id, client_event_id, event_type, quantity_delta, resulting_remaining_count, note, created_by_user_id, created_at)
+               VALUES ($1, $2, $3, 'CONSUMPTION', $4, $5, $6, $7, NOW())
+               ON CONFLICT DO NOTHING`,
+              [
+                inv.inventory_id,
+                patientMedicationId,
+                `occurrence:${occurrence.occurrence_id}`,
+                actualDelta,
+                newRemaining,
+                reason ?? 'ثبت مصرف یادآور',
+                actorUserId,
+              ],
+            )
+            .catch(() => undefined);
+        }
+      }
+    } catch {
+      // Non-fatal background side effects
+    }
   }
 
   async createImmediate(reminder: Reminder) {
