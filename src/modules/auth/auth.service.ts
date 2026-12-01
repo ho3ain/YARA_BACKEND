@@ -96,31 +96,11 @@ export class AuthService {
   // NEW AUTH FLOW: PHONE + OTP
   // ============================================
 
-  async devLogin(ip: string, device: string) {
-    const devPhone = process.env.AUTH_DEV_USER_PHONE || '+989999999999';
-
-    let user = await this.users.findOne({ where: { phone_number: devPhone } });
-    if (!user) {
-      user = this.users.create({
-        phone_number: devPhone,
-        role: UserRole.PATIENT,
-        onboarding_completed: false,
-        status: 'active',
-      });
-      user = await this.users.save(user);
-    }
-
-    return this.login(user, ip, device);
-  }
-
   /**
    * RELEASE-VERIFICATION SEC-01.
    *
    * The fixed development OTP is only ever produced OUTSIDE production AND
-   * only when `AUTH_DEV_BYPASS` is explicitly `'true'` — the same two-part
-   * gate `AuthController.devLogin` already applies, and the same intent the
-   * OpenAPI contract documents for `/auth/dev-login` ("never authenticates in
-   * a production deployment").
+   * only when `AUTH_DEV_BYPASS` is explicitly `'true'`.
    *
    * Before this fix the OTP path checked only the flag, so a leaked or
    * copy-pasted `AUTH_DEV_BYPASS=true` in a production environment let ANY

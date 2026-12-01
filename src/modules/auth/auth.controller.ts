@@ -41,20 +41,6 @@ export class AuthController {
     private readonly permissions: PermissionsService,
   ) {}
 
-  @Post('dev-login')
-  @HttpCode(200)
-  async devLogin(@Req() req: Request) {
-    if (
-      process.env.NODE_ENV === 'production' ||
-      process.env.AUTH_DEV_BYPASS !== 'true'
-    ) {
-      throw new NotFoundException(
-        'DEV_LOGIN_DISABLED: AUTH_DEV_BYPASS is not true',
-      );
-    }
-    return this.service.devLogin(req.ip ?? '', req.headers['user-agent'] ?? '');
-  }
-
   @Post('phone/request-otp')
   @HttpCode(200)
   async requestOtp(@Body() dto: RequestOtpDto) {

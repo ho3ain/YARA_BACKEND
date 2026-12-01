@@ -15,9 +15,8 @@ import { UserVerificationToken } from '../../entities/auth/user-verification-tok
  * docs/release/RELEASE-BUG-LEDGER.md.
  *
  *   SEC-01  `requestOtp` honoured `AUTH_DEV_BYPASS=true` with NO production
- *           gate, while `AuthController.devLogin` did gate on NODE_ENV. A
- *           leaked flag in production therefore issued the well-known code
- *           123456 for EVERY phone number — a total authentication bypass.
+ *           gate. A leaked flag in production therefore issued the well-known
+ *           code 123456 for EVERY phone number — a total authentication bypass.
  *   SEC-02  The generated OTP and the full MSISDN were written to stdout with
  *           `console.log`, persisting a live credential plus PII into logs.
  *   SEC-03  The OTP was drawn from `Math.random()`, which is not a CSPRNG.

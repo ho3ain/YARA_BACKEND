@@ -93,7 +93,6 @@ describe('OpenAPI spec integrity (OPS-003)', () => {
       ['/reminders/streak', 'get', []],
       ['/symptoms/analytics/trend', 'get', []],
       ['/user/devices', 'post', []],
-      ['/auth/dev-login', 'post', []],
     ];
     for (const [p, method, pathParams] of expectations) {
       const op = (spec.paths[p]?.[method] ?? null) as
