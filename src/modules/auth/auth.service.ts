@@ -201,7 +201,7 @@ export class AuthService {
     }
 
     const hashedCode = await bcrypt.hash(code, 10);
-    const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
+    const expiresAt = new Date(Date.now() + 2 * 60 * 1000); // 2 minutes (120s)
 
     const tokenRecord = this.verificationTokens.create({
       user_id: user.user_id,
@@ -255,7 +255,7 @@ export class AuthService {
     // and the SEC-02 guarantee ("no 6-digit run in any log") holds as before.
     if (otpConsolePrint) {
       this.logger.log(
-        `[DEV-OTP] code for ${this.redactPhone(phone)}: ${code} — valid for 5 minutes. (AUTH_OTP_CONSOLE is ON: local dev only, unset it when done.)`,
+        `[DEV-OTP] code for ${this.redactPhone(phone)}: ${code} — valid for 2 minutes. (AUTH_OTP_CONSOLE is ON: local dev only, unset it when done.)`,
       );
     }
 
