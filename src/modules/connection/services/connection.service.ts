@@ -740,7 +740,7 @@ export class ConnectionService {
     const companionUser = await userRepo.findOne({
       where: { user_id: connection.acceptor_account_id },
     });
-    if (!companionUser || !companionUser.phone) {
+    if (!companionUser || !companionUser.phone_number) {
       throw new ConflictException('Companion phone number is not available for AI voice call');
     }
 
@@ -755,7 +755,7 @@ export class ConnectionService {
     if (this.aiVoiceCallService) {
       const callResult = await this.aiVoiceCallService.dispatchCompanionEscalationCall({
         companionUserId: companionUser.user_id,
-        companionPhone: companionUser.phone,
+        companionPhone: companionUser.phone_number,
         patientId: connection.target_person_id,
         patientName,
         reason: dto.reason,
