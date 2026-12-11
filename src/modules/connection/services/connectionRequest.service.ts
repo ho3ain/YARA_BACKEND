@@ -10,6 +10,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, LessThan, Repository } from 'typeorm';
+import { Patient } from '../../../entities/user-profiles/patient.entity';
 import { ConnectionRequest } from '../entities/connectionRequest.entity';
 import { ConnectionRequestStatus } from '../enums/connection-request-status.enum';
 import {
@@ -250,9 +251,28 @@ export class ConnectionRequestService {
       { connectionRequestId: request.id },
     );
 
-    // Return non-sensitive identity. The real identity resolution is
-    // delegated to the controller, which can enrich from Patient/Caregiver
-    // services.
+    // Return non-sensitive identity. Enrich from Patient profile if available.
+    let displayName = 'کاربر یارا';
+    let avatarUrl: string | undefined = undefined;
+
+    try {
+      const patient = await this.dataSource.getRepository(Patient).findOne({
+        where: { user_id: request.requester_account_id },
+      });
+      if (patient) {
+        if (patient.nickname) {
+          displayName = patient.nickname;
+        } else if (patient.first_name || patient.last_name) {
+          displayName = [patient.first_name, patient.last_name]
+            .filter(Boolean)
+            .join(' ');
+        }
+        avatarUrl = patient.profile_picture_url ?? undefined;
+      }
+    } catch {
+      displayName = 'کاربر یارا';
+    }
+
     return {
       connection_request: {
         id: request.id,
@@ -263,8 +283,8 @@ export class ConnectionRequestService {
         status: request.status,
       },
       requester_identity: {
-        display_name: renderMessage(null, 'common.fallback.user'), // Placeholder — enriched by controller
-        avatar_url: undefined,
+        display_name: displayName,
+        avatar_url: avatarUrl,
         account_type: 'patient',
       },
     };

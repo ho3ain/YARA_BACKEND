@@ -18,7 +18,9 @@ import { ConnectionAuditService } from './connectionAudit.service';
 import { PharmacyConnectionQueryService } from './pharmacyConnectionQuery.service';
 import { derivePatientRef } from '../utils/patient-ref.util';
 import { assertConnectionPermissions } from '../connection-permissions.policy';
+import { Patient } from '../../../entities/user-profiles/patient.entity';
 import { RelationshipConsent } from '../../consents/entities/relationship-consent.entity';
+import { CURRENT_POLICY_VERSION } from '../../consents/consent.policy';
 import { CareCircleLifecycleNotifier } from '../../notification/services/care-circle-lifecycle-notifier.service';
 import { ProviderAuthorityService } from '../../security/services/provider-authority.service';
 
@@ -170,6 +172,36 @@ export class ConnectionService {
           revoked_at: null,
         });
         const saved = await manager.save(connection);
+
+        // 3.1. Relationship Consent initialization for Caregivers
+        if (saved.connection_type === ConnectionType.CAREGIVER) {
+          const patient = await manager.findOne(Patient, {
+            where: { patient_id: saved.target_person_id },
+          });
+          if (patient?.user_id) {
+            const consentRepo = manager.getRepository(RelationshipConsent);
+            const existingConsent = await consentRepo.findOne({
+              where: { relationship_id: saved.id, status: 'granted' },
+            });
+            if (!existingConsent) {
+              await consentRepo.save(
+                consentRepo.create({
+                  relationship_id: saved.id,
+                  subject_user_id: patient.user_id,
+                  actor_user_id: input.acceptorAccountId,
+                  revision: 1,
+                  policy_version: CURRENT_POLICY_VERSION,
+                  permission_snapshot: saved.permissions,
+                  status: 'granted',
+                  granted_at: new Date(),
+                  revoked_at: null,
+                  granted_by: patient.user_id,
+                  revoked_by: null,
+                }),
+              );
+            }
+          }
+        }
 
         // 4. Audit
         await this.auditService.record(
@@ -498,6 +530,38 @@ export class ConnectionService {
         const oldPermissions = [...(connection.permissions ?? [])];
         connection.permissions = [...new Set(permissions)];
         const saved = await manager.getRepository(Connection).save(connection);
+
+        // Update Relationship Consent snapshot for Caregivers
+        if (saved.connection_type === ConnectionType.CAREGIVER) {
+          const consents = manager.getRepository(RelationshipConsent);
+          const current = await consents.findOne({
+            where: { relationship_id: id, status: 'granted' },
+            lock: { mode: 'pessimistic_write' },
+          });
+          const now = new Date();
+          if (current) {
+            current.status = 'superseded';
+            current.revoked_at = now;
+            current.revoked_by = actorAccountId;
+            await consents.save(current);
+            await consents.save(
+              consents.create({
+                relationship_id: id,
+                subject_user_id: current.subject_user_id,
+                actor_user_id: current.actor_user_id,
+                revision: (current.revision ?? 0) + 1,
+                policy_version: CURRENT_POLICY_VERSION,
+                permission_snapshot: saved.permissions,
+                status: 'granted',
+                granted_at: now,
+                revoked_at: null,
+                granted_by: actorAccountId,
+                revoked_by: null,
+              }),
+            );
+          }
+        }
+
         await this.auditService.record(
           'CONNECTION_PERMISSIONS_UPDATED',
           actorAccountId,

@@ -195,12 +195,27 @@ export class ConnectionRequestController {
     }
 
     if (request.connection_type === ConnectionType.CAREGIVER) {
-      if (user.role !== UserRole.CAREGIVER)
-        throw new ForbiddenException('Caregiver role required');
-      const profile = await this.caregivers.findOne({
+      if (
+        user.role !== UserRole.CAREGIVER &&
+        user.role !== UserRole.PATIENT
+      ) {
+        throw new ForbiddenException('Caregiver or Patient role required');
+      }
+      let profile = await this.caregivers.findOne({
         where: { user_id: user.user_id },
       });
-      if (!profile) throw new ForbiddenException('Caregiver profile required');
+      if (!profile) {
+        const userPatient = await this.patients.findOne({
+          where: { user_id: user.user_id },
+        });
+        profile = await this.caregivers.save(
+          this.caregivers.create({
+            user_id: user.user_id,
+            first_name: userPatient?.first_name || '',
+            last_name: userPatient?.last_name || '',
+          }),
+        );
+      }
       return this.connectionService.acceptRequest({
         requestId: id,
         acceptorAccountId: user.user_id,
