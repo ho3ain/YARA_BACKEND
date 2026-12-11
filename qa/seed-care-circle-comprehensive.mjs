@@ -282,17 +282,20 @@ async function main() {
         ],
       );
 
-      // Legacy projection table
-      await client.query(
-        `INSERT INTO public.patient_caregivers (
-           patient_id, caregiver_id, status, relationship_type, permissions, created_at, updated_at
-         ) VALUES ($1, $2, 'active', $3, $4, now(), now())
-         ON CONFLICT (patient_id, caregiver_id) DO UPDATE SET
-           status = 'active',
-           permissions = EXCLUDED.permissions,
-           updated_at = now()`,
-        [c.target_person_id, c.acceptor_person_id, c.relationship_type, c.permissions],
-      );
+      // Legacy projection table in user_profiles schema (if table exists)
+      try {
+        await client.query(
+          `INSERT INTO user_profiles.patient_caregivers (
+             patient_id, caregiver_id, permissions, created_at
+           ) VALUES ($1, $2, $3, now())
+           ON CONFLICT (patient_id, caregiver_id) DO UPDATE SET
+             permissions = EXCLUDED.permissions,
+             deleted_at = NULL`,
+          [c.target_person_id, c.acceptor_person_id, c.permissions.split(',')],
+        );
+      } catch (err) {
+        console.warn('⚠️ Note: patient_caregivers legacy table update skipped:', err.message);
+      }
     }
 
     console.log('📜 3. Seeding Versioned Relationship Consents...');
@@ -562,22 +565,10 @@ async function main() {
 
     console.log('🔔 7. Seeding Notification Mute State (Caregiver 2 Muted)...');
     await client.query(
-      `CREATE TABLE IF NOT EXISTS public.care_circle_notification_mutes (
-         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-         connection_id uuid NOT NULL,
-         user_id uuid NOT NULL,
-         muted boolean DEFAULT true,
-         created_at timestamptz DEFAULT now(),
-         updated_at timestamptz DEFAULT now(),
-         CONSTRAINT UQ_conn_user_mute UNIQUE (connection_id, user_id)
-       );`,
-    );
-
-    await client.query(
-      `INSERT INTO public.care_circle_notification_mutes (connection_id, user_id, muted, updated_at)
+      `INSERT INTO public.care_circle_notification_mutes (user_id, connection_id, muted, updated_at)
        VALUES ($1, $2, true, now())
-       ON CONFLICT (connection_id, user_id) DO UPDATE SET muted = true, updated_at = now()`,
-      [IDS.conn_p1_c2, IDS.patient1_user],
+       ON CONFLICT (user_id, connection_id) DO UPDATE SET muted = true, updated_at = now()`,
+      [IDS.patient1_user, IDS.conn_p1_c2],
     );
 
     await client.query('COMMIT');
