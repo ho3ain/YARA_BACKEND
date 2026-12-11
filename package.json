@@ -26,6 +26,7 @@
     "migration:revert": "npm run typeorm -- migration:revert",
     "migration:show": "npm run typeorm -- migration:show",
     "audit:inventory-orphans": "ts-node scripts/audit-inventory-orphan-rows.ts",
+    "seed": "npm run seed:care-circle",
     "seed:medication-catalog": "ts-node scripts/seed-medication-catalog.ts",
     "seed:activity-catalog": "ts-node scripts/seed-activity-catalog.ts",
     "seed:measurement-catalog": "ts-node scripts/seed-measurement-catalog.ts",
