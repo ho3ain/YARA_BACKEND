@@ -32,6 +32,7 @@ export enum CareTaskType {
   MEDICATION = 'medication',
   ACTIVITY = 'activity',
   SYMPTOM = 'symptom',
+  APPOINTMENT = 'appointment',
   GENERAL = 'general',
 }
 
