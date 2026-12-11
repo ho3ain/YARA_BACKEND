@@ -440,7 +440,7 @@ async function main() {
   await ensureTask('done', patientToken, {
     patient_id: patientId,
     title: 'مصرف ویتامین D هفتگی',
-    task_type: 'general',
+    task_type: 'medication',
     priority: 'normal',
     due_at: at(9, 0, -1),
   }, [
@@ -450,9 +450,9 @@ async function main() {
 
   await ensureTask('awaitingConfirm', patientToken, {
     patient_id: patientId,
-    title: 'تعویض پانسمان زخم پا',
-    description: 'وظیفه نیازمند تأیید بیمار است: اول بیمار تأیید می‌کند، بعد همراه انجام‌شده اعلام می‌کند.',
-    task_type: 'general',
+    title: 'پایش علائم و تعویض پانسمان زخم پا',
+    description: 'بررسی علائم عفونت و ثبت وضعیت: اول بیمار تأیید می‌کند، بعد همراه انجام‌شده اعلام می‌کند.',
+    task_type: 'symptom',
     priority: 'high',
     patient_confirmation_required: true,
     due_at: at(10),
@@ -464,7 +464,7 @@ async function main() {
     patient_id: patientId,
     title: 'ویزیت دوره‌ای متخصص قلب',
     description: 'نوار قلب و آزمایش آخر همراه بیمار باشد.',
-    task_type: 'general',
+    task_type: 'appointment',
     priority: 'high',
     due_at: at(11, 0, 3),
   }, [['POST', '/assign', patientToken, { assigned_to_user_id: fullUserId }]]);
