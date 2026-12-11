@@ -1,4 +1,5 @@
 import { ConflictException, BadRequestException } from '@nestjs/common';
+import { DateTime } from 'luxon';
 import { SchedulingService } from './scheduling.service';
 import type { DataSource } from 'typeorm';
 
@@ -184,9 +185,10 @@ describe('SchedulingService — Schedule Engine & Precedence Rules', () => {
           },
         ]); // slot insert return
 
+      const futureSunday = DateTime.now().plus({ weeks: 2 }).startOf('week').minus({ days: 1 }).toISODate()!;
       const result = await service.generateSlots({
         providerUserId: 'provider-100',
-        fromDate: '2026-12-06',
+        fromDate: futureSunday,
         days: 1,
       });
 
