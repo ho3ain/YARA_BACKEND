@@ -2,11 +2,12 @@
  * YARA Care Circle — Comprehensive Database Seeder
  *
  * Seeds complete, realistic, Persian-localized accounts, profiles, connections,
- * versioned relationship consents, 6-digit invite codes, care tasks (all lifecycle states),
+ * versioned relationship consents, 6-digit invite codes, care tasks (all 5 clinical categories & lifecycle states),
  * care handovers, notification mutes, and clinical records with caregiver attribution.
  *
  * Execution:
  *   node qa/seed-care-circle-comprehensive.mjs
+ *   npm run seed
  *   npm run seed:care-circle
  */
 
@@ -59,7 +60,7 @@ const IDS = {
   consent_p1_c2: '70000000-0000-0000-0000-000000000002',
   consent_p2_c1: '70000000-0000-0000-0000-000000000003',
 
-  // Tasks
+  // Tasks (Medication, Measurement, Activity, Symptom, Appointment)
   task_overdue: '80000000-0000-0000-0000-000000000001',
   task_today: '80000000-0000-0000-0000-000000000002',
   task_done: '80000000-0000-0000-0000-000000000003',
@@ -82,6 +83,59 @@ async function main() {
 
   try {
     await client.query('BEGIN');
+
+    // 0. Clean up previous test seed artifacts to ensure 100% idempotent runs
+    const allUserIds = [
+      IDS.patient1_user,
+      IDS.patient2_user,
+      IDS.caregiver1_user,
+      IDS.caregiver2_user,
+      IDS.caregiver3_user,
+    ];
+    const allProfileIds = [
+      IDS.patient1_profile,
+      IDS.patient2_profile,
+      IDS.caregiver1_profile,
+      IDS.caregiver2_profile,
+      IDS.caregiver3_profile,
+    ];
+    const allConnIds = [IDS.conn_p1_c1, IDS.conn_p1_c2, IDS.conn_p2_c1];
+    const allReqIds = [IDS.req_active_code, IDS.req_active_qr, IDS.req_expired_code];
+    const allTaskIds = [
+      IDS.task_overdue,
+      IDS.task_today,
+      IDS.task_done,
+      IDS.task_confirm,
+      IDS.task_future,
+    ];
+    const allHandoverIds = [IDS.handover_ack, IDS.handover_pending];
+
+    await client.query(
+      'DELETE FROM public.care_circle_notification_mutes WHERE connection_id = ANY($1)',
+      [allConnIds],
+    );
+    await client.query(
+      'DELETE FROM public.care_handovers WHERE id = ANY($1) OR patient_id = ANY($2)',
+      [allHandoverIds, allProfileIds],
+    );
+    await client.query(
+      'DELETE FROM public.care_tasks WHERE id = ANY($1) OR patient_id = ANY($2)',
+      [allTaskIds, allProfileIds],
+    );
+    await client.query(
+      'DELETE FROM user_profiles.relationship_consents WHERE relationship_id = ANY($1)',
+      [allConnIds],
+    );
+    await client.query(
+      'DELETE FROM public.connection_requests WHERE id = ANY($1) OR requester_account_id = ANY($2)',
+      [allReqIds, allUserIds],
+    );
+    await client.query('DELETE FROM public.connections WHERE id = ANY($1)', [allConnIds]);
+    await client.query(
+      'DELETE FROM user_profiles.patient_caregivers WHERE patient_id = ANY($1) OR caregiver_id = ANY($1)',
+      [allProfileIds],
+    ).catch(() => undefined);
+
     console.log('📦 1. Seeding User Accounts (Patients & Caregivers)...');
 
     const users = [
@@ -295,7 +349,7 @@ async function main() {
           [c.target_person_id, c.acceptor_person_id, c.permissions.split(',')],
         );
       } catch (err) {
-        console.warn('⚠️ Note: patient_caregivers legacy table update skipped:', err.message);
+        // Table optional in latest schema
       }
     }
 
@@ -352,7 +406,7 @@ async function main() {
       );
     }
 
-    console.log('🔑 4. Seeding Pairing Codes & QR Requests (Active Code: 123456)...');
+    console.log('🔢 4. Seeding 6-Digit Connection Codes & QR Invites...');
     const in24Hours = new Date(now.getTime() + 24 * 60 * 60 * 1000);
     const twoDaysAgo = new Date(now.getTime() - 48 * 60 * 60 * 1000);
 
