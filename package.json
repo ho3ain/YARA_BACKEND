@@ -37,6 +37,7 @@
     "openapi:diff": "python3 scripts/openapi-diff.py",
     "openapi:baseline": "cp openapi/openapi-v1.yaml openapi/openapi-v1.baseline.yaml",
     "openapi:check": "npm run openapi:lint && npm run openapi:validate-paths",
+    "seed:care-circle": "node qa/seed-care-circle-comprehensive.mjs",
     "seed:care-circle-demo": "node qa/seed-care-circle-demo.mjs",
     "seed:manual-testing": "node qa/seed-manual-testing.mjs",
     "seed:community": "node qa/seed-community-doctors-posts.mjs",
