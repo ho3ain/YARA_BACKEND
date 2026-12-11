@@ -30,6 +30,8 @@ import { NotificationPreferenceReconciliationService } from './services/notifica
 import { EmailProviderService } from './providers/emailProvider.service';
 import { PushProviderService } from './providers/pushProvider.service';
 import { SmsProviderService } from './providers/smsProvider.service';
+import { AiVoiceCallProvider } from './providers/aiVoiceCallProvider.service';
+import { AiVoiceCallService } from './services/aiVoiceCall.service';
 
 // Enterprise Infrastructure
 import { NotificationDedupService } from './services/notificationDedup.service';
@@ -44,6 +46,7 @@ import { Notification } from '../../entities/notification/notification.entity';
 import { NotificationTemplate } from '../../entities/notification/notification-template.entity';
 import { NotificationPreferences } from '../../entities/notification/notification-preferences.entity';
 import { NotificationAttempt } from '../../entities/notification/notification-attempt.entity';
+import { AiVoiceCallLog } from '../../entities/notification/ai-voice-call-log.entity';
 import { User } from '../../entities/auth/user.entity';
 import { Patient } from '../../entities/user-profiles/patient.entity';
 import { MedicationPlan } from '../../entities/medication/medication-plan.entity';
@@ -70,6 +73,7 @@ import { NOTIFICATION_QUEUE } from './queues/notification.queue';
       NotificationTemplate,
       NotificationPreferences,
       NotificationAttempt,
+      AiVoiceCallLog,
       User,
       Patient,
       MedicationPlan,
@@ -115,6 +119,8 @@ import { NOTIFICATION_QUEUE } from './queues/notification.queue';
     EmailProviderService,
     PushProviderService,
     SmsProviderService,
+    AiVoiceCallProvider,
+    AiVoiceCallService,
 
     // Worker
     NotificationWorker,
@@ -134,6 +140,8 @@ import { NOTIFICATION_QUEUE } from './queues/notification.queue';
     NotificationClaimService,
     NotificationPreferenceReconciliationService,
     NotificationStatusService,
+    AiVoiceCallService,
+    AiVoiceCallProvider,
   ],
 })
 export class NotificationModule {}
