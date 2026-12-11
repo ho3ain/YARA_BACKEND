@@ -267,6 +267,7 @@ async function main() {
            permissions = EXCLUDED.permissions,
            status = EXCLUDED.status,
            expires_at = EXCLUDED.expires_at,
+           revoked_at = NULL,
            updated_at = now()`,
         [
           c.id,
@@ -335,7 +336,10 @@ async function main() {
          ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'granted', now(), $3, now())
          ON CONFLICT (id) DO UPDATE SET
            permission_snapshot = EXCLUDED.permission_snapshot,
-           status = 'granted'`,
+           status = 'granted',
+           revoked_at = NULL,
+           revoked_by = NULL,
+           granted_at = now()`,
         [
           con.id,
           con.relationship_id,
@@ -502,9 +506,15 @@ async function main() {
            patient_confirmation_required, patient_confirmation_status, created_at, updated_at
          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, now(), now())
          ON CONFLICT (id) DO UPDATE SET
+           task_type = EXCLUDED.task_type,
+           title = EXCLUDED.title,
+           description = EXCLUDED.description,
            status = EXCLUDED.status,
+           priority = EXCLUDED.priority,
+           due_at = EXCLUDED.due_at,
            completed_at = EXCLUDED.completed_at,
            completed_by_user_id = EXCLUDED.completed_by_user_id,
+           patient_confirmation_required = EXCLUDED.patient_confirmation_required,
            patient_confirmation_status = EXCLUDED.patient_confirmation_status,
            updated_at = now()`,
         [
