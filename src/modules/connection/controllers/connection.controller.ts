@@ -29,6 +29,8 @@ import { ConnectionService } from '../services/connection.service';
 import { ConnectionQueryDto } from '../dto/connection-query.dto';
 import { UpdateConnectionPermissionsDto } from '../dto/update-connection-permissions.dto';
 import { ExtendConnectionDto } from '../dto/extend-connection.dto';
+import { UpdateConnectionCustomizationDto } from '../dto/update-connection-customization.dto';
+import { EscalateConnectionDto } from '../dto/escalate-connection.dto';
 
 /**
  * ConnectionController — Generic post-accept Connection management.
@@ -185,6 +187,44 @@ export class ConnectionController {
       user.user_id,
       (await this.actorIdentity(user, id)).personId,
       dto.duration_days,
+    );
+  }
+
+  /**
+   * Update connection alias and theme color.
+   */
+  @Patch(':id/customization')
+  @HttpCode(HttpStatus.OK)
+  async updateCustomization(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
+    dto: UpdateConnectionCustomizationDto,
+    @AuthUser() user: AuthenticatedUser,
+  ) {
+    return this.connectionService.updateCustomization(
+      id,
+      user.user_id,
+      (await this.actorIdentity(user, id)).personId,
+      dto,
+    );
+  }
+
+  /**
+   * Dispatch an urgent AI Voice Call and SMS escalation alert to the companion.
+   */
+  @Post(':id/escalate')
+  @HttpCode(HttpStatus.OK)
+  async escalate(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
+    dto: EscalateConnectionDto,
+    @AuthUser() user: AuthenticatedUser,
+  ) {
+    return this.connectionService.escalateToCompanion(
+      id,
+      user.user_id,
+      (await this.actorIdentity(user, id)).personId,
+      dto,
     );
   }
 

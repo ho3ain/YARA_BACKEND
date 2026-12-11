@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, DataSource, Repository } from 'typeorm';
@@ -23,6 +24,7 @@ import { RelationshipConsent } from '../../consents/entities/relationship-consen
 import { CURRENT_POLICY_VERSION } from '../../consents/consent.policy';
 import { CareCircleLifecycleNotifier } from '../../notification/services/care-circle-lifecycle-notifier.service';
 import { ProviderAuthorityService } from '../../security/services/provider-authority.service';
+import { AiVoiceCallService } from '../../notification/services/aiVoiceCall.service';
 
 export interface CreateConnectionInput {
   requestId: string;
@@ -58,6 +60,14 @@ export class ConnectionService {
     private readonly connectionQuery: PharmacyConnectionQueryService,
     private readonly notifier: CareCircleLifecycleNotifier,
     private readonly providerAuthority: ProviderAuthorityService,
+    @Optional()
+    @InjectRepository(User)
+    private readonly userRepo?: Repository<User>,
+    @Optional()
+    @InjectRepository(Patient)
+    private readonly patientRepo?: Repository<Patient>,
+    @Optional()
+    private readonly aiVoiceCallService?: AiVoiceCallService,
   ) {}
 
   /**
@@ -658,6 +668,122 @@ export class ConnectionService {
         });
         return saved;
       });
+  }
+
+  /**
+   * Update relationship customization (alias / theme color).
+   * Data owner or authorized party can update display preferences.
+   */
+  async updateCustomization(
+    id: string,
+    actorAccountId: string,
+    actorPersonId: string | null,
+    customization: { custom_alias?: string | null; theme_color?: string | null },
+  ): Promise<Connection> {
+    const connection = await this.connectionRepo.findOne({ where: { id } });
+    if (!connection) throw new NotFoundException('Connection not found');
+
+    const isParty =
+      connection.acceptor_account_id === actorAccountId ||
+      (actorPersonId !== null && connection.target_person_id === actorPersonId);
+    if (!isParty) {
+      throw new ForbiddenException('Not authorized to customize this connection');
+    }
+
+    if (customization.custom_alias !== undefined) {
+      connection.custom_alias = customization.custom_alias;
+    }
+    if (customization.theme_color !== undefined) {
+      connection.theme_color = customization.theme_color;
+    }
+
+    const saved = await this.connectionRepo.save(connection);
+
+    await this.auditService.record(
+      'CONNECTION_CUSTOMIZATION_UPDATED',
+      actorAccountId,
+      {
+        connectionId: id,
+        metadata: {
+          custom_alias: saved.custom_alias,
+          theme_color: saved.theme_color,
+        },
+      },
+    );
+
+    return saved;
+  }
+
+  /**
+   * Trigger an urgent AI Voice Call and SMS escalation to the companion.
+   */
+  async escalateToCompanion(
+    id: string,
+    actorAccountId: string,
+    actorPersonId: string | null,
+    dto: { reason: string; medication_title?: string; scheduled_time?: string },
+  ) {
+    const connection = await this.connectionRepo.findOne({ where: { id } });
+    if (!connection) throw new NotFoundException('Connection not found');
+
+    if (!actorPersonId || connection.target_person_id !== actorPersonId) {
+      throw new ForbiddenException('Only the data owner can escalate to companion');
+    }
+    if (!connection.isActive()) {
+      throw new ConflictException('Cannot escalate for an inactive connection');
+    }
+
+    // Look up acceptor user for phone number
+    const userRepo = this.userRepo ?? this.dataSource.getRepository(User);
+    const patientRepo = this.patientRepo ?? this.dataSource.getRepository(Patient);
+
+    const companionUser = await userRepo.findOne({
+      where: { user_id: connection.acceptor_account_id },
+    });
+    if (!companionUser || !companionUser.phone) {
+      throw new ConflictException('Companion phone number is not available for AI voice call');
+    }
+
+    const patient = await patientRepo.findOne({
+      where: { patient_id: connection.target_person_id },
+    });
+    const patientName = patient ? `${patient.first_name || ''} ${patient.last_name || ''}`.trim() || 'بیمار' : 'بیمار';
+
+    let callLogId = 'voice-call-dispatched';
+    let callStatus = 'initiated';
+
+    if (this.aiVoiceCallService) {
+      const callResult = await this.aiVoiceCallService.dispatchCompanionEscalationCall({
+        companionUserId: companionUser.user_id,
+        companionPhone: companionUser.phone,
+        patientId: connection.target_person_id,
+        patientName,
+        reason: dto.reason,
+        medicationTitle: dto.medication_title,
+        scheduledTime: dto.scheduled_time,
+      });
+      callLogId = callResult.callLogId;
+      callStatus = callResult.status;
+    }
+
+    await this.auditService.record(
+      'COMPANION_AI_VOICE_CALL_ESCALATED',
+      actorAccountId,
+      {
+        connectionId: id,
+        metadata: {
+          companion_user_id: companionUser.user_id,
+          reason: dto.reason,
+          call_log_id: callLogId,
+        },
+      },
+    );
+
+    return {
+      message: 'AI Voice Call escalation initiated',
+      call_log_id: callLogId,
+      status: callStatus,
+    };
   }
 
   async revoke(

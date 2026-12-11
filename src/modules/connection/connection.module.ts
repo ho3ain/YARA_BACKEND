@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Connection } from './entities/connection.entity';
+import { User } from '../../entities/auth/user.entity';
 import { Patient } from '../../entities/user-profiles/patient.entity';
 import { Caregiver } from '../../entities/user-profiles/caregiver.entity';
 import { Doctor } from '../../entities/user-profiles/doctor.entity';
@@ -49,6 +50,7 @@ import { SecurityModule } from '../security/security.module';
       Connection,
       ConnectionRequest,
       ConnectionAudit,
+      User,
       Patient,
       Caregiver,
       Doctor,

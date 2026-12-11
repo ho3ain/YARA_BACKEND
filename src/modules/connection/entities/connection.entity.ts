@@ -79,6 +79,14 @@ export class Connection {
   @Column('simple-array')
   permissions!: string[];
 
+  /** Optional user-defined alias/nickname for this connection (e.g. «مادر»، «همسر»). */
+  @Column('varchar', { length: 100, nullable: true, name: 'custom_alias' })
+  custom_alias!: string | null;
+
+  /** Optional appearance theme color ID matching medication appearance colors. */
+  @Column('varchar', { length: 50, nullable: true, name: 'theme_color' })
+  theme_color!: string | null;
+
   @Column('varchar', { length: 20, default: 'active' })
   status!: ConnectionStatus;
 
