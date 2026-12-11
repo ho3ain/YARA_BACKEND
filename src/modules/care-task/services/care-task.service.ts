@@ -352,7 +352,7 @@ export class CareTaskService {
       const task = manager.create(CareTask, {
         patient_id: patientId,
         created_by_user_id: actor.user_id,
-        assigned_to_user_id: actor.user_id,
+        assigned_to_user_id: dto.assigned_to_user_id ?? actor.user_id,
         title: dto.title,
         description: dto.description ?? null,
         task_type: dto.task_type ?? CareTaskType.GENERAL,

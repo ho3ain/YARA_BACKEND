@@ -92,6 +92,15 @@ export class CreateCareTaskDto {
   patient_confirmation_required?: boolean;
 
   @ApiPropertyOptional({
+    description: 'User ID of the person assigned to perform this task',
+    example: '550e8400-e29b-41d4-a716-446655440000',
+    format: 'uuid',
+  })
+  @IsOptional()
+  @IsUUID()
+  assigned_to_user_id?: string;
+
+  @ApiPropertyOptional({
     description: 'Optional linked reminder occurrence id',
     example: '550e8400-e29b-41d4-a716-446655440000',
     format: 'uuid',

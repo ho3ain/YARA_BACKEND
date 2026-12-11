@@ -143,6 +143,61 @@ describe('CareTaskService', () => {
       );
     });
 
+    it('creates an appointment task assigned to a specific care circle member', async () => {
+      const apptDto = {
+        patient_id: patientId,
+        title: 'Doctor Consultation',
+        task_type: CareTaskType.APPOINTMENT,
+        priority: CareTaskPriority.NORMAL,
+        assigned_to_user_id: 'companion-user-2',
+      };
+      patientAccess.resolvePatientIdForActor.mockResolvedValue(patientId);
+      taskRepo.create.mockReturnValue({} as CareTask);
+      const saved = {
+        id: 'task-appt-1',
+        ...apptDto,
+        patient_id: patientId,
+        status: CareTaskStatus.PENDING,
+        created_by_user_id: actor.user_id,
+        assigned_to_user_id: 'companion-user-2',
+        created_at: new Date(),
+        updated_at: new Date(),
+        description: null,
+        due_at: null,
+        completed_at: null,
+        completed_by_user_id: null,
+        related_treatment_id: null,
+        related_occurrence_id: null,
+        patient_confirmation_required: false,
+        patient_confirmation_status: CareTaskConfirmationStatus.NONE,
+      };
+      taskRepo.save.mockResolvedValue(saved as CareTask);
+      dataSource.transaction.mockImplementation(
+        async (
+          first:
+            IsolationLevel | ((manager: EntityManager) => Promise<unknown>),
+          second?: (manager: EntityManager) => Promise<unknown>,
+        ) => {
+          const cb = typeof first === 'function' ? first : second;
+          if (!cb) throw new Error('Transaction callback is required');
+          const manager = {
+            create: (_cls: unknown, obj: object) => obj,
+            save: () => saved,
+            insert: jest.fn(),
+            getRepository: () => ({
+              findOne: jest.fn().mockResolvedValue(null),
+            }),
+          };
+          return cb(manager as unknown as EntityManager);
+        },
+      );
+
+      const result = await service.createTask(actor, apptDto);
+      expect(result.id).toBe('task-appt-1');
+      expect(result.task_type).toBe(CareTaskType.APPOINTMENT);
+      expect(result.assigned_to_user_id).toBe('companion-user-2');
+    });
+
     it('rejects when actor lacks access to patient', async () => {
       patientAccess.resolvePatientIdForActor.mockRejectedValue(
         new ForbiddenException('Caregiver not linked to patient'),
