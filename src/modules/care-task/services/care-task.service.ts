@@ -397,6 +397,19 @@ export class CareTaskService {
         },
       });
       return this.toResponse(saved);
+    }).then(async (response) => {
+      if (response.assigned_to_user_id !== actor.user_id) {
+        await this.notifier.notify({
+          userId: response.assigned_to_user_id,
+          event: 'care_task.assigned',
+          subject: 'وظیفهٔ مراقبتی جدید',
+          body: 'یک وظیفهٔ مراقبتی به شما محول شد.',
+          entityId: response.id,
+          patientId: response.patient_id,
+          counterpartUserId: actor.user_id,
+        });
+      }
+      return response;
     });
   }
 
