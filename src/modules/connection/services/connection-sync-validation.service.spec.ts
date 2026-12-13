@@ -60,6 +60,8 @@ describe('ConnectionSyncValidationService', () => {
     updated_at: new Date('2026-11-01T00:00:00Z'),
     relationship_type: null,
     pharmacy_id: null,
+    custom_alias: null,
+    theme_color: null,
     isActive: () => true,
     ...overrides,
   });

@@ -80,7 +80,7 @@ describe('AiVoiceCallService & AiVoiceCallProvider', () => {
       const notif = {
         notification_id: 'test-1',
         metadata: {},
-      } as Notification;
+      } as unknown as Notification;
 
       const result = await provider.send(notif);
       expect(result.status).toBe('REJECTED');
@@ -91,7 +91,7 @@ describe('AiVoiceCallService & AiVoiceCallProvider', () => {
       const notif = {
         notification_id: 'test-2',
         metadata: { recipient_phone: '09121112233' },
-      } as Notification;
+      } as unknown as Notification;
 
       const result = await provider.send(notif);
       expect(result.status).toBe('ACCEPTED');

@@ -25,19 +25,22 @@ async function run(): Promise<void> {
     const patientRepo = dataSource.getRepository(Patient);
     const userRepo = dataSource.getRepository(User);
 
-    // Look for first existing patient and caregiver in database if default UUIDs are not present
+    // Look for existing patient and users in database
     const firstPatient = await patientRepo.findOne({ where: {} });
     const users = await userRepo.find({ take: 5 });
 
     let seeds = CANONICAL_CARE_TASK_SEEDS;
 
-    if (firstPatient && users.length >= 2) {
+    if (firstPatient && users.length > 0) {
       console.log(`📌 Binding care tasks to active DB patient: ${firstPatient.patient_id}`);
+      const creatorId = users[0].user_id;
+      const secondUserId = users.length > 1 ? users[1].user_id : creatorId;
+
       seeds = CANONICAL_CARE_TASK_SEEDS.map((seed, idx) => ({
         ...seed,
         patient_id: firstPatient.patient_id,
-        created_by_user_id: users[0].id,
-        assigned_to_user_id: idx % 2 === 0 ? users[0].id : users[1].id,
+        created_by_user_id: creatorId,
+        assigned_to_user_id: idx % 2 === 0 ? creatorId : secondUserId,
       }));
     }
 
