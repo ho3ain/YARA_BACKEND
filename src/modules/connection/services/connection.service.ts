@@ -141,7 +141,7 @@ export class ConnectionService {
         );
         // Permissions are copied from the locked request, never trusted from an
         // external actor or an earlier unlocked read.
-        // 2. Duplicate connection check
+        // 2. Duplicate connection / Re-grant permissions handling
         const existing = await manager.findOne(Connection, {
           where: {
             requester_person_id: accepted.requester_person_id,
@@ -151,10 +151,75 @@ export class ConnectionService {
           },
         });
         if (existing) {
-          throw new ForbiddenException({
-            message: 'A connection of this type already exists between these accounts',
-            error_code: 'CONNECTION_ALREADY_EXISTS',
-          });
+          // Seamlessly update permissions & duration on the existing relationship
+          existing.permissions = accepted.requested_permissions;
+          if (accepted.relationship_duration_days) {
+            existing.expires_at = new Date(
+              Date.now() + accepted.relationship_duration_days * 86_400_000,
+            );
+          }
+          if (input.pharmacyId && accepted.connection_type === ConnectionType.PHARMACY) {
+            existing.pharmacy_id = input.pharmacyId;
+          }
+          existing.status = ConnectionStatus.ACTIVE;
+          existing.revoked_at = null;
+          const updated = await manager.save(existing);
+
+          // Update Relationship Consent for Caregivers
+          if (updated.connection_type === ConnectionType.CAREGIVER) {
+            const patient = await manager.findOne(Patient, {
+              where: { patient_id: updated.target_person_id },
+            });
+            if (patient?.user_id) {
+              const consentRepo = manager.getRepository(RelationshipConsent);
+              const existingConsent = await consentRepo.findOne({
+                where: { relationship_id: updated.id },
+              });
+              if (existingConsent) {
+                existingConsent.permission_snapshot = updated.permissions;
+                existingConsent.status = 'granted';
+                existingConsent.granted_at = new Date();
+                existingConsent.revoked_at = null;
+                existingConsent.revision = (existingConsent.revision || 1) + 1;
+                await consentRepo.save(existingConsent);
+              } else {
+                await consentRepo.save(
+                  consentRepo.create({
+                    relationship_id: updated.id,
+                    subject_user_id: patient.user_id,
+                    actor_user_id: input.acceptorAccountId,
+                    revision: 1,
+                    policy_version: CURRENT_POLICY_VERSION,
+                    permission_snapshot: updated.permissions,
+                    status: 'granted',
+                    granted_at: new Date(),
+                    revoked_at: null,
+                    granted_by: patient.user_id,
+                    revoked_by: null,
+                  }),
+                );
+              }
+            }
+          }
+
+          // Audit update
+          await this.auditService.record(
+            'CONNECTION_ACCEPTED',
+            input.acceptorAccountId,
+            {
+              connectionRequestId: accepted.id,
+              connectionId: updated.id,
+              metadata: {
+                connection_type: updated.connection_type,
+                permissions_count: updated.permissions.length,
+                updated_existing: true,
+              },
+            },
+            manager,
+          );
+          requesterAccountId = accepted.requester_account_id;
+
+          return updated;
         }
 
         // 3. Create the Connection

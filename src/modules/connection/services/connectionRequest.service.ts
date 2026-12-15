@@ -11,6 +11,8 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, LessThan, Repository } from 'typeorm';
 import { Patient } from '../../../entities/user-profiles/patient.entity';
+import { Connection } from '../entities/connection.entity';
+import { ConnectionStatus } from '../enums/connection-status.enum';
 import { ConnectionRequest } from '../entities/connectionRequest.entity';
 import { ConnectionRequestStatus } from '../enums/connection-request-status.enum';
 import {
@@ -249,10 +251,21 @@ export class ConnectionRequestService {
     }
 
     if (request.status === ConnectionRequestStatus.ACCEPTED) {
-      throw new GoneException({
-        message: 'This connection request has already been accepted',
-        error_code: 'CONNECTION_REQUEST_ALREADY_ACCEPTED',
-      });
+      const existingConn = await this.dataSource
+        .getRepository(Connection)
+        .findOne({
+          where: {
+            requester_person_id: request.requester_person_id,
+            acceptor_account_id: actor.user_id,
+            status: ConnectionStatus.ACTIVE,
+          },
+        });
+      if (!existingConn) {
+        throw new GoneException({
+          message: 'This connection request has already been accepted',
+          error_code: 'CONNECTION_REQUEST_ALREADY_ACCEPTED',
+        });
+      }
     }
 
     if (request.status === ConnectionRequestStatus.REJECTED) {
@@ -269,7 +282,10 @@ export class ConnectionRequestService {
       });
     }
 
-    if (request.status !== ConnectionRequestStatus.PENDING) {
+    if (
+      request.status !== ConnectionRequestStatus.PENDING &&
+      request.status !== ConnectionRequestStatus.ACCEPTED
+    ) {
       throw new GoneException({
         message: `This connection request is ${request.status} and cannot be used`,
         error_code: 'CONNECTION_REQUEST_NOT_PENDING',
@@ -374,6 +390,16 @@ export class ConnectionRequestService {
       });
     }
     if (request.status === ConnectionRequestStatus.ACCEPTED) {
+      const existingConn = await manager.findOne(Connection, {
+        where: {
+          requester_person_id: request.requester_person_id,
+          acceptor_account_id: acceptorAccountId,
+          status: ConnectionStatus.ACTIVE,
+        },
+      });
+      if (existingConn) {
+        return request;
+      }
       throw new GoneException({
         message: 'This connection request has already been accepted',
         error_code: 'CONNECTION_REQUEST_ALREADY_ACCEPTED',
@@ -391,7 +417,10 @@ export class ConnectionRequestService {
         error_code: 'CONNECTION_REQUEST_REVOKED',
       });
     }
-    if (request.status !== ConnectionRequestStatus.PENDING) {
+    if (
+      request.status !== ConnectionRequestStatus.PENDING &&
+      request.status !== ConnectionRequestStatus.ACCEPTED
+    ) {
       throw new GoneException({
         message: `This connection request is ${request.status} and cannot be accepted`,
         error_code: 'CONNECTION_REQUEST_NOT_PENDING',
