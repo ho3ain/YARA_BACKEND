@@ -223,16 +223,17 @@ export class ConnectionRequestService {
 
     // Self-connection check
     if (request.requester_account_id === actor.user_id) {
-      throw new ForbiddenException('You cannot connect to your own account');
+      throw new ForbiddenException({
+        message: 'You cannot connect to your own account',
+        error_code: 'CANNOT_CONNECT_TO_SELF',
+      });
     }
 
     // Status checks
-    if (request.status !== ConnectionRequestStatus.PENDING) {
-      throw new GoneException(
-        `This connection request is ${request.status} and cannot be used`,
-      );
-    }
-    if (request.expires_at.getTime() < Date.now()) {
+    if (
+      request.status === ConnectionRequestStatus.EXPIRED ||
+      request.expires_at.getTime() < Date.now()
+    ) {
       // Mark as expired (lazy)
       await this.requestRepo.update(
         { id: request.id },
@@ -241,7 +242,38 @@ export class ConnectionRequestService {
       await this.auditService.record('CONNECTION_EXPIRED', actor.user_id, {
         connectionRequestId: request.id,
       });
-      throw new GoneException('This connection request has expired');
+      throw new GoneException({
+        message: 'This connection request has expired',
+        error_code: 'CONNECTION_REQUEST_EXPIRED',
+      });
+    }
+
+    if (request.status === ConnectionRequestStatus.ACCEPTED) {
+      throw new GoneException({
+        message: 'This connection request has already been accepted',
+        error_code: 'CONNECTION_REQUEST_ALREADY_ACCEPTED',
+      });
+    }
+
+    if (request.status === ConnectionRequestStatus.REJECTED) {
+      throw new GoneException({
+        message: 'This connection request was rejected',
+        error_code: 'CONNECTION_REQUEST_ALREADY_REJECTED',
+      });
+    }
+
+    if (request.status === ConnectionRequestStatus.REVOKED) {
+      throw new GoneException({
+        message: 'This connection request was revoked by creator',
+        error_code: 'CONNECTION_REQUEST_REVOKED',
+      });
+    }
+
+    if (request.status !== ConnectionRequestStatus.PENDING) {
+      throw new GoneException({
+        message: `This connection request is ${request.status} and cannot be used`,
+        error_code: 'CONNECTION_REQUEST_NOT_PENDING',
+      });
     }
 
     // Audit
@@ -322,22 +354,48 @@ export class ConnectionRequestService {
       throw new NotFoundException('Connection request not found');
     }
     if (request.requester_account_id === acceptorAccountId) {
-      throw new ForbiddenException(
-        'You cannot accept your own connection request',
-      );
+      throw new ForbiddenException({
+        message: 'You cannot accept your own connection request',
+        error_code: 'CANNOT_CONNECT_TO_SELF',
+      });
     }
-    if (request.status !== ConnectionRequestStatus.PENDING) {
-      throw new GoneException(
-        `This connection request is ${request.status} and cannot be accepted`,
-      );
-    }
-    if (request.expires_at.getTime() < Date.now()) {
+    if (
+      request.status === ConnectionRequestStatus.EXPIRED ||
+      request.expires_at.getTime() < Date.now()
+    ) {
       await manager.update(
         ConnectionRequest,
         { id: request.id },
         { status: ConnectionRequestStatus.EXPIRED },
       );
-      throw new GoneException('This connection request has expired');
+      throw new GoneException({
+        message: 'This connection request has expired',
+        error_code: 'CONNECTION_REQUEST_EXPIRED',
+      });
+    }
+    if (request.status === ConnectionRequestStatus.ACCEPTED) {
+      throw new GoneException({
+        message: 'This connection request has already been accepted',
+        error_code: 'CONNECTION_REQUEST_ALREADY_ACCEPTED',
+      });
+    }
+    if (request.status === ConnectionRequestStatus.REJECTED) {
+      throw new GoneException({
+        message: 'This connection request was rejected',
+        error_code: 'CONNECTION_REQUEST_ALREADY_REJECTED',
+      });
+    }
+    if (request.status === ConnectionRequestStatus.REVOKED) {
+      throw new GoneException({
+        message: 'This connection request was revoked by creator',
+        error_code: 'CONNECTION_REQUEST_REVOKED',
+      });
+    }
+    if (request.status !== ConnectionRequestStatus.PENDING) {
+      throw new GoneException({
+        message: `This connection request is ${request.status} and cannot be accepted`,
+        error_code: 'CONNECTION_REQUEST_NOT_PENDING',
+      });
     }
 
     await manager.update(
@@ -358,14 +416,41 @@ export class ConnectionRequestService {
   async reject(requestId: string, actorAccountId: string): Promise<void> {
     const request = await this.getById(requestId);
     if (request.requester_account_id === actorAccountId) {
-      throw new ForbiddenException(
-        'You cannot reject your own connection request',
+      throw new ForbiddenException({
+        message: 'You cannot reject your own connection request',
+        error_code: 'CANNOT_CONNECT_TO_SELF',
+      });
+    }
+    if (
+      request.status === ConnectionRequestStatus.EXPIRED ||
+      request.expires_at.getTime() < Date.now()
+    ) {
+      await this.requestRepo.update(
+        { id: requestId },
+        { status: ConnectionRequestStatus.EXPIRED },
       );
+      throw new GoneException({
+        message: 'This connection request has expired',
+        error_code: 'CONNECTION_REQUEST_EXPIRED',
+      });
+    }
+    if (request.status === ConnectionRequestStatus.ACCEPTED) {
+      throw new GoneException({
+        message: 'This connection request is already accepted',
+        error_code: 'CONNECTION_REQUEST_ALREADY_ACCEPTED',
+      });
+    }
+    if (request.status === ConnectionRequestStatus.REJECTED) {
+      throw new GoneException({
+        message: 'This connection request is already rejected',
+        error_code: 'CONNECTION_REQUEST_ALREADY_REJECTED',
+      });
     }
     if (request.status !== ConnectionRequestStatus.PENDING) {
-      throw new GoneException(
-        `This connection request is already ${request.status}`,
-      );
+      throw new GoneException({
+        message: `This connection request is already ${request.status}`,
+        error_code: 'CONNECTION_REQUEST_NOT_PENDING',
+      });
     }
     await this.requestRepo.update(
       { id: requestId },

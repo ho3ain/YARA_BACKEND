@@ -151,9 +151,10 @@ export class ConnectionService {
           },
         });
         if (existing) {
-          throw new ForbiddenException(
-            'A connection of this type already exists between these accounts',
-          );
+          throw new ForbiddenException({
+            message: 'A connection of this type already exists between these accounts',
+            error_code: 'CONNECTION_ALREADY_EXISTS',
+          });
         }
 
         // 3. Create the Connection
