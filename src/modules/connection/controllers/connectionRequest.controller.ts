@@ -81,6 +81,17 @@ export class ConnectionRequestController {
   }
 
   /**
+   * List all ConnectionRequests created by the authenticated user.
+   */
+  @Get()
+  async listForUser(
+    @AuthUser() user: AuthenticatedUser,
+    @Query('status') status?: string,
+  ) {
+    return this.requestService.listForUser(user.user_id, status);
+  }
+
+  /**
    * Lookup a ConnectionRequest by code or qr_ref.
    * Rate-limited to prevent brute force.
    */
@@ -148,6 +159,22 @@ export class ConnectionRequestController {
   ) {
     await this.requestService.revoke(id, user.user_id);
     return { message: 'Connection request revoked' };
+  }
+
+  /**
+   * Update permissions on a pending ConnectionRequest (requester only).
+   */
+  @Patch(':id/permissions')
+  async updatePermissions(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body('requested_permissions') requestedPermissions: string[],
+    @AuthUser() user: AuthenticatedUser,
+  ) {
+    return this.requestService.updatePendingPermissions(
+      id,
+      user.user_id,
+      requestedPermissions,
+    );
   }
 
   /**

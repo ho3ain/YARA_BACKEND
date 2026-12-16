@@ -564,6 +564,81 @@ export class ConnectionRequestService {
   }
 
   /**
+   * List all ConnectionRequests created by the user.
+   */
+  async listForUser(
+    userId: string,
+    status?: string,
+  ): Promise<ConnectionRequest[]> {
+    // 1. Lazy expire any outdated pending requests
+    await this.requestRepo
+      .createQueryBuilder()
+      .update(ConnectionRequest)
+      .set({ status: ConnectionRequestStatus.EXPIRED })
+      .where('requester_account_id = :userId', { userId })
+      .andWhere('status = :pending', { pending: ConnectionRequestStatus.PENDING })
+      .andWhere('expires_at < :now', { now: new Date() })
+      .execute();
+
+    // 2. Fetch requests
+    const qb = this.requestRepo
+      .createQueryBuilder('cr')
+      .where('cr.requester_account_id = :userId', { userId })
+      .orderBy('cr.created_at', 'DESC');
+
+    if (status) {
+      qb.andWhere('cr.status = :status', { status });
+    }
+
+    return qb.getMany();
+  }
+
+  /**
+   * Update permissions on a pending ConnectionRequest.
+   */
+  async updatePendingPermissions(
+    requestId: string,
+    actorAccountId: string,
+    requestedPermissions: string[],
+  ): Promise<ConnectionRequest> {
+    const request = await this.getById(requestId);
+    if (request.requester_account_id !== actorAccountId) {
+      throw new ForbiddenException(
+        'Only the requester can update connection request permissions',
+      );
+    }
+    if (request.status !== ConnectionRequestStatus.PENDING) {
+      throw new GoneException(
+        `Cannot update permissions for a request with status ${request.status}`,
+      );
+    }
+    if (request.expires_at.getTime() < Date.now()) {
+      await this.requestRepo.update(
+        { id: requestId },
+        { status: ConnectionRequestStatus.EXPIRED },
+      );
+      throw new GoneException({
+        message: 'This connection request has expired',
+        error_code: 'CONNECTION_REQUEST_EXPIRED',
+      });
+    }
+
+    request.requested_permissions = requestedPermissions;
+    const updated = await this.requestRepo.save(request);
+
+    await this.auditService.record(
+      'CONNECTION_PERMISSIONS_UPDATED',
+      actorAccountId,
+      {
+        connectionRequestId: requestId,
+        metadata: { requested_permissions: requestedPermissions },
+      },
+    );
+
+    return updated;
+  }
+
+  /**
    * Regenerate: revoke current, create new.
    * Returns the new request (with new code + qr_ref).
    */
@@ -577,26 +652,32 @@ export class ConnectionRequestService {
         'Only the requester can regenerate a connection request',
       );
     }
-    if (old.status !== ConnectionRequestStatus.PENDING) {
+    if (
+      old.status !== ConnectionRequestStatus.PENDING &&
+      old.status !== ConnectionRequestStatus.EXPIRED
+    ) {
       throw new GoneException(
         `This connection request is ${old.status} and cannot be regenerated`,
       );
     }
-    // Revoke old
-    await this.requestRepo.update(
-      { id: requestId },
-      { status: ConnectionRequestStatus.REVOKED },
-    );
-    await this.auditService.record('CONNECTION_REVOKED', actor.account_id, {
-      connectionRequestId: requestId,
-      metadata: { reason: 'regenerated' },
-    });
+    // Revoke old if it was pending
+    if (old.status === ConnectionRequestStatus.PENDING) {
+      await this.requestRepo.update(
+        { id: requestId },
+        { status: ConnectionRequestStatus.REVOKED },
+      );
+      await this.auditService.record('CONNECTION_REVOKED', actor.account_id, {
+        connectionRequestId: requestId,
+        metadata: { reason: 'regenerated' },
+      });
+    }
     // Create new (audit "regenerated" as well)
     const created = await this.create(
       actor,
       old.connection_type,
       old.target_type,
       old.requested_permissions,
+      old.relationship_duration_days ?? undefined,
     );
     await this.auditService.record('CONNECTION_REGENERATED', actor.account_id, {
       connectionRequestId: created.id,
