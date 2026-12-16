@@ -88,7 +88,11 @@ export class ConnectionRequestController {
     @AuthUser() user: AuthenticatedUser,
     @Query('status') status?: string,
   ) {
-    return this.requestService.listForUser(user.user_id, status);
+    const items = await this.requestService.listForUser(user.user_id, status);
+    return {
+      items,
+      total: items.length,
+    };
   }
 
   /**
