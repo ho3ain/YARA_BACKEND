@@ -118,27 +118,69 @@ export class ConnectionRequestService {
   ): Promise<CreatedConnectionRequest> {
     assertConnectionPermissions(connectionType, requestedPermissions);
 
-    // 1. Enforce max active requests per user
-    const activeCount = await this.requestRepo.count({
+    // Pro tier rule for Caregivers: Free tier can have at most 1 active caregiver connection
+    if (connectionType === ConnectionType.CAREGIVER) {
+      const activeCaregiversCount = await this.dataSource
+        .getRepository(Connection)
+        .count({
+          where: {
+            requester_person_id: actor.person_id,
+            connection_type: ConnectionType.CAREGIVER,
+            status: ConnectionStatus.ACTIVE,
+          },
+        });
+
+      if (activeCaregiversCount >= 1) {
+        const isPro = await this.checkProEntitlement(actor.account_id);
+        if (!isPro) {
+          throw new ForbiddenException({
+            message:
+              'برای افزودن بیش از یک همراه درمان، نیاز به ارتقا به اشتراک پرو دارید.',
+            error_code: 'PRO_SUBSCRIPTION_REQUIRED',
+          });
+        }
+      }
+    }
+
+    // 1. Auto-cleanup: Lazily expire all pending requests whose TTL has passed
+    await this.requestRepo.update(
+      {
+        requester_account_id: actor.account_id,
+        status: ConnectionRequestStatus.PENDING,
+        expires_at: LessThan(new Date()),
+      },
+      { status: ConnectionRequestStatus.EXPIRED },
+    );
+
+    // 2. Enforce active pending requests pool without hard blocking
+    const activePending = await this.requestRepo.find({
       where: {
         requester_account_id: actor.account_id,
         status: ConnectionRequestStatus.PENDING,
       },
+      order: { created_at: 'ASC' },
     });
-    if (activeCount >= this.MAX_ACTIVE_REQUESTS_PER_USER) {
-      throw new ConflictException(
-        `You have ${activeCount} pending connection requests. Please wait or cancel one before creating a new one.`,
-      );
+
+    if (activePending.length >= this.MAX_ACTIVE_REQUESTS_PER_USER) {
+      // Roll over the oldest pending requests so the user is never blocked
+      const excessCount = activePending.length - this.MAX_ACTIVE_REQUESTS_PER_USER + 1;
+      const toExpire = activePending.slice(0, excessCount);
+      for (const req of toExpire) {
+        await this.requestRepo.update(
+          { id: req.id },
+          { status: ConnectionRequestStatus.EXPIRED },
+        );
+      }
     }
 
-    // 2. Generate plaintext values
+    // 3. Generate plaintext values
     const code = this.codeService.generateCode();
     const qrRef = this.codeService.generateQrRef();
     const codeHash = this.codeService.hash(code);
     const qrRefHash = this.codeService.hash(qrRef);
     const expiresAt = new Date(Date.now() + this.TTL_MINUTES * 60_000);
 
-    // 3. Save (code_hash + qr_ref_hash only)
+    // 4. Save (code_hash + qr_ref_hash only)
     const request = this.requestRepo.create({
       requester_account_id: actor.account_id,
       requester_person_id: actor.person_id,
@@ -154,7 +196,7 @@ export class ConnectionRequestService {
     });
     const saved = await this.requestRepo.save(request);
 
-    // 4. Audit
+    // 5. Audit
     await this.auditService.record(
       'CONNECTION_REQUEST_CREATED',
       actor.account_id,
@@ -561,6 +603,23 @@ export class ConnectionRequestService {
       metadata: { previous_request_id: requestId },
     });
     return created;
+  }
+
+  /**
+   * Helper: Check if account has an active Pro subscription entitlement
+   */
+  private async checkProEntitlement(userId: string): Promise<boolean> {
+    try {
+      const activeSub = await this.dataSource.query(
+        `SELECT subscription_id, status, ends_at FROM "consultation_commerce"."user_subscriptions"
+         WHERE "user_id" = $1 AND "status" = 'active' AND ("ends_at" IS NULL OR "ends_at" > NOW())
+         LIMIT 1`,
+        [userId],
+      );
+      return Array.isArray(activeSub) && activeSub.length > 0;
+    } catch {
+      return false;
+    }
   }
 
   /**
