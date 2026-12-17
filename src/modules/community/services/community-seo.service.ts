@@ -26,8 +26,8 @@ export interface PostSeoInput {
   title: string;
   summary?: string | null;
   slug?: string | null;
-  postType: PostType;
-  status: PostStatus;
+  postType: PostType | string;
+  status: PostStatus | string;
   featuredImageUrl?: string | null;
   authorName?: string;
   authorSpecialty?: string;
@@ -40,6 +40,9 @@ export interface PostSeoInput {
   specialty?: string | null;
   topics?: string[];
   readingTimeMinutes?: number;
+  isQualityApproved?: boolean;
+  isSafetyApproved?: boolean;
+  isSeoApproved?: boolean;
 }
 
 const BASE_URL = 'https://yara.health';
@@ -47,14 +50,27 @@ const BASE_URL = 'https://yara.health';
 @Injectable()
 export class CommunitySeoService {
   /**
+   * Evaluates comprehensive multi-gate indexability policy:
+   * Indexable = Public AND Published AND Eligible Type (ARTICLE) AND Quality Approved AND Safety Approved AND SEO Approved.
+   */
+  isIndexable(input: PostSeoInput): boolean {
+    const isArticle = input.postType === PostType.ARTICLE;
+    const isPublished = input.status === PostStatus.PUBLISHED;
+    const isQualityApproved = input.isQualityApproved !== false;
+    const isSafetyApproved = input.isSafetyApproved !== false;
+    const isSeoApproved = input.isSeoApproved !== false;
+
+    return isArticle && isPublished && isQualityApproved && isSafetyApproved && isSeoApproved;
+  }
+
+  /**
    * Generates public metadata, JSON-LD Schema, OpenGraph, and Indexing tags for a community post.
    */
   generatePublicMetadata(input: PostSeoInput): SeoPublicMetadata {
+    const indexable = this.isIndexable(input);
     const isArticle = input.postType === PostType.ARTICLE;
-    const isPublished = input.status === PostStatus.PUBLISHED;
-    const isIndexable = isArticle && isPublished;
 
-    const robots = isIndexable ? 'index, follow' : 'noindex, nofollow';
+    const robots = indexable ? 'index, follow' : 'noindex, nofollow';
     const postSlug = input.slug || input.postId;
     const path = isArticle ? `/articles/${postSlug}` : `/community/posts/${postSlug}`;
     const canonicalUrl = `${BASE_URL}${path}`;
@@ -118,7 +134,7 @@ export class CommunitySeoService {
         '@type': 'Person',
         name: input.authorName,
         jobTitle: input.authorSpecialty || 'متخصص سلامت',
-        url: input.authorProfileUrl || `${BASE_URL}/professionals`,
+        url: input.authorProfileUrl || `${BASE_URL}/doctors`,
       };
     }
 
@@ -126,14 +142,16 @@ export class CommunitySeoService {
       articleSchema.reviewedBy = {
         '@type': 'Person',
         name: input.reviewerName,
-        jobTitle: input.reviewerSpecialty || 'بازبین علمی',
-        url: input.reviewerProfileUrl || `${BASE_URL}/professionals`,
+        jobTitle: input.reviewerSpecialty || 'داور علمی تخصصی',
+        url: input.reviewerProfileUrl || `${BASE_URL}/doctors`,
       };
     }
 
     if (input.specialty) {
-      articleSchema.medicalAudience = 'Patient';
-      articleSchema.aspect = 'Diagnosis, Treatment and Patient Care';
+      articleSchema.about = {
+        '@type': 'MedicalSpecialty',
+        name: input.specialty,
+      };
     }
 
     return {
@@ -141,14 +159,14 @@ export class CommunitySeoService {
       metaDescription: description,
       canonicalUrl,
       robots,
-      isIndexable,
+      isIndexable: indexable,
       og: {
         title,
         description,
         imageUrl: ogImage,
         url: canonicalUrl,
         type: isArticle ? 'article' : 'website',
-        siteName: 'سامانه سلامت یارا',
+        siteName: 'پلتفرم جامع سلامت یارا',
         locale: 'fa_IR',
       },
       twitterCard: 'summary_large_image',

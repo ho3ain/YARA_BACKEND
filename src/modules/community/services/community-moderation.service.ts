@@ -9,6 +9,7 @@ import { DataSource, EntityManager } from 'typeorm';
 import {
   ModerationActionType,
   ReportTargetType,
+  AppealDecision,
   COMMUNITY_RLS_CONTEXT,
   unwrapRow,
   unwrapRows,
@@ -145,7 +146,7 @@ export class CommunityModerationService {
         );
         if (!comment) throw new NotFoundException('Comment not found');
         targetUserId = comment.author_user_id as string;
-        prevState = { status: comment.status };
+        prevState = { status: comment.status, is_locked: comment.is_locked };
 
         if (dto.action_type === ModerationActionType.HIDE_CONTENT) {
           await manager.query(
@@ -173,7 +174,6 @@ export class CommunityModerationService {
           newState = { status: 'PUBLISHED' };
         }
       } else if (dto.target_type === ReportTargetType.MEMBER) {
-        targetUserId = dto.target_id;
         const membership = unwrapRow<Record<string, unknown>>(
           await manager.query(
             `SELECT * FROM community.community_memberships
@@ -181,10 +181,27 @@ export class CommunityModerationService {
             [communityId, dto.target_id],
           ),
         );
-        if (!membership) throw new NotFoundException('Member not found');
-        prevState = { status: membership.status, restriction_reason: membership.restriction_reason };
+        if (!membership) throw new NotFoundException('Member not found in community');
+        targetUserId = dto.target_id;
+        prevState = { status: membership.status };
 
-        if (dto.action_type === ModerationActionType.BAN_MEMBER) {
+        if (dto.action_type === ModerationActionType.RESTRICT_MEMBER) {
+          await manager.query(
+            `UPDATE community.community_memberships
+             SET restriction_reason = $3, restriction_expires_at = $4, updated_at = now()
+             WHERE community_id = $1 AND user_id = $2`,
+            [communityId, dto.target_id, dto.reason, dto.expires_at ?? null],
+          );
+          newState = { restricted: true, reason: dto.reason };
+        } else if (dto.action_type === ModerationActionType.SUSPEND_MEMBER) {
+          await manager.query(
+            `UPDATE community.community_memberships
+             SET status = 'REMOVED', restriction_reason = $3, restriction_expires_at = $4, exit_at = now(), updated_at = now()
+             WHERE community_id = $1 AND user_id = $2`,
+            [communityId, dto.target_id, dto.reason, dto.expires_at ?? null],
+          );
+          newState = { status: 'REMOVED' };
+        } else if (dto.action_type === ModerationActionType.BAN_MEMBER) {
           await manager.query(
             `UPDATE community.community_memberships
              SET status = 'BANNED', restriction_reason = $3, exit_at = now(), updated_at = now()
@@ -192,37 +209,54 @@ export class CommunityModerationService {
             [communityId, dto.target_id, dto.reason],
           );
           newState = { status: 'BANNED' };
-        } else if (dto.action_type === ModerationActionType.RESTRICT_MEMBER) {
-          await manager.query(
-            `UPDATE community.community_memberships
-             SET status = 'RESTRICTED', restriction_reason = $3, restriction_expires_at = $4, updated_at = now()
-             WHERE community_id = $1 AND user_id = $2`,
-            [communityId, dto.target_id, dto.reason, dto.expires_at ?? null],
-          );
-          newState = { status: 'RESTRICTED' };
         } else if (dto.action_type === ModerationActionType.RESTORE_MEMBER) {
           await manager.query(
             `UPDATE community.community_memberships
-             SET status = 'ACTIVE', restriction_reason = NULL, restriction_expires_at = NULL, updated_at = now()
+             SET status = 'ACTIVE', restriction_reason = NULL, restriction_expires_at = NULL, exit_at = NULL, updated_at = now()
              WHERE community_id = $1 AND user_id = $2`,
             [communityId, dto.target_id],
           );
           newState = { status: 'ACTIVE' };
         }
+      } else if (dto.target_type === ReportTargetType.COMMUNITY) {
+        const community = unwrapRow<Record<string, unknown>>(
+          await manager.query(
+            `SELECT * FROM community.communities WHERE community_id = $1 LIMIT 1`,
+            [communityId],
+          ),
+        );
+        if (!community) throw new NotFoundException('Community not found');
+        targetUserId = community.provider_user_id as string;
+        prevState = { status: community.status };
+
+        if (dto.action_type === ModerationActionType.SUSPEND_COMMUNITY) {
+          await manager.query(
+            `UPDATE community.communities
+             SET status = 'SUSPENDED', suspended_at = now(), suspended_by = $2, suspension_reason = $3, updated_at = now()
+             WHERE community_id = $1`,
+            [communityId, actorUserId, dto.reason],
+          );
+          newState = { status: 'SUSPENDED' };
+        } else if (dto.action_type === ModerationActionType.RESTORE_COMMUNITY) {
+          await manager.query(
+            `UPDATE community.communities
+             SET status = 'ACTIVE', suspended_at = NULL, suspended_by = NULL, suspension_reason = NULL, updated_at = now()
+             WHERE community_id = $1`,
+            [communityId],
+          );
+          newState = { status: 'ACTIVE' };
+        }
       }
 
-      // 3. Record moderation action
+      // 3. Insert Action Record
       const action = unwrapRow<Record<string, unknown>>(
         await manager.query(
           `INSERT INTO community.community_moderation_actions (
              community_id, actor_user_id, target_type, target_id,
              action_type, reason, report_id, previous_state, new_state,
              expires_at, created_at
-           ) VALUES (
-             $1, $2, $3, $4,
-             $5, $6, $7, $8::jsonb, $9::jsonb,
-             $10, now()
-           ) RETURNING *`,
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now())
+           RETURNING *`,
           [
             communityId,
             actorUserId,
@@ -243,23 +277,24 @@ export class CommunityModerationService {
 
       const actionId = action.action_id as string;
 
-      // 4. Audit & Event
-      await this.audit.logModerationAction(manager, {
-        actionId,
-        communityId,
-        actionType: dto.action_type,
-        targetType: dto.target_type,
-        targetId: dto.target_id,
-        performedBy: actorUserId,
-        reason: dto.reason,
-      });
+      // 4. Update Report status if action is linked to a report
+      if (dto.report_id) {
+        await manager.query(
+          `UPDATE community.community_reports
+           SET status = 'ACTIONED', resolved_by = $2, resolved_at = now(), resolution_reason = $3, updated_at = now()
+           WHERE report_id = $1`,
+          [dto.report_id, actorUserId, dto.reason],
+        );
+      }
 
       await this.events.moderationActionTaken(manager, {
         communityId,
         actionId,
-        targetUserId,
+        actorUserId,
+        targetType: dto.target_type,
+        targetId: dto.target_id,
         actionType: dto.action_type,
-        reason: dto.reason,
+        recipientUserId: targetUserId,
       });
 
       return action;
@@ -267,7 +302,7 @@ export class CommunityModerationService {
   }
 
   /**
-   * Submit Appeal against a moderation action.
+   * Submit Appeal against a Moderation Action (Appellant view).
    */
   async submitAppeal(
     appellantUserId: string,
@@ -285,15 +320,16 @@ export class CommunityModerationService {
         throw new NotFoundException('Moderation action not found');
       }
 
-      const existingAppeal = unwrapRow<Record<string, unknown>>(
+      // Check if appeal already exists
+      const existing = unwrapRow<Record<string, unknown>>(
         await manager.query(
           `SELECT appeal_id FROM community.community_moderation_appeals
            WHERE action_id = $1 AND appellant_user_id = $2 LIMIT 1`,
           [actionId, appellantUserId],
         ),
       );
-      if (existingAppeal) {
-        throw new BadRequestException('An appeal has already been submitted for this action');
+      if (existing) {
+        throw new BadRequestException('An appeal has already been submitted for this moderation action');
       }
 
       const appeal = unwrapRow<Record<string, unknown>>(
@@ -315,6 +351,7 @@ export class CommunityModerationService {
 
   /**
    * Review and resolve Appeal (Admin / Lead Moderator).
+   * Enforces Independent Reviewer Rule: Reviewer MUST NOT be the actor who issued the action.
    */
   async reviewAppeal(
     adminUserId: string,
@@ -324,7 +361,7 @@ export class CommunityModerationService {
     return this.withActor(adminUserId, async (manager) => {
       const appeal = unwrapRow<Record<string, unknown>>(
         await manager.query(
-          `SELECT a.*, ma.community_id, ma.target_type, ma.target_id, ma.action_type, ma.previous_state
+          `SELECT a.*, ma.actor_user_id, ma.community_id, ma.target_type, ma.target_id, ma.action_type, ma.previous_state
            FROM community.community_moderation_appeals a
            JOIN community.community_moderation_actions ma ON ma.action_id = a.action_id
            WHERE a.appeal_id = $1 LIMIT 1`,
@@ -333,6 +370,13 @@ export class CommunityModerationService {
       );
       if (!appeal) {
         throw new NotFoundException('Appeal not found');
+      }
+
+      // Independent Reviewer Check
+      if (appeal.actor_user_id === adminUserId) {
+        throw new ForbiddenException(
+          'عدم انطباق استقلال بازبینی: بازبین اعتراض نباید همان ناظری باشد که اقدام انضباطی اولیه را صادر کرده است.',
+        );
       }
 
       const updated = unwrapRow<Record<string, unknown>>(
@@ -348,8 +392,8 @@ export class CommunityModerationService {
         ),
       );
 
-      // If accepted, roll back target state
-      if (dto.decision === 'ACCEPTED') {
+      // If accepted / reversed, roll back target state
+      if (dto.decision === 'ACCEPTED' || dto.decision === 'REVERSED') {
         if (appeal.target_type === 'POST') {
           await manager.query(
             `UPDATE community.community_posts
@@ -419,14 +463,9 @@ export class CommunityModerationService {
       const offsetIdx = pIdx++;
 
       const items = await manager.query<Record<string, unknown>[]>(
-        `SELECT a.*,
-                c.name as community_name,
-                COALESCE(d.first_name, pat.first_name, '') as actor_first_name,
-                COALESCE(d.last_name, pat.last_name, '') as actor_last_name
+        `SELECT a.*, u.email as actor_email
          FROM community.community_moderation_actions a
-         JOIN community.communities c ON c.community_id = a.community_id
-         LEFT JOIN user_profiles.doctors d ON d.user_id = a.actor_user_id
-         LEFT JOIN user_profiles.patients pat ON pat.user_id = a.actor_user_id
+         LEFT JOIN auth.users u ON u.user_id = a.actor_user_id
          WHERE ${whereClause}
          ORDER BY a.created_at DESC
          LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
@@ -441,10 +480,10 @@ export class CommunityModerationService {
    * List Appeals (Admin view).
    */
   async listAppeals(
-    adminUserId: string,
+    actorUserId: string,
     filters: { status?: string; limit?: number; offset?: number },
   ): Promise<{ items: Record<string, unknown>[]; total: number }> {
-    return this.withActor(adminUserId, async (manager) => {
+    return this.withActor(actorUserId, async (manager) => {
       const limit = Math.min(Math.max(filters.limit ?? 20, 1), 100);
       const offset = Math.max(filters.offset ?? 0, 0);
 
@@ -471,16 +510,9 @@ export class CommunityModerationService {
       const offsetIdx = pIdx++;
 
       const items = await manager.query<Record<string, unknown>[]>(
-        `SELECT ap.*,
-                ma.community_id, ma.action_type, ma.reason as action_reason,
-                c.name as community_name,
-                COALESCE(pat.first_name, d.first_name, '') as appellant_first_name,
-                COALESCE(pat.last_name, d.last_name, '') as appellant_last_name
+        `SELECT ap.*, ma.action_type, ma.reason as action_reason, ma.target_type, ma.target_id, ma.community_id
          FROM community.community_moderation_appeals ap
          JOIN community.community_moderation_actions ma ON ma.action_id = ap.action_id
-         JOIN community.communities c ON c.community_id = ma.community_id
-         LEFT JOIN user_profiles.patients pat ON pat.user_id = ap.appellant_user_id
-         LEFT JOIN user_profiles.doctors d ON d.user_id = ap.appellant_user_id
          WHERE ${whereClause}
          ORDER BY ap.created_at DESC
          LIMIT $${limitIdx} OFFSET $${offsetIdx}`,

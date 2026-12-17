@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { BlogBlock, blocksPlainText } from '../domain/content-blocks';
 import { normalizePersian } from '../utils/persian-normalizer';
+import { SafetyEvaluationResult } from '../constants/community.constants';
+
+export { SafetyEvaluationResult };
 
 export type MedicalRiskLevel =
   | 'HARD_POLICY_BLOCK'
@@ -22,13 +25,16 @@ export interface MedicalQualityFinding {
 
 export interface MedicalQualityAssessment {
   isValidForPublication: boolean;
+  decision: SafetyEvaluationResult;
   hardBlocksCount: number;
   warningsCount: number;
   suggestionsCount: number;
   findings: MedicalQualityFinding[];
+  evaluatedAt: string;
+  policyVersion: string;
 }
 
-// 1. Hard Policy Patterns (Cure guarantees, privacy leaks)
+// 1. Hard Policy Patterns (Cure guarantees, privacy leaks, black market)
 const CURE_GUARANTEE_PATTERNS = [
   /(درمان|بهبودی)\s+(قطعی|تضمینی|صد\s*در\s*صد|۱۰۰\s*٪|100\s*%|معجزه‌آسا|بدون\s*بازگشت)/iu,
   /تضمین\s+(.*?)(درمان|بهبودی)/iu,
@@ -62,7 +68,7 @@ export class MedicalContentAssistantService {
    */
   evaluate(text: string, blocks?: BlogBlock[]): MedicalQualityAssessment {
     const findings: MedicalQualityFinding[] = [];
-    const normalized = normalizePersian(text);
+    const normalized = normalizePersian(text || '');
 
     // 1. Check for Guaranteed Cure Claims (HARD_POLICY_BLOCK)
     for (const pattern of CURE_GUARANTEE_PATTERNS) {
@@ -90,7 +96,7 @@ export class MedicalContentAssistantService {
       }
     }
 
-    // 2. Check for Patient Privacy Leaks (National ID / Phone)
+    // 2. Check for Patient Privacy Leaks (National ID / Phone in Clinical Context)
     const nidMatch = text.match(NATIONAL_ID_PATTERN);
     if (nidMatch && /بیمار|پرونده|کدملی|شناسه/.test(text)) {
       findings.push({
@@ -118,84 +124,73 @@ export class MedicalContentAssistantService {
       const match = text.match(pattern) || normalized.match(pattern);
       if (match) {
         findings.push({
-          id: 'dangerous_medication_advice',
+          id: 'dangerous_self_medication_warning',
           category: 'MEDICAL_RISK_WARNING',
           title: {
-            fa: 'هشدار توصیه دارویی پرخطر یا تغییر خودسرانه دوز',
-            en: 'High-Risk Medication Advice / Self-Adjustment Warning',
+            fa: 'توصیه به تغییر یا قطع خودسرانه دوز دارو',
+            en: 'Self-Medication / Unsupervised Dosage Advice',
           },
           description: {
-            fa: `عبارت «${match[0]}» ممکن است بیمار را به تغییر خودسرانه یا قطع دارو بدون نظارت پزشک ترغیب کند.`,
-            en: `The phrase "${match[0]}" might encourage unsafe medication discontinuation or unauthorized dosage changes.`,
+            fa: `عبارت «${match[0]}» ممکن است مخاطب را به مصرف یا قطع غیراصولی دارو بدون نظارت پزشک معالج ترغیب کند.`,
+            en: `The phrase "${match[0]}" may encourage unsupervised drug alteration.`,
           },
           matchedPhrase: match[0],
           isBlockingPublication: false,
           actionRequired: {
-            fa: 'تصریح کنید هرگونه تغییر دارو یا دوز باید صرفاً تحت نظر پزشک معالج انجام گیرد.',
-            en: 'Clarify that any dosage or regimen adjustment requires direct physician supervision.',
+            fa: 'تأکید کنید که هرگونه تغییر در دوز و رژیم دارویی باید صرفاً تحت نظر پزشک معالج انجام شود.',
+            en: 'Explicitly advise patients to consult their treating physician before modifying medication regimens.',
           },
         });
         break;
       }
     }
 
-    // 4. Commercial / Promotional Phrasing (EDITORIAL_SUGGESTION)
+    // 4. Commercial / Promotional Content in Scientific Articles
     for (const pattern of PROMOTIONAL_PATTERNS) {
       const match = text.match(pattern) || normalized.match(pattern);
       if (match) {
         findings.push({
-          id: 'promotional_commercial_language',
+          id: 'commercial_advertising_suggestion',
           category: 'EDITORIAL_SUGGESTION',
           title: {
-            fa: 'لحن تبلیغاتی یا تجاری نامناسب در مقاله علمی',
-            en: 'Promotional / Commercial Phrasing in Scientific Content',
+            fa: 'استفاده از عبارات تبلیغاتی در محتوای پزشکی',
+            en: 'Commercial Advertising in Clinical Content',
           },
           description: {
-            fa: `عبارت «${match[0]}» به عنوان محتوای تبلیغاتی شناسایی شد. بخش آموزش و سلامت یارا باید بی‌طرف و علمی باشد.`,
-            en: `The phrase "${match[0]}" appears promotional. Educational articles must remain neutral and objective.`,
+            fa: `عبارت «${match[0]}» ماهیت تبلیغاتی دارد. مقالات علمی یارا باید فاقد انگیزه تجاری مستقیم باشند.`,
+            en: `The phrase "${match[0]}" is promotional.`,
           },
           matchedPhrase: match[0],
           isBlockingPublication: false,
           actionRequired: {
-            fa: 'پیام‌های تجاری و تبلیغاتی را با توضیحات کاربردی مراقبت سلامت جایگزین کنید.',
-            en: 'Replace promotional wording with neutral clinical guidance.',
+            fa: 'جنبه‌های تبلیغاتی و تجاری را حذف کرده و بر ارزش علمی و آموزشی تمرکز کنید.',
+            en: 'Remove promotional phrasing and maintain academic neutrality.',
           },
         });
         break;
       }
     }
 
-    // 5. Unreferenced Claims check
-    if (text.length > 500 && !/doi|رفرنس|منبع|journal|مطالعه|سازمان\s+بهداشت/iu.test(text)) {
-      findings.push({
-        id: 'missing_scientific_references',
-        category: 'EDITORIAL_SUGGESTION',
-        title: {
-          fa: 'پیشنهاد افزودن منابع علمی معتبر (References)',
-          en: 'Suggestion: Add Scientific References',
-        },
-        description: {
-          fa: 'مقاله حاوی توصیه‌های بالینی است اما منبع علمی یا راهنمای بالینی مشخصی به آن متصل نشده است.',
-          en: 'The article contains clinical recommendations without linked scientific references or guidelines.',
-        },
-        isBlockingPublication: false,
-        actionRequired: {
-          fa: 'حداقل ۱ یا ۲ مرجع معتبر (راهنماهای بالینی، مقالات معتبر، سازمان بهداشت جهانی) به بخش منابع اضافه کنید.',
-          en: 'Attach reputable evidence sources (guidelines, systematic reviews, PubMed DOIs) in the References panel.',
-        },
-      });
-    }
-
     const hardBlocksCount = findings.filter((f) => f.category === 'HARD_POLICY_BLOCK').length;
     const warningsCount = findings.filter((f) => f.category === 'MEDICAL_RISK_WARNING').length;
-    const suggestionsCount = findings.filter((f) => f.category === 'EDITORIAL_SUGGESTION').length;
+    const suggestionsCount = findings.filter((f) => f.category !== 'HARD_POLICY_BLOCK' && f.category !== 'MEDICAL_RISK_WARNING').length;
+
+    let decision: SafetyEvaluationResult = SafetyEvaluationResult.ALLOW;
+    if (hardBlocksCount > 0) {
+      decision = SafetyEvaluationResult.BLOCK;
+    } else if (warningsCount > 0) {
+      decision = SafetyEvaluationResult.REVIEW_REQUIRED;
+    }
 
     return {
       isValidForPublication: hardBlocksCount === 0,
+      decision,
       hardBlocksCount,
       warningsCount,
       suggestionsCount,
       findings,
+      evaluatedAt: new Date().toISOString(),
+      policyVersion: 'v1.2.0-freeze',
     };
   }
 }

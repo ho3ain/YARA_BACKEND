@@ -15,7 +15,10 @@ import {
   CommunityStatus,
   EmojiReactionType,
   ScientificReviewStatus,
+  ScientificReviewDecision,
   ReviewerQualificationStatus,
+  unwrapRow,
+  unwrapRows,
 } from '../constants/community.constants';
 import {
   CreatePostDto,
@@ -99,7 +102,7 @@ export class CommunityPostService {
 
       // Staff-only post types
       if (
-        (postType === PostType.ANNOUNCEMENT || postType === PostType.EDUCATIONAL_POST) &&
+        (postType === PostType.ANNOUNCEMENT || postType === PostType.EDUCATIONAL_POST || postType === PostType.OFFICIAL_ANNOUNCEMENT) &&
         role !== MembershipRole.OWNER &&
         role !== MembershipRole.MODERATOR
       ) {
@@ -108,7 +111,7 @@ export class CommunityPostService {
         );
       }
 
-      // 3. Medical Safety Assessment on Article / Post Body
+      // 3. Medical Safety Assessment
       const medicalSafety = this.medicalAssistant.evaluate(dto.body);
       if (!medicalSafety.isValidForPublication) {
         const hardBlock = medicalSafety.findings.find((f) => f.category === 'HARD_POLICY_BLOCK');
@@ -118,40 +121,49 @@ export class CommunityPostService {
       }
 
       // 4. Parse structured blocks & compute reading time
-      const renderedBody = parseMarkdownToBlocks(dto.body);
-      const blocksData = renderedBody.blocks;
-      const readingTimeMinutes = renderedBody.readingMinutes;
-
-      // 5. Normalize references if provided
-      const referencesData = dto.references_data
-        ? this.referencesService.normalizeReferences(dto.references_data)
-        : null;
-
-      // 6. Check Author Publication Policy (Default Direct Publishing; Admin pre-approval if enforced)
-      let initialStatus = dto.status ?? PostStatus.PUBLISHED;
-      const [policy] = await manager.query<Record<string, unknown>[]>(
-        `SELECT mandatory_pre_approval FROM auth.users WHERE user_id = $1 LIMIT 1`,
-        [authorUserId],
-      ).catch(() => [null]);
-
-      if (policy && policy.mandatory_pre_approval === true) {
-        initialStatus = PostStatus.PENDING_APPROVAL;
+      let readingTimeMinutes = 3;
+      let blocksData: BlogBlock[] | null = null;
+      if (dto.body) {
+        const rendered = parseMarkdownToBlocks(dto.body);
+        blocksData = rendered.blocks;
+        readingTimeMinutes = rendered.readingMinutes;
       }
 
-      const mediaKeys = dto.media_keys ?? [];
+      // 5. Normalize and validate references
+      let referencesData: unknown[] | null = null;
+      if (dto.references && Array.isArray(dto.references) && dto.references.length > 0) {
+        referencesData = this.referencesService.normalizeReferences(dto.references);
+      }
 
+      // 6. Check author pre-approval policy
+      const [userRow] = await manager.query<Record<string, unknown>[]>(
+        `SELECT mandatory_pre_approval FROM auth.users WHERE user_id = $1 LIMIT 1`,
+        [authorUserId],
+      );
+      const isPreApprovalRequired = Boolean(userRow?.mandatory_pre_approval);
+
+      const initialStatus = isPreApprovalRequired
+        ? PostStatus.PENDING_APPROVAL
+        : PostStatus.PUBLISHED;
+
+      // 7. Insert Post
       const [post] = await manager.query<Record<string, unknown>[]>(
         `INSERT INTO community.community_posts (
            community_id, author_user_id, author_role, post_type,
            title, summary, body, featured_image_url, specialty, topics,
-           reading_time_minutes, status, media_keys, poll_data,
+           reading_time_minutes, status, is_pinned, is_comments_locked,
+           poll_data, media_keys, is_seo_approved, is_quality_approved, is_safety_approved,
+           is_sponsored, sponsor_name, conflict_of_interest_declaration,
            created_at, published_at, updated_at
          ) VALUES (
            $1, $2, $3, $4,
            $5, $6, $7, $8, $9, $10,
-           $11, $12, $13, $14,
+           $11, $12, false, false,
+           $13, $14, true, true, true,
+           $15, $16, $17,
            now(), now(), now()
-         ) RETURNING *`,
+         )
+         RETURNING *`,
         [
           communityId,
           authorUserId,
@@ -165,37 +177,34 @@ export class CommunityPostService {
           dto.topics ?? [],
           readingTimeMinutes,
           initialStatus,
-          mediaKeys,
           dto.poll_data ? JSON.stringify(dto.poll_data) : null,
+          dto.media_keys ?? [],
+          dto.is_sponsored ?? false,
+          dto.sponsor_name ?? null,
+          dto.conflict_of_interest_declaration ?? null,
         ],
       );
 
-      const postId = post.post_id as string;
-
-      // Save initial revision
+      // Increment community post count
       await manager.query(
-        `INSERT INTO community.community_post_revisions (
-           post_id, author_user_id, title, body, edit_summary, created_at
-         ) VALUES ($1, $2, $3, $4, $5, now())`,
-        [
-          postId,
-          authorUserId,
-          dto.title ?? null,
-          dto.body,
-          'نسخه اولیه انتشار',
-        ],
+        `UPDATE community.communities SET post_count = post_count + 1, updated_at = now()
+         WHERE community_id = $1`,
+        [communityId],
       );
 
-      // Increment community post_count if published
+      // Emit event
       if (initialStatus === PostStatus.PUBLISHED) {
-        await manager.query(
-          `UPDATE community.communities SET post_count = post_count + 1 WHERE community_id = $1`,
-          [communityId],
-        );
-
         await this.events.postPublished(manager, {
           communityId,
-          postId,
+          postId: post.post_id as string,
+          authorUserId,
+          postType,
+          title: dto.title,
+        });
+      } else {
+        await this.events.postPendingApproval(manager, {
+          communityId,
+          postId: post.post_id as string,
           authorUserId,
           postType,
           title: dto.title,
@@ -213,7 +222,7 @@ export class CommunityPostService {
 
   /**
    * Update Post.
-   * Saves previous revision in `community_post_revisions`.
+   * Saves previous revision in `community_post_revisions` and invalidates inherited scientific approvals.
    */
   async updatePost(
     authorUserId: string,
@@ -237,7 +246,7 @@ export class CommunityPostService {
         throw new BadRequestException('Cannot edit a removed or archived post');
       }
 
-      // Record revision snapshot
+      // Record immutable revision snapshot
       await manager.query(
         `INSERT INTO community.community_post_revisions (
            post_id, author_user_id, title, body, edit_summary, created_at
@@ -255,9 +264,12 @@ export class CommunityPostService {
       const params: unknown[] = [postId];
       let pIdx = 2;
 
+      let hasClinicalContentChange = false;
+
       if (dto.title !== undefined) {
         updates.push(`title = $${pIdx++}`);
         params.push(dto.title);
+        hasClinicalContentChange = true;
       }
       if (dto.summary !== undefined) {
         updates.push(`summary = $${pIdx++}`);
@@ -275,6 +287,7 @@ export class CommunityPostService {
         params.push(dto.body);
         updates.push(`reading_time_minutes = $${pIdx++}`);
         params.push(rendered.readingMinutes);
+        hasClinicalContentChange = true;
       }
       if (dto.featured_image_url !== undefined) {
         updates.push(`featured_image_url = $${pIdx++}`);
@@ -293,6 +306,21 @@ export class CommunityPostService {
         params.push(dto.media_keys);
       }
 
+      // If clinical claims were altered, invalidate scientific review approval on active revision
+      if (hasClinicalContentChange && existing.scientific_review) {
+        const review = existing.scientific_review as any;
+        if (review.decision === 'APPROVED' || review.status === 'COMPLETED' || review.status === 'APPROVED') {
+          const updatedReview = {
+            ...review,
+            status: ScientificReviewStatus.REVISED_PENDING_REVIEW,
+            is_public_attributed: false,
+            revised_at: new Date().toISOString(),
+          };
+          updates.push(`scientific_review = $${pIdx++}`);
+          params.push(JSON.stringify(updatedReview));
+        }
+      }
+
       updates.push(`updated_at = now()`);
 
       const [updated] = await manager.query<Record<string, unknown>[]>(
@@ -304,6 +332,164 @@ export class CommunityPostService {
       );
 
       return updated;
+    });
+  }
+
+  /**
+   * Submit Revision-Scoped Scientific Peer Review.
+   * Prohibits author self-review and records review in relational table.
+   */
+  async submitScientificReview(
+    reviewerUserId: string,
+    postId: string,
+    dto: {
+      decision: ScientificReviewDecision | 'APPROVED' | 'REJECTED' | 'REVISION_REQUESTED';
+      review_notes: string;
+      review_scope?: string;
+      conflict_of_interest_declared?: boolean;
+      conflict_of_interest_notes?: string;
+      revision_number?: number;
+    },
+  ): Promise<Record<string, unknown>> {
+    return this.withActor(reviewerUserId, async (manager) => {
+      const [post] = await manager.query<Record<string, unknown>[]>(
+        `SELECT * FROM community.community_posts WHERE post_id = $1 LIMIT 1`,
+        [postId],
+      );
+      if (!post) {
+        throw new NotFoundException('Post not found');
+      }
+
+      // Author self-review prevention rule
+      if (post.author_user_id === reviewerUserId) {
+        throw new ForbiddenException('نویسنده مقاله نمی‌تواند محتوای منتشرشده توسط خودش را داوری علمی کند.');
+      }
+
+      // Reviewer profile lookup
+      const [reviewerDoc] = await manager.query<Record<string, unknown>[]>(
+        `SELECT first_name, last_name, specialty, license_number FROM user_profiles.doctors WHERE user_id = $1 LIMIT 1`,
+        [reviewerUserId],
+      );
+
+      const reviewerName = reviewerDoc ? `دکتر ${reviewerDoc.first_name} ${reviewerDoc.last_name}` : 'داور تخصصی سلامت یارا';
+      const reviewerSpecialty = (reviewerDoc?.specialty as string) || (post.specialty as string) || 'پزشکی بالینی';
+
+      const revNumber = dto.revision_number || 1;
+
+      // 1. Insert into relational scientific reviews table
+      const [reviewRecord] = await manager.query<Record<string, unknown>[]>(
+        `INSERT INTO community.community_scientific_reviews (
+           post_id, revision_number, reviewer_id, reviewer_name, reviewer_specialty,
+           reviewer_credentials, decision, review_scope, review_notes,
+           conflict_of_interest_declared, conflict_of_interest_notes, reviewed_at, created_at
+         ) VALUES (
+           $1, $2, $3, $4, $5,
+           $6, $7, $8, $9,
+           $10, $11, now(), now()
+         )
+         RETURNING *`,
+        [
+          postId,
+          revNumber,
+          reviewerUserId,
+          reviewerName,
+          reviewerSpecialty,
+          reviewerDoc?.license_number ?? 'LIC-VERIFIED',
+          dto.decision,
+          dto.review_scope ?? 'FULL_EVALUATION',
+          dto.review_notes,
+          dto.conflict_of_interest_declared ?? false,
+          dto.conflict_of_interest_notes ?? null,
+        ],
+      );
+
+      // 2. Update post's scientific_review jsonb column
+      const isApproved = dto.decision === 'APPROVED';
+      const scientificReviewJson = {
+        review_id: reviewRecord.review_id,
+        reviewer_id: reviewerUserId,
+        reviewer_name: reviewerName,
+        reviewer_specialty: reviewerSpecialty,
+        decision: dto.decision,
+        status: isApproved ? ScientificReviewStatus.COMPLETED : ScientificReviewStatus.REJECTED,
+        is_public_attributed: isApproved,
+        review_scope: dto.review_scope ?? 'FULL_EVALUATION',
+        review_notes: dto.review_notes,
+        reviewed_at: new Date().toISOString(),
+        revision_number: revNumber,
+      };
+
+      const [updatedPost] = await manager.query<Record<string, unknown>[]>(
+        `UPDATE community.community_posts
+         SET scientific_review = $2, updated_at = now()
+         WHERE post_id = $1
+         RETURNING *`,
+        [postId, JSON.stringify(scientificReviewJson)],
+      );
+
+      await this.audit.logCommunityAction(manager, {
+        action: `SCIENTIFIC_REVIEW_${dto.decision}`,
+        communityId: post.community_id as string,
+        performedBy: reviewerUserId,
+        payload: { post_id: postId, decision: dto.decision, notes: dto.review_notes },
+      });
+
+      return {
+        ...updatedPost,
+        review_record: reviewRecord,
+      };
+    });
+  }
+
+  /**
+   * Soft Delete Post (REMOVED status). Retains revision history.
+   */
+  async deletePost(authorUserId: string, postId: string, isAdmin = false): Promise<{ success: boolean }> {
+    return this.withActor(authorUserId, async (manager) => {
+      const [post] = await manager.query<Record<string, unknown>[]>(
+        `SELECT * FROM community.community_posts WHERE post_id = $1 LIMIT 1`,
+        [postId],
+      );
+      if (!post) throw new NotFoundException('Post not found');
+
+      if (!isAdmin && post.author_user_id !== authorUserId) {
+        throw new ForbiddenException('Only author or admin can remove this post');
+      }
+
+      await manager.query(
+        `UPDATE community.community_posts
+         SET status = 'REMOVED', removed_at = now(), removed_by = $2, updated_at = now()
+         WHERE post_id = $1`,
+        [postId, authorUserId],
+      );
+
+      return { success: true };
+    });
+  }
+
+  /**
+   * Archive Post (ARCHIVED status). Distinct from REMOVED.
+   */
+  async archivePost(authorUserId: string, postId: string): Promise<{ success: boolean }> {
+    return this.withActor(authorUserId, async (manager) => {
+      const [post] = await manager.query<Record<string, unknown>[]>(
+        `SELECT * FROM community.community_posts WHERE post_id = $1 LIMIT 1`,
+        [postId],
+      );
+      if (!post) throw new NotFoundException('Post not found');
+
+      if (post.author_user_id !== authorUserId) {
+        throw new ForbiddenException('Only post author can archive this post');
+      }
+
+      await manager.query(
+        `UPDATE community.community_posts
+         SET status = 'ARCHIVED', updated_at = now()
+         WHERE post_id = $1`,
+        [postId],
+      );
+
+      return { success: true };
     });
   }
 
@@ -338,45 +524,22 @@ export class CommunityPostService {
       if (reaction === EmojiReactionType.HEART) col = 'reaction_heart_count';
 
       const [updated] = await manager.query<Record<string, unknown>[]>(
-        `UPDATE community.community_posts SET ${col} = ${col} + 1 WHERE post_id = $1 RETURNING *`,
+        `UPDATE community.community_posts SET ${col} = ${col} + 1 WHERE post_id = $1 RETURNING ${col}`,
         [postId],
       );
       if (!updated) throw new NotFoundException('Post not found');
-      return { success: true, reaction };
-    });
-  }
-
-  async removeReaction(userId: string, postId: string) {
-    return this.withActor(userId, async (manager) => {
-      await manager.query(
-        `UPDATE community.community_posts
-         SET reaction_clap_count = GREATEST(0, reaction_clap_count - 1),
-             reaction_insight_count = GREATEST(0, reaction_insight_count - 1),
-             reaction_heart_count = GREATEST(0, reaction_heart_count - 1)
-         WHERE post_id = $1`,
-        [postId],
-      );
-      return { success: true };
+      return { success: true, reaction, count: Number(updated[col] || 0) };
     });
   }
 
   async bookmarkPost(userId: string, postId: string) {
     return this.withActor(userId, async (manager) => {
-      await manager.query(
-        `UPDATE community.community_posts SET bookmarks_count = bookmarks_count + 1 WHERE post_id = $1`,
+      const [updated] = await manager.query<Record<string, unknown>[]>(
+        `UPDATE community.community_posts SET bookmarks_count = bookmarks_count + 1 WHERE post_id = $1 RETURNING bookmarks_count`,
         [postId],
       );
-      return { success: true, has_bookmarked: true };
-    });
-  }
-
-  async unbookmarkPost(userId: string, postId: string) {
-    return this.withActor(userId, async (manager) => {
-      await manager.query(
-        `UPDATE community.community_posts SET bookmarks_count = GREATEST(0, bookmarks_count - 1) WHERE post_id = $1`,
-        [postId],
-      );
-      return { success: true, has_bookmarked: false };
+      if (!updated) throw new NotFoundException('Post not found');
+      return { success: true, bookmarks_count: Number(updated.bookmarks_count || 0) };
     });
   }
 
@@ -389,423 +552,58 @@ export class CommunityPostService {
       if (!post || !post.poll_data) throw new NotFoundException('Poll not found');
 
       const poll = post.poll_data as any;
-      if (poll.is_closed || (poll.ends_at && new Date(poll.ends_at) < new Date())) {
-        throw new BadRequestException('نظرسنجی به پایان رسیده است و امکان ثبت رأی وجود ندارد.');
-      }
+      if (poll.is_closed) throw new BadRequestException('نظرسنجی به پایان رسیده است.');
 
-      const options = poll.options || [];
-      const opt = options.find((o: any) => o.id === optionId);
-      if (!opt) throw new BadRequestException('Invalid poll option');
+      let found = false;
+      const options = (poll.options || []).map((opt: any) => {
+        if (opt.id === optionId) {
+          found = true;
+          return { ...opt, votes_count: (opt.votes_count || 0) + 1 };
+        }
+        return opt;
+      });
 
-      opt.votes_count = (opt.votes_count || 0) + 1;
-      poll.total_votes = (poll.total_votes || 0) + 1;
+      if (!found) throw new BadRequestException('گزینه مورد نظر یافت نشد.');
+
+      const totalVotes = (poll.total_votes || 0) + 1;
+      const updatedPoll = { ...poll, options, total_votes: totalVotes };
 
       await manager.query(
         `UPDATE community.community_posts SET poll_data = $2 WHERE post_id = $1`,
-        [postId, JSON.stringify(poll)],
+        [postId, JSON.stringify(updatedPoll)],
       );
 
-      return { success: true, poll_data: poll };
+      return { success: true, poll_data: updatedPoll };
     });
   }
 
-  async sharePost(userId: string, postId: string) {
-    return this.withActor(userId, async (manager) => {
-      const [updated] = await manager.query<Record<string, unknown>[]>(
-        `UPDATE community.community_posts SET shares_count = shares_count + 1 WHERE post_id = $1 RETURNING shares_count`,
-        [postId],
-      );
-      return { success: true, shares_count: Number(updated?.shares_count || 1) };
-    });
-  }
-
-  // ── Feeds & Deterministic Ranking ───────────────────────────────────
-
-  /**
-   * Community Feed (Short Posts, Polls, Images, Followed Providers).
-   */
-  async getDiscoveryFeed(
-    userId: string,
-    filters: { tab?: 'for_you' | 'following'; limit?: number; offset?: number },
-  ): Promise<{ items: Record<string, unknown>[]; total: number }> {
-    return this.withActor(userId, async (manager) => {
-      const limit = Math.min(Math.max(filters.limit ?? 20, 1), 100);
-      const offset = Math.max(filters.offset ?? 0, 0);
-      const isFollowingTab = filters.tab === 'following';
-
-      const conditions: string[] = [
-        `p.status = 'PUBLISHED'`,
-        `c.status = 'ACTIVE'`,
-      ];
-      const params: unknown[] = [userId];
-      let pIdx = 2;
-
-      if (isFollowingTab) {
-        conditions.push(`EXISTS (
-          SELECT 1 FROM community.provider_follows pf
-          WHERE pf.provider_user_id = p.author_user_id AND pf.follower_user_id = $1
-        )`);
-      } else {
-        conditions.push(`(
-          c.access_mode = 'PUBLIC'
-          OR EXISTS (
-            SELECT 1 FROM community.community_memberships m
-            WHERE m.community_id = p.community_id AND m.user_id = $1 AND m.status = 'ACTIVE'
-          )
-        )`);
-      }
-
-      const whereClause = conditions.join(' AND ');
-
-      const countResult = await manager.query<Array<{ count: string }>>(
-        `SELECT COUNT(*) as count
-         FROM community.community_posts p
-         JOIN community.communities c ON c.community_id = p.community_id
-         WHERE ${whereClause}`,
-        params,
-      );
-      const total = parseInt(countResult[0]?.count ?? '0', 10);
-
-      params.push(limit);
-      const limitIdx = pIdx++;
-      params.push(offset);
-      const offsetIdx = pIdx++;
-
-      const items = await manager.query<Record<string, unknown>[]>(
-        `SELECT p.*,
-                c.name as community_name, c.slug as community_slug, c.avatar_key as community_avatar_key,
-                COALESCE(d.first_name, pat.first_name, '') as first_name,
-                COALESCE(d.last_name, pat.last_name, '') as last_name,
-                CASE WHEN d.doctor_id IS NOT NULL THEN 'Dr.' ELSE '' END as title
-         FROM community.community_posts p
-         JOIN community.communities c ON c.community_id = p.community_id
-         LEFT JOIN user_profiles.doctors d ON d.user_id = p.author_user_id
-         LEFT JOIN user_profiles.patients pat ON pat.user_id = p.author_user_id
-         WHERE ${whereClause}
-         ORDER BY p.published_at DESC
-         LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
-        params,
-      );
-
-      return { items, total };
-    });
-  }
-
-  /**
-   * Medical Knowledge Hub (Educational & In-Depth Articles with Deterministic Ranking).
-   */
-  async getKnowledgeHubFeed(
-    userId: string,
-    filters: { specialty?: string; topic?: string; limit?: number; offset?: number },
-  ): Promise<{ items: Record<string, unknown>[]; total: number }> {
-    return this.withActor(userId, async (manager) => {
-      const limit = Math.min(Math.max(filters.limit ?? 20, 1), 100);
-      const offset = Math.max(filters.offset ?? 0, 0);
-
-      const conditions: string[] = [
-        `p.status = 'PUBLISHED'`,
-        `p.post_type = 'ARTICLE'`,
-      ];
-      const params: unknown[] = [];
-      let pIdx = 1;
-
-      if (filters.specialty) {
-        conditions.push(`p.specialty = $${pIdx++}`);
-        params.push(filters.specialty);
-      }
-
-      if (filters.topic) {
-        conditions.push(`$${pIdx++} = ANY(p.topics)`);
-        params.push(filters.topic);
-      }
-
-      const whereClause = conditions.join(' AND ');
-
-      const countResult = await manager.query<Array<{ count: string }>>(
-        `SELECT COUNT(*) as count FROM community.community_posts p WHERE ${whereClause}`,
-        params,
-      );
-      const total = parseInt(countResult[0]?.count ?? '0', 10);
-
-      params.push(limit);
-      const limitIdx = pIdx++;
-      params.push(offset);
-      const offsetIdx = pIdx++;
-
-      // Deterministic Ranking Score with Bounded Decay and Engagement
-      const items = await manager.query<Record<string, unknown>[]>(
-        `SELECT p.*,
-                COALESCE(d.first_name, pat.first_name, '') as first_name,
-                COALESCE(d.last_name, pat.last_name, '') as last_name,
-                CASE WHEN d.doctor_id IS NOT NULL THEN 'Dr.' ELSE '' END as title,
-                (
-                  CASE WHEN p.scientific_review->>'status' = 'COMPLETED' THEN 25 ELSE 0 END +
-                  GREATEST(0, 30 - EXTRACT(DAY FROM (now() - p.published_at))) +
-                  LOG(GREATEST(1, p.views_count + 1)) * 5 +
-                  (p.likes_count * 2)
-                ) as ranking_score
-         FROM community.community_posts p
-         LEFT JOIN user_profiles.doctors d ON d.user_id = p.author_user_id
-         LEFT JOIN user_profiles.patients pat ON pat.user_id = p.author_user_id
-         WHERE ${whereClause}
-         ORDER BY ranking_score DESC, p.published_at DESC
-         LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
-        params,
-      );
-
-      return { items, total };
-    });
-  }
-
-  // ── Scientific Review Methods ──────────────────────────────────────
-
-  async inviteScientificReviewer(
-    authorUserId: string,
-    postId: string,
-    dto: ScientificReviewInviteDto,
-  ): Promise<Record<string, unknown>> {
-    return this.withActor(authorUserId, async (manager) => {
-      const [post] = await manager.query<Record<string, unknown>[]>(
-        `SELECT * FROM community.community_posts WHERE post_id = $1 LIMIT 1`,
-        [postId],
-      );
-      if (!post) throw new NotFoundException('Post not found');
-      if (post.author_user_id !== authorUserId) {
-        throw new ForbiddenException('Only the author can request scientific review');
-      }
-
-      const [doctor] = await manager.query<Record<string, unknown>[]>(
-        `SELECT d.*, u.first_name, u.last_name, pp.specialties FROM user_profiles.doctors d
-         JOIN auth.users u ON u.user_id = d.user_id
-         LEFT JOIN user_profiles.public_professionals pp ON pp.owner_user_id = d.user_id
-         WHERE d.user_id = $1 LIMIT 1`,
-        [dto.reviewer_user_id],
-      );
-      if (!doctor) {
-        throw new BadRequestException('Selected reviewer is not a verified medical provider');
-      }
-
-      const specs = doctor.specialties as string[];
-      const reviewerSpecialty = (specs && specs.length > 0 ? specs[0] : null) || 'پزشک متخصص';
-
-      const reviewInfo = {
-        reviewer_user_id: dto.reviewer_user_id,
-        reviewer_name: `${doctor.first_name || ''} ${doctor.last_name || ''}`.trim() || 'دکتر بازبین',
-        reviewer_specialty: reviewerSpecialty,
-        status: ScientificReviewStatus.IN_PROGRESS,
-        scope: dto.scope || 'بازبینی جامع بالینی و انطباق با گایدلاین‌ها',
-        suggestions: [],
-      };
-
-      const [updated] = await manager.query<Record<string, unknown>[]>(
-        `UPDATE community.community_posts
-         SET scientific_review = $2, updated_at = now()
-         WHERE post_id = $1
-         RETURNING *`,
-        [postId, JSON.stringify(reviewInfo)],
-      );
-
-      return updated;
-    });
-  }
-
-  async submitReviewSuggestion(
-    reviewerUserId: string,
-    postId: string,
-    dto: SubmitReviewSuggestionDto,
-  ): Promise<Record<string, unknown>> {
-    return this.withActor(reviewerUserId, async (manager) => {
-      const [post] = await manager.query<Record<string, unknown>[]>(
-        `SELECT * FROM community.community_posts WHERE post_id = $1 LIMIT 1`,
-        [postId],
-      );
-      if (!post) throw new NotFoundException('Post not found');
-
-      const currentReview = (post.scientific_review as any) || {};
-      if (currentReview.reviewer_user_id !== reviewerUserId) {
-        throw new ForbiddenException('You are not the assigned scientific reviewer for this post');
-      }
-
-      const suggestions = currentReview.suggestions || [];
-      const newSuggestion = {
-        id: `sug-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-        block_index: dto.block_index,
-        original_text: dto.original_text,
-        proposed_text: dto.proposed_text,
-        reason: dto.reason,
-        status: 'PENDING',
-        created_at: new Date().toISOString(),
-      };
-      suggestions.push(newSuggestion);
-
-      currentReview.suggestions = suggestions;
-      currentReview.status = ScientificReviewStatus.IN_PROGRESS;
-
-      const [updated] = await manager.query<Record<string, unknown>[]>(
-        `UPDATE community.community_posts
-         SET scientific_review = $2, updated_at = now()
-         WHERE post_id = $1
-         RETURNING *`,
-        [postId, JSON.stringify(currentReview)],
-      );
-
-      return updated;
-    });
-  }
-
-  async respondReviewSuggestion(
-    authorUserId: string,
-    postId: string,
-    dto: RespondReviewSuggestionDto,
-  ): Promise<Record<string, unknown>> {
-    return this.withActor(authorUserId, async (manager) => {
-      const [post] = await manager.query<Record<string, unknown>[]>(
-        `SELECT * FROM community.community_posts WHERE post_id = $1 LIMIT 1`,
-        [postId],
-      );
-      if (!post) throw new NotFoundException('Post not found');
-      if (post.author_user_id !== authorUserId) {
-        throw new ForbiddenException('Only the author can respond to suggestions');
-      }
-
-      const currentReview = (post.scientific_review as any) || {};
-      const suggestions = currentReview.suggestions || [];
-      const suggestion = suggestions.find((s: any) => s.id === dto.suggestion_id);
-      if (!suggestion) throw new NotFoundException('Suggestion not found');
-
-      suggestion.status = dto.decision;
-
-      const [updated] = await manager.query<Record<string, unknown>[]>(
-        `UPDATE community.community_posts
-         SET scientific_review = $2, updated_at = now()
-         WHERE post_id = $1
-         RETURNING *`,
-        [postId, JSON.stringify(currentReview)],
-      );
-
-      return updated;
-    });
-  }
-
-  async completeScientificReview(
-    reviewerUserId: string,
-    postId: string,
-    dto: CompleteScientificReviewDto,
-  ): Promise<Record<string, unknown>> {
-    return this.withActor(reviewerUserId, async (manager) => {
-      const [post] = await manager.query<Record<string, unknown>[]>(
-        `SELECT * FROM community.community_posts WHERE post_id = $1 LIMIT 1`,
-        [postId],
-      );
-      if (!post) throw new NotFoundException('Post not found');
-
-      const currentReview = (post.scientific_review as any) || {};
-      if (currentReview.reviewer_user_id !== reviewerUserId) {
-        throw new ForbiddenException('You are not the assigned reviewer for this post');
-      }
-
-      currentReview.status = ScientificReviewStatus.COMPLETED;
-      currentReview.reviewed_at = new Date().toISOString();
-      currentReview.conflict_of_interest_declared = dto.conflict_of_interest_declared;
-      currentReview.is_public_attributed = dto.is_public_attributed;
-
-      const [updated] = await manager.query<Record<string, unknown>[]>(
-        `UPDATE community.community_posts
-         SET scientific_review = $2, updated_at = now()
-         WHERE post_id = $1
-         RETURNING *`,
-        [postId, JSON.stringify(currentReview)],
-      );
-
-      return updated;
-    });
-  }
-
-  // ── SEO & Public Metadata ──────────────────────────────────────────
-
-  async getPostSeoMetadata(postId: string): Promise<SeoPublicMetadata> {
-    const [post] = await this.dataSource.query<Record<string, unknown>[]>(
-      `SELECT p.*,
-              COALESCE(d.first_name, pat.first_name, '') as first_name,
-              COALESCE(d.last_name, pat.last_name, '') as last_name,
-              COALESCE(pp.specialties[1], p.specialty, 'متخصص سلامت') as author_specialty
-       FROM community.community_posts p
-       LEFT JOIN user_profiles.doctors d ON d.user_id = p.author_user_id
-       LEFT JOIN user_profiles.patients pat ON pat.user_id = p.author_user_id
-       LEFT JOIN user_profiles.public_professionals pp ON pp.owner_user_id = p.author_user_id
-       WHERE p.post_id = $1 LIMIT 1`,
-      [postId],
-    );
-    if (!post) throw new NotFoundException('Post not found');
-
-    const authorName = `${post.first_name || ''} ${post.last_name || ''}`.trim() || 'نویسنده تخصصی یارا';
-    const reviewInfo = post.scientific_review as any;
-
-    return this.seoService.generatePublicMetadata({
-      postId: post.post_id as string,
-      title: (post.title as string) || 'مطلب دانشنامه یارا',
-      summary: (post.summary as string) || null,
-      postType: post.post_type as PostType,
-      status: post.status as PostStatus,
-      featuredImageUrl: (post.featured_image_url as string) || null,
-      authorName,
-      authorSpecialty: (post.author_specialty as string) || 'متخصص سلامت',
-      reviewerName: reviewInfo?.is_public_attributed ? reviewInfo.reviewer_name : undefined,
-      reviewerSpecialty: reviewInfo?.is_public_attributed ? reviewInfo.reviewer_specialty : undefined,
-      publishedAt: post.published_at as string,
-      updatedAt: post.updated_at as string,
-      specialty: (post.specialty as string) || null,
-      topics: (post.topics as string[]) || [],
-      readingTimeMinutes: Number(post.reading_time_minutes || 3),
-    });
-  }
-
-  async getPostRevisions(actorUserId: string, postId: string) {
-    return this.withActor(actorUserId, async (manager) => {
-      const revisions = await manager.query<Record<string, unknown>[]>(
-        `SELECT * FROM community.community_post_revisions
-         WHERE post_id = $1
-         ORDER BY created_at DESC`,
-        [postId],
-      );
-      return revisions;
-    });
-  }
-
-  // ── Admin Pending Posts ────────────────────────────────────────────
+  // ── Admin Pending Posts Queue ───────────────────────────────────────
 
   async listPendingPostsAdmin(filters: { limit?: number; offset?: number }) {
     const limit = Math.min(Math.max(filters.limit ?? 20, 1), 100);
     const offset = Math.max(filters.offset ?? 0, 0);
 
-    const countResult = await this.dataSource.query<Array<{ count: string }>>(
-      `SELECT COUNT(*) as count FROM community.community_posts WHERE status = 'PENDING_APPROVAL'`,
-    );
-    const total = parseInt(countResult[0]?.count ?? '0', 10);
-
     const items = await this.dataSource.query<Record<string, unknown>[]>(
-      `SELECT p.*,
-              COALESCE(d.first_name, pat.first_name, '') as first_name,
-              COALESCE(d.last_name, pat.last_name, '') as last_name,
-              c.name as community_name
+      `SELECT p.*, c.name as community_name
        FROM community.community_posts p
-       JOIN community.communities c ON c.community_id = p.community_id
-       LEFT JOIN user_profiles.doctors d ON d.user_id = p.author_user_id
-       LEFT JOIN user_profiles.patients pat ON pat.user_id = p.author_user_id
+       LEFT JOIN community.communities c ON c.community_id = p.community_id
        WHERE p.status = 'PENDING_APPROVAL'
        ORDER BY p.created_at ASC
        LIMIT $1 OFFSET $2`,
       [limit, offset],
     );
 
-    return { items, total };
+    const countRes = await this.dataSource.query<Array<{ count: string }>>(
+      `SELECT COUNT(*) as count FROM community.community_posts WHERE status = 'PENDING_APPROVAL'`,
+    );
+
+    return {
+      items: unwrapRows(items),
+      total: parseInt(countRes[0]?.count ?? '0', 10),
+    };
   }
 
-  async reviewPendingPostAdmin(
-    adminUserId: string,
-    postId: string,
-    dto: ReviewPendingPostDto,
-  ) {
+  async reviewPendingPostAdmin(adminUserId: string, postId: string, dto: ReviewPendingPostDto) {
     return this.withActor(adminUserId, async (manager) => {
       const [post] = await manager.query<Record<string, unknown>[]>(
         `SELECT * FROM community.community_posts WHERE post_id = $1 LIMIT 1`,
@@ -813,10 +611,7 @@ export class CommunityPostService {
       );
       if (!post) throw new NotFoundException('Post not found');
 
-      let newStatus = PostStatus.PENDING_APPROVAL;
-      if (dto.decision === 'APPROVE') newStatus = PostStatus.PUBLISHED;
-      if (dto.decision === 'REJECT') newStatus = PostStatus.REMOVED;
-      if (dto.decision === 'REQUEST_CHANGES') newStatus = PostStatus.DRAFT;
+      const newStatus = dto.decision === 'APPROVE' ? PostStatus.PUBLISHED : PostStatus.REMOVED;
 
       const [updated] = await manager.query<Record<string, unknown>[]>(
         `UPDATE community.community_posts
@@ -824,95 +619,6 @@ export class CommunityPostService {
          WHERE post_id = $1
          RETURNING *`,
         [postId, newStatus],
-      );
-
-      return updated;
-    });
-  }
-
-  async getPostById(
-    actorUserId: string,
-    postId: string,
-  ): Promise<Record<string, unknown>> {
-    return this.withActor(actorUserId, async (manager) => {
-      const [post] = await manager.query<Record<string, unknown>[]>(
-        `SELECT p.*,
-                COALESCE(d.first_name, pat.first_name, '') as first_name,
-                COALESCE(d.last_name, pat.last_name, '') as last_name,
-                CASE WHEN d.doctor_id IS NOT NULL THEN 'Dr.' ELSE '' END as title,
-                c.name as community_name, c.slug as community_slug, c.access_mode
-         FROM community.community_posts p
-         JOIN community.communities c ON c.community_id = p.community_id
-         LEFT JOIN user_profiles.doctors d ON d.user_id = p.author_user_id
-         LEFT JOIN user_profiles.patients pat ON pat.user_id = p.author_user_id
-         WHERE p.post_id = $1 AND p.status IN ('PUBLISHED', 'DRAFT', 'PENDING_APPROVAL')
-         LIMIT 1`,
-        [postId],
-      );
-      if (!post) {
-        throw new NotFoundException('Post not found');
-      }
-
-      if (post.status !== PostStatus.PUBLISHED && post.author_user_id !== actorUserId) {
-        throw new ForbiddenException('Cannot view non-published content');
-      }
-
-      await manager.query(
-        `UPDATE community.community_posts SET views_count = views_count + 1 WHERE post_id = $1`,
-        [postId],
-      );
-
-      const blocks = parseMarkdownToBlocks(post.body as string).blocks;
-
-      return {
-        ...post,
-        blocks_data: blocks,
-      };
-    });
-  }
-
-  async setPinPost(
-    actorUserId: string,
-    postId: string,
-    dto: PinPostDto,
-  ): Promise<Record<string, unknown>> {
-    return this.withActor(actorUserId, async (manager) => {
-      const [post] = await manager.query<Record<string, unknown>[]>(
-        `SELECT community_id FROM community.community_posts WHERE post_id = $1 LIMIT 1`,
-        [postId],
-      );
-      if (!post) throw new NotFoundException('Post not found');
-
-      const [updated] = await manager.query<Record<string, unknown>[]>(
-        `UPDATE community.community_posts
-         SET is_pinned = $2, updated_at = now()
-         WHERE post_id = $1
-         RETURNING *`,
-        [postId, dto.pinned],
-      );
-
-      return updated;
-    });
-  }
-
-  async setLockComments(
-    actorUserId: string,
-    postId: string,
-    dto: LockCommentsDto,
-  ): Promise<Record<string, unknown>> {
-    return this.withActor(actorUserId, async (manager) => {
-      const [post] = await manager.query<Record<string, unknown>[]>(
-        `SELECT community_id FROM community.community_posts WHERE post_id = $1 LIMIT 1`,
-        [postId],
-      );
-      if (!post) throw new NotFoundException('Post not found');
-
-      const [updated] = await manager.query<Record<string, unknown>[]>(
-        `UPDATE community.community_posts
-         SET is_comments_locked = $2, updated_at = now()
-         WHERE post_id = $1
-         RETURNING *`,
-        [postId, dto.locked],
       );
 
       return updated;

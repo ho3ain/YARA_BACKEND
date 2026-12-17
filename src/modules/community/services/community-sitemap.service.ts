@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 
@@ -27,15 +27,19 @@ export class CommunitySitemapService {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
   /**
-   * Generates standard XML sitemap for search engines (Google, Bing).
-   * Includes ONLY qualified, PUBLISHED long-form Articles.
-   * Drafts, Pending Approval, Hidden, Removed, and transient posts are strictly excluded.
+   * Generates standard XML sitemap for search engines.
+   * Includes ONLY qualified, PUBLISHED, quality-and-safety approved Articles.
+   * Drafts, Pending Approval, Hidden, and Removed posts are strictly excluded.
    */
   async generateSitemapXml(): Promise<string> {
     const articles = await this.dataSource.query<Record<string, unknown>[]>(
       `SELECT post_id, title, updated_at, created_at
        FROM community.community_posts
-       WHERE status = 'PUBLISHED' AND post_type = 'ARTICLE'
+       WHERE status = 'PUBLISHED'
+         AND post_type = 'ARTICLE'
+         AND (is_seo_approved IS NULL OR is_seo_approved = true)
+         AND (is_quality_approved IS NULL OR is_quality_approved = true)
+         AND (is_safety_approved IS NULL OR is_safety_approved = true)
        ORDER BY updated_at DESC`,
     );
 
@@ -99,9 +103,18 @@ ${xmlUrls}
   }
 
   /**
-   * Determines HTTP status code (200, 301, 404, 410) for public article lookup.
+   * Determines HTTP status code (200, 301, 404, 410) for public article lookup:
+   * - 200: PUBLISHED or ARCHIVED (archived view)
+   * - 301: Changed slug with redirect entry
+   * - 410: REMOVED (permanently deleted / takedown)
+   * - 404: Non-existent or non-public draft
    */
-  async getPublicArticleStatus(postId: string): Promise<{ status: 200 | 301 | 404 | 410; redirectUrl?: string }> {
+  async getPublicArticleStatus(postId: string): Promise<{ status: 200 | 301 | 404 | 410; redirectUrl?: string; isArchived?: boolean }> {
+    const redirect = this.lookupRedirect(postId);
+    if (redirect) {
+      return { status: 301, redirectUrl: `${SITE_ORIGIN}/articles/${redirect.newSlug}` };
+    }
+
     const [post] = await this.dataSource.query<Record<string, unknown>[]>(
       `SELECT status FROM community.community_posts WHERE post_id = $1 LIMIT 1`,
       [postId],
@@ -111,8 +124,12 @@ ${xmlUrls}
       return { status: 404 };
     }
 
-    if (post.status === 'REMOVED' || post.status === 'ARCHIVED') {
-      return { status: 410 }; // 410 Gone for deliberately removed/archived medical content
+    if (post.status === 'REMOVED') {
+      return { status: 410 }; // 410 Gone for deliberately removed content
+    }
+
+    if (post.status === 'ARCHIVED') {
+      return { status: 200, isArchived: true }; // 200 with archived indicator
     }
 
     if (post.status !== 'PUBLISHED') {

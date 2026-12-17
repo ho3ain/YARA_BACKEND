@@ -61,22 +61,22 @@ export class CommunityRankingService {
    */
   async getActiveConfig(): Promise<FeedRankingConfigEntity> {
     const rows = await this.dataSource.query<FeedRankingConfigEntity[]>(
-      `SELECT * FROM community.feed_ranking_configs
+      `SELECT * FROM community.community_feed_ranking_configs
        WHERE is_active = true
        ORDER BY version DESC
        LIMIT 1`,
     );
 
-    if (rows.length > 0) return rows[0];
+    if (rows && rows.length > 0) return rows[0];
 
-    // Default configuration if table is fresh
+    // Default baseline configuration if table is fresh
     return {
       config_id: 'default-config',
       version: 1,
       is_active: true,
-      interest_relevance_weight: 0.30,
+      interest_relevance_weight: 0.25,
       following_relevance_weight: 0.20,
-      recency_weight: 0.15,
+      recency_weight: 0.20,
       engagement_quality_weight: 0.15,
       content_quality_weight: 0.10,
       exploration_weight: 0.10,
@@ -90,15 +90,15 @@ export class CommunityRankingService {
   }
 
   /**
-   * Personalized FOR YOU Feed Engine.
+   * Personalized FOR YOU Feed Engine (Two-Stage Architecture: Stage A Eligibility Gate -> Stage B Composite Ranking).
    */
   async getForYouFeed(userId: string, limit = 20, cursor?: string): Promise<FeedResponse> {
     const config = await this.getActiveConfig();
 
     // 1. Fetch user follows and negative feedback
-    const followedTagsRows = await this.dataSource.query<Array<{ canonical_name: string; normalized_name: string }>>(
-      `SELECT h.canonical_name, h.normalized_name FROM community.hashtags h
-       INNER JOIN community.user_hashtag_follows uf ON uf.hashtag_id = h.hashtag_id
+    const followedTagsRows = await this.dataSource.query<Array<{ canonical_name: string; normalized_name?: string }>>(
+      `SELECT h.canonical_name FROM community.community_hashtags h
+       INNER JOIN community.community_user_followed_hashtags uf ON uf.hashtag_id = h.hashtag_id
        WHERE uf.user_id = $1`,
       [userId],
     );
@@ -110,28 +110,33 @@ export class CommunityRankingService {
     );
     const followedAuthors = new Set(followedAuthorsRows.map((a) => a.provider_user_id));
 
-    // Hidden posts and authors from negative feedback
-    const feedbackRows = await this.dataSource.query<Array<{ post_id: string; author_user_id: string | null }>>(
-      `SELECT post_id, author_user_id FROM community.user_feed_feedback WHERE user_id = $1`,
+    // Hidden posts and authors from negative user signals
+    const hiddenPostsRows = await this.dataSource.query<Array<{ post_id: string }>>(
+      `SELECT post_id FROM community.community_user_not_interested WHERE user_id = $1`,
       [userId],
     );
-    const hiddenPosts = new Set(feedbackRows.map((f) => f.post_id));
-    const hiddenAuthors = new Set(feedbackRows.map((f) => f.author_user_id).filter(Boolean));
+    const hiddenAuthorsRows = await this.dataSource.query<Array<{ author_user_id: string }>>(
+      `SELECT author_user_id FROM community.community_user_hidden_authors WHERE user_id = $1`,
+      [userId],
+    );
 
-    // 2. Candidate Retrieval: published posts from approved publishers
+    const hiddenPosts = new Set(hiddenPostsRows.map((f) => f.post_id));
+    const hiddenAuthors = new Set(hiddenAuthorsRows.map((f) => f.author_user_id));
+
+    // 2. Stage A: Eligibility & Safety Gate Retrieval
     const candidates = await this.dataSource.query<Array<Record<string, unknown>>>(
       `SELECT p.*,
               COALESCE(u.email, 'پزشک یارا') as author_email,
               u.role as author_system_role
        FROM community.community_posts p
-       LEFT JOIN users u ON u.user_id = p.author_user_id
+       LEFT JOIN auth.users u ON u.user_id = p.author_user_id
        WHERE p.status = 'PUBLISHED'
          AND p.removed_at IS NULL
        ORDER BY p.published_at DESC
        LIMIT 200`,
     );
 
-    // 3. Feature Extraction & Scoring
+    // 3. Stage B: Feature Extraction & Composite Scoring
     const now = Date.now();
     const halfLifeMs = config.time_decay_half_life_hours * 3600 * 1000;
     const lambda = Math.LN2 / halfLifeMs;
@@ -142,12 +147,12 @@ export class CommunityRankingService {
       const postId = post.post_id as string;
       const authorId = post.author_user_id as string;
 
-      // Hard filter: Hidden by feedback
+      // Hard filter: Personal Hide / Mute / Not Interested
       if (hiddenPosts.has(postId) || (authorId && hiddenAuthors.has(authorId))) {
         continue;
       }
 
-      // Feature A: Interest Relevance
+      // Feature A: Interest Relevance (Hashtags & Topics)
       const topics = Array.isArray(post.topics) ? (post.topics as string[]) : [];
       const hasTopicMatch = topics.some((t) => followedTags.has(t.replace(/^#/, '').toLowerCase()));
       const interestScore = hasTopicMatch ? 1.0 : 0.0;
@@ -156,7 +161,7 @@ export class CommunityRankingService {
       const isAuthorFollowed = followedAuthors.has(authorId);
       const followingScore = isAuthorFollowed ? 1.0 : (hasTopicMatch ? 0.5 : 0.0);
 
-      // Feature C: Recency Time Decay (Exponential Decay: e^(-lambda * deltaT))
+      // Feature C: Recency Exponential Decay e^(-lambda * deltaT)
       const publishedAtMs = new Date(post.published_at as string).getTime();
       const ageMs = Math.max(0, now - publishedAtMs);
       const recencyScore = Math.exp(-lambda * ageMs);
@@ -170,19 +175,19 @@ export class CommunityRankingService {
       const rawEngagement = likes * 1 + claps * 1.5 + insights * 2.0 + hearts * 1.5 + bookmarks * 2.5;
       const engagementScore = Math.min(1.0, rawEngagement / 50.0);
 
-      // Feature E: Content Quality & Scientific Review
+      // Feature E: Content Quality & Scientific Review Attribution
+      const reviewObj = post.scientific_review as any;
       const isScientificReview = Boolean(
-        post.scientific_review &&
-        (post.scientific_review as any).status === 'APPROVED' &&
-        (post.scientific_review as any).is_public_attributed,
+        reviewObj &&
+        (reviewObj.decision === 'APPROVED' || reviewObj.status === 'COMPLETED' || reviewObj.status === 'APPROVED'),
       );
       const isArticle = post.post_type === 'ARTICLE';
       const contentQualityScore = (isScientificReview ? 0.6 : 0.2) + (isArticle ? 0.4 : 0.2);
 
-      // Feature F: Exploration boost for fresh discovery
+      // Feature F: Exploration discovery boost
       const explorationScore = (!isAuthorFollowed && !hasTopicMatch) ? 0.8 : 0.2;
 
-      // Total Weighted Score
+      // Total Composite Normalized Score
       const totalScore =
         interestScore * config.interest_relevance_weight +
         followingScore * config.following_relevance_weight +
@@ -200,10 +205,13 @@ export class CommunityRankingService {
       scoredCandidates.push({ post, score: totalScore, reason });
     }
 
-    // 4. Sort by Score descending
-    scoredCandidates.sort((a, b) => b.score - a.score);
+    // 4. Sort by Score descending with deterministic tie-breaking
+    scoredCandidates.sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      return new Date(b.post.published_at as string).getTime() - new Date(a.post.published_at as string).getTime();
+    });
 
-    // 5. Diversity Control (Max N posts per author in page)
+    // 5. Diversity Guardrails (Max N posts per author in feed window)
     const authorCounts = new Map<string, number>();
     const diverseItems: Array<{ post: Record<string, unknown>; score: number; reason: string }> = [];
 
@@ -217,7 +225,7 @@ export class CommunityRankingService {
       if (diverseItems.length >= limit) break;
     }
 
-    // 6. Format views
+    // 6. Format feed views
     const formattedItems = this.formatFeedItems(diverseItems, userId);
 
     return {
@@ -238,116 +246,112 @@ export class CommunityRankingService {
               COALESCE(u.email, 'پزشک یارا') as author_email,
               u.role as author_system_role
        FROM community.community_posts p
-       LEFT JOIN users u ON u.user_id = p.author_user_id
-       WHERE p.status = 'PUBLISHED'
+       LEFT JOIN auth.users u ON u.user_id = p.author_user_id
+       INNER JOIN community.provider_follows f ON f.provider_user_id = p.author_user_id
+       WHERE f.follower_user_id = $1
+         AND p.status = 'PUBLISHED'
          AND p.removed_at IS NULL
-         AND (
-           EXISTS (
-             SELECT 1 FROM community.provider_follows pf
-             WHERE pf.provider_user_id = p.author_user_id AND pf.follower_user_id = $1
-           )
-           OR EXISTS (
-             SELECT 1 FROM community.user_hashtag_follows uhf
-             INNER JOIN community.hashtags h ON h.hashtag_id = uhf.hashtag_id
-             WHERE uhf.user_id = $1 AND (h.canonical_name = ANY(p.topics) OR h.display_name = ANY(p.topics))
-           )
-         )
-         AND NOT EXISTS (
-           SELECT 1 FROM community.user_feed_feedback uff
-           WHERE uff.user_id = $1 AND uff.post_id = p.post_id
-         )
        ORDER BY p.published_at DESC
-       LIMIT ${limit}`,
-      [userId],
+       LIMIT $2`,
+      [userId, limit],
     );
 
-    const formatted = this.formatFeedItems(
-      items.map((post) => ({ post, score: 1.0, reason: 'FOLLOWING' })),
-      userId,
-    );
+    const scored = items.map((post) => ({ post, score: 1.0, reason: 'FOLLOWED_AUTHOR' }));
+    const formatted = this.formatFeedItems(scored, userId);
 
     return {
       items: formatted,
       next_cursor: formatted.length >= limit ? formatted[formatted.length - 1].cursor : null,
       has_more: formatted.length >= limit,
-      ranking_algorithm_version: 'v1.0.0-chronological',
+      ranking_algorithm_version: 'v1.2.0-following',
       ranking_config_version: 1,
     };
   }
 
   /**
-   * LATEST Tab Feed (Chronological Feed).
+   * Simulation Engine for proposed ranking weights.
    */
-  async getLatestFeed(userId: string, limit = 20, cursor?: string): Promise<FeedResponse> {
-    const items = await this.dataSource.query<Array<Record<string, unknown>>>(
-      `SELECT p.*,
-              COALESCE(u.email, 'پزشک یارا') as author_email,
-              u.role as author_system_role
-       FROM community.community_posts p
-       LEFT JOIN users u ON u.user_id = p.author_user_id
-       WHERE p.status = 'PUBLISHED'
-         AND p.removed_at IS NULL
-         AND NOT EXISTS (
-           SELECT 1 FROM community.user_feed_feedback uff
-           WHERE uff.user_id = $1 AND uff.post_id = p.post_id
-         )
-       ORDER BY p.published_at DESC
-       LIMIT ${limit}`,
-      [userId],
-    );
-
-    const formatted = this.formatFeedItems(
-      items.map((post) => ({ post, score: 1.0, reason: 'LATEST' })),
-      userId,
-    );
-
-    return {
-      items: formatted,
-      next_cursor: formatted.length >= limit ? formatted[formatted.length - 1].cursor : null,
-      has_more: formatted.length >= limit,
-      ranking_algorithm_version: 'v1.0.0-chronological',
-      ranking_config_version: 1,
+  async simulateRankingConfig(input: {
+    interest_relevance_weight?: number;
+    following_relevance_weight?: number;
+    recency_weight?: number;
+    engagement_quality_weight?: number;
+    content_quality_weight?: number;
+    exploration_weight?: number;
+    time_decay_half_life_hours?: number;
+    author_diversity_limit?: number;
+  }): Promise<{
+    sample_scored_items: Array<{ post_id: string; title: string; score: number; reason: string }>;
+    total_evaluated: number;
+    weight_sum: number;
+  }> {
+    const active = await this.getActiveConfig();
+    const config = {
+      ...active,
+      ...input,
     };
-  }
 
-  /**
-   * Dedicated Hashtag Feed.
-   */
-  async getHashtagFeed(slug: string, userId: string, limit = 20): Promise<FeedResponse> {
-    const [hashtag] = await this.dataSource.query<Array<{ canonical_name: string; aliases: string[] }>>(
-      `SELECT canonical_name, aliases FROM community.hashtags WHERE slug = $1 OR canonical_name = $1 LIMIT 1`,
-      [slug],
+    const sum =
+      (config.interest_relevance_weight ?? 0.25) +
+      (config.following_relevance_weight ?? 0.20) +
+      (config.recency_weight ?? 0.20) +
+      (config.engagement_quality_weight ?? 0.15) +
+      (config.content_quality_weight ?? 0.10) +
+      (config.exploration_weight ?? 0.10);
+
+    const candidates = await this.dataSource.query<Array<Record<string, unknown>>>(
+      `SELECT post_id, title, published_at, likes_count, reaction_clap_count, reaction_insight_count,
+              reaction_heart_count, bookmarks_count, scientific_review, post_type, author_user_id
+       FROM community.community_posts
+       WHERE status = 'PUBLISHED'
+       ORDER BY published_at DESC
+       LIMIT 50`,
     );
 
-    const targetTags = hashtag
-      ? [hashtag.canonical_name, `#${hashtag.canonical_name}`, ...hashtag.aliases]
-      : [slug, `#${slug}`];
+    const now = Date.now();
+    const halfLifeMs = (config.time_decay_half_life_hours || 48) * 3600 * 1000;
+    const lambda = Math.LN2 / halfLifeMs;
 
-    const items = await this.dataSource.query<Array<Record<string, unknown>>>(
-      `SELECT p.*,
-              COALESCE(u.email, 'پزشک یارا') as author_email,
-              u.role as author_system_role
-       FROM community.community_posts p
-       LEFT JOIN users u ON u.user_id = p.author_user_id
-       WHERE p.status = 'PUBLISHED'
-         AND p.removed_at IS NULL
-         AND p.topics && $1
-       ORDER BY p.published_at DESC
-       LIMIT ${limit}`,
-      [targetTags],
-    );
+    const scored = candidates.map((post) => {
+      const publishedAtMs = new Date(post.published_at as string).getTime();
+      const ageMs = Math.max(0, now - publishedAtMs);
+      const recencyScore = Math.exp(-lambda * ageMs);
 
-    const formatted = this.formatFeedItems(
-      items.map((post) => ({ post, score: 1.0, reason: 'HASHTAG_MATCH' })),
-      userId,
-    );
+      const likes = Number(post.likes_count || 0);
+      const claps = Number(post.reaction_clap_count || 0);
+      const insights = Number(post.reaction_insight_count || 0);
+      const hearts = Number(post.reaction_heart_count || 0);
+      const bookmarks = Number(post.bookmarks_count || 0);
+      const rawEngagement = likes + claps * 1.5 + insights * 2.0 + hearts * 1.5 + bookmarks * 2.5;
+      const engagementScore = Math.min(1.0, rawEngagement / 50.0);
+
+      const reviewObj = post.scientific_review as any;
+      const isScientificReview = Boolean(reviewObj?.status === 'APPROVED' || reviewObj?.decision === 'APPROVED');
+      const isArticle = post.post_type === 'ARTICLE';
+      const contentQualityScore = (isScientificReview ? 0.6 : 0.2) + (isArticle ? 0.4 : 0.2);
+
+      const score =
+        0.5 * (config.interest_relevance_weight ?? 0.25) +
+        0.5 * (config.following_relevance_weight ?? 0.20) +
+        recencyScore * (config.recency_weight ?? 0.20) +
+        engagementScore * (config.engagement_quality_weight ?? 0.15) +
+        contentQualityScore * (config.content_quality_weight ?? 0.10) +
+        0.5 * (config.exploration_weight ?? 0.10);
+
+      return {
+        post_id: post.post_id as string,
+        title: (post.title as string) || 'پست بدون عنوان',
+        score: Number(score.toFixed(4)),
+        reason: isScientificReview ? 'PEER_REVIEWED' : 'RECENCY_ENGAGEMENT',
+      };
+    });
+
+    scored.sort((a, b) => b.score - a.score);
 
     return {
-      items: formatted,
-      next_cursor: formatted.length >= limit ? formatted[formatted.length - 1].cursor : null,
-      has_more: formatted.length >= limit,
-      ranking_algorithm_version: 'v1.0.0-hashtag',
-      ranking_config_version: 1,
+      sample_scored_items: scored.slice(0, 10),
+      total_evaluated: candidates.length,
+      weight_sum: Number(sum.toFixed(2)),
     };
   }
 
@@ -357,7 +361,10 @@ export class CommunityRankingService {
   ): FeedItemView[] {
     return items.map(({ post, score, reason }) => {
       const review = post.scientific_review as any;
-      const isAttributed = Boolean(review?.status === 'APPROVED' && review?.is_public_attributed);
+      const isAttributed = Boolean(
+        (review?.status === 'APPROVED' || review?.decision === 'APPROVED' || review?.status === 'COMPLETED') &&
+        review?.is_public_attributed !== false,
+      );
       const cursor = Buffer.from(`${post.post_id}:${post.published_at}:${score}`).toString('base64');
 
       return {
@@ -397,6 +404,15 @@ export class CommunityRankingService {
   }
 
   /**
+   * Admin: List Config Version History.
+   */
+  async adminListConfigHistory(): Promise<FeedRankingConfigEntity[]> {
+    return this.dataSource.query<FeedRankingConfigEntity[]>(
+      `SELECT * FROM community.community_feed_ranking_configs ORDER BY version DESC`,
+    );
+  }
+
+  /**
    * Admin: Update Ranking Weights & Create New Config Version.
    */
   async adminUpdateRankingConfig(input: {
@@ -425,15 +441,15 @@ export class CommunityRankingService {
 
     return this.dataSource.transaction(async (manager: EntityManager) => {
       // Deactivate current active config
-      await manager.query(`UPDATE community.feed_ranking_configs SET is_active = false`);
+      await manager.query(`UPDATE community.community_feed_ranking_configs SET is_active = false`);
 
       const [latest] = await manager.query<Array<{ max_ver: number }>>(
-        `SELECT COALESCE(MAX(version), 0) as max_ver FROM community.feed_ranking_configs`,
+        `SELECT COALESCE(MAX(version), 0) as max_ver FROM community.community_feed_ranking_configs`,
       );
       const nextVersion = Number(latest?.max_ver || 0) + 1;
 
       const rows = await manager.query<FeedRankingConfigEntity[]>(
-        `INSERT INTO community.feed_ranking_configs
+        `INSERT INTO community.community_feed_ranking_configs
            (version, is_active, interest_relevance_weight, following_relevance_weight, recency_weight,
             engagement_quality_weight, content_quality_weight, exploration_weight, time_decay_half_life_hours,
             author_diversity_limit, topic_diversity_limit, created_by)
@@ -464,24 +480,23 @@ export class CommunityRankingService {
   async adminRollbackConfig(targetVersion: number): Promise<FeedRankingConfigEntity> {
     return this.dataSource.transaction(async (manager: EntityManager) => {
       const [target] = await manager.query<FeedRankingConfigEntity[]>(
-        `SELECT * FROM community.feed_ranking_configs WHERE version = $1 LIMIT 1`,
+        `SELECT * FROM community.community_feed_ranking_configs WHERE version = $1 LIMIT 1`,
         [targetVersion],
       );
-      if (!target) throw new NotFoundException('نسخه مورد نظر کانفیگ یافت نشد.');
+      if (!target) {
+        throw new NotFoundException(`نسخه الگوریتم ${targetVersion} یافت نشد.`);
+      }
 
-      await manager.query(`UPDATE community.feed_ranking_configs SET is_active = false`);
-      await manager.query(`UPDATE community.feed_ranking_configs SET is_active = true WHERE version = $1`, [targetVersion]);
+      await manager.query(`UPDATE community.community_feed_ranking_configs SET is_active = false`);
+      await manager.query(
+        `UPDATE community.community_feed_ranking_configs SET is_active = true WHERE version = $1`,
+        [targetVersion],
+      );
 
-      return target;
+      return {
+        ...target,
+        is_active: true,
+      };
     });
-  }
-
-  /**
-   * Admin: List Config Version History.
-   */
-  async adminListConfigHistory(): Promise<FeedRankingConfigEntity[]> {
-    return this.dataSource.query<FeedRankingConfigEntity[]>(
-      `SELECT * FROM community.feed_ranking_configs ORDER BY version DESC LIMIT 20`,
-    );
   }
 }

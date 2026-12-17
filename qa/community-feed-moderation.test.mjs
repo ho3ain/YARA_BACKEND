@@ -34,7 +34,11 @@ class MockFeedEngine {
       result = result.filter((p) => userFollows.includes(p.author_user_id));
     }
 
-    return result.sort((a, b) => new Date(b.published_at).getTime() - new Date(a.published_at).getTime());
+    return result.sort((a, b) => {
+      const timeDiff = new Date(b.published_at).getTime() - new Date(a.published_at).getTime();
+      if (timeDiff !== 0) return timeDiff;
+      return a.post_id.localeCompare(b.post_id);
+    });
   }
 }
 
@@ -92,19 +96,38 @@ class MockInteractionManager {
 class MockModerationManager {
   constructor() {
     this.reports = [];
+    this.cases = [];
     this.actions = [];
+    this.appeals = [];
     this.auditLogs = [];
   }
 
   submitReport(reporterId, targetType, targetId, category, description) {
+    // 1. Case aggregation
+    let c = this.cases.find((item) => item.targetType === targetType && item.targetId === targetId && item.status !== 'CLOSED');
+    if (c) {
+      c.reportsCount += 1;
+    } else {
+      c = {
+        caseId: `case-${this.cases.length + 1}`,
+        targetType,
+        targetId,
+        riskCategory: category === 'HEALTH_MISINFORMATION' ? 'CLINICAL_SAFETY' : 'STANDARD',
+        status: 'OPEN',
+        reportsCount: 1,
+      };
+      this.cases.push(c);
+    }
+
     const report = {
       id: `rep-${this.reports.length + 1}`,
+      caseId: c.caseId,
       reporterId,
       targetType,
       targetId,
       category,
       description,
-      status: 'OPEN',
+      status: 'SUBMITTED',
       createdAt: new Date().toISOString(),
     };
     this.reports.push(report);
@@ -129,7 +152,7 @@ class MockModerationManager {
     if (reportId) {
       const rep = this.reports.find((r) => r.id === reportId);
       if (rep) {
-        rep.status = 'RESOLVED';
+        rep.status = 'ACTIONED';
         rep.resolutionAction = actionType;
       }
     }
@@ -145,6 +168,33 @@ class MockModerationManager {
     });
 
     return action;
+  }
+
+  submitAppeal(actionId, appellantId, reason) {
+    const appeal = {
+      appealId: `app-${this.appeals.length + 1}`,
+      actionId,
+      appellantId,
+      reason,
+      status: 'SUBMITTED',
+    };
+    this.appeals.push(appeal);
+    return appeal;
+  }
+
+  reviewAppeal(appealId, reviewerAdminId, decision, decisionReason) {
+    const appeal = this.appeals.find((a) => a.appealId === appealId);
+    if (!appeal) throw new Error('Appeal not found');
+
+    const action = this.actions.find((act) => act.actionId === appeal.actionId);
+    if (action && action.actorId === reviewerAdminId) {
+      throw new Error('Independent Reviewer Rule: Appeal reviewer cannot be the same moderator who issued the action');
+    }
+
+    appeal.status = decision;
+    appeal.reviewedBy = reviewerAdminId;
+    appeal.decisionReason = decisionReason;
+    return appeal;
   }
 }
 
@@ -184,10 +234,11 @@ test('Dual Feed Engine: Knowledge Hub applies deterministic ranking (review bonu
 
 test('Dual Feed Engine: Community Feed correctly filters by Following tab', () => {
   const engine = new MockFeedEngine();
+  const now = Date.now();
   const posts = [
-    { post_id: 'p1', author_user_id: 'doc-1', status: 'PUBLISHED', post_type: 'POST', published_at: new Date().toISOString() },
-    { post_id: 'p2', author_user_id: 'doc-2', status: 'PUBLISHED', post_type: 'POLL', published_at: new Date().toISOString() },
-    { post_id: 'p3', author_user_id: 'doc-3', status: 'PUBLISHED', post_type: 'IMAGE', published_at: new Date().toISOString() },
+    { post_id: 'p1', author_user_id: 'doc-1', status: 'PUBLISHED', post_type: 'POST', published_at: new Date(now - 1000).toISOString() },
+    { post_id: 'p2', author_user_id: 'doc-2', status: 'PUBLISHED', post_type: 'POLL', published_at: new Date(now - 2000).toISOString() },
+    { post_id: 'p3', author_user_id: 'doc-3', status: 'PUBLISHED', post_type: 'IMAGE', published_at: new Date(now - 3000).toISOString() },
   ];
 
   const userFollows = ['doc-1', 'doc-3'];
@@ -235,11 +286,11 @@ test('Content Interactions: Like, Reactions (Clap, Insight, Heart), and Poll vot
   assert.equal(poll.options[0].votes_count, 7);
 });
 
-test('Moderation Engine: Full workflow with reports, actions, and audit trail', () => {
+test('Moderation Engine: Case aggregation, actions, independent appeals, and audit trail', () => {
   const modManager = new MockModerationManager();
 
-  // 1. Submit report for Health Misinformation
-  const report = modManager.submitReport(
+  // 1. Submit reports from two different users on the same target
+  const report1 = modManager.submitReport(
     'user-patient-1',
     'POST',
     'post-unsafe-101',
@@ -247,13 +298,24 @@ test('Moderation Engine: Full workflow with reports, actions, and audit trail', 
     'ادعای درمان قطعی دیابت در ۳ روز بدون دارو',
   );
 
-  assert.equal(report.status, 'OPEN');
-  assert.equal(report.category, 'HEALTH_MISINFORMATION');
+  const report2 = modManager.submitReport(
+    'user-patient-2',
+    'POST',
+    'post-unsafe-101',
+    'HEALTH_MISINFORMATION',
+    'تبلیغ داروی غیرمجاز',
+  );
+
+  assert.equal(report1.status, 'SUBMITTED');
+  assert.equal(report1.category, 'HEALTH_MISINFORMATION');
+  assert.equal(report2.caseId, report1.caseId); // Both reports aggregated into same case
+  assert.equal(modManager.cases[0].reportsCount, 2);
+  assert.equal(modManager.cases[0].riskCategory, 'CLINICAL_SAFETY');
 
   // 2. Admin executes HIDE_CONTENT action with audit logging
   const action = modManager.executeModerationAction(
     'admin-user-1',
-    report.id,
+    report1.id,
     'POST',
     'post-unsafe-101',
     'HIDE_CONTENT',
@@ -261,8 +323,21 @@ test('Moderation Engine: Full workflow with reports, actions, and audit trail', 
   );
 
   assert.equal(action.actionType, 'HIDE_CONTENT');
-  assert.equal(report.status, 'RESOLVED');
-  assert.equal(report.resolutionAction, 'HIDE_CONTENT');
+  assert.equal(report1.status, 'ACTIONED');
+
+  // 3. Appellant submits appeal
+  const appeal = modManager.submitAppeal(action.actionId, 'author-doctor-1', 'منبع علمی معتبر پیوست شده است.');
+  assert.equal(appeal.status, 'SUBMITTED');
+
+  // 4. Original actor cannot review their own action's appeal
+  assert.throws(() => {
+    modManager.reviewAppeal(appeal.appealId, 'admin-user-1', 'REVERSED', 'تصمیم برعکس شد');
+  }, /Independent Reviewer Rule/);
+
+  // 5. Independent reviewer can review appeal
+  const resolvedAppeal = modManager.reviewAppeal(appeal.appealId, 'admin-independent-reviewer-2', 'ACCEPTED', 'مدارک تکمیلی تأیید شد');
+  assert.equal(resolvedAppeal.status, 'ACCEPTED');
+  assert.equal(resolvedAppeal.reviewedBy, 'admin-independent-reviewer-2');
 
   // Verify Audit Log
   assert.equal(modManager.auditLogs.length, 1);

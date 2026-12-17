@@ -8,6 +8,11 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
 import {
   ReportStatus,
+  ReportTargetType,
+  ViolationCategory,
+  ModerationCaseStatus,
+  ModerationCasePriority,
+  ModerationRiskCategory,
   COMMUNITY_RLS_CONTEXT,
   unwrapRow,
   unwrapRows,
@@ -49,7 +54,50 @@ export class CommunityReportService {
   }
 
   /**
-   * Submit Report for violation with anti-abuse and deduplication.
+   * Maps violation category to operational risk route and priority.
+   */
+  private mapViolationToRisk(category: ViolationCategory): {
+    riskCategory: ModerationRiskCategory;
+    priority: ModerationCasePriority;
+  } {
+    switch (category) {
+      case ViolationCategory.PRIVACY_VIOLATION:
+        return {
+          riskCategory: ModerationRiskCategory.URGENT_PRIVACY,
+          priority: ModerationCasePriority.URGENT,
+        };
+      case ViolationCategory.HEALTH_MISINFORMATION:
+        return {
+          riskCategory: ModerationRiskCategory.CLINICAL_SAFETY,
+          priority: ModerationCasePriority.HIGH,
+        };
+      case ViolationCategory.THREATS:
+      case ViolationCategory.HARASSMENT:
+        return {
+          riskCategory: ModerationRiskCategory.USER_SAFETY,
+          priority: ModerationCasePriority.HIGH,
+        };
+      case ViolationCategory.IMPERSONATION:
+        return {
+          riskCategory: ModerationRiskCategory.CREDENTIAL_REVIEW,
+          priority: ModerationCasePriority.MEDIUM,
+        };
+      case ViolationCategory.FRAUD:
+        return {
+          riskCategory: ModerationRiskCategory.TRUST_AND_SAFETY,
+          priority: ModerationCasePriority.MEDIUM,
+        };
+      case ViolationCategory.SPAM:
+      default:
+        return {
+          riskCategory: ModerationRiskCategory.STANDARD,
+          priority: ModerationCasePriority.LOW,
+        };
+    }
+  }
+
+  /**
+   * Submit Report for violation with anti-abuse, deduplication, and Case aggregation.
    */
   async submitReport(
     reporterUserId: string,
@@ -70,25 +118,59 @@ export class CommunityReportService {
 
       // 2. Prevent duplicate open reports by the same user for the same target
       const [existingOpen] = await manager.query<Record<string, unknown>[]>(
-        `SELECT report_id FROM community.community_reports
+        `SELECT report_id, case_id FROM community.community_reports
          WHERE reporter_user_id = $1 AND target_type = $2 AND target_id = $3
-           AND status IN ('SUBMITTED', 'UNDER_REVIEW', 'ACTION_REQUIRED') LIMIT 1`,
+           AND status IN ('SUBMITTED', 'TRIAGED', 'UNDER_REVIEW') LIMIT 1`,
         [reporterUserId, dto.target_type, dto.target_id],
       );
       if (existingOpen) {
         return {
           report_id: existingOpen.report_id,
+          case_id: existingOpen.case_id,
           message: 'گزارش شما قبلاً ثبت شده و در صف بررسی تیم نظارت قرار دارد.',
           status: 'UNDER_REVIEW',
         };
       }
 
+      // 3. Find or Create aggregated Moderation Case
+      const { riskCategory, priority } = this.mapViolationToRisk(dto.violation_category);
+
+      let caseId: string | null = null;
+      const [activeCase] = await manager.query<Record<string, unknown>[]>(
+        `SELECT case_id, reports_count FROM community.community_moderation_cases
+         WHERE target_type = $1 AND target_id = $2 AND status NOT IN ('CLOSED', 'ACTIONED', 'REJECTED')
+         LIMIT 1`,
+        [dto.target_type, dto.target_id],
+      );
+
+      if (activeCase) {
+        caseId = activeCase.case_id as string;
+        await manager.query(
+          `UPDATE community.community_moderation_cases
+           SET reports_count = reports_count + 1, updated_at = now()
+           WHERE case_id = $1`,
+          [caseId],
+        );
+      } else {
+        const [newCase] = await manager.query<Record<string, unknown>[]>(
+          `INSERT INTO community.community_moderation_cases (
+             community_id, target_type, target_id, risk_category, status, priority, reports_count, created_at, updated_at
+           ) VALUES ($1, $2, $3, $4, 'OPEN', $5, 1, now(), now())
+           RETURNING case_id`,
+          [communityId, dto.target_type, dto.target_id, riskCategory, priority],
+        );
+        if (newCase) {
+          caseId = newCase.case_id as string;
+        }
+      }
+
+      // 4. Insert individual Report record linked to Case
       const report = unwrapRow<Record<string, unknown>>(
         await manager.query(
           `INSERT INTO community.community_reports (
              reporter_user_id, community_id, target_type, target_id,
-             violation_category, description, status, created_at, updated_at
-           ) VALUES ($1, $2, $3, $4, $5, $6, 'SUBMITTED', now(), now())
+             violation_category, description, status, case_id, created_at, updated_at
+           ) VALUES ($1, $2, $3, $4, $5, $6, 'SUBMITTED', $7, now(), now())
            RETURNING *`,
           [
             reporterUserId,
@@ -97,6 +179,7 @@ export class CommunityReportService {
             dto.target_id,
             dto.violation_category,
             dto.description ?? null,
+            caseId,
           ],
         ),
       );
@@ -114,74 +197,19 @@ export class CommunityReportService {
         recipientUserId: (community.provider_user_id as string) ?? reporterUserId,
       });
 
-      return report;
+      return {
+        ...report,
+        case_id: caseId,
+      };
     });
   }
 
   /**
-   * Assign Report to Admin / Moderator.
-   */
-  async assignReport(
-    adminUserId: string,
-    reportId: string,
-    assigneeUserId: string,
-  ): Promise<Record<string, unknown>> {
-    return this.withActor(adminUserId, async (manager) => {
-      const [updated] = await manager.query<Record<string, unknown>[]>(
-        `UPDATE community.community_reports
-         SET status = 'UNDER_REVIEW',
-             updated_at = now()
-         WHERE report_id = $1
-         RETURNING *`,
-        [reportId],
-      );
-      if (!updated) throw new NotFoundException('Report not found');
-
-      await this.audit.logCommunityAction(manager, {
-        action: 'REPORT_ASSIGNED',
-        communityId: updated.community_id as string,
-        performedBy: adminUserId,
-        payload: { report_id: reportId, assigned_to: assigneeUserId },
-      });
-
-      return updated;
-    });
-  }
-
-  /**
-   * Add Internal Note to Report Case (Admin / Staff only).
-   */
-  async addInternalNote(
-    adminUserId: string,
-    reportId: string,
-    noteText: string,
-  ): Promise<Record<string, unknown>> {
-    return this.withActor(adminUserId, async (manager) => {
-      const [report] = await manager.query<Record<string, unknown>[]>(
-        `SELECT * FROM community.community_reports WHERE report_id = $1 LIMIT 1`,
-        [reportId],
-      );
-      if (!report) throw new NotFoundException('Report not found');
-
-      await this.audit.logCommunityAction(manager, {
-        action: 'REPORT_INTERNAL_NOTE_ADDED',
-        communityId: report.community_id as string,
-        performedBy: adminUserId,
-        payload: { report_id: reportId, note: noteText },
-      });
-
-      return { success: true, report_id: reportId };
-    });
-  }
-
-  /**
-   * List Reports (Community Moderator or Platform Admin).
-   * Ensures reporter privacy is preserved.
+   * List Moderation Reports with filters.
    */
   async listReports(
     actorUserId: string,
-    filters: { communityId?: string; status?: string; limit?: number; offset?: number },
-    isAdmin = false,
+    filters: { status?: string; communityId?: string; limit?: number; offset?: number },
   ): Promise<{ items: Record<string, unknown>[]; total: number }> {
     return this.withActor(actorUserId, async (manager) => {
       const limit = Math.min(Math.max(filters.limit ?? 20, 1), 100);
@@ -191,26 +219,13 @@ export class CommunityReportService {
       const params: unknown[] = [];
       let pIdx = 1;
 
-      if (filters.communityId) {
-        if (!isAdmin) {
-          const [membership] = await manager.query<Record<string, unknown>[]>(
-            `SELECT role FROM community.community_memberships
-             WHERE community_id = $1 AND user_id = $2 AND status = 'ACTIVE' LIMIT 1`,
-            [filters.communityId, actorUserId],
-          );
-          if (!membership || (membership.role !== 'OWNER' && membership.role !== 'MODERATOR')) {
-            throw new ForbiddenException('Only community staff or platform admin can view reports');
-          }
-        }
-        conditions.push(`r.community_id = $${pIdx++}`);
-        params.push(filters.communityId);
-      } else if (!isAdmin) {
-        throw new ForbiddenException('Admin role required to view all platform reports');
-      }
-
       if (filters.status) {
         conditions.push(`r.status = $${pIdx++}`);
         params.push(filters.status);
+      }
+      if (filters.communityId) {
+        conditions.push(`r.community_id = $${pIdx++}`);
+        params.push(filters.communityId);
       }
 
       const whereClause = conditions.join(' AND ');
@@ -227,61 +242,121 @@ export class CommunityReportService {
       const offsetIdx = pIdx++;
 
       const items = await manager.query<Record<string, unknown>[]>(
-        `SELECT r.*,
-                c.name as community_name,
-                CASE WHEN $${pIdx} = true THEN COALESCE(pat.first_name, d.first_name, '') ELSE 'گزارش‌دهنده' END as reporter_first_name,
-                CASE WHEN $${pIdx} = true THEN COALESCE(pat.last_name, d.last_name, '') ELSE 'محرمانه' END as reporter_last_name
+        `SELECT r.*, c.name as community_name
          FROM community.community_reports r
-         JOIN community.communities c ON c.community_id = r.community_id
-         LEFT JOIN user_profiles.patients pat ON pat.user_id = r.reporter_user_id
-         LEFT JOIN user_profiles.doctors d ON d.user_id = r.reporter_user_id
+         LEFT JOIN community.communities c ON c.community_id = r.community_id
          WHERE ${whereClause}
          ORDER BY r.created_at DESC
          LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
-        [...params, isAdmin],
+        params,
       );
 
-      return { items, total };
+      return { items: unwrapRows(items), total };
     });
   }
 
   /**
-   * Resolve Report (Moderator or Admin).
+   * List aggregated Moderation Cases (Panel view).
+   */
+  async listCases(
+    adminUserId: string,
+    filters: { status?: string; riskCategory?: string; limit?: number; offset?: number },
+  ): Promise<{ items: Record<string, unknown>[]; total: number }> {
+    return this.withActor(adminUserId, async (manager) => {
+      const limit = Math.min(Math.max(filters.limit ?? 20, 1), 100);
+      const offset = Math.max(filters.offset ?? 0, 0);
+
+      const conditions: string[] = ['1=1'];
+      const params: unknown[] = [];
+      let pIdx = 1;
+
+      if (filters.status) {
+        conditions.push(`mc.status = $${pIdx++}`);
+        params.push(filters.status);
+      }
+      if (filters.riskCategory) {
+        conditions.push(`mc.risk_category = $${pIdx++}`);
+        params.push(filters.riskCategory);
+      }
+
+      const whereClause = conditions.join(' AND ');
+
+      const countResult = await manager.query<Array<{ count: string }>>(
+        `SELECT COUNT(*) as count FROM community.community_moderation_cases mc WHERE ${whereClause}`,
+        params,
+      );
+      const total = parseInt(countResult[0]?.count ?? '0', 10);
+
+      params.push(limit);
+      const limitIdx = pIdx++;
+      params.push(offset);
+      const offsetIdx = pIdx++;
+
+      const items = await manager.query<Record<string, unknown>[]>(
+        `SELECT mc.*, c.name as community_name
+         FROM community.community_moderation_cases mc
+         LEFT JOIN community.communities c ON c.community_id = mc.community_id
+         WHERE ${whereClause}
+         ORDER BY mc.created_at DESC
+         LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
+        params,
+      );
+
+      return { items: unwrapRows(items), total };
+    });
+  }
+
+  /**
+   * Resolve Report (Admin/Moderator).
    */
   async resolveReport(
-    actorUserId: string,
+    adminUserId: string,
     reportId: string,
     dto: ResolveReportDto,
   ): Promise<Record<string, unknown>> {
-    return this.withActor(actorUserId, async (manager) => {
-      const [report] = await manager.query<Record<string, unknown>[]>(
-        `SELECT * FROM community.community_reports WHERE report_id = $1 LIMIT 1`,
-        [reportId],
+    return this.withActor(adminUserId, async (manager) => {
+      const report = unwrapRow<Record<string, unknown>>(
+        await manager.query(
+          `SELECT * FROM community.community_reports WHERE report_id = $1 LIMIT 1`,
+          [reportId],
+        ),
       );
       if (!report) {
         throw new NotFoundException('Report not found');
       }
 
-      const [updated] = await manager.query<Record<string, unknown>[]>(
-        `UPDATE community.community_reports
-         SET status = $2,
-             resolution_reason = $3,
-             resolved_at = now(),
-             resolved_by = $4,
-             updated_at = now()
-         WHERE report_id = $1
-         RETURNING *`,
-        [reportId, dto.status, dto.resolution_reason ?? null, actorUserId],
+      const updated = unwrapRow<Record<string, unknown>>(
+        await manager.query(
+          `UPDATE community.community_reports
+           SET status = $2,
+               resolved_by = $3,
+               resolved_at = now(),
+               resolution_reason = $4,
+               updated_at = now()
+           WHERE report_id = $1
+           RETURNING *`,
+          [reportId, dto.status, adminUserId, dto.resolution_reason ?? null],
+        ),
       );
+
+      // If linked to a case, check if case can be resolved
+      if (report.case_id) {
+        await manager.query(
+          `UPDATE community.community_moderation_cases
+           SET status = $2, decision = $2, decision_reason = $3, closed_at = now(), closed_by = $4, updated_at = now()
+           WHERE case_id = $1`,
+          [report.case_id, dto.status, dto.resolution_reason ?? null, adminUserId],
+        );
+      }
 
       await this.audit.logCommunityAction(manager, {
         action: `REPORT_${dto.status}`,
         communityId: report.community_id as string,
-        performedBy: actorUserId,
+        performedBy: adminUserId,
         payload: { report_id: reportId, resolution_reason: dto.resolution_reason },
       });
 
-      return updated;
+      return updated ?? {};
     });
   }
 }

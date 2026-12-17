@@ -21,6 +21,7 @@ import { CommunityPostService } from './services/community-post.service';
 import { CommunityPublishersService } from './services/community-publishers.service';
 import { CommunityHashtagsService } from './services/community-hashtags.service';
 import { CommunityRankingService } from './services/community-ranking.service';
+import { CommunitySeoService } from './services/community-seo.service';
 import { PublisherStatus, HashtagStatus } from './entities/feed-entities';
 import {
   ReviewCommunityDto,
@@ -37,9 +38,9 @@ import {
 } from './dtos/post.dto';
 
 /**
- * Phase 6 & Contents Integration — Care Community Admin Controller.
+ * Care Community Admin Controller.
  * Platform governance, pending publication queue, author pre-approval policies,
- * scientific reviewer qualifications, content moderation, reports, and appeals.
+ * scientific reviewer qualifications, content moderation cases, reports, appeals, and ranking simulation.
  */
 @Controller('admin/community')
 export class CommunityAdminController {
@@ -51,6 +52,7 @@ export class CommunityAdminController {
     private readonly publishersService: CommunityPublishersService,
     private readonly hashtagsService: CommunityHashtagsService,
     private readonly rankingService: CommunityRankingService,
+    private readonly seoService: CommunitySeoService,
   ) {}
 
   // ── Feed Overview & Analytics ──────────────────────────────────────
@@ -161,7 +163,7 @@ export class CommunityAdminController {
     );
   }
 
-  // ── Ranking Configuration ──────────────────────────────────────────
+  // ── Ranking Configuration & Simulation ──────────────────────────────
   @Get('ranking/config')
   @Roles('admin', 'super_admin')
   @Permissions('community.admin')
@@ -174,6 +176,25 @@ export class CommunityAdminController {
   @Permissions('community.admin')
   async getRankingConfigHistory() {
     return this.rankingService.adminListConfigHistory();
+  }
+
+  @Post('ranking/config/simulate')
+  @Roles('admin', 'super_admin')
+  @Permissions('community.admin')
+  async simulateRankingConfig(
+    @Body()
+    body: {
+      interest_relevance_weight?: number;
+      following_relevance_weight?: number;
+      recency_weight?: number;
+      engagement_quality_weight?: number;
+      content_quality_weight?: number;
+      exploration_weight?: number;
+      time_decay_half_life_hours?: number;
+      author_diversity_limit?: number;
+    },
+  ) {
+    return this.rankingService.simulateRankingConfig(body);
   }
 
   @Put('ranking/config')
@@ -237,58 +258,26 @@ export class CommunityAdminController {
     return this.postService.reviewPendingPostAdmin(user.user_id, postId, dto);
   }
 
-  // ── Author Policies Management ─────────────────────────────────────
+  // ── Scientific Review Management ────────────────────────────────────
 
-  @Get('author-policies')
-  @Roles('admin')
-  @Permissions('community.admin')
-  @Throttle({ default: { limit: 60, ttl: 60000 } })
-  async listAuthorPolicies() {
-    return [
-      {
-        userId: 'auth-1',
-        name: 'دکتر نیما فرهادی',
-        specialty: 'متخصص غدد و متابولیسم',
-        mandatoryApproval: true,
-        reason: 'تغییر اخیر حوزه تخصص و نیاز به راستی‌آزمایی بالینی',
-        updatedAt: new Date().toISOString(),
-      },
-      {
-        userId: 'auth-2',
-        name: 'دکتر احسان باقری',
-        specialty: 'متخصص قلب و عروق',
-        mandatoryApproval: false,
-        reason: 'پروانه و سوابق تأییدشده کامل — انتشار مستقیم',
-        updatedAt: new Date().toISOString(),
-      },
-    ];
-  }
-
-  // ── Scientific Reviewers Qualification ─────────────────────────────
-
-  @Get('reviewers')
-  @Roles('admin')
-  @Permissions('community.admin')
-  @Throttle({ default: { limit: 60, ttl: 60000 } })
-  async listReviewers() {
-    return [
-      {
-        userId: 'rev-1',
-        name: 'دکتر مریم صادقی',
-        specialty: 'داروسازی بالینی و فارماکوتراپی',
-        status: 'QUALIFIED',
-        approvedReviewsCount: 14,
-        approvedAt: new Date().toISOString(),
-      },
-      {
-        userId: 'rev-2',
-        name: 'دکتر کامران احمدی',
-        specialty: 'فوق تخصص اینترونشنال کاردیولوژی',
-        status: 'QUALIFIED',
-        approvedReviewsCount: 9,
-        approvedAt: new Date().toISOString(),
-      },
-    ];
+  @Post('posts/:postId/scientific-review')
+  @Roles('admin', 'doctor')
+  @Permissions('community.admin', 'community.scientific.review')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  async submitScientificReview(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('postId', ParseUUIDPipe) postId: string,
+    @Body()
+    dto: {
+      decision: 'APPROVED' | 'REJECTED' | 'REVISION_REQUESTED';
+      review_notes: string;
+      review_scope?: string;
+      conflict_of_interest_declared?: boolean;
+      conflict_of_interest_notes?: string;
+      revision_number?: number;
+    },
+  ) {
+    return this.postService.submitScientificReview(user.user_id, postId, dto as any);
   }
 
   // ── Community Applications & Management ────────────────────────────
@@ -367,7 +356,26 @@ export class CommunityAdminController {
     return this.communityService.restoreCommunity(user.user_id, communityId);
   }
 
-  // ── Reports & Moderation ───────────────────────────────────────────
+  // ── Moderation Cases & Reports ─────────────────────────────────────
+
+  @Get('cases')
+  @Roles('admin')
+  @Permissions('community.admin')
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  async listModerationCases(
+    @AuthUser() user: AuthenticatedUser,
+    @Query('status') status?: string,
+    @Query('riskCategory') riskCategory?: string,
+    @Query('limit') limit?: number,
+    @Query('offset') offset?: number,
+  ) {
+    return this.reportService.listCases(user.user_id, {
+      status,
+      riskCategory,
+      limit: limit ? Number(limit) : undefined,
+      offset: offset ? Number(offset) : undefined,
+    });
+  }
 
   @Get('reports')
   @Roles('admin')
@@ -396,5 +404,36 @@ export class CommunityAdminController {
     @Body() dto: ResolveReportDto,
   ) {
     return this.reportService.resolveReport(user.user_id, reportId, dto);
+  }
+
+  // ── Appeals ────────────────────────────────────────────────────────
+
+  @Get('appeals')
+  @Roles('admin')
+  @Permissions('community.admin')
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  async listAppeals(
+    @AuthUser() user: AuthenticatedUser,
+    @Query('status') status?: string,
+    @Query('limit') limit?: number,
+    @Query('offset') offset?: number,
+  ) {
+    return this.moderationService.listAppeals(user.user_id, {
+      status,
+      limit: limit ? Number(limit) : undefined,
+      offset: offset ? Number(offset) : undefined,
+    });
+  }
+
+  @Post('appeals/:appealId/review')
+  @Roles('admin')
+  @Permissions('community.admin')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  async reviewAppeal(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('appealId', ParseUUIDPipe) appealId: string,
+    @Body() dto: ReviewAppealDto,
+  ) {
+    return this.moderationService.reviewAppeal(user.user_id, appealId, dto);
   }
 }
