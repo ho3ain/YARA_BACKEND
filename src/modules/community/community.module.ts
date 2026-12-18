@@ -48,6 +48,13 @@ import { CommunityHashtagsService } from './services/community-hashtags.service'
 import { CommunityPublishersService } from './services/community-publishers.service';
 import { CommunityPreferencesService } from './services/community-preferences.service';
 import { CommunityRankingService } from './services/community-ranking.service';
+import { CommunityTopicsService } from './services/community-topics.service';
+import { CommunityUserInterestsService } from './services/community-user-interests.service';
+import { CommunityDiscoveryEngineService } from './services/community-discovery-engine.service';
+import { CommunityDiscoveryEventsService } from './services/community-discovery-events.service';
+import { CommunitySponsoredService } from './services/community-sponsored.service';
+import { CommunityExploreShelvesService } from './services/community-explore-shelves.service';
+import { CommunityTaxonomyGovernanceService } from './services/community-taxonomy-governance.service';
 
 @Module({
   imports: [
@@ -99,6 +106,13 @@ import { CommunityRankingService } from './services/community-ranking.service';
     CommunityPublishersService,
     CommunityPreferencesService,
     CommunityRankingService,
+    CommunityTopicsService,
+    CommunityUserInterestsService,
+    CommunityDiscoveryEngineService,
+    CommunityDiscoveryEventsService,
+    CommunitySponsoredService,
+    CommunityExploreShelvesService,
+    CommunityTaxonomyGovernanceService,
   ],
   exports: [
     CommunityService,
@@ -123,6 +137,13 @@ import { CommunityRankingService } from './services/community-ranking.service';
     CommunityPublishersService,
     CommunityPreferencesService,
     CommunityRankingService,
+    CommunityTopicsService,
+    CommunityUserInterestsService,
+    CommunityDiscoveryEngineService,
+    CommunityDiscoveryEventsService,
+    CommunitySponsoredService,
+    CommunityExploreShelvesService,
+    CommunityTaxonomyGovernanceService,
   ],
 })
 export class CommunityModule {}

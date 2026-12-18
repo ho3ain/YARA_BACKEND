@@ -56,6 +56,7 @@ export class ProviderApplication {
   @Column('timestamptz') created_at: Date;
   @Column('timestamptz') updated_at: Date;
 }
+
 @Entity({ schema: 'user_profiles', name: 'provider_submissions' })
 @Index(['application_id', 'revision'], { unique: true })
 export class ProviderSubmission {
@@ -67,6 +68,7 @@ export class ProviderSubmission {
   @Column('varchar') fingerprint: string;
   @Column('timestamptz') submitted_at: Date;
 }
+
 @Entity({ schema: 'user_profiles', name: 'provider_documents' })
 @Index(['user_id', 'sha256'], { unique: true })
 export class ProviderDocument {
@@ -81,6 +83,7 @@ export class ProviderDocument {
   @Column({ type: 'text', select: false }) content_encrypted: string;
   @Column('timestamptz') created_at: Date;
 }
+
 @Entity({ schema: 'user_profiles', name: 'provider_claims' })
 export class ProviderClaim {
   @PrimaryGeneratedColumn('uuid') claim_id: string;
@@ -99,6 +102,7 @@ export class ProviderClaim {
   @Column({ type: 'uuid', nullable: true }) reviewed_by: string | null;
   @Column('int') version: number;
 }
+
 @Entity({ schema: 'user_profiles', name: 'provider_reviews' })
 export class ProviderReview {
   @PrimaryGeneratedColumn('uuid') review_id: string;
@@ -119,6 +123,103 @@ export class ProviderReview {
   @Column({ type: 'uuid', nullable: true }) policy_id: string | null;
   @Column('timestamptz') created_at: Date;
 }
+
+@Entity({ schema: 'user_profiles', name: 'professions' })
+@Index(['code'], { unique: true })
+@Index(['is_active', 'sort_order'])
+export class ProfessionEntity {
+  @PrimaryGeneratedColumn('uuid') profession_id: string;
+  @Column({ type: 'varchar', length: 50, unique: true }) code: string;
+  @Column({ type: 'varchar', length: 150 }) name_fa: string;
+  @Column({ type: 'varchar', length: 150 }) name_en: string;
+  @Column({ type: 'varchar', length: 100, unique: true }) slug: string;
+  @Column({ type: 'varchar', length: 100, default: 'Stethoscope' }) icon: string;
+  @Column({ type: 'text', nullable: true }) description: string | null;
+  @Column({ type: 'varchar', length: 200, nullable: true }) regulatory_body: string | null;
+  @Column({ type: 'int', default: 0 }) sort_order: number;
+  @Column({ type: 'boolean', default: true }) is_active: boolean;
+  @Column('timestamptz') created_at: Date;
+  @Column('timestamptz') updated_at: Date;
+}
+
+@Entity({ schema: 'user_profiles', name: 'provider_licenses' })
+@Index(['user_id', 'is_active', 'verification_status'])
+@Index(['license_number'])
+@Index(['expiry_date', 'verification_status'])
+export class ProviderLicenseEntity {
+  @PrimaryGeneratedColumn('uuid') license_id: string;
+  @Column('uuid') user_id: string;
+  @Column({ type: 'varchar', length: 50 }) profession_code: string;
+  @Column({ type: 'varchar', length: 100 }) license_number: string;
+  @Column({ type: 'varchar', length: 200 }) issuing_authority: string;
+  @Column({ type: 'date', nullable: true }) issue_date: string | null;
+  @Column({ type: 'date', nullable: true }) expiry_date: string | null;
+  @Column({ type: 'varchar', length: 50, default: 'PENDING' })
+  verification_status: 'UNVERIFIED' | 'PENDING' | 'VERIFIED' | 'REJECTED' | 'SUSPENDED' | 'REVOKED' | 'EXPIRED';
+  @Column({ type: 'uuid', nullable: true }) verified_by: string | null;
+  @Column({ type: 'timestamptz', nullable: true }) verified_at: Date | null;
+  @Column({ type: 'varchar', length: 500, nullable: true }) verification_document_url: string | null;
+  @Column({ type: 'text', nullable: true }) verification_notes: string | null;
+  @Column({ type: 'boolean', default: true }) is_active: boolean;
+  @Column({ type: 'text', nullable: true }) conditions_or_restrictions: string | null;
+  @Column('jsonb', { default: () => "'{}'::jsonb" }) metadata: Record<string, unknown>;
+  @Column({ type: 'int', default: 1 }) version: number;
+  @Column('timestamptz') created_at: Date;
+  @Column('timestamptz') updated_at: Date;
+}
+
+@Entity({ schema: 'user_profiles', name: 'provider_qualifications' })
+@Index(['user_id', 'status'])
+@Index(['profession_code', 'status'])
+@Index(['expiry_date', 'status'])
+export class ProviderQualificationEntity {
+  @PrimaryGeneratedColumn('uuid') qualification_id: string;
+  @Column('uuid') user_id: string;
+  @Column({ type: 'varchar', length: 50 }) profession_code: string;
+  @Column({ type: 'varchar', length: 100 }) qualification_code: string;
+  @Column({ type: 'varchar', length: 200 }) title_fa: string;
+  @Column({ type: 'varchar', length: 200, nullable: true }) title_en: string | null;
+  @Column({ type: 'varchar', length: 200 }) issuing_institution: string;
+  @Column({ type: 'varchar', length: 50, default: 'CERTIFICATE' })
+  credential_type: 'BOARD_CERTIFICATION' | 'FELLOWSHIP' | 'CERTIFICATE' | 'DIPLOMA' | 'LICENSE' | 'SPECIALIZED_TRAINING';
+  @Column({ type: 'date', nullable: true }) issue_date: string | null;
+  @Column({ type: 'date', nullable: true }) expiry_date: string | null;
+  @Column({ type: 'varchar', length: 50, default: 'PENDING' })
+  status: 'PENDING' | 'VERIFIED' | 'REJECTED' | 'EXPIRED' | 'SUSPENDED' | 'REVOKED';
+  @Column({ type: 'uuid', nullable: true }) verified_by: string | null;
+  @Column({ type: 'timestamptz', nullable: true }) verified_at: Date | null;
+  @Column({ type: 'varchar', length: 500, nullable: true }) verification_document_url: string | null;
+  @Column({ type: 'text', nullable: true }) verification_notes: string | null;
+  @Column('jsonb', { default: () => "'{}'::jsonb" }) metadata: Record<string, unknown>;
+  @Column('timestamptz') created_at: Date;
+  @Column('timestamptz') updated_at: Date;
+}
+
+@Entity({ schema: 'user_profiles', name: 'provider_scope_authorizations' })
+@Index(['user_id', 'status'])
+@Index(['intervention_id', 'status'])
+export class ProviderScopeAuthorizationEntity {
+  @PrimaryGeneratedColumn('uuid') authorization_id: string;
+  @Column('uuid') user_id: string;
+  @Column('uuid') intervention_id: string;
+  @Column({ type: 'varchar', length: 50, default: 'INDEPENDENT' })
+  authorization_level: 'INDEPENDENT' | 'UNDER_SUPERVISION' | 'DELEGATED' | 'RESTRICTED';
+  @Column({ type: 'uuid', nullable: true }) supervising_provider_id: string | null;
+  @Column('varchar', { array: true, default: () => "'{\"CHANNEL-TEXT\",\"CHANNEL-VOICE\",\"CHANNEL-VIDEO\",\"CHANNEL-IN_PERSON\"}'::varchar(50)[]" })
+  permitted_channels: string[];
+  @Column('varchar', { array: true, default: () => "'{\"SETTING-CLINIC\",\"SETTING-VIRTUAL\"}'::varchar(50)[]" })
+  permitted_settings: string[];
+  @Column({ type: 'date', default: () => 'CURRENT_DATE' }) valid_from: string;
+  @Column({ type: 'date', nullable: true }) valid_to: string | null;
+  @Column({ type: 'varchar', length: 50, default: 'ACTIVE' })
+  status: 'ACTIVE' | 'SUSPENDED' | 'REVOKED' | 'EXPIRED';
+  @Column('uuid') authorized_by: string;
+  @Column('timestamptz') authorized_at: Date;
+  @Column({ type: 'int', default: 1 }) version: number;
+  @Column('timestamptz') created_at: Date;
+  @Column('timestamptz') updated_at: Date;
+}
+
 @Entity({ schema: 'user_profiles', name: 'provider_catalog' })
 @Index(['kind', 'key'], { unique: true })
 export class ProviderCatalogEntry {
@@ -131,15 +232,21 @@ export class ProviderCatalogEntry {
     | 'practice_center';
   @Column('varchar') key: string;
   @Column('varchar') provider_type: ProviderType;
+  @Column({ type: 'varchar', length: 50, nullable: true }) profession_code: string | null;
   @Column('varchar') label_fa: string;
   @Column('varchar') label_en: string;
   @Column({ type: 'uuid', nullable: true }) parent_id: string | null;
+  @Column({ type: 'text', array: true, default: () => "'{}'::text[]" }) subspecialties: string[];
+  @Column({ type: 'text', nullable: true }) scope_of_practice: string | null;
+  @Column({ type: 'text', array: true, default: () => "'{}'::text[]" }) synonyms: string[];
+  @Column({ type: 'jsonb', default: () => "'{}'::jsonb" }) translations: Record<string, unknown>;
   @Column('boolean') evidence_required: boolean;
   @Column('varchar') source_reference: string;
   @Column('varchar') status: 'draft' | 'active' | 'inactive';
   @Column('int') version: number;
   @Column('timestamptz') updated_at: Date;
 }
+
 @Entity({ schema: 'user_profiles', name: 'provider_service_requirements' })
 export class ProviderServiceRequirement {
   @PrimaryGeneratedColumn('uuid') requirement_id: string;
@@ -156,6 +263,7 @@ export class ProviderServiceRequirement {
   @Column('varchar') status: 'draft' | 'active' | 'inactive';
   @Column('int') version: number;
 }
+
 @Entity({ schema: 'user_profiles', name: 'provider_service_authorizations' })
 @Index(['user_id', 'service_type_id'], { unique: true })
 export class ProviderServiceAuthorization {
@@ -171,6 +279,7 @@ export class ProviderServiceAuthorization {
   @Column('varchar') reason: string;
   @Column('int') version: number;
 }
+
 @Entity({ schema: 'user_profiles', name: 'provider_governance_policies' })
 export class ProviderGovernancePolicy {
   @PrimaryGeneratedColumn('uuid') policy_id: string;
@@ -183,6 +292,7 @@ export class ProviderGovernancePolicy {
     string | null;
   @Column({ type: 'timestamptz', nullable: true }) approved_at: Date | null;
 }
+
 @Entity({ schema: 'user_profiles', name: 'provider_reference_revisions' })
 export class ProviderReferenceRevision {
   @PrimaryGeneratedColumn('uuid') revision_id: string;
@@ -194,6 +304,7 @@ export class ProviderReferenceRevision {
   @Column('varchar') reason: string;
   @Column('timestamptz') created_at: Date;
 }
+
 export type PublicExperienceEntry = {
   title: string;
   organization: string;
@@ -230,6 +341,10 @@ export class ProviderPublicProfileRevision {
 }
 
 export const PROVIDER_ENTITIES = [
+  ProfessionEntity,
+  ProviderLicenseEntity,
+  ProviderQualificationEntity,
+  ProviderScopeAuthorizationEntity,
   ProviderPublicProfile,
   ProviderPublicProfileRevision,
   ProviderReferenceRevision,

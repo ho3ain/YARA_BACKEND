@@ -15,6 +15,10 @@ import {
   ServiceTopic,
   ServiceTypeConfig,
   SlaPolicy,
+  InterventionEntity,
+  ServiceInterventionEntity,
+  ServiceDeliveryModeEntity,
+  ServiceTopicLinkageEntity,
 } from './entities/service-catalog.entity';
 import {
   CaseAnswer,
@@ -47,6 +51,7 @@ import {
 import { ServiceCatalogController } from './controllers/service-catalog.controller';
 import { ServiceCasesController } from './controllers/service-cases.controller';
 import { PharmacistOpsController } from './controllers/ops.controller';
+import { ServiceEcosystemAdminController } from './controllers/ecosystem-admin.controller';
 import {
   HealthRecordBoundaryController,
   SubscriptionBoundaryController,
@@ -64,6 +69,7 @@ import { CaseAttachmentService } from './services/attachment.service';
 import { CaseConversationService } from './services/conversation.service';
 import { ServiceCaseService } from './services/case.service';
 import { CatalogAdminService } from './services/catalog-admin.service';
+import { EcosystemAdminService } from './services/ecosystem-admin.service';
 import { CasePaymentService } from './services/payment.service';
 import {
   PAYMENT_GATEWAY,
@@ -100,6 +106,10 @@ const ENTITIES = [
   PricingConfig,
   SlaPolicy,
   ServicePolicy,
+  InterventionEntity,
+  ServiceInterventionEntity,
+  ServiceDeliveryModeEntity,
+  ServiceTopicLinkageEntity,
   ServiceCase,
   CaseAnswer,
   WorkflowTransition,
@@ -125,9 +135,7 @@ const ENTITIES = [
 ];
 
 /**
- * Shared Service & Case Management Core. It has NO pharmacist dependency;
- * the PharmacistServicesModule consumes it. Auth, audit, RLS, encryption and
- * notifications are the existing platform systems — no parallel stacks.
+ * Shared Service & Case Management Core.
  */
 @Module({
   imports: [
@@ -146,6 +154,7 @@ const ENTITIES = [
     UnsupportedCapabilityController,
     SubscriptionBoundaryController,
     UnsupportedServiceTypeController,
+    ServiceEcosystemAdminController,
   ],
   providers: [
     { provide: PAYMENT_GATEWAY, useClass: UnconfiguredPaymentGateway },
@@ -176,6 +185,7 @@ const ENTITIES = [
     CaseConversationService,
     CasePaymentService,
     CatalogAdminService,
+    EcosystemAdminService,
     ServiceCaseService,
   ],
   exports: [
@@ -191,6 +201,7 @@ const ENTITIES = [
     CaseConversationService,
     CasePaymentService,
     CatalogAdminService,
+    EcosystemAdminService,
     ServiceCaseService,
     PolicyRegistryService,
     OperationalMetricsService,

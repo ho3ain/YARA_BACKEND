@@ -20,6 +20,8 @@ import {
   ProviderActivityController,
   ProviderDelegationController,
 } from './provider.controller';
+import { ProviderGovernanceController } from './provider-governance.controller';
+import { ProviderGovernanceService } from './provider-governance.service';
 import { ProviderFoundationService } from './provider.service';
 
 @Module({
@@ -40,12 +42,14 @@ import { ProviderFoundationService } from './provider.service';
     ProviderPublicDirectoryController,
     ProviderCatalogController,
     ProviderApplicantCatalogController,
+    ProviderGovernanceController,
   ],
   providers: [
     ProviderFoundationService,
     ProviderDelegationService,
     ProviderPublicProfileService,
+    ProviderGovernanceService,
   ],
-  exports: [ProviderFoundationService],
+  exports: [ProviderFoundationService, ProviderGovernanceService],
 })
 export class ProviderFoundationModule {}

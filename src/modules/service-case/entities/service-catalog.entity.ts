@@ -489,3 +489,154 @@ export class ServicePolicy {
   @CreateDateColumn({ type: 'timestamptz' })
   created_at: Date;
 }
+
+
+/** Standard clinical actions & procedures that can be part of services. */
+@Entity({ schema: 'service_case', name: 'interventions' })
+@Index('UQ_interventions_code', ['code'], { unique: true })
+@Index(['category', 'is_active'])
+export class InterventionEntity {
+  @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })
+  intervention_id: string;
+
+  @Column({ type: 'varchar', length: 50, unique: true })
+  code: string;
+
+  @Column({ type: 'varchar', length: 200 })
+  name_fa: string;
+
+  @Column({ type: 'varchar', length: 200 })
+  name_en: string;
+
+  @Column({ type: 'varchar', length: 100 })
+  category: string;
+
+  @Column({ type: 'text', nullable: true })
+  description: string | null;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  clinical_guideline_ref: string | null;
+
+  @Column({ type: 'varchar', length: 50, array: true, default: () => "'{}'::varchar(50)[]" })
+  authorized_profession_codes: string[];
+
+  @Column({ type: 'text', array: true, default: () => "'{}'::text[]" })
+  required_qualifications: string[];
+
+  @Column({ type: 'boolean', default: true })
+  is_active: boolean;
+
+  @CreateDateColumn({ type: 'timestamptz' })
+  created_at: Date;
+
+  @UpdateDateColumn({ type: 'timestamptz' })
+  updated_at: Date;
+}
+
+/** Many-to-many linking Services to Interventions. */
+@Entity({ schema: 'service_case', name: 'service_interventions' })
+@Index(['service_type_id', 'execution_order'])
+@Index(['intervention_id'])
+export class ServiceInterventionEntity {
+  @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })
+  link_id: string;
+
+  @Column({ type: 'uuid' })
+  service_type_id: string;
+
+  @Column({ type: 'uuid' })
+  intervention_id: string;
+
+  @Column({ type: 'boolean', default: true })
+  is_mandatory: boolean;
+
+  @Column({ type: 'int', default: 1 })
+  execution_order: number;
+
+  @Column({ type: 'text', nullable: true })
+  notes: string | null;
+
+  @CreateDateColumn({ type: 'timestamptz' })
+  created_at: Date;
+}
+
+/** Orthogonal delivery modes (Channel x Setting x Execution Model). */
+@Entity({ schema: 'service_case', name: 'service_delivery_modes' })
+@Index(['service_type_id', 'is_active'])
+@Index(['interaction_channel', 'care_setting'])
+export class ServiceDeliveryModeEntity {
+  @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })
+  delivery_mode_id: string;
+
+  @Column({ type: 'uuid' })
+  service_type_id: string;
+
+  @Column({ type: 'varchar', length: 50 })
+  interaction_channel:
+    | 'CHANNEL-TEXT'
+    | 'CHANNEL-VOICE'
+    | 'CHANNEL-VIDEO'
+    | 'CHANNEL-IN_PERSON'
+    | 'CHANNEL-DEVICE_SYNC';
+
+  @Column({ type: 'varchar', length: 50 })
+  care_setting:
+    | 'SETTING-CLINIC'
+    | 'SETTING-HOME'
+    | 'SETTING-WORKPLACE'
+    | 'SETTING-LAB_CENTER'
+    | 'SETTING-VIRTUAL';
+
+  @Column({ type: 'varchar', length: 50, default: 'EXEC-DIRECT' })
+  execution_model:
+    | 'EXEC-DIRECT'
+    | 'EXEC-SUPERVISED'
+    | 'EXEC-DELEGATED'
+    | 'EXEC-COLLABORATIVE'
+    | 'EXEC-ALGORITHMIC';
+
+  @Column({ type: 'int', default: 0 })
+  min_notice_minutes: number;
+
+  @Column({ type: 'int', default: 30 })
+  max_duration_minutes: number;
+
+  @Column({ type: 'boolean', default: false })
+  requires_address: boolean;
+
+  @Column({ type: 'boolean', default: true })
+  is_active: boolean;
+
+  @CreateDateColumn({ type: 'timestamptz' })
+  created_at: Date;
+}
+
+/** Linking Service Types to Master Health Taxonomy (H01-H30). */
+@Entity({ schema: 'service_case', name: 'service_topic_linkages' })
+@Index(['service_type_id'])
+@Index(['topic_code', 'is_primary'])
+export class ServiceTopicLinkageEntity {
+  @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })
+  linkage_id: string;
+
+  @Column({ type: 'uuid' })
+  service_type_id: string;
+
+  @Column({ type: 'varchar', length: 50 })
+  topic_code: string;
+
+  @Column({ type: 'int', default: 100 })
+  relevance_weight: number;
+
+  @Column({ type: 'boolean', default: true })
+  is_primary: boolean;
+
+  @Column({ type: 'boolean', default: false })
+  is_commercial_prohibited: boolean;
+
+  @Column({ type: 'text', nullable: true })
+  clinical_indication: string | null;
+
+  @CreateDateColumn({ type: 'timestamptz' })
+  created_at: Date;
+}

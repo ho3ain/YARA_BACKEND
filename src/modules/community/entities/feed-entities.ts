@@ -317,6 +317,152 @@ export class FeedImpressionEntity {
   created_at!: Date;
 }
 
+/**
+ * Community Topic Entity: Master Healthcare Taxonomy (L0-L4)
+ */
+@Entity({ schema: S, name: 'community_topics' })
+@Index('IX_topics_code', ['code'], { unique: true })
+@Index('IX_topics_parent_id', ['parent_id'])
+@Index('IX_topics_slug', ['slug'], { unique: true })
+@Index('IX_topics_level_group', ['level', 'ui_group_key'])
+@Index('IX_topics_dimension', ['dimension_type', 'is_commercial_prohibited'])
+export class CommunityTopicEntity {
+  @PrimaryGeneratedColumn('uuid')
+  topic_id!: string;
+
+  @Column({ type: 'varchar', length: 50, nullable: true, unique: true })
+  code!: string | null;
+
+  @Column({ type: 'varchar', length: 10, default: 'L0' })
+  level!: string;
+
+  @Column({ type: 'varchar', length: 50, default: 'DAILY_HEALTH' })
+  ui_group_key!: string;
+
+  @Column({ type: 'varchar', length: 40, default: 'HEALTH_DOMAIN' })
+  dimension_type!: string;
+
+  @Column({ type: 'uuid', nullable: true })
+  parent_id!: string | null;
+
+  @Column({ type: 'varchar', length: 150 })
+  name!: string;
+
+  @Column({ type: 'varchar', length: 150, unique: true })
+  slug!: string;
+
+  @Column({ type: 'text', nullable: true })
+  description!: string | null;
+
+  @Column({ type: 'varchar', length: 300, nullable: true })
+  short_description!: string | null;
+
+  @Column({ type: 'jsonb', default: {} })
+  translations!: Record<string, any>;
+
+  @Column({ type: 'text', array: true, default: '{}' })
+  aliases!: string[];
+
+  @Column({ type: 'text', array: true, default: '{}' })
+  synonyms!: string[];
+
+  @Column({ type: 'text', array: true, default: '{}' })
+  search_keywords!: string[];
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  icon!: string | null;
+
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  image!: string | null;
+
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  cover_image!: string | null;
+
+  @Column({ type: 'varchar', length: 30, default: 'ACTIVE' })
+  status!: string;
+
+  @Column({ type: 'boolean', default: false })
+  is_featured!: boolean;
+
+  @Column({ type: 'boolean', default: true })
+  show_in_onboarding!: boolean;
+
+  @Column({ type: 'boolean', default: true })
+  show_in_explore!: boolean;
+
+  @Column({ type: 'boolean', default: true })
+  is_service_linkable!: boolean;
+
+  @Column({ type: 'boolean', default: true })
+  is_content_taggable!: boolean;
+
+  @Column({ type: 'boolean', default: false })
+  is_commercial_prohibited!: boolean;
+
+  @Column({ type: 'int', default: 0 })
+  display_order!: number;
+
+  @Column({ type: 'varchar', length: 30, default: 'GENERAL' })
+  safety_level!: string;
+
+  @Column({ type: 'int', default: 0 })
+  subtopics_count!: number;
+
+  @Column({ type: 'int', default: 0 })
+  posts_count!: number;
+
+  @Column({ type: 'int', default: 0 })
+  followers_count!: number;
+
+  @Column({ type: 'uuid', nullable: true })
+  canonical_topic_id!: string | null;
+
+  @Column({ type: 'jsonb', default: {} })
+  metadata!: Record<string, any>;
+
+  @CreateDateColumn({ type: 'timestamptz' })
+  created_at!: Date;
+
+  @UpdateDateColumn({ type: 'timestamptz' })
+  updated_at!: Date;
+}
+
+/**
+ * Community Topic Business Linkage Entity:
+ * Multi-axial connections to Services, Provider Qualifications, Landing Pages, Campaigns, and Cross-Domains
+ */
+@Entity({ schema: S, name: 'community_topic_business_linkages' })
+@Index('IX_topic_linkages_topic_type', ['topic_id', 'linkage_type'])
+@Index('IX_topic_linkages_target', ['target_entity_type', 'target_entity_id'])
+export class CommunityTopicBusinessLinkageEntity {
+  @PrimaryGeneratedColumn('uuid')
+  linkage_id!: string;
+
+  @Column({ type: 'uuid' })
+  topic_id!: string;
+
+  @Column({ type: 'varchar', length: 50 })
+  linkage_type!: string;
+
+  @Column({ type: 'varchar', length: 50 })
+  target_entity_type!: string;
+
+  @Column({ type: 'varchar', length: 100 })
+  target_entity_id!: string;
+
+  @Column({ type: 'varchar', length: 200, nullable: true })
+  target_entity_name!: string | null;
+
+  @Column({ type: 'boolean', default: false })
+  is_sensitive_firewalled!: boolean;
+
+  @Column({ type: 'jsonb', default: {} })
+  metadata!: Record<string, any>;
+
+  @CreateDateColumn({ type: 'timestamptz' })
+  created_at!: Date;
+}
+
 export const COMMUNITY_FEED_ENTITIES = [
   HashtagEntity,
   UserHashtagFollowEntity,
@@ -326,4 +472,6 @@ export const COMMUNITY_FEED_ENTITIES = [
   FeedFeedbackEntity,
   FeedRankingConfigEntity,
   FeedImpressionEntity,
+  CommunityTopicEntity,
+  CommunityTopicBusinessLinkageEntity,
 ];
