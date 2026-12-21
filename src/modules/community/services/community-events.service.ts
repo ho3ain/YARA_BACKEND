@@ -265,6 +265,18 @@ export class CommunityEventsService {
     });
   }
 
+  async postPendingApproval(
+    manager: EntityManager,
+    input: { communityId?: string; postId: string; authorUserId: string; postType: string; title?: string | null },
+  ): Promise<void> {
+    await this.emit(manager, {
+      eventType: 'COMMUNITY_POST_PENDING_APPROVAL',
+      communityId: input.communityId ?? input.postId,
+      recipientUserId: input.authorUserId,
+      payload: { post_id: input.postId, post_type: input.postType, title: input.title },
+    });
+  }
+
   async commentCreated(
     manager: EntityManager,
     input: { communityId: string; postId: string; commentId: string; recipientUserId: string },

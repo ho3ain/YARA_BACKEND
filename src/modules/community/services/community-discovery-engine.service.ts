@@ -224,6 +224,61 @@ export class CommunityDiscoveryEngineService {
     return this.configHistory;
   }
 
+  async listConfigHistory(): Promise<DiscoveryConfig[]> {
+    return this.configHistory;
+  }
+
+  async updateConfig(dto: Partial<DiscoveryConfig>, actorUserId?: string): Promise<DiscoveryConfig> {
+    const newVersion = this.activeConfig.version + 1;
+    const newConfig: DiscoveryConfig = {
+      ...this.activeConfig,
+      ...dto,
+      config_id: `cfg-v${newVersion}`,
+      version: newVersion,
+      is_active: true,
+      activated_at: new Date(),
+      activated_by: actorUserId,
+      created_at: new Date(),
+    };
+    this.activeConfig.is_active = false;
+    this.activeConfig = newConfig;
+    this.configHistory.push(newConfig);
+    return this.activeConfig;
+  }
+
+  async simulateConfig(candidateDto: Partial<DiscoveryConfig>, samplePosts: any[]) {
+    const config = { ...this.activeConfig, ...candidateDto } as DiscoveryConfig;
+    const ranked = samplePosts.map((p) => {
+      const scoring = this.calculateItemScoreAndProvenance(
+        p,
+        new Set<string>(),
+        new Set<string>(),
+        new Set<string>(),
+        config,
+      );
+      return {
+        post_id: p.post_id,
+        title: p.title,
+        score: scoring.score,
+        dominant_signal: scoring.dominantSignal,
+        explanation: scoring.explanation,
+      };
+    });
+    ranked.sort((a, b) => b.score - a.score);
+    return {
+      simulated_config: config,
+      ranked_items: ranked,
+    };
+  }
+
+  async rollbackConfig(version: number, actorUserId?: string): Promise<DiscoveryConfig> {
+    const target = this.configHistory.find((c) => c.version === version);
+    if (!target) {
+      throw new Error(`Config version ${version} not found in history`);
+    }
+    return this.updateConfig({ ...target, notes: `Rolled back to version ${version}` }, actorUserId);
+  }
+
   // ── 2. Two-Stage Personalized Discovery Pipeline ──────────────────
   async generatePersonalizedFeed(
     userId: string,

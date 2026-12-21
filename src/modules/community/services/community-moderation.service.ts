@@ -290,11 +290,19 @@ export class CommunityModerationService {
       await this.events.moderationActionTaken(manager, {
         communityId,
         actionId,
-        actorUserId,
+        targetUserId: targetUserId ?? '',
+        actionType: dto.action_type,
+        reason: dto.reason,
+      });
+
+      await this.audit.logModerationAction(manager, {
+        actionId,
+        communityId,
+        actionType: dto.action_type,
         targetType: dto.target_type,
         targetId: dto.target_id,
-        actionType: dto.action_type,
-        recipientUserId: targetUserId,
+        performedBy: actorUserId,
+        reason: dto.reason,
       });
 
       return action;
@@ -392,8 +400,8 @@ export class CommunityModerationService {
         ),
       );
 
-      // If accepted / reversed, roll back target state
-      if (dto.decision === 'ACCEPTED' || dto.decision === 'REVERSED') {
+      // If accepted, roll back target state
+      if (dto.decision === 'ACCEPTED') {
         if (appeal.target_type === 'POST') {
           await manager.query(
             `UPDATE community.community_posts

@@ -67,6 +67,21 @@ export class CreatePostDto {
 
   @IsOptional()
   references_data?: any[];
+
+  @IsOptional()
+  references?: any[];
+
+  @IsOptional()
+  @IsBoolean()
+  is_sponsored?: boolean;
+
+  @IsOptional()
+  @IsString()
+  sponsor_name?: string;
+
+  @IsOptional()
+  @IsString()
+  conflict_of_interest_declaration?: string;
 }
 
 export class UpdatePostDto {

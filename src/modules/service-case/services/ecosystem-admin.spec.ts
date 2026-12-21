@@ -99,7 +99,7 @@ describe('EcosystemAdminService Unit Tests', () => {
       service_type_id: 'srv-1',
       interaction_channel: 'CHANNEL-VIDEO',
       care_setting: 'SETTING-VIRTUAL',
-      execution_model: 'EXEC-DIRECT_CARE',
+      execution_model: 'EXEC-DIRECT',
       max_duration_minutes: 45,
     });
 

@@ -55,14 +55,14 @@ export class ProviderGovernanceController {
     @AuthUser() user: AuthenticatedUser,
     @Body() dto: SubmitProviderLicenseDto,
   ) {
-    return this.governanceService.submitLicense(user.userId, dto);
+    return this.governanceService.submitLicense(user.user_id, dto);
   }
 
   @Get('licenses/me')
   @Roles(UserRole.DOCTOR, UserRole.PHARMACIST, UserRole.ADMIN)
   @ApiOperation({ summary: 'Get current provider licenses' })
   async getMyLicenses(@AuthUser() user: AuthenticatedUser) {
-    return this.governanceService.getLicensesByUser(user.userId);
+    return this.governanceService.getLicensesByUser(user.user_id);
   }
 
   @Patch('licenses/:id/verify')
@@ -74,7 +74,7 @@ export class ProviderGovernanceController {
     @AuthUser() admin: AuthenticatedUser,
     @Body() dto: VerifyProviderLicenseDto,
   ) {
-    return this.governanceService.verifyLicense(id, admin.userId, dto);
+    return this.governanceService.verifyLicense(id, admin.user_id, dto);
   }
 
   @Post('qualifications')
@@ -84,14 +84,14 @@ export class ProviderGovernanceController {
     @AuthUser() user: AuthenticatedUser,
     @Body() dto: SubmitProviderQualificationDto,
   ) {
-    return this.governanceService.submitQualification(user.userId, dto);
+    return this.governanceService.submitQualification(user.user_id, dto);
   }
 
   @Get('qualifications/me')
   @Roles(UserRole.DOCTOR, UserRole.PHARMACIST, UserRole.ADMIN)
   @ApiOperation({ summary: 'Get current provider qualifications' })
   async getMyQualifications(@AuthUser() user: AuthenticatedUser) {
-    return this.governanceService.getQualificationsByUser(user.userId);
+    return this.governanceService.getQualificationsByUser(user.user_id);
   }
 
   @Patch('qualifications/:id/verify')
@@ -103,7 +103,7 @@ export class ProviderGovernanceController {
     @AuthUser() admin: AuthenticatedUser,
     @Body() dto: VerifyProviderQualificationDto,
   ) {
-    return this.governanceService.verifyQualification(id, admin.userId, dto);
+    return this.governanceService.verifyQualification(id, admin.user_id, dto);
   }
 
   @Post('scopes/authorize')
@@ -114,7 +114,7 @@ export class ProviderGovernanceController {
     @AuthUser() admin: AuthenticatedUser,
     @Body() dto: AuthorizeProviderScopeDto,
   ) {
-    return this.governanceService.authorizeScope(admin.userId, dto);
+    return this.governanceService.authorizeScope(admin.user_id, dto);
   }
 
   @Get('providers/:userId/credentials')

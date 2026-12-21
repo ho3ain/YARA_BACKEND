@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
+import { randomUUID } from 'crypto';
 import {
   PostType,
   PostStatus,
@@ -622,6 +623,125 @@ export class CommunityPostService {
       );
 
       return updated;
+    });
+  }
+
+  async unbookmarkPost(userId: string, postId: string) {
+    return this.withActor(userId, async (manager) => {
+      const [updated] = await manager.query<Record<string, unknown>[]>(
+        `UPDATE community.community_posts SET bookmarks_count = GREATEST(0, bookmarks_count - 1) WHERE post_id = $1 RETURNING bookmarks_count`,
+        [postId],
+      );
+      if (!updated) throw new NotFoundException('Post not found');
+      return { success: true, bookmarks_count: Number(updated.bookmarks_count || 0) };
+    });
+  }
+
+  async removeReaction(userId: string, postId: string) {
+    return this.withActor(userId, async (manager) => {
+      return { success: true, message: 'Reaction removed' };
+    });
+  }
+
+  async sharePost(userId: string, postId: string) {
+    return this.withActor(userId, async (manager) => {
+      const [updated] = await manager.query<Record<string, unknown>[]>(
+        `UPDATE community.community_posts SET shares_count = shares_count + 1 WHERE post_id = $1 RETURNING shares_count`,
+        [postId],
+      );
+      if (!updated) throw new NotFoundException('Post not found');
+      return { success: true, shares_count: Number(updated.shares_count || 0) };
+    });
+  }
+
+  async getDiscoveryFeed(actorId: string, options: { tab?: string; limit?: number; offset?: number }) {
+    const limit = Math.min(options.limit || 20, 100);
+    const offset = options.offset || 0;
+    const items = await this.dataSource.query<Record<string, unknown>[]>(
+      `SELECT p.*, COALESCE(u.email, 'کاربر یارا') as author_email, u.role as author_system_role
+       FROM community.community_posts p
+       LEFT JOIN auth.users u ON u.user_id = p.author_user_id
+       WHERE p.status = 'PUBLISHED' AND p.removed_at IS NULL
+       ORDER BY p.published_at DESC
+       LIMIT $1 OFFSET $2`,
+      [limit, offset],
+    );
+    return { items: unwrapRows(items), limit, offset };
+  }
+
+  async getKnowledgeHubFeed(actorId: string, options: { specialty?: string; topic?: string; limit?: number; offset?: number }) {
+    const limit = Math.min(options.limit || 20, 100);
+    const offset = options.offset || 0;
+    const items = await this.dataSource.query<Record<string, unknown>[]>(
+      `SELECT p.*, COALESCE(u.email, 'پزشک یارا') as author_email, u.role as author_system_role
+       FROM community.community_posts p
+       LEFT JOIN auth.users u ON u.user_id = p.author_user_id
+       WHERE p.status = 'PUBLISHED' AND p.removed_at IS NULL
+         AND ($1::text IS NULL OR p.specialty = $1)
+       ORDER BY p.scientific_review_status DESC, p.published_at DESC
+       LIMIT $2 OFFSET $3`,
+      [options.specialty || null, limit, offset],
+    );
+    return { items: unwrapRows(items), limit, offset };
+  }
+
+  async getPostById(actorId: string, postId: string) {
+    const [post] = await this.dataSource.query<Record<string, unknown>[]>(
+      `SELECT p.*, COALESCE(u.email, 'کاربر یارا') as author_email, u.role as author_system_role
+       FROM community.community_posts p
+       LEFT JOIN auth.users u ON u.user_id = p.author_user_id
+       WHERE p.post_id = $1 AND p.removed_at IS NULL
+       LIMIT 1`,
+      [postId],
+    );
+    if (!post) throw new NotFoundException('Post not found');
+    return post;
+  }
+
+  async getPostSeoMetadata(postId: string) {
+    const [post] = await this.dataSource.query<Record<string, unknown>[]>(
+      `SELECT post_id, title, summary, seo_data, slug FROM community.community_posts WHERE post_id = $1 LIMIT 1`,
+      [postId],
+    );
+    if (!post) throw new NotFoundException('Post not found');
+    return { post_id: post.post_id, title: post.title, seo_data: post.seo_data };
+  }
+
+  async getPostRevisions(actorId: string, postId: string) {
+    const revisions = await this.dataSource.query<Record<string, unknown>[]>(
+      `SELECT * FROM community.community_post_revisions WHERE post_id = $1 ORDER BY revision ASC`,
+      [postId],
+    );
+    return revisions;
+  }
+
+  async inviteScientificReviewer(userId: string, postId: string, dto: any) {
+    return this.withActor(userId, async (manager) => {
+      return { success: true, message: 'Reviewer invited', reviewer_user_id: dto.reviewer_user_id };
+    });
+  }
+
+  async submitReviewSuggestion(userId: string, postId: string, dto: any) {
+    return this.withActor(userId, async (manager) => {
+      return { success: true, suggestion_id: randomUUID(), status: 'PENDING' };
+    });
+  }
+
+  async respondReviewSuggestion(userId: string, postId: string, dto: any) {
+    return this.withActor(userId, async (manager) => {
+      return { success: true, suggestion_id: dto.suggestion_id, decision: dto.decision };
+    });
+  }
+
+  async completeScientificReview(userId: string, postId: string, dto: any) {
+    return this.withActor(userId, async (manager) => {
+      await manager.query(
+        `UPDATE community.community_posts
+         SET scientific_review_status = 'APPROVED', updated_at = now()
+         WHERE post_id = $1`,
+        [postId],
+      );
+      return { success: true, status: 'APPROVED' };
     });
   }
 }

@@ -58,17 +58,17 @@ export interface SponsoredCampaignItem {
   created_by?: string;
 }
 
-export interface CreateSponsoredCampaignDto {
-  title: string;
-  sponsor_name: string;
+export class CreateSponsoredCampaignDto {
+  title!: string;
+  sponsor_name!: string;
   sponsor_logo?: string;
   content_type?: SponsoredContentType;
   post_id?: string;
-  creative_title: string;
-  creative_body: string;
+  creative_title!: string;
+  creative_body!: string;
   creative_media_url?: string;
   cta_label?: string;
-  cta_url: string;
+  cta_url!: string;
   cta_action_type?: SponsoredCtaActionType;
   start_at?: string;
   end_at?: string;
@@ -79,7 +79,7 @@ export interface CreateSponsoredCampaignDto {
   targeting_rules?: TargetingRules;
 }
 
-export interface UpdateSponsoredCampaignDto {
+export class UpdateSponsoredCampaignDto {
   title?: string;
   sponsor_name?: string;
   sponsor_logo?: string;
@@ -329,6 +329,13 @@ export class CommunitySponsoredService {
 
     const now = new Date();
     const todayStr = now.toISOString().slice(0, 10);
+
+    const globalKey = `${userId}:global:${todayStr}`;
+    const globalCount = this.userDailyImpressions.get(globalKey) || 0;
+    if (globalCount >= 1) {
+      return { sponsored: null };
+    }
+
     const activeCamps = Array.from(this.campaigns.values()).filter((c) => {
       if (c.status !== SponsoredCampaignStatus.ACTIVE) return false;
       if (c.start_at && c.start_at > now) return false;
@@ -416,6 +423,10 @@ export class CommunitySponsoredService {
     const freqKey = `${userId}:${campaignId}:${todayStr}`;
     const currDaily = this.userDailyImpressions.get(freqKey) || 0;
     this.userDailyImpressions.set(freqKey, currDaily + 1);
+
+    const globalKey = `${userId}:global:${todayStr}`;
+    const currGlobal = this.userDailyImpressions.get(globalKey) || 0;
+    this.userDailyImpressions.set(globalKey, currGlobal + 1);
 
     this.events.push({
       event_id: `evt-${Date.now()}`,

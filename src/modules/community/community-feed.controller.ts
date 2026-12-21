@@ -281,7 +281,7 @@ export class CommunityFeedController {
   ) {
     return this.topicsService.listTopics({
       parent_id: parentId === undefined ? undefined : parentId === 'null' ? null : parentId,
-      featured_only: featuredOnly ? Boolean(featuredOnly) : undefined,
+      is_featured: featuredOnly ? Boolean(featuredOnly) : undefined,
       show_in_onboarding: showInOnboarding !== undefined ? String(showInOnboarding) === 'true' : undefined,
       search,
     });
@@ -317,7 +317,7 @@ export class CommunityFeedController {
     @Query('limit') limit?: number,
     @Query('cursor') cursor?: string,
   ) {
-    return this.discoveryEngine.generatePersonalizedFeed(user.user_id, [], {
+    return this.discoveryEngine.generatePersonalizedFeed(user.user_id, {
       limit: limit ? Number(limit) : 20,
       cursor,
       topic_id: topicId,
@@ -398,7 +398,7 @@ export class CommunityFeedController {
     @Query('cursor') cursor?: string,
     @Query('topic_id') topicId?: string,
   ) {
-    return this.discoveryEngine.generatePersonalizedFeed(user.user_id, [], {
+    return this.discoveryEngine.generatePersonalizedFeed(user.user_id, {
       limit: limit ? Number(limit) : 20,
       cursor,
       topic_id: topicId,

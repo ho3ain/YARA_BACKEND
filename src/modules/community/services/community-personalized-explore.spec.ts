@@ -136,15 +136,23 @@ describe('Personalized Explore, Taxonomy Governance, Shelves & Sponsored Content
         topic_id: id,
         name: id === 'cardio' ? 'قلب و عروق' : 'تغذیه',
         slug: id,
+        level: 'L0' as any,
+        ui_group_key: 'DAILY_HEALTH' as any,
+        dimension_type: 'HEALTH_DOMAIN' as any,
         status: 'ACTIVE' as any,
         is_featured: true,
         show_in_onboarding: true,
         show_in_explore: true,
+        is_service_linkable: true,
+        is_content_taggable: true,
+        is_commercial_prohibited: false,
         display_order: 1,
         safety_level: 'GENERAL' as any,
         subtopics_count: 0,
         posts_count: 10,
         followers_count: 100,
+        created_at: new Date(),
+        updated_at: new Date(),
       }));
     });
 

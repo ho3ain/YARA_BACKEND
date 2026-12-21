@@ -269,6 +269,65 @@ export class CommunityRankingService {
   }
 
   /**
+   * LATEST Tab Feed (Chronological Feed).
+   */
+  async getLatestFeed(userId: string, limit = 20, cursor?: string): Promise<FeedResponse> {
+    const items = await this.dataSource.query<Array<Record<string, unknown>>>(
+      `SELECT p.*,
+              COALESCE(u.email, 'کاربر یارا') as author_email,
+              u.role as author_system_role
+       FROM community.community_posts p
+       LEFT JOIN auth.users u ON u.user_id = p.author_user_id
+       WHERE p.status = 'PUBLISHED'
+         AND p.removed_at IS NULL
+       ORDER BY p.published_at DESC
+       LIMIT $1`,
+      [limit],
+    );
+
+    const scored = items.map((post) => ({ post, score: 1.0, reason: 'CHRONOLOGICAL_LATEST' }));
+    const formatted = this.formatFeedItems(scored, userId);
+
+    return {
+      items: formatted,
+      next_cursor: formatted.length >= limit ? formatted[formatted.length - 1].cursor : null,
+      has_more: formatted.length >= limit,
+      ranking_algorithm_version: 'v1.2.0-latest',
+      ranking_config_version: 1,
+    };
+  }
+
+  /**
+   * HASHTAG Feed (Posts tagged with specific hashtag slug).
+   */
+  async getHashtagFeed(hashtagSlug: string, userId: string, limit = 20, cursor?: string): Promise<FeedResponse> {
+    const items = await this.dataSource.query<Array<Record<string, unknown>>>(
+      `SELECT p.*,
+              COALESCE(u.email, 'کاربر یارا') as author_email,
+              u.role as author_system_role
+       FROM community.community_posts p
+       LEFT JOIN auth.users u ON u.user_id = p.author_user_id
+       WHERE p.status = 'PUBLISHED'
+         AND p.removed_at IS NULL
+         AND ($1 = ANY(p.topics) OR p.body ILIKE '%' || $1 || '%')
+       ORDER BY p.published_at DESC
+       LIMIT $2`,
+      [hashtagSlug, limit],
+    );
+
+    const scored = items.map((post) => ({ post, score: 1.0, reason: 'HASHTAG_MATCH' }));
+    const formatted = this.formatFeedItems(scored, userId);
+
+    return {
+      items: formatted,
+      next_cursor: formatted.length >= limit ? formatted[formatted.length - 1].cursor : null,
+      has_more: formatted.length >= limit,
+      ranking_algorithm_version: 'v1.2.0-hashtag',
+      ranking_config_version: 1,
+    };
+  }
+
+  /**
    * Simulation Engine for proposed ranking weights.
    */
   async simulateRankingConfig(input: {

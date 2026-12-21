@@ -53,6 +53,7 @@ describe('Phase 6 — Community Security & Clinical Isolation (CLIN-01 to CLIN-1
   };
   const mockDataSource = {
     transaction: jest.fn(async (cb) => cb(mockManager)),
+    query: mockQuery,
   };
 
   const mockOutbox = {

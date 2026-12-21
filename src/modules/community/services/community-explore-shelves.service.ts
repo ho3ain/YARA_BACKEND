@@ -33,12 +33,12 @@ export interface ExploreShelfView {
   created_at: string;
 }
 
-export interface CreateExploreShelfDto {
-  code: string;
-  title: string;
+export class CreateExploreShelfDto {
+  code!: string;
+  title!: string;
   subtitle?: string;
   translations?: Record<string, any>;
-  shelf_type: ExploreShelfType;
+  shelf_type!: ExploreShelfType;
   display_order?: number;
   is_active?: boolean;
   start_at?: string;
@@ -57,7 +57,7 @@ export interface CreateExploreShelfDto {
   }>;
 }
 
-export interface UpdateExploreShelfDto {
+export class UpdateExploreShelfDto {
   title?: string;
   subtitle?: string;
   translations?: Record<string, any>;
