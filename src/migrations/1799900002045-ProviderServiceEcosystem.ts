@@ -349,6 +349,17 @@ export class ProviderServiceEcosystem1799900002045
       `, [p.code, p.name_fa, p.name_en, p.slug, p.icon, p.desc, p.reg, p.order]);
     }
 
+    // Migrate any legacy profession aliases
+    await q.query(`
+      UPDATE user_profiles.provider_catalog
+      SET profession_code = 'PR-PSYCH'
+      WHERE profession_code IN ('PR-PSY', 'PR-CP', 'PSYCHOLOGY', 'PSYCHOLOGIST');
+
+      UPDATE user_profiles.provider_catalog
+      SET profession_code = 'PR-MED'
+      WHERE profession_code IN ('PR-DOC', 'PHYSICIAN', 'DOCTOR', 'PSYCHIATRIST');
+    `);
+
     // ── 12. Seed Master Clinical Interventions ───────────────────────────
     const interventions = [
       { code: 'INT-CLIN-EVAL', name_fa: 'ارزیابی جامع بالینی و اخذ شرح حال', name_en: 'Comprehensive Clinical Evaluation & History Taking', cat: 'EVALUATION', desc: 'بررسی علائم، سوابق دارویی و معاینه سیستمیک', profs: ['PR-MED', 'PR-DEN'], quals: ['QUAL-CLINICAL-PRACTICE'] },

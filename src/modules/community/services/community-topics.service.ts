@@ -194,8 +194,14 @@ export class CommunityTopicsService {
 
   private seedCompleteTaxonomy() {
     try {
-      const seedPath = path.join(__dirname, '../data/master-taxonomy-seed.json');
-      if (fs.existsSync(seedPath)) {
+      const candidatePaths = [
+        path.join(__dirname, '../data/master-taxonomy-seed.json'),
+        path.join(__dirname, '../../../../src/modules/community/data/master-taxonomy-seed.json'),
+        path.join(process.cwd(), 'src/modules/community/data/master-taxonomy-seed.json'),
+        path.join(process.cwd(), 'projects/YARA_BACKEND/src/modules/community/data/master-taxonomy-seed.json'),
+      ];
+      const seedPath = candidatePaths.find((p) => fs.existsSync(p));
+      if (seedPath) {
         const raw = fs.readFileSync(seedPath, 'utf-8');
         const list: any[] = JSON.parse(raw);
 

@@ -9,6 +9,11 @@
         "include": "../assets/fonts/Estedad-Regular-pdf.ttf",
         "outDir": "dist/assets",
         "watchAssets": true
+      },
+      {
+        "include": "modules/community/data/*.json",
+        "outDir": "dist/src",
+        "watchAssets": true
       }
     ]
   }

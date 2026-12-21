@@ -8,12 +8,21 @@ import {
 
 // SENSITIVE CLINICAL CATEGORIES STRICTLY PROHIBITED FROM AD TARGETING
 export const PROHIBITED_AD_TARGETING_TOPICS = [
+  'h07',
+  'h14',
+  'h15',
+  'h22',
   'oncology',
   'cancer',
   'psychiatric_severe',
-  'std_sexual_health',
+  'mental_health',
   'substance_abuse',
+  'addiction',
+  'std_sexual_health',
+  'infectious_diseases',
+  'hiv_aids',
   'rare_genetic_diseases',
+  'palliative_care',
 ];
 
 export interface TargetingRules {
