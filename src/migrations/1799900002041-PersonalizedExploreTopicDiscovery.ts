@@ -274,9 +274,9 @@ export class PersonalizedExploreTopicDiscovery1799900002041
         INSERT INTO community.community_topics (
           name, slug, icon, display_order, description, short_description, is_featured, show_in_onboarding, show_in_explore, status
         ) VALUES (
-          $1, $2, $3, $4, $5, $5, true, true, true, 'ACTIVE'
+          $1, $2, $3, $4, $5, $6, true, true, true, 'ACTIVE'
         ) ON CONFLICT (slug) DO NOTHING;
-      `, [rt.name, rt.slug, rt.icon, rt.order, rt.desc]);
+      `, [rt.name, rt.slug, rt.icon, rt.order, rt.desc, rt.desc]);
     }
   }
 
