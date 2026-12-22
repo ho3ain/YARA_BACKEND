@@ -12,6 +12,7 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser } from '../auth/decorators/user.decorator';
 import { JwtAccessGuard } from '../auth/guards/jwt-access.guard';
+import { OptionalJwtAccessGuard } from '../auth/guards/optional-jwt-access.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
 import { CommunityRankingService } from './services/community-ranking.service';
@@ -25,13 +26,13 @@ import { CommunityDiscoveryEngineService } from './services/community-discovery-
 import { CommunityDiscoveryEventsService } from './services/community-discovery-events.service';
 import { CommunitySponsoredService } from './services/community-sponsored.service';
 import { CommunityExploreShelvesService } from './services/community-explore-shelves.service';
+import { CommunitySearchService } from './services/community-search.service';
 import { FeedFeedbackType } from './entities/feed-entities';
 import { EmojiReactionType } from './constants/community.constants';
 
 @ApiTags('Community Feed & Discovery')
 @ApiBearerAuth()
 @Controller('community')
-@UseGuards(JwtAccessGuard, RolesGuard)
 export class CommunityFeedController {
   constructor(
     private readonly ranking: CommunityRankingService,
@@ -48,8 +49,9 @@ export class CommunityFeedController {
     private readonly searchService: CommunitySearchService,
   ) {}
 
-  // ── Universal Health Search Engine ───────────────────────────────────
+  // ── Universal Health Search Engine (Public / Optional Auth) ───────────
   @Get('search')
+  @UseGuards(OptionalJwtAccessGuard)
   async search(
     @Query('q') query: string,
     @Query('type') type?: 'all' | 'posts' | 'doctors' | 'communities' | 'topics',
@@ -67,11 +69,13 @@ export class CommunityFeedController {
   }
 
   @Get('search/popular')
+  @UseGuards(OptionalJwtAccessGuard)
   async getPopularSearches() {
     return this.searchService.getPopularSearches();
   }
 
   @Get('search/suggestions')
+  @UseGuards(OptionalJwtAccessGuard)
   async getSearchSuggestions(@Query('q') query: string) {
     return this.searchService.getSuggestions(query);
   }

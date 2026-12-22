@@ -72,17 +72,35 @@ export class CommunityAdminController {
   @Roles('admin', 'super_admin')
   @Permissions('community.admin')
   async getSearchAnalytics() {
-    return this.searchService.getSearchAnalyticsOverview();
+    return this.searchService.getSearchAnalytics();
   }
 
   @Get('search/synonyms')
   @Roles('admin', 'super_admin')
   @Permissions('community.admin')
   async getMedicalKnowledgeSynonyms() {
-    return {
-      total: MEDICAL_KNOWLEDGE_BASE.length,
-      items: MEDICAL_KNOWLEDGE_BASE,
-    };
+    return this.searchService.getSearchSynonymsList();
+  }
+
+  @Get('search/popular-presets')
+  @Roles('admin', 'super_admin')
+  @Permissions('community.admin')
+  async getAdminPopularPresets() {
+    return this.searchService.getAdminPopularPresets();
+  }
+
+  @Post('search/popular-presets')
+  @Roles('admin', 'super_admin')
+  @Permissions('community.admin')
+  async savePopularSearchPreset(@Body() body: { id?: string; query: string; domain_code?: string; tag?: string; is_featured?: boolean }) {
+    return this.searchService.savePopularSearchPreset(body);
+  }
+
+  @Delete('search/popular-presets/:presetId')
+  @Roles('admin', 'super_admin')
+  @Permissions('community.admin')
+  async deletePopularSearchPreset(@Param('presetId') presetId: string) {
+    return this.searchService.deletePopularSearchPreset(presetId);
   }
 
   // ── Feed Overview & Analytics ──────────────────────────────────────

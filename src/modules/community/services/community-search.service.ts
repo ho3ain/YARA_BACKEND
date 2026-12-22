@@ -1771,6 +1771,97 @@ export class CommunitySearchService {
     ];
   }
 
+  // -------------------------------------------------------------
+  // ADMIN-CURATED POPULAR SEARCHES & TRENDING PRESETS
+  // -------------------------------------------------------------
+  private adminPopularPresets: Array<{ id: string; query: string; domain_code: string; tag: string; is_featured: boolean }> = [
+    { id: 'p1', query: 'کنترل فشار خون و رژیم DASH', domain_code: 'H01', tag: 'قلب_و_عروق', is_featured: true },
+    { id: 'p2', query: 'پایش دیابت و مصرف متفورمین', domain_code: 'H02', tag: 'دیابت', is_featured: true },
+    { id: 'p3', query: 'درمان کبد چرب گرید ۲ و ۳', domain_code: 'H03', tag: 'کبد_چرب', is_featured: true },
+    { id: 'p4', query: 'میگرن و تکنیک‌های کاهش سردرد', domain_code: 'H09', tag: 'مغز_و_اعصاب', is_featured: true },
+    { id: 'p5', query: 'کاهش اضطراب و بهداشت خواب', domain_code: 'H10', tag: 'سلامت_روان', is_featured: true },
+    { id: 'p6', query: 'دیسک کمر و تمرینات فیزیوتراپی', domain_code: 'H07', tag: 'استخوان_و_مفاصل', is_featured: true },
+    { id: 'p7', query: 'علائم کم‌کاری و پرکاری تیروئید', domain_code: 'H02', tag: 'غدد_و_متابولیسم', is_featured: true },
+    { id: 'p8', query: 'سندرم روده تحریک‌پذیر (IBS)', domain_code: 'H03', tag: 'گوارش', is_featured: true },
+    { id: 'p9', query: 'پوکی استخوان و مصرف کلسیم', domain_code: 'H07', tag: 'روماتولوژی', is_featured: true },
+    { id: 'p10', query: 'تداخل دارویی و زمان مصرف قرص‌ها', domain_code: 'H24', tag: 'دارودرمانی', is_featured: true },
+  ];
+
+  async getPopularSearches() {
+    return {
+      trending: this.adminPopularPresets.filter((p) => p.is_featured),
+      popular_tags: [
+        '#دیابت_نوع_دو',
+        '#فشار_خون',
+        '#کبد_چرب',
+        '#سلامت_روان',
+        '#میگرن',
+        '#تیروئید',
+      ],
+    };
+  }
+
+  async getAdminPopularPresets() {
+    return {
+      presets: this.adminPopularPresets,
+      total: this.adminPopularPresets.length,
+    };
+  }
+
+  async savePopularSearchPreset(preset: { id?: string; query: string; domain_code?: string; tag?: string; is_featured?: boolean }) {
+    if (preset.id) {
+      const idx = this.adminPopularPresets.findIndex((p) => p.id === preset.id);
+      if (idx >= 0) {
+        this.adminPopularPresets[idx] = {
+          ...this.adminPopularPresets[idx],
+          ...preset,
+          domain_code: preset.domain_code || 'H01',
+          tag: preset.tag || 'عمومی',
+          is_featured: preset.is_featured !== undefined ? preset.is_featured : true,
+        };
+        return { success: true, preset: this.adminPopularPresets[idx] };
+      }
+    }
+    const newPreset = {
+      id: `p_${Date.now()}`,
+      query: preset.query,
+      domain_code: preset.domain_code || 'H01',
+      tag: preset.tag || 'عمومی',
+      is_featured: preset.is_featured !== undefined ? preset.is_featured : true,
+    };
+    this.adminPopularPresets.unshift(newPreset);
+    return { success: true, preset: newPreset };
+  }
+
+  async deletePopularSearchPreset(presetId: string) {
+    this.adminPopularPresets = this.adminPopularPresets.filter((p) => p.id !== presetId);
+    return { success: true, deleted_id: presetId };
+  }
+
+  async getSuggestions(query: string): Promise<string[]> {
+    if (!query || query.trim().length < 2) return [];
+    const normalized = normalizePersian(query.trim().toLowerCase());
+    const candidates: string[] = [];
+
+    // Check knowledge base
+    for (const entry of Object.values(MEDICAL_KNOWLEDGE_BASE)) {
+      if (entry.concept.toLowerCase().includes(normalized)) candidates.push(entry.concept);
+      entry.exact_synonyms.forEach((s) => {
+        if (s.toLowerCase().includes(normalized)) candidates.push(s);
+      });
+      entry.spelling_variants.forEach((v) => {
+        if (v.toLowerCase().includes(normalized)) candidates.push(v);
+      });
+    }
+
+    // Check preset queries
+    this.adminPopularPresets.forEach((p) => {
+      if (p.query.toLowerCase().includes(normalized)) candidates.push(p.query);
+    });
+
+    return Array.from(new Set(candidates)).slice(0, 6);
+  }
+
   private getMockTopics(pattern: string): UnifiedEntityResult[] {
     return [
       {
