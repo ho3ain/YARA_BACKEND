@@ -55,6 +55,7 @@ import { CommunityDiscoveryEventsService } from './services/community-discovery-
 import { CommunitySponsoredService } from './services/community-sponsored.service';
 import { CommunityExploreShelvesService } from './services/community-explore-shelves.service';
 import { CommunityTaxonomyGovernanceService } from './services/community-taxonomy-governance.service';
+import { CommunitySearchService } from './services/community-search.service';
 
 @Module({
   imports: [
@@ -113,6 +114,7 @@ import { CommunityTaxonomyGovernanceService } from './services/community-taxonom
     CommunitySponsoredService,
     CommunityExploreShelvesService,
     CommunityTaxonomyGovernanceService,
+    CommunitySearchService,
   ],
   exports: [
     CommunityService,
@@ -144,6 +146,7 @@ import { CommunityTaxonomyGovernanceService } from './services/community-taxonom
     CommunitySponsoredService,
     CommunityExploreShelvesService,
     CommunityTaxonomyGovernanceService,
+    CommunitySearchService,
   ],
 })
 export class CommunityModule {}

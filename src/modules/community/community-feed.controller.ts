@@ -45,7 +45,36 @@ export class CommunityFeedController {
     private readonly discoveryEvents: CommunityDiscoveryEventsService,
     private readonly sponsoredService: CommunitySponsoredService,
     private readonly shelvesService: CommunityExploreShelvesService,
+    private readonly searchService: CommunitySearchService,
   ) {}
+
+  // ── Universal Health Search Engine ───────────────────────────────────
+  @Get('search')
+  async search(
+    @Query('q') query: string,
+    @Query('type') type?: 'all' | 'posts' | 'doctors' | 'communities' | 'topics',
+    @Query('domain') domainCode?: string,
+    @Query('limit') limit?: number,
+    @Query('offset') offset?: number,
+  ) {
+    return this.searchService.universalSearch({
+      query,
+      type,
+      domain_code: domainCode,
+      limit: limit ? Number(limit) : undefined,
+      offset: offset ? Number(offset) : undefined,
+    });
+  }
+
+  @Get('search/popular')
+  async getPopularSearches() {
+    return this.searchService.getPopularSearches();
+  }
+
+  @Get('search/suggestions')
+  async getSearchSuggestions(@Query('q') query: string) {
+    return this.searchService.getSuggestions(query);
+  }
 
   // ── Explore Shelves & Layout ─────────────────────────────────────────
   @Get('discovery/layout')
