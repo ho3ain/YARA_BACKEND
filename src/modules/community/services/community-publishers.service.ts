@@ -222,10 +222,10 @@ export class CommunityPublishersService {
     }
 
     await this.dataSource.query(
-      `INSERT INTO community.provider_follows (follower_user_id, provider_user_id)
-       VALUES ($1, $2)
-       ON CONFLICT (follower_user_id, provider_user_id) DO NOTHING`,
-      [followerUserId, providerUserId],
+      `INSERT INTO community.provider_follows (provider_user_id, follower_user_id, created_at)
+       VALUES ($1, $2, now())
+       ON CONFLICT (provider_user_id, follower_user_id) DO NOTHING`,
+      [providerUserId, followerUserId],
     );
 
     return { followed: true };
@@ -237,9 +237,20 @@ export class CommunityPublishersService {
   async unfollowPublisher(followerUserId: string, providerUserId: string): Promise<{ unfollowed: boolean }> {
     await this.dataSource.query(
       `DELETE FROM community.provider_follows
-       WHERE follower_user_id = $1 AND provider_user_id = $2`,
-      [followerUserId, providerUserId],
+       WHERE provider_user_id = $1 AND follower_user_id = $2`,
+      [providerUserId, followerUserId],
     );
     return { unfollowed: true };
+  }
+
+  /**
+   * Get Followed Publisher IDs for a user.
+   */
+  async getFollowedPublishers(followerUserId: string): Promise<string[]> {
+    const rows = await this.dataSource.query<Array<{ provider_user_id: string }>>(
+      `SELECT provider_user_id FROM community.provider_follows WHERE follower_user_id = $1`,
+      [followerUserId],
+    );
+    return rows.map((r) => r.provider_user_id);
   }
 }

@@ -186,6 +186,12 @@ export class CommunityFeedController {
     return this.publishers.getPublisherStatus(user.user_id);
   }
 
+  @Get('publishers/following')
+  async getFollowedPublishers(@AuthUser() user: AuthenticatedUser) {
+    const followedIds = await this.publishers.getFollowedPublishers(user.user_id);
+    return { followed_publisher_ids: followedIds };
+  }
+
   @Post('publishers/:id/follow')
   async followPublisher(
     @AuthUser() user: AuthenticatedUser,
