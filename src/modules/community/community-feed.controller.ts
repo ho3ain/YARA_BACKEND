@@ -54,7 +54,18 @@ export class CommunityFeedController {
   @UseGuards(OptionalJwtAccessGuard)
   async search(
     @Query('q') query: string,
-    @Query('type') type?: 'all' | 'posts' | 'doctors' | 'communities' | 'topics',
+    @Query('type')
+    type?:
+      | 'all'
+      | 'articles'
+      | 'questions'
+      | 'experiences'
+      | 'doctors'
+      | 'allied_health'
+      | 'communities'
+      | 'topics'
+      | 'services'
+      | 'posts',
     @Query('domain') domainCode?: string,
     @Query('limit') limit?: number,
     @Query('offset') offset?: number,

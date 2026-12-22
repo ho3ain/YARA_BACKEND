@@ -483,7 +483,8 @@ export class CommunitySearchService {
       | 'allied_health'
       | 'communities'
       | 'topics'
-      | 'services';
+      | 'services'
+      | 'posts';
     domain_code?: string;
     limit?: number;
     offset?: number;
@@ -1105,7 +1106,7 @@ export class CommunitySearchService {
     offset: number,
     userId?: string,
   ): Promise<UnifiedEntityResult[]> {
-    return [
+    const expertAnswersList: UnifiedEntityResult[] = [
       {
         id: 'ans_exp_1',
         entityType: 'expert_answer',
@@ -1130,11 +1131,12 @@ export class CommunitySearchService {
         score: 3.8,
       },
     ];
+    return expertAnswersList;
   }
 
   // 5. Polls
   private async searchPolls(pattern: string, patternsList: string[], limit: number, userId?: string): Promise<UnifiedEntityResult[]> {
-    return [
+    const pollsList: UnifiedEntityResult[] = [
       {
         id: 'poll_sample_1',
         entityType: 'poll',
@@ -1146,6 +1148,7 @@ export class CommunitySearchService {
         score: 2.1,
       },
     ];
+    return pollsList;
   }
 
   // 6. Doctors
@@ -1158,7 +1161,7 @@ export class CommunitySearchService {
     try {
       const rows = await this.dataSource.query(
         `
-        SELECT 
+        SELECT
           id,
           full_name,
           headline,
@@ -1171,8 +1174,8 @@ export class CommunitySearchService {
         WHERE role = 'DOCTOR'
           AND is_verified_doctor = true
           AND (
-            full_name ILIKE ANY($1) 
-            OR headline ILIKE ANY($1) 
+            full_name ILIKE ANY($1)
+            OR headline ILIKE ANY($1)
             OR specialties::text ILIKE ANY($1)
             OR about ILIKE ANY($1)
           )
@@ -1184,7 +1187,7 @@ export class CommunitySearchService {
 
       return rows.map((r: any) => ({
         id: String(r.id),
-        entityType: 'doctor',
+        entityType: 'doctor' as const,
         title: String(r.full_name),
         snippet: String(r.headline || 'پزشک متخصص بالینی'),
         author: {
@@ -1213,7 +1216,7 @@ export class CommunitySearchService {
     limit: number,
     intent: SearchIntentType,
   ): Promise<UnifiedEntityResult[]> {
-    return [
+    const alliedList: UnifiedEntityResult[] = [
       {
         id: 'allied_prof_1',
         entityType: 'allied_health',
@@ -1247,6 +1250,7 @@ export class CommunitySearchService {
         score: intent === 'FIND_SPECIALIST' ? 4.3 : 2.9,
       },
     ];
+    return alliedList;
   }
 
   // 8. Communities
@@ -1378,7 +1382,7 @@ export class CommunitySearchService {
 
   // 12. Medication Guides
   private async searchMedicationGuides(normalizedQuery: string, limit: number): Promise<UnifiedEntityResult[]> {
-    return [
+    const medList: UnifiedEntityResult[] = [
       {
         id: 'med_guide_1',
         entityType: 'medication_guide',
@@ -1400,6 +1404,7 @@ export class CommunitySearchService {
         score: 3.5,
       },
     ];
+    return medList;
   }
 
   // -------------------------------------------------------------
@@ -1438,7 +1443,7 @@ export class CommunitySearchService {
   // FALLBACK DISCOVERY CONTENT (STRICTLY SEPARATED)
   // -------------------------------------------------------------
   private async getFallbackDiscoveryContent(limit: number): Promise<UnifiedEntityResult[]> {
-    return [
+    const fallbackList: UnifiedEntityResult[] = [
       {
         id: 'disc_art_1',
         entityType: 'article',
@@ -1479,7 +1484,8 @@ export class CommunitySearchService {
         metrics: { member_count: 4500, post_count: 1200 },
         score: 1.8,
       },
-    ].slice(0, limit);
+    ];
+    return fallbackList.slice(0, limit);
   }
 
   // -------------------------------------------------------------
@@ -1686,7 +1692,7 @@ export class CommunitySearchService {
   // MOCK FALLBACKS (ROBUSTNESS ASSURANCE)
   // -------------------------------------------------------------
   private getMockArticles(pattern: string): UnifiedEntityResult[] {
-    return [
+    const list: UnifiedEntityResult[] = [
       {
         id: 'art_mock_1',
         entityType: 'article',
@@ -1706,10 +1712,11 @@ export class CommunitySearchService {
         score: 3.9,
       },
     ];
+    return list;
   }
 
   private getMockQuestions(pattern: string): UnifiedEntityResult[] {
-    return [
+    const list: UnifiedEntityResult[] = [
       {
         id: 'q_mock_1',
         entityType: 'question',
@@ -1721,10 +1728,11 @@ export class CommunitySearchService {
         score: 2.6,
       },
     ];
+    return list;
   }
 
   private getMockExperiences(pattern: string): UnifiedEntityResult[] {
-    return [
+    const list: UnifiedEntityResult[] = [
       {
         id: 'exp_mock_1',
         entityType: 'patient_experience',
@@ -1736,10 +1744,11 @@ export class CommunitySearchService {
         score: 2.5,
       },
     ];
+    return list;
   }
 
   private getMockDoctors(pattern: string): UnifiedEntityResult[] {
-    return [
+    const list: UnifiedEntityResult[] = [
       {
         id: 'doc_mock_1',
         entityType: 'doctor',
@@ -1756,10 +1765,11 @@ export class CommunitySearchService {
         score: 4.2,
       },
     ];
+    return list;
   }
 
   private getMockCommunities(pattern: string): UnifiedEntityResult[] {
-    return [
+    const list: UnifiedEntityResult[] = [
       {
         id: 'comm_mock_1',
         entityType: 'community',
@@ -1769,6 +1779,7 @@ export class CommunitySearchService {
         score: 3.1,
       },
     ];
+    return list;
   }
 
   // -------------------------------------------------------------
@@ -1863,7 +1874,7 @@ export class CommunitySearchService {
   }
 
   private getMockTopics(pattern: string): UnifiedEntityResult[] {
-    return [
+    const list: UnifiedEntityResult[] = [
       {
         id: 'top_mock_1',
         entityType: 'topic',
@@ -1873,5 +1884,6 @@ export class CommunitySearchService {
         score: 2.8,
       },
     ];
+    return list;
   }
 }
