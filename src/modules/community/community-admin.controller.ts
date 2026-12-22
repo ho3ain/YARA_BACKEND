@@ -28,6 +28,7 @@ import { CommunityDiscoveryEventsService } from './services/community-discovery-
 import { CommunitySponsoredService, CreateSponsoredCampaignDto, UpdateSponsoredCampaignDto } from './services/community-sponsored.service';
 import { CommunityExploreShelvesService, CreateExploreShelfDto, UpdateExploreShelfDto } from './services/community-explore-shelves.service';
 import { CommunityTaxonomyGovernanceService } from './services/community-taxonomy-governance.service';
+import { CommunitySearchService, MEDICAL_KNOWLEDGE_BASE } from './services/community-search.service';
 import { TopicRelationshipType, ShelfItemType } from './constants/community.constants';
 import { PublisherStatus, HashtagStatus } from './entities/feed-entities';
 import {
@@ -63,7 +64,26 @@ export class CommunityAdminController {
     private readonly sponsoredService: CommunitySponsoredService,
     private readonly shelvesService: CommunityExploreShelvesService,
     private readonly governanceService: CommunityTaxonomyGovernanceService,
+    private readonly searchService: CommunitySearchService,
   ) {}
+
+  // ── Universal Health Search Analytics & Governance ──────────────────
+  @Get('search/analytics')
+  @Roles('admin', 'super_admin')
+  @Permissions('community.admin')
+  async getSearchAnalytics() {
+    return this.searchService.getSearchAnalyticsOverview();
+  }
+
+  @Get('search/synonyms')
+  @Roles('admin', 'super_admin')
+  @Permissions('community.admin')
+  async getMedicalKnowledgeSynonyms() {
+    return {
+      total: MEDICAL_KNOWLEDGE_BASE.length,
+      items: MEDICAL_KNOWLEDGE_BASE,
+    };
+  }
 
   // ── Feed Overview & Analytics ──────────────────────────────────────
   @Get('feed/overview')
