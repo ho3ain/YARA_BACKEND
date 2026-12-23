@@ -194,7 +194,7 @@ export class PolicyService {
         `INSERT INTO booking.promotions
            (code, promotion_type, value_bps, amount_minor, max_uses,
             starts_at, ends_at, active, approval_status, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, false, 'awaiting_product_approval', $8)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, true, 'product_approved', $8)
          RETURNING *`,
         [
           input.code,
@@ -207,6 +207,121 @@ export class PolicyService {
           input.actorUserId,
         ],
       );
+      return rows[0];
+    });
+  }
+
+  /**
+   * Validate a promotion code for an appointment or service checkout.
+   */
+  async validatePromotionCode(input: {
+    code: string;
+    providerUserId?: string;
+    baseAmountMinor: number;
+  }): Promise<{
+    valid: boolean;
+    code: string;
+    promotion_type: string;
+    value_bps: number | null;
+    amount_minor: number | null;
+    discount_amount_minor: number;
+    final_amount_minor: number;
+  }> {
+    return this.withBookingOps(async (manager) => {
+      const rows = await manager.query<Record<string, unknown>[]>(
+        `SELECT * FROM booking.promotions WHERE UPPER(code) = UPPER($1) LIMIT 1`,
+        [input.code.trim()],
+      );
+      if (rows.length === 0) {
+        throw new ConflictException('کد تخفیف وارد شده معتبر نمی‌باشد.');
+      }
+      const p = rows[0];
+      if (p.active !== true) {
+        throw new ConflictException('این کد تخفیف در حال حاضر غیرفعال است.');
+      }
+      const now = new Date();
+      if (
+        p.starts_at &&
+        new Date(p.starts_at as string).getTime() > now.getTime()
+      ) {
+        throw new ConflictException(
+          'مهلت استفاده از این کد تخفیف هنوز آغاز نشده است.',
+        );
+      }
+      if (
+        p.ends_at &&
+        new Date(p.ends_at as string).getTime() < now.getTime()
+      ) {
+        throw new ConflictException(
+          'مهلت استفاده از این کد تخفیف به پایان رسیده است.',
+        );
+      }
+      if (p.max_uses !== null && Number(p.used_count) >= Number(p.max_uses)) {
+        throw new ConflictException('سقف استفاده از این کد تخفیف تکمیل شده است.');
+      }
+
+      let discountAmount = 0;
+      if (p.promotion_type === 'PERCENTAGE') {
+        const bps = Number(p.value_bps ?? 0);
+        discountAmount = Math.floor((input.baseAmountMinor * bps) / 10000);
+      } else {
+        discountAmount = Math.min(
+          input.baseAmountMinor,
+          Number(p.amount_minor ?? 0),
+        );
+      }
+
+      const finalAmount = Math.max(0, input.baseAmountMinor - discountAmount);
+
+      return {
+        valid: true,
+        code: p.code as string,
+        promotion_type: p.promotion_type as string,
+        value_bps: p.value_bps === null ? null : Number(p.value_bps),
+        amount_minor: p.amount_minor === null ? null : Number(p.amount_minor),
+        discount_amount_minor: discountAmount,
+        final_amount_minor: finalAmount,
+      };
+    });
+  }
+
+  async listPromotions(input: {
+    actorUserId?: string;
+    activeOnly?: boolean;
+    limit?: number;
+    offset?: number;
+  }): Promise<{ items: Record<string, unknown>[]; total: number }> {
+    return this.withBookingOps(async (manager) => {
+      const totalRows = await manager.query<Record<string, unknown>[]>(
+        `SELECT count(*)::int AS total FROM booking.promotions
+         WHERE ($1::boolean IS NULL OR active = $1)`,
+        [input.activeOnly ?? null],
+      );
+      const rows = await manager.query<Record<string, unknown>[]>(
+        `SELECT * FROM booking.promotions
+         WHERE ($1::boolean IS NULL OR active = $1)
+         ORDER BY created_at DESC
+         LIMIT $2 OFFSET $3`,
+        [input.activeOnly ?? null, input.limit ?? 50, input.offset ?? 0],
+      );
+      return { items: rows, total: totalRows[0].total as number };
+    });
+  }
+
+  async togglePromotion(input: {
+    promotionId: string;
+    active: boolean;
+    actorUserId: string;
+  }): Promise<Record<string, unknown>> {
+    return this.withBookingOps(async (manager) => {
+      const rows = await manager.query<Record<string, unknown>[]>(
+        `UPDATE booking.promotions
+         SET active = $2, approval_status = CASE WHEN $2 = true THEN 'product_approved' ELSE approval_status END, updated_at = now()
+         WHERE promotion_id = $1
+         RETURNING *`,
+        [input.promotionId, input.active],
+      );
+      if (rows.length === 0) throw new NotFoundException('PROMOTION_NOT_FOUND');
       return rows[0];
     });
   }

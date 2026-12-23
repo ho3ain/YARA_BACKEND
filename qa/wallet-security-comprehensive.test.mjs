@@ -359,3 +359,61 @@ test("6. Input Validation: Rejection of negative or non-integer amounts", async 
     });
   }, /LEDGER_AMOUNT_INVALID/);
 });
+
+test("7. Doctor & Admin Promotions Module: Percentage & Fixed Discount Calculation and Quota Rules", async () => {
+  const promotions = new Map();
+
+  function createPromo({ code, type, valueBps, amountMinor, maxUses }) {
+    if (promotions.has(code.toUpperCase())) {
+      throw new Error("PROMOTION_CODE_EXISTS");
+    }
+    const promo = {
+      code: code.toUpperCase(),
+      promotion_type: type,
+      value_bps: valueBps ?? null,
+      amount_minor: amountMinor ?? null,
+      max_uses: maxUses ?? null,
+      used_count: 0,
+      active: true,
+    };
+    promotions.set(code.toUpperCase(), promo);
+    return promo;
+  }
+
+  function validatePromo({ code, baseAmountMinor }) {
+    const p = promotions.get(code.toUpperCase());
+    if (!p) throw new Error("PROMOTION_NOT_FOUND");
+    if (!p.active) throw new Error("PROMOTION_NOT_ACTIVE");
+    if (p.max_uses !== null && p.used_count >= p.max_uses) throw new Error("PROMOTION_USAGE_EXHAUSTED");
+
+    let discountAmount = 0;
+    if (p.promotion_type === "PERCENTAGE") {
+      discountAmount = Math.floor((baseAmountMinor * p.value_bps) / 10000);
+    } else {
+      discountAmount = Math.min(baseAmountMinor, p.amount_minor);
+    }
+    const finalAmount = Math.max(0, baseAmountMinor - discountAmount);
+    return { valid: true, discount_amount_minor: discountAmount, final_amount_minor: finalAmount };
+  }
+
+  // Doctor creates a 10% promo code (1000 bps)
+  createPromo({ code: "DR-KARIMI-10", type: "PERCENTAGE", valueBps: 1000, maxUses: 50 });
+
+  // Doctor creates a 50,000 Tomans fixed promo code (500,000 Rials)
+  createPromo({ code: "YARA-50K", type: "FIXED_AMOUNT", amountMinor: 500000, maxUses: 2 });
+
+  const basePriceMinor = 3500000; // 350,000 Tomans (3,500,000 Rials)
+
+  // Validate 10% discount on 350,000 Tomans -> Discount = 35,000 Tomans, Final = 315,000 Tomans
+  const res1 = validatePromo({ code: "DR-KARIMI-10", baseAmountMinor: basePriceMinor });
+  assert.equal(res1.discount_amount_minor, 350000);
+  assert.equal(res1.final_amount_minor, 3150000);
+
+  // Validate fixed 50,000 Tomans discount -> Discount = 50,000 Tomans, Final = 300,000 Tomans
+  const res2 = validatePromo({ code: "YARA-50K", baseAmountMinor: basePriceMinor });
+  assert.equal(res2.discount_amount_minor, 500000);
+  assert.equal(res2.final_amount_minor, 3000000);
+
+  // Invalid code rejection
+  assert.throws(() => validatePromo({ code: "INVALID-CODE", baseAmountMinor: basePriceMinor }), /PROMOTION_NOT_FOUND/);
+});

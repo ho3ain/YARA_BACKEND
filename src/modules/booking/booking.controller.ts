@@ -517,6 +517,81 @@ export class BookingController {
     });
   }
 
+  // ── Promotions: Validate Promo Code ────────────────────────────────────
+  @Post('promotions/validate')
+  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'super_admin')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  async validatePromotion(
+    @Body()
+    body: {
+      code: string;
+      provider_user_id?: string;
+      base_amount_minor: number;
+    },
+  ) {
+    return this.policies.validatePromotionCode({
+      code: body.code,
+      providerUserId: body.provider_user_id,
+      baseAmountMinor: Number(body.base_amount_minor || 0),
+    });
+  }
+
+  // ── Promotions: Create (Doctor / Admin) ────────────────────────────────
+  @Post('promotions')
+  @Roles('doctor', 'pharmacist', 'admin', 'super_admin')
+  async createPromotion(
+    @AuthUser() user: AuthenticatedUser,
+    @Body() dto: CreatePromotionDto,
+  ) {
+    return this.policies.createPromotion({
+      code: dto.code,
+      promotionType: dto.promotion_type,
+      valueBps: dto.value_bps,
+      amountMinor: dto.amount_minor,
+      maxUses: dto.max_uses,
+      startsAt: dto.starts_at,
+      endsAt: dto.ends_at,
+      actorUserId: user.user_id,
+    });
+  }
+
+  // ── Promotions: List (Doctor / Admin) ──────────────────────────────────
+  @Get('promotions')
+  @Roles('doctor', 'pharmacist', 'admin', 'super_admin')
+  async listPromotions(
+    @AuthUser() user: AuthenticatedUser,
+    @Query('active_only') activeOnly?: string,
+    @Query('limit') limit = 50,
+    @Query('offset') offset = 0,
+  ) {
+    return this.policies.listPromotions({
+      actorUserId: user.user_id,
+      activeOnly:
+        activeOnly === 'true'
+          ? true
+          : activeOnly === 'false'
+            ? false
+            : undefined,
+      limit: Number(limit),
+      offset: Number(offset),
+    });
+  }
+
+  // ── Promotions: Toggle Active (Doctor / Admin) ─────────────────────────
+  @Post('promotions/:promotionId/toggle')
+  @Roles('doctor', 'pharmacist', 'admin', 'super_admin')
+  async togglePromotion(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('promotionId', ParseUUIDPipe) promotionId: string,
+    @Body() body: { active: boolean },
+  ) {
+    return this.policies.togglePromotion({
+      promotionId,
+      active: Boolean(body.active),
+      actorUserId: user.user_id,
+    });
+  }
+
   // ── Payment: pay with YARA Wallet ──────────────────────────────────────
   @Post(':bookingId/payment/wallet')
   @Roles('patient')
