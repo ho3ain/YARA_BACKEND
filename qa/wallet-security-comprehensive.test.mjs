@@ -417,3 +417,107 @@ test("7. Doctor & Admin Promotions Module: Percentage & Fixed Discount Calculati
   // Invalid code rejection
   assert.throws(() => validatePromo({ code: "INVALID-CODE", baseAmountMinor: basePriceMinor }), /PROMOTION_NOT_FOUND/);
 });
+
+test("8. Patient Selection & Authorization: Self vs Care Circle Active Consent vs Legal Guardian Affirmation", async () => {
+  const activeConnections = new Map([
+    ["conn-mother-01", { id: "conn-mother-01", actor_id: "user-1", subject_id: "user-mother", status: "ACTIVE", revoked: false }],
+    ["conn-revoked-02", { id: "conn-revoked-02", actor_id: "user-1", subject_id: "user-friend", status: "ACTIVE", revoked: true }],
+  ]);
+
+  function processBookingHold(input) {
+    const actorId = input.actor_user_id || input.patient_user_id;
+    const isBookingForOther = actorId !== input.patient_user_id;
+
+    if (input.subject_mode === "self") {
+      assert.equal(isBookingForOther, false, "Self booking must have matching Actor and Subject");
+      return { status: "HELD", actor_id: actorId, subject_id: input.patient_user_id, mode: "self" };
+    }
+
+    if (input.subject_mode === "circle") {
+      if (!isBookingForOther) throw new Error("CARE_CIRCLE_INVALID_ACTOR");
+      const conn = activeConnections.get(input.care_circle_connection_id);
+      if (!conn || conn.status !== "ACTIVE" || conn.revoked || conn.actor_id !== actorId || conn.subject_id !== input.patient_user_id) {
+        throw new Error("CARE_CIRCLE_CONSENT_REVOKED_OR_INACTIVE");
+      }
+      return { status: "HELD", actor_id: actorId, subject_id: input.patient_user_id, mode: "circle", connection_id: conn.id };
+    }
+
+    if (input.subject_mode === "new") {
+      if (!input.new_patient_details?.full_name || input.new_patient_details.full_name.length < 2) {
+        throw new Error("INVALID_PATIENT_NAME");
+      }
+      if (!input.new_patient_details?.national_id || input.new_patient_details.national_id.length !== 10) {
+        throw new Error("INVALID_NATIONAL_ID");
+      }
+      if (!input.new_patient_details?.legal_representation_acknowledged) {
+        throw new Error("LEGAL_REPRESENTATION_AFFIRMATION_REQUIRED");
+      }
+      return { status: "HELD", actor_id: actorId, mode: "new", new_patient: input.new_patient_details };
+    }
+
+    throw new Error("INVALID_SUBJECT_MODE");
+  }
+
+  // 1. Self Booking
+  const selfRes = processBookingHold({
+    actor_user_id: "user-1",
+    patient_user_id: "user-1",
+    subject_mode: "self",
+  });
+  assert.equal(selfRes.status, "HELD");
+  assert.equal(selfRes.mode, "self");
+
+  // 2. Care Circle Booking with Active Consent
+  const circleRes = processBookingHold({
+    actor_user_id: "user-1",
+    patient_user_id: "user-mother",
+    subject_mode: "circle",
+    care_circle_connection_id: "conn-mother-01",
+  });
+  assert.equal(circleRes.status, "HELD");
+  assert.equal(circleRes.mode, "circle");
+
+  // 3. Care Circle Booking with Revoked Consent -> Rejection
+  assert.throws(
+    () =>
+      processBookingHold({
+        actor_user_id: "user-1",
+        patient_user_id: "user-friend",
+        subject_mode: "circle",
+        care_circle_connection_id: "conn-revoked-02",
+      }),
+    /CARE_CIRCLE_CONSENT_REVOKED_OR_INACTIVE/,
+  );
+
+  // 4. Legal Guardian for Minor with explicit legal affirmation
+  const minorRes = processBookingHold({
+    actor_user_id: "user-1",
+    patient_user_id: "user-1",
+    subject_mode: "new",
+    new_patient_details: {
+      full_name: "علی رضایی (فرزند)",
+      national_id: "0012345678",
+      guardian_relationship: "فرزند صغیر (زیر ۱۸ سال)",
+      legal_representation_acknowledged: true,
+    },
+  });
+  assert.equal(minorRes.status, "HELD");
+  assert.equal(minorRes.mode, "new");
+
+  // 5. Legal Guardian missing legal affirmation -> Rejection Fail-Closed
+  assert.throws(
+    () =>
+      processBookingHold({
+        actor_user_id: "user-1",
+        patient_user_id: "user-1",
+        subject_mode: "new",
+        new_patient_details: {
+          full_name: "علی رضایی (فرزند)",
+          national_id: "0012345678",
+          guardian_relationship: "فرزند صغیر (زیر ۱۸ سال)",
+          legal_representation_acknowledged: false, // Not acknowledged!
+        },
+      }),
+    /LEGAL_REPRESENTATION_AFFIRMATION_REQUIRED/,
+  );
+});

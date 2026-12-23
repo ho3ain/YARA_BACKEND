@@ -39,6 +39,30 @@ export class CreateBookingHoldDto {
   @MinLength(8)
   @MaxLength(128)
   idempotency_key?: string;
+
+  @ApiPropertyOptional({ enum: ['self', 'circle', 'new'], default: 'self' })
+  @IsOptional()
+  @IsString()
+  subject_mode?: 'self' | 'circle' | 'new';
+
+  @ApiPropertyOptional({ description: 'Subject patient user ID if booking for a care circle member' })
+  @IsOptional()
+  @IsUUID()
+  patient_user_id?: string;
+
+  @ApiPropertyOptional({ description: 'Care circle connection ID granting booking consent' })
+  @IsOptional()
+  @IsUUID()
+  care_circle_connection_id?: string;
+
+  @ApiPropertyOptional({ description: 'New patient details if acting as legal guardian' })
+  @IsOptional()
+  new_patient_details?: {
+    full_name?: string;
+    national_id?: string;
+    guardian_relationship?: string;
+    legal_representation_acknowledged?: boolean;
+  };
 }
 
 export class InitiateBookingPaymentDto {

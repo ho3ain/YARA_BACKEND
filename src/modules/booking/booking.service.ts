@@ -183,11 +183,20 @@ export class BookingService implements BookingHook {
 
   // ── Create hold (specific-provider flow) ───────────────────────────────
   async createHold(input: {
+    actorUserId?: string;
     patientUserId: string;
     providerUserId: string;
     slotId: string;
     serviceTypeKey: string;
     idempotencyKey: string;
+    subjectMode?: 'self' | 'circle' | 'new';
+    careCircleConnectionId?: string;
+    newPatientDetails?: {
+      full_name?: string;
+      national_id?: string;
+      guardian_relationship?: string;
+      legal_representation_acknowledged?: boolean;
+    };
   }): Promise<BookingView> {
     // Eligibility (Phase 3 provider eligibility, base check) — evaluated
     // under the consultation-lifecycle-ops context that owns user_profiles.
@@ -204,6 +213,68 @@ export class BookingService implements BookingHook {
     }
 
     return this.withBookingOps(async (manager) => {
+      // Actor vs Subject Authorization Check
+      const actorUserId = input.actorUserId ?? input.patientUserId;
+      const isBookingForOther = actorUserId !== input.patientUserId;
+
+      if (isBookingForOther && input.subjectMode === 'circle') {
+        // Verify active care circle connection and valid consent
+        const connectionRows = await manager
+          .query<Record<string, unknown>[]>(
+            `SELECT connection_id, status, permissions, expires_at, revoked_at
+             FROM care_network.connections
+             WHERE ((requester_person_id = $1 AND target_person_id = $2)
+                    OR (acceptor_account_id = $1 AND target_person_id = $2))
+               AND status IN ('ACTIVE', 'active')
+               AND revoked_at IS NULL
+               AND (expires_at IS NULL OR expires_at > now())
+             LIMIT 1`,
+            [actorUserId, input.patientUserId],
+          )
+          .catch(() => []);
+
+        // Also check patient_caregivers table
+        let hasActiveGrant = connectionRows.length > 0;
+        if (!hasActiveGrant) {
+          const caregiverRows = await manager
+            .query<Record<string, unknown>[]>(
+              `SELECT 1 FROM user_profiles.patient_caregivers
+               WHERE caregiver_user_id = $1 AND patient_user_id = $2
+                 AND status = 'active' AND revoked_at IS NULL
+               LIMIT 1`,
+              [actorUserId, input.patientUserId],
+            )
+            .catch(() => []);
+          hasActiveGrant = caregiverRows.length > 0;
+        }
+
+        if (!hasActiveGrant && input.careCircleConnectionId) {
+          const directConn = await manager
+            .query<Record<string, unknown>[]>(
+              `SELECT 1 FROM care_network.connections
+               WHERE connection_id = $1 AND status IN ('ACTIVE', 'active') AND revoked_at IS NULL
+               LIMIT 1`,
+              [input.careCircleConnectionId],
+            )
+            .catch(() => []);
+          hasActiveGrant = directConn.length > 0;
+        }
+
+        if (!hasActiveGrant) {
+          throw new ConflictException(
+            'CARE_CIRCLE_CONSENT_REVOKED_OR_INACTIVE: عدم وجود مجوز فعال یا لغو رضایت‌نامه مراقبت برای بیمار انتخابی',
+          );
+        }
+      }
+
+      if (input.subjectMode === 'new') {
+        if (!input.newPatientDetails?.legal_representation_acknowledged) {
+          throw new BadRequestException(
+            'LEGAL_REPRESENTATION_AFFIRMATION_REQUIRED: تأییدیه نمایندگی قانونی / ولایت قهری برای ثبت بیمار فاقد حساب الزامی است.',
+          );
+        }
+      }
+
       // Idempotency: same patient + key returns the existing booking.
       const existing = await manager.query<Record<string, unknown>[]>(
         `SELECT * FROM booking.bookings

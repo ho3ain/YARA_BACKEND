@@ -94,12 +94,23 @@ export class BookingController {
     @Body() dto: CreateBookingHoldDto,
     @Headers('idempotency-key') idemHeader?: string | string[],
   ) {
+    const actorUserId = user.user_id;
+    const subjectMode = dto.subject_mode ?? 'self';
+    const subjectPatientUserId =
+      subjectMode === 'circle' && dto.patient_user_id
+        ? dto.patient_user_id
+        : actorUserId;
+
     return this.bookings.createHold({
-      patientUserId: user.user_id,
+      actorUserId,
+      patientUserId: subjectPatientUserId,
       providerUserId: dto.provider_user_id,
       slotId: dto.slot_id,
       serviceTypeKey: dto.service_type_key ?? 'text_consultation',
       idempotencyKey: idempotencyKey(idemHeader, dto.idempotency_key),
+      subjectMode,
+      careCircleConnectionId: dto.care_circle_connection_id,
+      newPatientDetails: dto.new_patient_details,
     });
   }
 
