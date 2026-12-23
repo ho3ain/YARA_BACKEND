@@ -1139,6 +1139,58 @@ export class ProviderLocation {
   updated_at: Date;
 }
 
+/** Schedule and time-based discount rules (Happy Hour, morning/evening shifts, doctor promotions). */
+@Entity({ schema: S, name: 'schedule_discount_rules' })
+export class ScheduleDiscountRule {
+  @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })
+  rule_id: string;
+
+  @Column({ type: 'uuid', nullable: true })
+  provider_user_id: string | null;
+
+  @Column({ type: 'varchar', length: 100 })
+  rule_name: string;
+
+  @Column({ type: 'varchar', length: 24, default: 'PERCENTAGE' })
+  discount_type: 'PERCENTAGE' | 'FIXED_AMOUNT';
+
+  @Column({ type: 'int', nullable: true })
+  value_bps: number | null;
+
+  @Column({ type: 'bigint', nullable: true })
+  amount_minor: number | null;
+
+  @Column({ type: 'varchar', length: 60, nullable: true })
+  badge_label: string | null;
+
+  @Column({ type: 'simple-array', nullable: true })
+  days_of_week: number[] | null;
+
+  @Column({ type: 'varchar', length: 8, nullable: true })
+  start_time: string | null;
+
+  @Column({ type: 'varchar', length: 8, nullable: true })
+  end_time: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  starts_at: Date | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  ends_at: Date | null;
+
+  @Column({ type: 'boolean', default: true })
+  active: boolean;
+
+  @Column({ type: 'uuid', nullable: true })
+  created_by: string | null;
+
+  @CreateDateColumn({ type: 'timestamptz' })
+  created_at: Date;
+
+  @UpdateDateColumn({ type: 'timestamptz' })
+  updated_at: Date;
+}
+
 export const BOOKING_ENTITIES = [
   Booking,
   BookingEvent,
@@ -1150,6 +1202,7 @@ export const BOOKING_ENTITIES = [
   PlatformCommission,
   ProviderPayout,
   Promotion,
+  ScheduleDiscountRule,
   ProBenefitPolicy,
   CancellationPolicy,
   PayoutPolicy,

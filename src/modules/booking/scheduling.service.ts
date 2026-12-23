@@ -43,6 +43,14 @@ export interface AvailabilitySlotView {
   modality?: string;
   location_id?: string | null;
   location_title?: string | null;
+  base_price_minor: number;
+  original_price_minor: number;
+  final_price_minor: number;
+  discount_amount_minor: number;
+  discount_percent: number | null;
+  discount_badge: string | null;
+  discount_type: string | null;
+  has_discount: boolean;
 }
 
 export interface WeeklyScheduleView {
@@ -660,6 +668,23 @@ export class SchedulingService {
         : 'Asia/Tehran';
     const displayTimezone = input.displayTimezone ?? providerTimezone;
 
+    // Load active schedule discount rules for this provider (and platform-wide)
+    let discountRules: Record<string, unknown>[] = [];
+    try {
+      discountRules = await this.dataSource.query<Record<string, unknown>[]>(
+        `SELECT rule_id, provider_user_id, rule_name, discount_type, value_bps, amount_minor,
+                badge_label, days_of_week, start_time, end_time, starts_at, ends_at
+         FROM booking.schedule_discount_rules
+         WHERE active = true
+           AND (provider_user_id IS NULL OR provider_user_id = $1)
+           AND (starts_at IS NULL OR starts_at <= now())
+           AND (ends_at IS NULL OR ends_at >= now())`,
+        [input.providerUserId],
+      );
+    } catch {
+      discountRules = [];
+    }
+
     const rows = await this.dataSource.query<Record<string, unknown>[]>(
       `SELECT slot_id, provider_user_id, starts_at, ends_at, status,
               capacity_total, capacity_reserved, modality
@@ -675,6 +700,9 @@ export class SchedulingService {
       [input.providerUserId, input.from ?? null, input.to ?? null],
     );
 
+    const baseVisitPriceMinor = 3500000; // 350,000 Tomans
+    const baseOriginalPriceMinor = 3800000; // 380,000 Tomans
+
     return rows.map((r: Record<string, unknown>) => {
       const start = DateTime.fromJSDate(new Date(r.starts_at as string), {
         zone: providerTimezone,
@@ -682,6 +710,54 @@ export class SchedulingService {
       const end = DateTime.fromJSDate(new Date(r.ends_at as string), {
         zone: providerTimezone,
       });
+
+      // Match discount rule for this slot (based on weekday 0..6 and HH:mm time)
+      const slotWeekday = start.weekday % 7; // Luxon 7=Sun->0, 1=Mon, ..., 6=Sat
+      const slotTimeStr = start.toFormat('HH:mm');
+
+      let matchedRule: Record<string, unknown> | null = null;
+      for (const rule of discountRules) {
+        // Weekday check
+        if (rule.days_of_week && Array.isArray(rule.days_of_week) && rule.days_of_week.length > 0) {
+          const days = (rule.days_of_week as unknown[]).map(Number);
+          if (!days.includes(slotWeekday)) continue;
+        }
+        // Start time check
+        if (rule.start_time && typeof rule.start_time === 'string' && slotTimeStr < rule.start_time.slice(0, 5)) {
+          continue;
+        }
+        // End time check
+        if (rule.end_time && typeof rule.end_time === 'string' && slotTimeStr > rule.end_time.slice(0, 5)) {
+          continue;
+        }
+
+        matchedRule = rule;
+        break;
+      }
+
+      let discountAmountMinor = 0;
+      let discountPercent: number | null = null;
+      let discountBadge: string | null = null;
+      let discountType: string | null = null;
+      let hasDiscount = false;
+
+      if (matchedRule) {
+        discountType = (matchedRule.discount_type as string) || 'PERCENTAGE';
+        if (discountType === 'PERCENTAGE') {
+          const bps = Number(matchedRule.value_bps || 0);
+          discountAmountMinor = Math.floor((baseVisitPriceMinor * bps) / 10000);
+          discountPercent = Math.round(bps / 100);
+          discountBadge = (matchedRule.badge_label as string) || `تخفیف ${discountPercent}٪`;
+        } else {
+          discountAmountMinor = Math.min(baseVisitPriceMinor, Number(matchedRule.amount_minor || 0));
+          discountPercent = Math.round((discountAmountMinor / baseVisitPriceMinor) * 100);
+          discountBadge = (matchedRule.badge_label as string) || `تخفیف ${Math.round(discountAmountMinor / 10).toLocaleString('fa-IR')} تومان`;
+        }
+        hasDiscount = discountAmountMinor > 0;
+      }
+
+      const finalPriceMinor = Math.max(0, baseVisitPriceMinor - discountAmountMinor);
+
       return {
         slot_id: r.slot_id as string,
         provider_user_id: r.provider_user_id as string,
@@ -697,6 +773,14 @@ export class SchedulingService {
         display_ends_at: end.setZone(displayTimezone).toISO() ?? '',
         display_timezone: displayTimezone,
         modality: (r.modality as string) || 'in_person',
+        base_price_minor: baseVisitPriceMinor,
+        original_price_minor: hasDiscount ? baseOriginalPriceMinor : baseVisitPriceMinor,
+        final_price_minor: finalPriceMinor,
+        discount_amount_minor: discountAmountMinor,
+        discount_percent: discountPercent,
+        discount_badge: discountBadge,
+        discount_type: discountType,
+        has_discount: hasDiscount,
       };
     });
   }

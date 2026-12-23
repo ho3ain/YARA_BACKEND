@@ -276,6 +276,74 @@ export class CreatePromotionDto {
   ends_at?: string;
 }
 
+export class CreateScheduleDiscountRuleDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  provider_user_id?: string;
+
+  @ApiProperty({ example: 'تخفیف شیفت صبح مطب' })
+  @IsString()
+  @MinLength(2)
+  @MaxLength(100)
+  rule_name!: string;
+
+  @ApiProperty({ enum: ['PERCENTAGE', 'FIXED_AMOUNT'] })
+  @IsIn(['PERCENTAGE', 'FIXED_AMOUNT'])
+  discount_type!: 'PERCENTAGE' | 'FIXED_AMOUNT';
+
+  @ApiPropertyOptional({ example: 1000, description: '1000 = 10%' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(10000)
+  value_bps?: number;
+
+  @ApiPropertyOptional({ example: 350000, description: 'In minor units (Rials)' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  amount_minor?: number;
+
+  @ApiPropertyOptional({ example: 'تخفیف ۱۰٪' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  badge_label?: string;
+
+  @ApiPropertyOptional({ example: [0, 1, 2, 3, 4, 6] })
+  @IsOptional()
+  @IsArray()
+  days_of_week?: number[];
+
+  @ApiPropertyOptional({ example: '08:00' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(8)
+  start_time?: string;
+
+  @ApiPropertyOptional({ example: '12:00' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(8)
+  end_time?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsDateString()
+  starts_at?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsDateString()
+  ends_at?: string;
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  active?: boolean;
+}
+
 export class CreatePolicyVersionDto {
   @ApiProperty()
   @IsInt()

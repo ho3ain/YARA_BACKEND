@@ -42,6 +42,7 @@ import {
   CreateBookingHoldDto,
   CreatePolicyVersionDto,
   CreatePromotionDto,
+  CreateScheduleDiscountRuleDto,
   GenerateSlotsDto,
   InitiateBookingPaymentDto,
   OpsListQueryDto,
@@ -607,6 +608,72 @@ export class BookingController {
       active: Boolean(body.active),
       actorUserId: user.user_id,
     });
+  }
+
+  // ── Schedule Discounts & Happy Hours (Doctor / Admin) ──────────────────
+  @Get('schedule/discount-rules')
+  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'super_admin')
+  async listScheduleDiscountRules(
+    @Query('provider_user_id') providerUserId?: string,
+    @Query('active_only') activeOnly?: string,
+    @Query('limit') limit = 50,
+    @Query('offset') offset = 0,
+  ) {
+    return this.policies.listScheduleDiscountRules({
+      providerUserId,
+      activeOnly:
+        activeOnly === 'true'
+          ? true
+          : activeOnly === 'false'
+            ? false
+            : undefined,
+      limit: Number(limit),
+      offset: Number(offset),
+    });
+  }
+
+  @Post('schedule/discount-rules')
+  @Roles('doctor', 'pharmacist', 'admin', 'super_admin')
+  async createScheduleDiscountRule(
+    @AuthUser() user: AuthenticatedUser,
+    @Body() dto: CreateScheduleDiscountRuleDto,
+  ) {
+    return this.policies.createScheduleDiscountRule({
+      providerUserId: dto.provider_user_id ?? user.user_id,
+      ruleName: dto.rule_name,
+      discountType: dto.discount_type,
+      valueBps: dto.value_bps,
+      amountMinor: dto.amount_minor,
+      badgeLabel: dto.badge_label,
+      daysOfWeek: dto.days_of_week,
+      startTime: dto.start_time,
+      endTime: dto.end_time,
+      startsAt: dto.starts_at,
+      endsAt: dto.ends_at,
+      actorUserId: user.user_id,
+    });
+  }
+
+  @Post('schedule/discount-rules/:ruleId/toggle')
+  @Roles('doctor', 'pharmacist', 'admin', 'super_admin')
+  async toggleScheduleDiscountRule(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('ruleId', ParseUUIDPipe) ruleId: string,
+    @Body() body: { active: boolean },
+  ) {
+    return this.policies.toggleScheduleDiscountRule({
+      ruleId,
+      active: Boolean(body.active),
+      actorUserId: user.user_id,
+    });
+  }
+
+  @Delete('schedule/discount-rules/:ruleId')
+  @Roles('doctor', 'pharmacist', 'admin', 'super_admin')
+  async deleteScheduleDiscountRule(
+    @Param('ruleId', ParseUUIDPipe) ruleId: string,
+  ) {
+    return this.policies.deleteScheduleDiscountRule({ ruleId });
   }
 
   // ── Payment: pay with YARA Wallet ──────────────────────────────────────

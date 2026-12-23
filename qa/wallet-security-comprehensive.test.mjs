@@ -416,6 +416,99 @@ test("7. Doctor & Admin Promotions Module: Percentage & Fixed Discount Calculati
 
   // Invalid code rejection
   assert.throws(() => validatePromo({ code: "INVALID-CODE", baseAmountMinor: basePriceMinor }), /PROMOTION_NOT_FOUND/);
+
+  // Schedule / Slot-level Dynamic Discount Rule Resolution Engine
+  const scheduleDiscountRules = [
+    {
+      rule_id: "rule-morning-10",
+      provider_user_id: "doc-1",
+      rule_name: "تخفیف شیفت صبح",
+      discount_type: "PERCENTAGE",
+      value_bps: 1000, // 10%
+      badge_label: "تخفیف ۱۰٪ شیفت صبح",
+      start_time: "08:00",
+      end_time: "12:00",
+      active: true,
+    },
+    {
+      rule_id: "rule-evening-fixed",
+      provider_user_id: "doc-1",
+      rule_name: "تخفیف ساعات پایانی",
+      discount_type: "FIXED_AMOUNT",
+      amount_minor: 400000, // 40,000 Tomans
+      badge_label: "تخفیف ۴۰,۰۰۰ تومانی",
+      start_time: "18:00",
+      end_time: "20:00",
+      active: true,
+    },
+  ];
+
+  function evaluateSlotPricing(slotTimeStr, providerId) {
+    const basePrice = 3500000;
+    const baseOriginal = 3800000;
+    let matchedRule = null;
+    for (const r of scheduleDiscountRules) {
+      if (!r.active) continue;
+      if (r.provider_user_id && r.provider_user_id !== providerId) continue;
+      if (r.start_time && slotTimeStr < r.start_time) continue;
+      if (r.end_time && slotTimeStr > r.end_time) continue;
+      matchedRule = r;
+      break;
+    }
+
+    if (!matchedRule) {
+      return {
+        base_price_minor: basePrice,
+        original_price_minor: basePrice,
+        final_price_minor: basePrice,
+        discount_amount_minor: 0,
+        discount_percent: null,
+        discount_badge: null,
+        has_discount: false,
+      };
+    }
+
+    let discountMinor = 0;
+    let percent = null;
+    if (matchedRule.discount_type === "PERCENTAGE") {
+      discountMinor = Math.floor((basePrice * matchedRule.value_bps) / 10000);
+      percent = Math.round(matchedRule.value_bps / 100);
+    } else {
+      discountMinor = Math.min(basePrice, matchedRule.amount_minor);
+      percent = Math.round((discountMinor / basePrice) * 100);
+    }
+
+    return {
+      base_price_minor: basePrice,
+      original_price_minor: baseOriginal,
+      final_price_minor: basePrice - discountMinor,
+      discount_amount_minor: discountMinor,
+      discount_percent: percent,
+      discount_badge: matchedRule.badge_label,
+      has_discount: true,
+    };
+  }
+
+  // 1. Morning Slot at 10:30 -> Receives 10% discount (35,000 Tomans off)
+  const morningSlot = evaluateSlotPricing("10:30", "doc-1");
+  assert.equal(morningSlot.has_discount, true);
+  assert.equal(morningSlot.discount_amount_minor, 350000);
+  assert.equal(morningSlot.final_price_minor, 3150000);
+  assert.equal(morningSlot.discount_badge, "تخفیف ۱۰٪ شیفت صبح");
+
+  // 2. Afternoon Slot at 15:00 -> Outside discount window -> Regular Price, NO fake discount
+  const afternoonSlot = evaluateSlotPricing("15:00", "doc-1");
+  assert.equal(afternoonSlot.has_discount, false);
+  assert.equal(afternoonSlot.discount_amount_minor, 0);
+  assert.equal(afternoonSlot.final_price_minor, 3500000);
+  assert.equal(afternoonSlot.discount_badge, null);
+
+  // 3. Evening Slot at 18:30 -> Receives 40,000 Tomans fixed discount
+  const eveningSlot = evaluateSlotPricing("18:30", "doc-1");
+  assert.equal(eveningSlot.has_discount, true);
+  assert.equal(eveningSlot.discount_amount_minor, 400000);
+  assert.equal(eveningSlot.final_price_minor, 3100000);
+  assert.equal(eveningSlot.discount_badge, "تخفیف ۴۰,۰۰۰ تومانی");
 });
 
 test("8. Patient Selection & Authorization: Self vs Care Circle Active Consent vs Legal Guardian Affirmation", async () => {

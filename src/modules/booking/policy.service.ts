@@ -326,6 +326,153 @@ export class PolicyService {
     });
   }
 
+  private async ensureDiscountRulesTable(manager: EntityManager): Promise<void> {
+    await manager.query(`
+      CREATE TABLE IF NOT EXISTS booking.schedule_discount_rules (
+        rule_id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
+        provider_user_id uuid NULL,
+        rule_name varchar(100) NOT NULL,
+        discount_type varchar(24) NOT NULL DEFAULT 'PERCENTAGE',
+        value_bps int NULL,
+        amount_minor bigint NULL,
+        badge_label varchar(60) NULL,
+        days_of_week int[] NULL,
+        start_time varchar(8) NULL,
+        end_time varchar(8) NULL,
+        starts_at timestamptz NULL,
+        ends_at timestamptz NULL,
+        active boolean NOT NULL DEFAULT true,
+        created_by uuid NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now()
+      )
+    `);
+  }
+
+  async createScheduleDiscountRule(input: {
+    providerUserId?: string;
+    ruleName: string;
+    discountType: 'PERCENTAGE' | 'FIXED_AMOUNT';
+    valueBps?: number;
+    amountMinor?: number;
+    badgeLabel?: string;
+    daysOfWeek?: number[];
+    startTime?: string;
+    endTime?: string;
+    startsAt?: string;
+    endsAt?: string;
+    actorUserId: string;
+  }): Promise<Record<string, unknown>> {
+    return this.withBookingOps(async (manager) => {
+      await this.ensureDiscountRulesTable(manager);
+
+      if (input.discountType === 'PERCENTAGE') {
+        if (
+          input.valueBps === undefined ||
+          input.valueBps <= 0 ||
+          input.valueBps > 10000
+        ) {
+          throw new ConflictException('INVALID_DISCOUNT_VALUE_BPS');
+        }
+      } else if (input.amountMinor === undefined || input.amountMinor <= 0) {
+        throw new ConflictException('INVALID_DISCOUNT_AMOUNT_MINOR');
+      }
+
+      const rows = await manager.query<Record<string, unknown>[]>(
+        `INSERT INTO booking.schedule_discount_rules
+           (provider_user_id, rule_name, discount_type, value_bps, amount_minor,
+            badge_label, days_of_week, start_time, end_time, starts_at, ends_at,
+            active, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true, $12)
+         RETURNING *`,
+        [
+          input.providerUserId ?? null,
+          input.ruleName,
+          input.discountType,
+          input.valueBps ?? null,
+          input.amountMinor ?? null,
+          input.badgeLabel ?? null,
+          input.daysOfWeek ?? null,
+          input.startTime ?? null,
+          input.endTime ?? null,
+          input.startsAt ?? null,
+          input.endsAt ?? null,
+          input.actorUserId,
+        ],
+      );
+      return rows[0];
+    });
+  }
+
+  async listScheduleDiscountRules(input: {
+    providerUserId?: string;
+    activeOnly?: boolean;
+    limit?: number;
+    offset?: number;
+  }): Promise<{ items: Record<string, unknown>[]; total: number }> {
+    return this.withBookingOps(async (manager) => {
+      await this.ensureDiscountRulesTable(manager);
+
+      const totalRows = await manager.query<Record<string, unknown>[]>(
+        `SELECT count(*)::int AS total FROM booking.schedule_discount_rules
+         WHERE ($1::uuid IS NULL OR provider_user_id IS NULL OR provider_user_id = $1)
+           AND ($2::boolean IS NULL OR active = $2)`,
+        [input.providerUserId ?? null, input.activeOnly ?? null],
+      );
+      const rows = await manager.query<Record<string, unknown>[]>(
+        `SELECT * FROM booking.schedule_discount_rules
+         WHERE ($1::uuid IS NULL OR provider_user_id IS NULL OR provider_user_id = $1)
+           AND ($2::boolean IS NULL OR active = $2)
+         ORDER BY created_at DESC
+         LIMIT $3 OFFSET $4`,
+        [
+          input.providerUserId ?? null,
+          input.activeOnly ?? null,
+          input.limit ?? 50,
+          input.offset ?? 0,
+        ],
+      );
+      return { items: rows, total: totalRows[0].total as number };
+    });
+  }
+
+  async toggleScheduleDiscountRule(input: {
+    ruleId: string;
+    active: boolean;
+    actorUserId: string;
+  }): Promise<Record<string, unknown>> {
+    return this.withBookingOps(async (manager) => {
+      await this.ensureDiscountRulesTable(manager);
+
+      const rows = await manager.query<Record<string, unknown>[]>(
+        `UPDATE booking.schedule_discount_rules
+         SET active = $2, updated_at = now()
+         WHERE rule_id = $1
+         RETURNING *`,
+        [input.ruleId, input.active],
+      );
+      if (rows.length === 0) throw new NotFoundException('DISCOUNT_RULE_NOT_FOUND');
+      return rows[0];
+    });
+  }
+
+  async deleteScheduleDiscountRule(input: {
+    ruleId: string;
+  }): Promise<{ success: boolean; rule_id: string }> {
+    return this.withBookingOps(async (manager) => {
+      await this.ensureDiscountRulesTable(manager);
+
+      const rows = await manager.query<Record<string, unknown>[]>(
+        `DELETE FROM booking.schedule_discount_rules
+         WHERE rule_id = $1
+         RETURNING rule_id`,
+        [input.ruleId],
+      );
+      if (rows.length === 0) throw new NotFoundException('DISCOUNT_RULE_NOT_FOUND');
+      return { success: true, rule_id: input.ruleId };
+    });
+  }
+
   async effective(kind: PolicyKind): Promise<Record<string, unknown> | null> {
     return this.withBookingOps(async (manager) => {
       const table = TABLE_BY_KIND[input_kind(kind)];

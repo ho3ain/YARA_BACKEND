@@ -27,9 +27,11 @@ export class PricingService {
     providerUserId: string;
     serviceTypeKey: string;
     promotionCode?: string | null;
+    slotId?: string | null;
     now?: Date;
   }): Promise<{
     baseAmountMinor: number;
+    scheduleDiscountMinor: number;
     proDiscountMinor: number;
     promotionDiscountMinor: number;
     finalAmountMinor: number;
@@ -71,6 +73,54 @@ export class PricingService {
     );
     const currency: string = (cfg.currency as string | null) ?? 'IRR';
 
+    // ── Slot / Schedule Time Discount ────────────────────────────────────
+    let scheduleDiscountMinor = 0;
+    let scheduleDiscountBadge: string | null = null;
+    if (input.slotId) {
+      try {
+        const slotRows = await this.dataSource.query<Record<string, unknown>[]>(
+          `SELECT starts_at FROM care_matching.provider_availability_slots WHERE slot_id = $1 LIMIT 1`,
+          [input.slotId],
+        );
+        if (slotRows.length > 0 && slotRows[0].starts_at) {
+          const slotDate = new Date(slotRows[0].starts_at as string);
+          const rules = await this.dataSource.query<Record<string, unknown>[]>(
+            `SELECT discount_type, value_bps, amount_minor, badge_label, days_of_week, start_time, end_time
+             FROM booking.schedule_discount_rules
+             WHERE active = true
+               AND (provider_user_id IS NULL OR provider_user_id = $1)
+               AND (starts_at IS NULL OR starts_at <= $2)
+               AND (ends_at IS NULL OR ends_at >= $2)`,
+            [input.providerUserId, slotDate.toISOString()],
+          );
+          const slotWeekday = slotDate.getDay();
+          const slotTimeStr = slotDate.toISOString().slice(11, 16);
+          for (const rule of rules) {
+            if (rule.days_of_week && Array.isArray(rule.days_of_week) && rule.days_of_week.length > 0) {
+              const days = (rule.days_of_week as unknown[]).map(Number);
+              if (!days.includes(slotWeekday)) continue;
+            }
+            if (rule.start_time && typeof rule.start_time === 'string' && slotTimeStr < rule.start_time.slice(0, 5)) continue;
+            if (rule.end_time && typeof rule.end_time === 'string' && slotTimeStr > rule.end_time.slice(0, 5)) continue;
+
+            if (rule.discount_type === 'PERCENTAGE') {
+              const bps = Number(rule.value_bps || 0);
+              scheduleDiscountMinor = Math.floor((baseAmountMinor * bps) / 10000);
+              scheduleDiscountBadge = (rule.badge_label as string) || `تخفیف ${Math.round(bps / 100)}٪`;
+            } else {
+              scheduleDiscountMinor = Math.min(baseAmountMinor, Number(rule.amount_minor || 0));
+              scheduleDiscountBadge = (rule.badge_label as string) || `تخفیف`;
+            }
+            break;
+          }
+        }
+      } catch {
+        // If discount rules table not present or slot query fails, ignore
+      }
+    }
+
+    const netAfterScheduleDiscount = Math.max(0, baseAmountMinor - scheduleDiscountMinor);
+
     // ── Pro benefit ──────────────────────────────────────────────────────
     const proPolicy = await this.activeProPolicy();
     let proDiscountMinor = 0;
@@ -81,7 +131,7 @@ export class PricingService {
         now,
       );
       if (hasPro) {
-        proDiscountMinor = applyBps(baseAmountMinor, proPolicy.discount_bps);
+        proDiscountMinor = applyBps(netAfterScheduleDiscount, proPolicy.discount_bps);
         proActive = true;
       }
     }
@@ -98,12 +148,12 @@ export class PricingService {
       promotion = await this.validatePromotion(input.promotionCode, now);
       if (promotion.promotion_type === 'PERCENTAGE') {
         promotionDiscountMinor = applyBps(
-          baseAmountMinor - proDiscountMinor,
+          netAfterScheduleDiscount - proDiscountMinor,
           promotion.value_bps ?? 0,
         );
       } else {
         promotionDiscountMinor = Math.min(
-          baseAmountMinor - proDiscountMinor,
+          netAfterScheduleDiscount - proDiscountMinor,
           Number(promotion.amount_minor ?? 0),
         );
       }
@@ -119,7 +169,7 @@ export class PricingService {
 
     const finalAmountMinor = Math.max(
       0,
-      baseAmountMinor - proDiscountMinor - promotionDiscountMinor,
+      netAfterScheduleDiscount - proDiscountMinor - promotionDiscountMinor,
     );
 
     // ── Commission (derived, never invented) ─────────────────────────────
@@ -136,6 +186,8 @@ export class PricingService {
     const snapshot: Record<string, unknown> = {
       service_type_key: input.serviceTypeKey,
       base_amount_minor: baseAmountMinor,
+      schedule_discount_minor: scheduleDiscountMinor,
+      schedule_discount_badge: scheduleDiscountBadge,
       pro_discount_minor: proDiscountMinor,
       pro_active: proActive,
       pro_policy_version: proPolicy?.version ?? null,
@@ -154,6 +206,7 @@ export class PricingService {
 
     return {
       baseAmountMinor,
+      scheduleDiscountMinor,
       proDiscountMinor,
       promotionDiscountMinor,
       finalAmountMinor,
