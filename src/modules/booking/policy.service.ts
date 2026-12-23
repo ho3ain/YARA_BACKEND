@@ -326,6 +326,181 @@ export class PolicyService {
     });
   }
 
+  private async ensurePromotionRedemptionsTable(
+    manager: EntityManager,
+  ): Promise<void> {
+    await manager.query(`
+      CREATE TABLE IF NOT EXISTS booking.promotion_redemptions (
+        redemption_id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
+        promotion_id uuid NULL,
+        promotion_code varchar(40) NOT NULL,
+        patient_user_id uuid NOT NULL,
+        patient_name varchar(120) NULL,
+        patient_phone varchar(30) NULL,
+        provider_user_id uuid NULL,
+        provider_name varchar(120) NULL,
+        booking_id uuid NULL,
+        booking_number varchar(50) NULL,
+        service_case_id uuid NULL,
+        service_type_key varchar(80) NULL,
+        base_amount_minor bigint NOT NULL DEFAULT 0,
+        discount_amount_minor bigint NOT NULL DEFAULT 0,
+        final_amount_minor bigint NOT NULL DEFAULT 0,
+        status varchar(24) NOT NULL DEFAULT 'CONFIRMED',
+        redeemed_at timestamptz NOT NULL DEFAULT now(),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS IX_promotion_redemptions_promo_id ON booking.promotion_redemptions (promotion_id);
+      CREATE INDEX IF NOT EXISTS IX_promotion_redemptions_code ON booking.promotion_redemptions (promotion_code);
+      CREATE INDEX IF NOT EXISTS IX_promotion_redemptions_patient ON booking.promotion_redemptions (patient_user_id);
+      CREATE INDEX IF NOT EXISTS IX_promotion_redemptions_booking ON booking.promotion_redemptions (booking_id);
+    `);
+  }
+
+  /**
+   * Atomically record a promotion code redemption and increment its usage counter.
+   */
+  async recordPromotionRedemption(
+    manager: EntityManager,
+    input: {
+      code: string;
+      patientUserId: string;
+      patientName?: string | null;
+      patientPhone?: string | null;
+      providerUserId?: string | null;
+      providerName?: string | null;
+      bookingId?: string | null;
+      bookingNumber?: string | null;
+      serviceCaseId?: string | null;
+      serviceTypeKey?: string | null;
+      baseAmountMinor: number;
+      discountAmountMinor: number;
+      finalAmountMinor: number;
+    },
+  ): Promise<Record<string, unknown>> {
+    await this.ensurePromotionRedemptionsTable(manager);
+
+    // Look up promotion record
+    const promoRows = await manager.query<Record<string, unknown>[]>(
+      `SELECT promotion_id FROM booking.promotions WHERE UPPER(code) = UPPER($1) LIMIT 1`,
+      [input.code.trim()],
+    );
+    const promotionId = promoRows.length > 0 ? (promoRows[0].promotion_id as string) : null;
+
+    // Increment promotion used_count
+    await manager.query(
+      `UPDATE booking.promotions
+       SET used_count = used_count + 1, updated_at = now()
+       WHERE UPPER(code) = UPPER($1)`,
+      [input.code.trim()],
+    );
+
+    // Insert redemption tracking record
+    const rows = await manager.query<Record<string, unknown>[]>(
+      `INSERT INTO booking.promotion_redemptions
+         (promotion_id, promotion_code, patient_user_id, patient_name,
+          patient_phone, provider_user_id, provider_name, booking_id,
+          booking_number, service_case_id, service_type_key, base_amount_minor,
+          discount_amount_minor, final_amount_minor, status, redeemed_at)
+       VALUES ($1, UPPER($2), $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'CONFIRMED', now())
+       RETURNING *`,
+      [
+        promotionId,
+        input.code.trim(),
+        input.patientUserId,
+        input.patientName ?? null,
+        input.patientPhone ?? null,
+        input.providerUserId ?? null,
+        input.providerName ?? null,
+        input.bookingId ?? null,
+        input.bookingNumber ?? null,
+        input.serviceCaseId ?? null,
+        input.serviceTypeKey ?? null,
+        input.baseAmountMinor,
+        input.discountAmountMinor,
+        input.finalAmountMinor,
+      ],
+    );
+    return rows[0];
+  }
+
+  /**
+   * List redemptions & history for a specific promotion (or all promotions) with aggregate metrics.
+   */
+  async listPromotionRedemptions(input: {
+    promotionId?: string;
+    code?: string;
+    providerUserId?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<{
+    items: Record<string, unknown>[];
+    total: number;
+    summary: {
+      total_redemptions: number;
+      total_discount_minor: number;
+      total_final_volume_minor: number;
+      unique_patients_count: number;
+      refunded_count: number;
+    };
+  }> {
+    return this.withBookingOps(async (manager) => {
+      await this.ensurePromotionRedemptionsTable(manager);
+
+      // If promotionId provided, resolve code
+      let filterCode = input.code ? input.code.trim().toUpperCase() : null;
+      if (input.promotionId && !filterCode) {
+        const promoRows = await manager.query<Record<string, unknown>[]>(
+          `SELECT code FROM booking.promotions WHERE promotion_id = $1 LIMIT 1`,
+          [input.promotionId],
+        );
+        if (promoRows.length > 0) {
+          filterCode = String(promoRows[0].code).toUpperCase();
+        }
+      }
+
+      const totalRows = await manager.query<Record<string, unknown>[]>(
+        `SELECT count(*)::int AS total,
+                COALESCE(sum(discount_amount_minor), 0)::bigint AS total_discount_minor,
+                COALESCE(sum(final_amount_minor), 0)::bigint AS total_final_volume_minor,
+                count(DISTINCT patient_user_id)::int AS unique_patients_count,
+                count(*) FILTER (WHERE status = 'REFUNDED')::int AS refunded_count
+         FROM booking.promotion_redemptions
+         WHERE ($1::varchar IS NULL OR promotion_code = $1)
+           AND ($2::uuid IS NULL OR provider_user_id = $2)`,
+        [filterCode, input.providerUserId ?? null],
+      );
+
+      const rows = await manager.query<Record<string, unknown>[]>(
+        `SELECT * FROM booking.promotion_redemptions
+         WHERE ($1::varchar IS NULL OR promotion_code = $1)
+           AND ($2::uuid IS NULL OR provider_user_id = $2)
+         ORDER BY redeemed_at DESC
+         LIMIT $3 OFFSET $4`,
+        [
+          filterCode,
+          input.providerUserId ?? null,
+          input.limit ?? 50,
+          input.offset ?? 0,
+        ],
+      );
+
+      const stats = totalRows[0] || {};
+      return {
+        items: rows,
+        total: Number(stats.total ?? 0),
+        summary: {
+          total_redemptions: Number(stats.total ?? 0),
+          total_discount_minor: Number(stats.total_discount_minor ?? 0),
+          total_final_volume_minor: Number(stats.total_final_volume_minor ?? 0),
+          unique_patients_count: Number(stats.unique_patients_count ?? 0),
+          refunded_count: Number(stats.refunded_count ?? 0),
+        },
+      };
+    });
+  }
+
   private async ensureDiscountRulesTable(manager: EntityManager): Promise<void> {
     await manager.query(`
       CREATE TABLE IF NOT EXISTS booking.schedule_discount_rules (

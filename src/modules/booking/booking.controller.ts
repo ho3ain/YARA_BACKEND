@@ -610,6 +610,39 @@ export class BookingController {
     });
   }
 
+  // ── Promotions: Redemption History & Tracking ─────────────────────────
+  @Get('promotions/redemptions/all')
+  @Roles('doctor', 'pharmacist', 'admin', 'super_admin')
+  async listAllPromotionRedemptions(
+    @Query('code') code?: string,
+    @Query('provider_user_id') providerUserId?: string,
+    @Query('limit') limit = 50,
+    @Query('offset') offset = 0,
+  ) {
+    return this.policies.listPromotionRedemptions({
+      code,
+      providerUserId,
+      limit: Number(limit),
+      offset: Number(offset),
+    });
+  }
+
+  @Get('promotions/:promotionId/redemptions')
+  @Roles('doctor', 'pharmacist', 'admin', 'super_admin')
+  async listPromotionRedemptions(
+    @Param('promotionId', ParseUUIDPipe) promotionId: string,
+    @Query('provider_user_id') providerUserId?: string,
+    @Query('limit') limit = 50,
+    @Query('offset') offset = 0,
+  ) {
+    return this.policies.listPromotionRedemptions({
+      promotionId,
+      providerUserId,
+      limit: Number(limit),
+      offset: Number(offset),
+    });
+  }
+
   // ── Schedule Discounts & Happy Hours (Doctor / Admin) ──────────────────
   @Get('schedule/discount-rules')
   @Roles('patient', 'doctor', 'pharmacist', 'admin', 'super_admin')

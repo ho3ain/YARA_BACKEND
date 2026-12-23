@@ -14,6 +14,7 @@ import {
 } from './booking.constants';
 import { BookingService } from './booking.service';
 import { PricingService } from './pricing.service';
+import { PolicyService } from './policy.service';
 import { WalletService } from '../consultation-commerce/services/wallet.service';
 
 export interface GatewayAdapter {
@@ -134,6 +135,7 @@ export class BookingPaymentService {
     private readonly bookings: BookingService,
     private readonly pricing: PricingService,
     private readonly wallet: WalletService,
+    private readonly policies: PolicyService,
   ) {}
 
   private async withBookingOps<T>(
@@ -340,6 +342,25 @@ export class BookingPaymentService {
         actorUserId: input.patientUserId,
         actorRole: 'patient',
       });
+
+      // Record promotion redemption & tracking if promotion was applied
+      if (snapshot.promotion_code) {
+        try {
+          await this.policies.recordPromotionRedemption(manager, {
+            code: String(snapshot.promotion_code),
+            patientUserId: input.patientUserId,
+            providerUserId: (booking.provider_user_id as string | null) ?? null,
+            bookingId: input.bookingId,
+            bookingNumber: (booking.booking_number as string | null) ?? null,
+            serviceTypeKey: (booking.service_type_key as string) || 'in_person_visit',
+            baseAmountMinor: Number(snapshot.base_amount_minor || amountMinor),
+            discountAmountMinor: Number(snapshot.promotion_discount_minor || 0),
+            finalAmountMinor: amountMinor,
+          });
+        } catch {
+          // If redemption recording fails, preserve core payment transaction
+        }
+      }
 
       const updatedWallet = await this.wallet.balances(
         manager,

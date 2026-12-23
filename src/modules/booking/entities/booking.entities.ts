@@ -708,6 +708,71 @@ export class Promotion {
   updated_at: Date;
 }
 
+/** Detailed redemption & tracking history for promotion codes. */
+@Entity({ schema: S, name: 'promotion_redemptions' })
+@Index('IX_promotion_redemptions_promo_id', ['promotion_id'])
+@Index('IX_promotion_redemptions_code', ['promotion_code'])
+@Index('IX_promotion_redemptions_patient', ['patient_user_id'])
+@Index('IX_promotion_redemptions_booking', ['booking_id'])
+export class PromotionRedemption {
+  @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })
+  redemption_id: string;
+
+  @Column({ type: 'uuid', nullable: true })
+  promotion_id: string | null;
+
+  @Column({ type: 'varchar', length: 40 })
+  promotion_code: string;
+
+  @Column({ type: 'uuid' })
+  patient_user_id: string;
+
+  @Column({ type: 'varchar', length: 120, nullable: true })
+  patient_name: string | null;
+
+  @Column({ type: 'varchar', length: 30, nullable: true })
+  patient_phone: string | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  provider_user_id: string | null;
+
+  @Column({ type: 'varchar', length: 120, nullable: true })
+  provider_name: string | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  booking_id: string | null;
+
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  booking_number: string | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  service_case_id: string | null;
+
+  @Column({ type: 'varchar', length: 80, nullable: true })
+  service_type_key: string | null;
+
+  @Column({ type: 'bigint', default: 0 })
+  base_amount_minor: number;
+
+  @Column({ type: 'bigint', default: 0 })
+  discount_amount_minor: number;
+
+  @Column({ type: 'bigint', default: 0 })
+  final_amount_minor: number;
+
+  @Column({ type: 'varchar', length: 24, default: 'CONFIRMED' })
+  status: 'CONFIRMED' | 'CANCELLED' | 'REFUNDED';
+
+  @Column({ type: 'timestamptz', default: () => 'now()' })
+  redeemed_at: Date;
+
+  @CreateDateColumn({ type: 'timestamptz' })
+  created_at: Date;
+
+  @UpdateDateColumn({ type: 'timestamptz' })
+  updated_at: Date;
+}
+
 /** Pro discount benefit policy (disabled until approved). */
 @Entity({ schema: S, name: 'pro_benefit_policies' })
 @Index('UQ_pro_benefit_policies_version', ['version'], { unique: true })
@@ -1202,6 +1267,7 @@ export const BOOKING_ENTITIES = [
   PlatformCommission,
   ProviderPayout,
   Promotion,
+  PromotionRedemption,
   ScheduleDiscountRule,
   ProBenefitPolicy,
   CancellationPolicy,

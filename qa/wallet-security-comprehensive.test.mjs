@@ -509,6 +509,75 @@ test("7. Doctor & Admin Promotions Module: Percentage & Fixed Discount Calculati
   assert.equal(eveningSlot.discount_amount_minor, 400000);
   assert.equal(eveningSlot.final_price_minor, 3100000);
   assert.equal(eveningSlot.discount_badge, "تخفیف ۴۰,۰۰۰ تومانی");
+
+  // Promotion Tracking & Redemptions Audit Trail Verification
+  const redemptionsLog = [];
+  function recordRedemption(entry) {
+    const promo = promotions.get(entry.code.toUpperCase());
+    if (!promo) throw new Error("PROMOTION_NOT_FOUND");
+    if (promo.max_uses !== null && promo.used_count >= promo.max_uses) {
+      throw new Error("PROMOTION_USAGE_EXHAUSTED");
+    }
+    promo.used_count += 1;
+    const redemption = {
+      redemption_id: `red_${redemptionsLog.length + 1}`,
+      promotion_id: promo.promotion_id,
+      promotion_code: promo.code,
+      patient_user_id: entry.patient_user_id,
+      patient_name: entry.patient_name || "کاربر یارا",
+      booking_id: entry.booking_id,
+      booking_number: entry.booking_number,
+      base_amount_minor: entry.base_amount_minor,
+      discount_amount_minor: entry.discount_amount_minor,
+      final_amount_minor: entry.final_amount_minor,
+      redeemed_at: new Date().toISOString(),
+      status: "CONFIRMED",
+    };
+    redemptionsLog.push(redemption);
+    return redemption;
+  }
+
+  function getPromoMetrics(code) {
+    const matched = redemptionsLog.filter((r) => r.promotion_code === code.toUpperCase());
+    const totalDiscount = matched.reduce((sum, r) => sum + r.discount_amount_minor, 0);
+    const totalVolume = matched.reduce((sum, r) => sum + r.final_amount_minor, 0);
+    const uniquePatients = new Set(matched.map((r) => r.patient_user_id)).size;
+    return {
+      total_redemptions: matched.length,
+      total_discount_minor: totalDiscount,
+      total_final_volume_minor: totalVolume,
+      unique_patients_count: uniquePatients,
+    };
+  }
+
+  // Record 2 redemptions for DR-KARIMI-10 by distinct patients
+  recordRedemption({
+    code: "DR-KARIMI-10",
+    patient_user_id: "patient-001",
+    patient_name: "مریم احمدی",
+    booking_id: "bk-01",
+    booking_number: "BK-2026-A101",
+    base_amount_minor: 3500000,
+    discount_amount_minor: 350000,
+    final_amount_minor: 3150000,
+  });
+
+  recordRedemption({
+    code: "DR-KARIMI-10",
+    patient_user_id: "patient-002",
+    patient_name: "رضا حسینی",
+    booking_id: "bk-02",
+    booking_number: "BK-2026-A102",
+    base_amount_minor: 3500000,
+    discount_amount_minor: 350000,
+    final_amount_minor: 3150000,
+  });
+
+  const metrics = getPromoMetrics("DR-KARIMI-10");
+  assert.equal(metrics.total_redemptions, 2);
+  assert.equal(metrics.total_discount_minor, 700000); // 70,000 Tomans
+  assert.equal(metrics.total_final_volume_minor, 6300000); // 630,000 Tomans
+  assert.equal(metrics.unique_patients_count, 2);
 });
 
 test("8. Patient Selection & Authorization: Self vs Care Circle Active Consent vs Legal Guardian Affirmation", async () => {
