@@ -36,7 +36,7 @@ export class ConsultationPatientController {
     private readonly checkout: CheckoutService,
     private readonly emergency: EmergencyNoticeService,
     private readonly files: MedicalFileAccessService,
-    private readonly wallet: WalletService,
+    private readonly walletService: WalletService,
   ) {}
 
   @Get('entitlements')
@@ -60,7 +60,7 @@ export class ConsultationPatientController {
     @Query('offset') offset = 0,
   ) {
     return this.dataSource.transaction((manager) =>
-      this.wallet.ledgerHistory(
+      this.walletService.ledgerHistory(
         manager,
         actor.user_id,
         Number(limit) || 50,

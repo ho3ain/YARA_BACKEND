@@ -455,6 +455,12 @@ export class BookingController {
     return this.bookings.listWaitlistForPatient(user.user_id);
   }
 
+  @Get('waitlist')
+  @Roles('patient')
+  async patientWaitlist(@AuthUser() user: AuthenticatedUser) {
+    return this.bookings.listWaitlistForPatient(user.user_id);
+  }
+
   @Get('providers/:providerUserId/waitlist')
   @Roles('doctor', 'pharmacist', 'admin', 'super_admin')
   async providerWaitlist(

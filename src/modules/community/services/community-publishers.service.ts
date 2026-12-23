@@ -247,10 +247,12 @@ export class CommunityPublishersService {
    * Get Followed Publisher IDs for a user.
    */
   async getFollowedPublishers(followerUserId: string): Promise<string[]> {
-    const rows = await this.dataSource.query<Array<{ provider_user_id: string }>>(
-      `SELECT provider_user_id FROM community.provider_follows WHERE follower_user_id = $1`,
-      [followerUserId],
-    );
+    const rows = await this.dataSource
+      .query<Array<{ provider_user_id: string }>>(
+        `SELECT provider_user_id FROM community.provider_follows WHERE follower_user_id = $1`,
+        [followerUserId],
+      )
+      .catch(() => []);
     return rows.map((r) => r.provider_user_id);
   }
 }
