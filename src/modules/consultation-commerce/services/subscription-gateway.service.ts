@@ -51,6 +51,19 @@ export class SubscriptionGatewayService {
     );
   }
 
+  async subscribeWithWallet(
+    actor: AuthenticatedUser,
+    input: { planKey: string; idempotencyKey: string },
+  ): Promise<UserSubscription> {
+    return this.dataSource.transaction((manager) =>
+      this.subscriptions.purchaseWithWallet(manager, {
+        userId: actor.user_id,
+        planKey: input.planKey,
+        idempotencyKey: input.idempotencyKey,
+      }),
+    );
+  }
+
   async caseStatus(
     actor: AuthenticatedUser,
     caseId: string,

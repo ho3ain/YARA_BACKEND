@@ -77,4 +77,19 @@ export class SubscriptionBoundaryController extends OutOfScopeBaseController {
       orderId: dto.orderId,
     });
   }
+
+  @Post('wallet')
+  async subscribeWithWallet(
+    @AuthUser() actor: AuthenticatedUser,
+    @Body() dto: { planKey: string; idempotencyKey?: string },
+    @Headers('idempotency-key') idemHeader?: string,
+    @Headers('x-request-id') correlationId?: string,
+  ) {
+    void correlationId;
+    const key = idemHeader ?? dto.idempotencyKey ?? `sub_wal_${Date.now()}`;
+    return this.requireGateway().subscribeWithWallet(actor, {
+      planKey: dto.planKey,
+      idempotencyKey: key,
+    });
+  }
 }

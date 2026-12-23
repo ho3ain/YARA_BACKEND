@@ -4,6 +4,7 @@ import {
   Get,
   GoneException,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
@@ -22,6 +23,7 @@ import { TopUpDto, ViewerGrantDto } from '../dto/commerce.dto';
 import { CheckoutService } from '../services/checkout.service';
 import { EmergencyNoticeService } from '../services/emergency-notice.service';
 import { MedicalFileAccessService } from '../services/medical-file.service';
+import { WalletService } from '../services/wallet.service';
 
 @ApiTags('consultation-commerce')
 @ApiBearerAuth('bearer')
@@ -34,6 +36,7 @@ export class ConsultationPatientController {
     private readonly checkout: CheckoutService,
     private readonly emergency: EmergencyNoticeService,
     private readonly files: MedicalFileAccessService,
+    private readonly wallet: WalletService,
   ) {}
 
   @Get('entitlements')
@@ -47,6 +50,22 @@ export class ConsultationPatientController {
   async wallet(@AuthUser() actor: AuthenticatedUser) {
     return this.dataSource.transaction((manager) =>
       this.checkout.entitlements(manager, actor.user_id),
+    );
+  }
+
+  @Get('wallet/transactions')
+  async walletTransactions(
+    @AuthUser() actor: AuthenticatedUser,
+    @Query('limit') limit = 50,
+    @Query('offset') offset = 0,
+  ) {
+    return this.dataSource.transaction((manager) =>
+      this.wallet.ledgerHistory(
+        manager,
+        actor.user_id,
+        Number(limit) || 50,
+        Number(offset) || 0,
+      ),
     );
   }
 

@@ -16,6 +16,7 @@ import {
 } from '../entities/commerce.entity';
 import { CommercePolicyService } from './policy.service';
 import { FreeTrialService } from './trial.service';
+import { WalletService } from './wallet.service';
 import { isUniqueViolation } from './helpers';
 
 type ProPolicy = Record<string, unknown> & {
@@ -40,6 +41,7 @@ export class SubscriptionService {
   constructor(
     private readonly policies: CommercePolicyService,
     private readonly trials: FreeTrialService,
+    private readonly wallet: WalletService,
   ) {}
 
   private plans(manager: EntityManager): Repository<ProPlan> {
@@ -221,6 +223,99 @@ export class SubscriptionService {
         price_minor: plan.price_minor,
         duration_days: plan.duration_days,
         order_id: input.orderId,
+      },
+      started_at: now,
+      ends_at: endsAt,
+      quota_total: plan.quota_per_period,
+      quota_used: 0,
+      status: 'active',
+    } as unknown as UserSubscription);
+  }
+
+  /**
+   * Purchase Pro Subscription exclusively via YARA Wallet balance.
+   * Atomically locks wallet, validates balance, debits wallet,
+   * writes immutable ledger entry, and activates Pro subscription.
+   */
+  async purchaseWithWallet(
+    manager: EntityManager,
+    input: {
+      userId: string;
+      planKey: string;
+      idempotencyKey: string;
+      now?: Date;
+    },
+  ): Promise<UserSubscription> {
+    const now = input.now ?? new Date();
+    const policy = await this.policies.effective<ProPolicy>(
+      manager,
+      'pro',
+      now,
+    );
+
+    const existing = await this.subscriptions(manager).find({
+      where: { user_id: input.userId },
+    });
+    const active = existing.find(
+      (row) => row.status === 'active' && row.ends_at.getTime() > now.getTime(),
+    );
+    if (active) {
+      throw new ConflictException('ACTIVE_SUBSCRIPTION_ALREADY_EXISTS');
+    }
+
+    const rows = await this.plans(manager).find({
+      where: { key: input.planKey },
+    });
+    const plan = rows
+      .filter((row) => row.active === true)
+      .sort((a, b) => b.version - a.version)[0];
+    if (!plan || plan.price_minor === null || plan.duration_days === null) {
+      throw new ServiceUnavailableException('PRO_PLAN_NOT_SELLABLE');
+    }
+
+    // Debit wallet via WalletService with pessimistic lock
+    const wallet = await this.wallet.balances(manager, input.userId);
+    if (wallet.cash_minor < plan.price_minor) {
+      throw new ConflictException({
+        error_code: 'INSUFFICIENT_WALLET_BALANCE',
+        required_amount_minor: plan.price_minor,
+        available_balance_minor: wallet.cash_minor,
+        deficit_minor: plan.price_minor - wallet.cash_minor,
+        message:
+          'موجودی کیف پول شما برای خرید این اشتراک کافی نیست. لطفاً ابتدا کیف پول خود را شارژ فرمایید.',
+      });
+    }
+
+    const ledgerEntry = await this.wallet.move(manager, {
+      userId: input.userId,
+      balanceType: 'cash',
+      amountMinor: plan.price_minor,
+      direction: 'debit',
+      reason: 'pro_subscription_purchase',
+      referenceType: 'subscription_plan',
+      referenceId: plan.plan_id,
+      idempotencyKey: `sub_wallet:${input.idempotencyKey}`,
+      policySnapshot: { plan_key: plan.key, version: plan.version },
+      now,
+    });
+
+    if (policy.trial_wiped_on_purchase) {
+      await this.trials.wipeOnProPurchase(manager, input.userId, now);
+    }
+
+    const endsAt = new Date(
+      now.getTime() + plan.duration_days * 24 * 60 * 60 * 1000,
+    );
+    return this.subscriptions(manager).save({
+      user_id: input.userId,
+      plan_key: plan.key,
+      plan_snapshot: {
+        plan_id: plan.plan_id,
+        version: plan.version,
+        quota_per_period: plan.quota_per_period,
+        price_minor: plan.price_minor,
+        duration_days: plan.duration_days,
+        ledger_entry_id: ledgerEntry.entry_id,
       },
       started_at: now,
       ends_at: endsAt,

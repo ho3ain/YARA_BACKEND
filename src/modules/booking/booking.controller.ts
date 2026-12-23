@@ -517,6 +517,23 @@ export class BookingController {
     });
   }
 
+  // ── Payment: pay with YARA Wallet ──────────────────────────────────────
+  @Post(':bookingId/payment/wallet')
+  @Roles('patient')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  async payWithWallet(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('bookingId', ParseUUIDPipe) bookingId: string,
+    @Body() dto: { idempotency_key?: string },
+    @Headers('idempotency-key') idemHeader?: string | string[],
+  ) {
+    return this.payments.payWithWallet({
+      bookingId,
+      patientUserId: user.user_id,
+      idempotencyKey: idempotencyKey(idemHeader, dto?.idempotency_key),
+    });
+  }
+
   // ── Payment: initiate ──────────────────────────────────────────────────
   @Post(':bookingId/payment/initiate')
   @Roles('patient')

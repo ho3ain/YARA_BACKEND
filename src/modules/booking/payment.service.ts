@@ -14,6 +14,7 @@ import {
 } from './booking.constants';
 import { BookingService } from './booking.service';
 import { PricingService } from './pricing.service';
+import { WalletService } from '../consultation-commerce/services/wallet.service';
 
 export interface GatewayAdapter {
   name: string;
@@ -132,6 +133,7 @@ export class BookingPaymentService {
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly bookings: BookingService,
     private readonly pricing: PricingService,
+    private readonly wallet: WalletService,
   ) {}
 
   private async withBookingOps<T>(
@@ -205,6 +207,156 @@ export class BookingPaymentService {
         ? (rows[0][0] as Record<string, unknown>)
         : rows[0];
     return result;
+  }
+
+  /**
+   * Pay a HELD booking exclusively from the patient's YARA Wallet.
+   * Atomically locks wallet, checks balance >= amount, debits wallet,
+   * writes immutable ledger entry, records payment intent, and confirms booking.
+   */
+  async payWithWallet(input: {
+    bookingId: string;
+    patientUserId: string;
+    idempotencyKey: string;
+  }): Promise<{
+    intent_id: string;
+    payment_reference: string;
+    status: string;
+    booking_status: string;
+    amount_minor: number;
+    currency: string;
+    wallet_balance_after: number;
+    replayed: boolean;
+  }> {
+    return this.withBookingOps(async (manager) => {
+      const booking = await this.loadBooking(manager, input.bookingId, true);
+      if (booking.patient_user_id !== input.patientUserId) {
+        throw new ForbiddenException('BOOKING_NOT_OWNED');
+      }
+      if (booking.status !== 'HELD') {
+        throw new ConflictException(
+          `BOOKING_NOT_PAYABLE: ${booking.status as string}`,
+        );
+      }
+
+      const existing = await manager.query<Record<string, unknown>[]>(
+        `SELECT * FROM booking.payment_intents
+         WHERE patient_user_id = $1 AND idempotency_key = $2
+         LIMIT 1`,
+        [input.patientUserId, input.idempotencyKey],
+      );
+      if (existing.length > 0 && existing[0].status === 'CAPTURED') {
+        const wallet = await this.wallet.balances(manager, input.patientUserId);
+        return {
+          intent_id: existing[0].intent_id as string,
+          payment_reference: existing[0].payment_reference as string,
+          status: existing[0].status as string,
+          booking_status: booking.status as string,
+          amount_minor: Number(existing[0].amount_minor),
+          currency: existing[0].currency as string,
+          wallet_balance_after: wallet.cash_minor,
+          replayed: true,
+        };
+      }
+
+      const snapshot = (booking.pricing_snapshot ?? {}) as Record<
+        string,
+        unknown
+      >;
+      const amountMinor = Number(snapshot.final_amount_minor ?? 0);
+      const currency = String(
+        (snapshot.currency as string | undefined) ?? 'IRR',
+      );
+      if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
+        throw new ConflictException('PRICE_SNAPSHOT_MISSING');
+      }
+
+      // Check and debit user wallet inside the same transaction with row lock
+      const walletBalances = await this.wallet.balances(
+        manager,
+        input.patientUserId,
+      );
+      if (walletBalances.cash_minor < amountMinor) {
+        throw new ConflictException({
+          error_code: 'INSUFFICIENT_WALLET_BALANCE',
+          required_amount_minor: amountMinor,
+          available_balance_minor: walletBalances.cash_minor,
+          deficit_minor: amountMinor - walletBalances.cash_minor,
+          message:
+            'موجودی کیف پول شما برای پرداخت این نوبت کافی نیست. لطفاً ابتدا کیف پول خود را شارژ فرمایید.',
+        });
+      }
+
+      const ledgerEntry = await this.wallet.move(manager, {
+        userId: input.patientUserId,
+        balanceType: 'cash',
+        amountMinor,
+        direction: 'debit',
+        reason: 'booking_appointment_payment',
+        referenceType: 'booking',
+        referenceId: input.bookingId,
+        idempotencyKey: `wallet_debit:${input.idempotencyKey}`,
+        policySnapshot: snapshot,
+      });
+
+      const paymentReference = `WAL-${randomUUID().slice(0, 12).toUpperCase()}`;
+      const rows = await manager.query<Record<string, unknown>[]>(
+        `INSERT INTO booking.payment_intents
+           (booking_id, patient_user_id, gateway, payment_reference,
+            amount_minor, currency, status, idempotency_key, policy_snapshot,
+            verified_at)
+         VALUES ($1, $2, 'wallet', $3, $4, $5, 'CAPTURED', $6, $7, now())
+         RETURNING *`,
+        [
+          input.bookingId,
+          input.patientUserId,
+          paymentReference,
+          amountMinor,
+          currency,
+          input.idempotencyKey,
+          JSON.stringify(snapshot),
+        ],
+      );
+      const intent = rows[0];
+
+      await manager.query<Record<string, unknown>[]>(
+        `INSERT INTO booking.payment_transactions
+           (intent_id, attempt_no, gateway, payment_reference, amount_minor,
+            currency, status, payload_hash, transaction_reference, processed_at)
+         VALUES ($1, 1, 'wallet', $2, $3, $4, 'CAPTURED', $5, $6, now())`,
+        [
+          intent.intent_id,
+          paymentReference,
+          amountMinor,
+          currency,
+          sha256(`${paymentReference}:${amountMinor}:${currency}:wallet`),
+          ledgerEntry.entry_id,
+        ],
+      );
+
+      // Confirm booking
+      const confirmed = await this.bookings.confirmAfterPayment({
+        bookingId: input.bookingId,
+        actorUserId: input.patientUserId,
+        actorRole: 'patient',
+      });
+
+      const updatedWallet = await this.wallet.balances(
+        manager,
+        input.patientUserId,
+      );
+
+      return {
+        intent_id: intent.intent_id as string,
+        payment_reference: paymentReference,
+        status: 'CAPTURED',
+        booking_status: confirmed.status,
+        amount_minor: amountMinor,
+        currency,
+        wallet_balance_after: updatedWallet.cash_minor,
+        replayed: false,
+      };
+    });
   }
 
   /** Initiate (or replay) a payment for a HELD booking. */
@@ -571,6 +723,54 @@ export class BookingPaymentService {
         ],
       );
       const refund = rows[0];
+
+      if (intent.gateway === 'wallet') {
+        // Automatic, instant, 100% secure wallet refund
+        await this.wallet.move(manager, {
+          userId: booking.patient_user_id as string,
+          balanceType: 'cash',
+          amountMinor: input.amountMinor,
+          direction: 'credit',
+          reason: `booking_refund:${input.reason}`,
+          referenceType: 'booking_refund',
+          referenceId: refund.refund_id as string,
+          idempotencyKey: `wallet_refund:${refund.refund_id}`,
+          policySnapshot: (booking.pricing_snapshot ?? {}) as Record<
+            string,
+            unknown
+          >,
+        });
+
+        const isFull = input.amountMinor === remaining;
+        await manager.query<Record<string, unknown>[]>(
+          `UPDATE booking.booking_refunds
+           SET status = $2, transaction_reference = $3, completed_at = now(), updated_at = now()
+           WHERE refund_id = $1`,
+          [
+            refund.refund_id,
+            isFull ? 'SUCCEEDED' : 'PARTIAL',
+            `REF-WAL-${(refund.refund_id as string).slice(0, 8)}`,
+          ],
+        );
+        await manager.query<Record<string, unknown>[]>(
+          `UPDATE booking.payment_intents
+           SET refunded_minor = refunded_minor + $2, updated_at = now()
+           WHERE intent_id = $1`,
+          [intent.intent_id, input.amountMinor],
+        );
+        await this.transitionIntent(
+          manager,
+          intent,
+          isFull ? 'REFUNDED' : 'PARTIALLY_REFUNDED',
+          'admin',
+        );
+
+        return {
+          refund_id: refund.refund_id as string,
+          status: isFull ? 'SUCCEEDED' : 'PARTIAL',
+          replayed: false,
+        };
+      }
 
       // Gateway refund is fail-closed until a PSP is configured.
       const gateway = new UnconfiguredBookingGateway();

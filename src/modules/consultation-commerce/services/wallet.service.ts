@@ -96,7 +96,10 @@ export class WalletService {
     if (!BALANCE_TYPES.includes(input.balanceType)) {
       throw new BadRequestException('BALANCE_TYPE_NOT_SUPPORTED');
     }
-    if (!Number.isInteger(input.amountMinor) || input.amountMinor <= 0) {
+    if (
+      !Number.isSafeInteger(input.amountMinor) ||
+      input.amountMinor <= 0
+    ) {
       throw new BadRequestException('LEDGER_AMOUNT_INVALID');
     }
     if (!input.idempotencyKey || input.idempotencyKey.length < 3) {
@@ -110,12 +113,31 @@ export class WalletService {
     });
     if (existing) return existing;
 
-    const wallet = await this.ensure(manager, input.userId);
+    // Ensure wallet row exists first
+    await this.ensure(manager, input.userId);
+
+    // Acquire row-level pessimistic write lock (SELECT ... FOR UPDATE) to eliminate race conditions
+    let wallet = await this.wallets(manager)
+      .createQueryBuilder('w')
+      .setLock('pessimistic_write')
+      .where('w.user_id = :userId', { userId: input.userId })
+      .getOne();
+
+    if (!wallet) {
+      wallet = await this.ensure(manager, input.userId);
+    }
+
     const field =
       input.balanceType === 'cash' ? 'cash_minor' : 'compensatory_minor';
-    const current = wallet[field];
+    const current = Number(wallet[field]);
     if (input.direction === 'debit' && current < input.amountMinor) {
-      throw new ConflictException('INSUFFICIENT_BALANCE');
+      throw new ConflictException({
+        error_code: 'INSUFFICIENT_WALLET_BALANCE',
+        required_amount_minor: input.amountMinor,
+        available_balance_minor: current,
+        deficit_minor: input.amountMinor - current,
+        message: 'موجودی کیف پول برای انجام این تراکنش کافی نیست.',
+      });
     }
     wallet[field] =
       input.direction === 'credit'
@@ -162,7 +184,15 @@ export class WalletService {
   async ledgerHistory(
     manager: EntityManager,
     userId: string,
-  ): Promise<WalletLedgerEntry[]> {
-    return this.ledger(manager).find({ where: { user_id: userId } });
+    limit = 50,
+    offset = 0,
+  ): Promise<{ items: WalletLedgerEntry[]; total: number }> {
+    const [items, total] = await this.ledger(manager).findAndCount({
+      where: { user_id: userId },
+      order: { created_at: 'DESC' },
+      take: limit,
+      skip: offset,
+    });
+    return { items, total };
   }
 }
