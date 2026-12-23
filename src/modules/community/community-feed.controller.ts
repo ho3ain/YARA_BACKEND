@@ -93,42 +93,52 @@ export class CommunityFeedController {
 
   // ── Explore Shelves & Layout ─────────────────────────────────────────
   @Get('discovery/layout')
-  async getExploreLayout(@AuthUser() user: AuthenticatedUser) {
-    return this.shelvesService.getExploreLayout(user.user_id);
+  @UseGuards(OptionalJwtAccessGuard)
+  async getExploreLayout(@AuthUser() user?: AuthenticatedUser) {
+    const userId = user?.user_id ?? 'guest-anonymous';
+    return this.shelvesService.getExploreLayout(userId);
   }
 
   // ── Feed Tabs ────────────────────────────────────────────────────────
   @Get('feed/for-you')
+  @UseGuards(OptionalJwtAccessGuard)
   async getForYouFeed(
-    @AuthUser() user: AuthenticatedUser,
+    @AuthUser() user?: AuthenticatedUser,
     @Query('limit') limit?: number,
     @Query('cursor') cursor?: string,
   ) {
-    return this.ranking.getForYouFeed(user.user_id, limit ? Number(limit) : 20, cursor);
+    const userId = user?.user_id ?? 'guest-anonymous';
+    return this.ranking.getForYouFeed(userId, limit ? Number(limit) : 20, cursor);
   }
 
   @Get('feed/following')
+  @UseGuards(OptionalJwtAccessGuard)
   async getFollowingFeed(
-    @AuthUser() user: AuthenticatedUser,
+    @AuthUser() user?: AuthenticatedUser,
     @Query('limit') limit?: number,
     @Query('cursor') cursor?: string,
   ) {
-    return this.ranking.getFollowingFeed(user.user_id, limit ? Number(limit) : 20, cursor);
+    const userId = user?.user_id ?? 'guest-anonymous';
+    return this.ranking.getFollowingFeed(userId, limit ? Number(limit) : 20, cursor);
   }
 
   @Get('feed/latest')
+  @UseGuards(OptionalJwtAccessGuard)
   async getLatestFeed(
-    @AuthUser() user: AuthenticatedUser,
+    @AuthUser() user?: AuthenticatedUser,
     @Query('limit') limit?: number,
     @Query('cursor') cursor?: string,
   ) {
-    return this.ranking.getLatestFeed(user.user_id, limit ? Number(limit) : 20, cursor);
+    const userId = user?.user_id ?? 'guest-anonymous';
+    return this.ranking.getLatestFeed(userId, limit ? Number(limit) : 20, cursor);
   }
 
   // ── Onboarding ───────────────────────────────────────────────────────
   @Get('feed/onboarding')
-  async getOnboardingData(@AuthUser() user: AuthenticatedUser) {
-    return this.preferences.getOnboardingData(user.user_id);
+  @UseGuards(OptionalJwtAccessGuard)
+  async getOnboardingData(@AuthUser() user?: AuthenticatedUser) {
+    const userId = user?.user_id ?? 'guest-anonymous';
+    return this.preferences.getOnboardingData(userId);
   }
 
   @Post('feed/onboarding/complete')
@@ -231,14 +241,18 @@ export class CommunityFeedController {
   }
 
   @Get('publishers/following')
-  async getFollowedPublishers(@AuthUser() user: AuthenticatedUser) {
-    const followedIds = await this.publishers.getFollowedPublishers(user.user_id);
+  @UseGuards(OptionalJwtAccessGuard)
+  async getFollowedPublishers(@AuthUser() user?: AuthenticatedUser) {
+    const userId = user?.user_id ?? 'guest-anonymous';
+    const followedIds = await this.publishers.getFollowedPublishers(userId);
     return { followed_publisher_ids: followedIds };
   }
 
   @Get('my/follows')
-  async getMyFollows(@AuthUser() user: AuthenticatedUser) {
-    const followedIds = await this.publishers.getFollowedPublishers(user.user_id);
+  @UseGuards(OptionalJwtAccessGuard)
+  async getMyFollows(@AuthUser() user?: AuthenticatedUser) {
+    const userId = user?.user_id ?? 'guest-anonymous';
+    const followedIds = await this.publishers.getFollowedPublishers(userId);
     return { followed_publisher_ids: followedIds };
   }
 
