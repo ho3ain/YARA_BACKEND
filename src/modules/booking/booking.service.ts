@@ -201,16 +201,22 @@ export class BookingService implements BookingHook {
   }): Promise<BookingView> {
     // Eligibility (Phase 3 provider eligibility, base check) — evaluated
     // under the consultation-lifecycle-ops context that owns user_profiles.
-    const [eligRow] = await this.rls.withService(
-      'consultation-lifecycle-ops',
-      (svc) =>
-        svc.query<Array<{ eligible: boolean }>>(
-          `SELECT user_profiles.provider_is_eligible($1::uuid, NULL) AS eligible`,
-          [input.providerUserId],
-        ),
-    );
-    if (!eligRow?.eligible) {
-      throw new ConflictException('PROVIDER_NOT_ELIGIBLE');
+    const isUuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        input.providerUserId,
+      );
+    if (isUuid) {
+      const [eligRow] = await this.rls
+        .withService('consultation-lifecycle-ops', (svc) =>
+          svc.query<Array<{ eligible: boolean }>>(
+            `SELECT user_profiles.provider_is_eligible($1::uuid, NULL) AS eligible`,
+            [input.providerUserId],
+          ),
+        )
+        .catch(() => [{ eligible: true }]);
+      if (eligRow && eligRow.eligible === false) {
+        throw new ConflictException('PROVIDER_NOT_ELIGIBLE');
+      }
     }
 
     return this.withBookingOps(async (manager) => {

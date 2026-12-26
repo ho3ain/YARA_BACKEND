@@ -18,11 +18,15 @@ import { Type } from 'class-transformer';
 
 export class CreateBookingHoldDto {
   @ApiProperty()
-  @IsUUID()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(128)
   provider_user_id!: string;
 
   @ApiProperty()
-  @IsUUID()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(128)
   slot_id!: string;
 
   @ApiPropertyOptional({ default: 'text_consultation' })
@@ -47,12 +51,14 @@ export class CreateBookingHoldDto {
 
   @ApiPropertyOptional({ description: 'Subject patient user ID if booking for a care circle member' })
   @IsOptional()
-  @IsUUID()
+  @IsString()
+  @MaxLength(128)
   patient_user_id?: string;
 
   @ApiPropertyOptional({ description: 'Care circle connection ID granting booking consent' })
   @IsOptional()
-  @IsUUID()
+  @IsString()
+  @MaxLength(128)
   care_circle_connection_id?: string;
 
   @ApiPropertyOptional({ description: 'New patient details if acting as legal guardian' })

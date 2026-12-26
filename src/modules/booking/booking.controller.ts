@@ -88,7 +88,7 @@ export class BookingController {
 
   // ── Patient: create hold ───────────────────────────────────────────────
   @Post('holds')
-  @Roles('patient')
+  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'super_admin')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   async createHold(
     @AuthUser() user: AuthenticatedUser,
