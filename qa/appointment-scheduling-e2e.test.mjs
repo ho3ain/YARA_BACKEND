@@ -73,7 +73,10 @@ class TestSchedulingEngine {
   }
 
   setWeeklySchedule(providerId, windows) {
-    this.weeklyWindows = windows.map((w) => ({ ...w, providerId }));
+    this.weeklyWindows = [
+      ...this.weeklyWindows.filter((w) => w.providerId !== providerId),
+      ...windows.map((w) => ({ ...w, providerId })),
+    ];
   }
 
   setDailyOverride(providerId, date, shifts, isClosed = false, reason = '') {
@@ -149,6 +152,29 @@ class TestSchedulingEngine {
     if (!slot) throw new Error('SLOT_NOT_FOUND');
     if (slot.capacity_reserved >= slot.capacity_total) {
       throw new Error('SLOT_CAPACITY_EXCEEDED');
+    }
+
+    // Check if patient already has an active overlapping booking (Double-Booking Guard)
+    for (const b of this.bookings.values()) {
+      if (
+        b.patient_user_id === patientId &&
+        ['HELD', 'CONFIRMED', 'IN_PROGRESS', 'PENDING_CONFIRMATION'].includes(
+          b.status,
+        )
+      ) {
+        if (b.status === 'HELD' && b.hold_expires_at <= Date.now()) continue;
+        const bSlot = this.slots.get(b.slot_id);
+        if (bSlot && bSlot.date === slot.date) {
+          if (
+            bSlot.starts_at_minute < slot.ends_at_minute &&
+            bSlot.ends_at_minute > slot.starts_at_minute
+          ) {
+            throw new Error(
+              'PATIENT_SCHEDULE_CONFLICT: Patient already has an active booking at this time interval',
+            );
+          }
+        }
+      }
     }
 
     slot.capacity_reserved += 1;
@@ -647,4 +673,58 @@ test('E2E Scenario 25 — Schedule Modification with Existing Bookings Conflict 
   assert.equal(conflict.count, 1);
   assert.equal(conflict.conflicts[0].booking_id, booking.booking_id);
 });
+
+test('E2E Scenario 26 — Patient and Caregiver Double-Booking / Overlapping Schedule Conflict Invariant', () => {
+  const engine = new TestSchedulingEngine();
+  engine.setWeeklySchedule('doc-1', [{ start_minute: 540, end_minute: 660 }]); // 09:00 - 11:00
+  engine.setWeeklySchedule('doc-2', [{ start_minute: 540, end_minute: 660 }]); // 09:00 - 11:00
+  const slotsDoc1 = engine.generateSlots('doc-1', '2026-12-15', 30);
+  const slotsDoc2 = engine.generateSlots('doc-2', '2026-12-15', 30);
+
+  // Patient 1 books 09:00 - 09:30 with Doctor 1
+  const { booking: b1 } = engine.createHold(
+    'patient-1',
+    'doc-1',
+    slotsDoc1[0].slot_id,
+    'idem-patient-1',
+  );
+  engine.confirmBooking(b1.booking_id, 'patient');
+
+  // Attempt 1: Same patient tries to book overlapping 09:00 - 09:30 with Doctor 2 -> MUST REJECT
+  assert.throws(
+    () =>
+      engine.createHold(
+        'patient-1',
+        'doc-2',
+        slotsDoc2[0].slot_id,
+        'idem-patient-overlap-1',
+      ),
+    /PATIENT_SCHEDULE_CONFLICT/,
+    'Patient cannot book a second appointment overlapping with their active appointment',
+  );
+
+  // Attempt 2: Caregiver booking on behalf of Patient 1 for the same time -> MUST REJECT
+  assert.throws(
+    () =>
+      engine.createHold(
+        'patient-1',
+        'doc-2',
+        slotsDoc2[0].slot_id,
+        'idem-caregiver-overlap-1',
+      ),
+    /PATIENT_SCHEDULE_CONFLICT/,
+    'Caregiver booking on behalf of patient cannot create an overlapping appointment',
+  );
+
+  // Attempt 3: Booking for a non-overlapping time (e.g. 10:00 - 10:30, slot index 2) -> MUST SUCCEED
+  const { booking: b2 } = engine.createHold(
+    'patient-1',
+    'doc-2',
+    slotsDoc2[2].slot_id,
+    'idem-patient-non-overlap',
+  );
+  assert.equal(b2.status, 'HELD');
+  assert.equal(b2.patient_user_id, 'patient-1');
+});
+
 

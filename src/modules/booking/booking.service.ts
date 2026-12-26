@@ -328,6 +328,33 @@ export class BookingService implements BookingHook {
         throw new ConflictException('PROVIDER_UNAVAILABLE_ON_DATE');
       }
 
+      // Patient overlapping active booking conflict check (Double Booking Guard)
+      const conflictRows = await manager.query<Record<string, unknown>[]>(
+        `SELECT b.booking_id, b.booking_number, b.status, s.starts_at, s.ends_at
+         FROM booking.bookings b
+         JOIN care_matching.provider_availability_slots s ON s.slot_id = b.slot_id
+         WHERE b.patient_user_id = $1
+           AND b.status IN ('HELD', 'CONFIRMED', 'IN_PROGRESS', 'PENDING_CONFIRMATION')
+           AND (b.status != 'HELD' OR b.hold_expires_at IS NULL OR b.hold_expires_at > now())
+           AND s.starts_at < $3
+           AND s.ends_at > $2
+         LIMIT 1`,
+        [input.patientUserId, slot.starts_at, slot.ends_at],
+      );
+      if (conflictRows.length > 0) {
+        const conflictMsg = isBookingForOther
+          ? 'بیمار انتخابی در این بازه زمانی دارای یک نوبت فعال دیگر است. امکان ثبت نوبت همپوشان وجود ندارد.'
+          : 'شما در این بازه زمانی دارای یک نوبت فعال دیگر هستید. امکان ثبت نوبت همپوشان وجود ندارد.';
+        throw new ConflictException({
+          error_code: 'PATIENT_SCHEDULE_CONFLICT',
+          conflicting_booking_id: conflictRows[0].booking_id,
+          conflicting_booking_number: conflictRows[0].booking_number,
+          starts_at: conflictRows[0].starts_at,
+          ends_at: conflictRows[0].ends_at,
+          message: conflictMsg,
+        });
+      }
+
       // Pricing snapshot (immutable).
       const pricing = await this.pricing.buildSnapshot({
         patientUserId: input.patientUserId,
@@ -516,6 +543,27 @@ export class BookingService implements BookingHook {
           [slotId],
         );
         if (slotRows.length > 0) {
+          const slot = slotRows[0];
+          if (!input.overbooking) {
+            const conflictRows = await manager.query<Record<string, unknown>[]>(
+              `SELECT b.booking_id, b.booking_number
+               FROM booking.bookings b
+               JOIN care_matching.provider_availability_slots s ON s.slot_id = b.slot_id
+               WHERE b.patient_user_id = $1
+                 AND b.status IN ('HELD', 'CONFIRMED', 'IN_PROGRESS', 'PENDING_CONFIRMATION')
+                 AND (b.status != 'HELD' OR b.hold_expires_at IS NULL OR b.hold_expires_at > now())
+                 AND s.starts_at < $3
+                 AND s.ends_at > $2
+               LIMIT 1`,
+              [input.patientUserId, slot.starts_at, slot.ends_at],
+            );
+            if (conflictRows.length > 0) {
+              throw new ConflictException({
+                error_code: 'PATIENT_SCHEDULE_CONFLICT',
+                message: 'بیمار انتخابی در این بازه زمانی دارای یک نوبت فعال دیگر است.',
+              });
+            }
+          }
           await manager.query<Record<string, unknown>[]>(
             `UPDATE care_matching.provider_availability_slots
              SET capacity_reserved = capacity_reserved + 1, updated_at = now()
@@ -993,6 +1041,28 @@ export class BookingService implements BookingHook {
       }
       if (Number(newSlot.capacity_reserved) >= Number(newSlot.capacity_total)) {
         throw new ConflictException('SLOT_CAPACITY_EXCEEDED');
+      }
+
+      // Check if patient has another active booking overlapping with the new slot
+      const rescheduleConflicts = await manager.query<Record<string, unknown>[]>(
+        `SELECT b.booking_id, b.booking_number
+         FROM booking.bookings b
+         JOIN care_matching.provider_availability_slots s ON s.slot_id = b.slot_id
+         WHERE b.patient_user_id = $1
+           AND b.booking_id != $4
+           AND b.status IN ('HELD', 'CONFIRMED', 'IN_PROGRESS', 'PENDING_CONFIRMATION')
+           AND (b.status != 'HELD' OR b.hold_expires_at IS NULL OR b.hold_expires_at > now())
+           AND s.starts_at < $3
+           AND s.ends_at > $2
+         LIMIT 1`,
+        [booking.patient_user_id, newSlot.starts_at, newSlot.ends_at, booking.booking_id],
+      );
+      if (rescheduleConflicts.length > 0) {
+        throw new ConflictException({
+          error_code: 'PATIENT_SCHEDULE_CONFLICT',
+          message:
+            'امکان جابجایی نوبت به این ساعت وجود ندارد زیرا بیمار دارای نوبت فعال دیگری در این بازه زمانی است.',
+        });
       }
 
       const holdTtlMinutes = DEFAULT_HOLD_TTL_MINUTES;
