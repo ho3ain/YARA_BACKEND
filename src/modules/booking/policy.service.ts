@@ -259,6 +259,15 @@ export class PolicyService {
       if (p.max_uses !== null && Number(p.used_count) >= Number(p.max_uses)) {
         throw new ConflictException('سقف استفاده از این کد تخفیف تکمیل شده است.');
       }
+      if (
+        p.provider_user_id &&
+        input.providerUserId &&
+        p.provider_user_id !== input.providerUserId
+      ) {
+        throw new ConflictException(
+          'این کد تخفیف برای این ارائه‌دهنده خدمت فعال نیست.',
+        );
+      }
 
       let discountAmount = 0;
       if (p.promotion_type === 'PERCENTAGE') {

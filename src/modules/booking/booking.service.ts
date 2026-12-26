@@ -1133,6 +1133,87 @@ export class BookingService implements BookingHook {
     });
   }
 
+  // ── Apply promotion code to held booking ──────────────────────────────
+  async applyPromotion(input: {
+    bookingId: string;
+    promotionCode: string;
+    patientUserId: string;
+  }): Promise<BookingView> {
+    return this.withBookingOps(async (manager) => {
+      const booking = await this.loadBooking(manager, input.bookingId, true);
+      if (booking.patient_user_id !== input.patientUserId) {
+        throw new ForbiddenException('BOOKING_NOT_OWNED');
+      }
+      if (booking.status !== 'HELD') {
+        throw new ConflictException(
+          `BOOKING_NOT_HELD: status is ${booking.status as string}`,
+        );
+      }
+      if (
+        booking.hold_expires_at &&
+        new Date(booking.hold_expires_at as string).getTime() <= Date.now()
+      ) {
+        throw new ConflictException('HOLD_EXPIRED');
+      }
+
+      const pricing = await this.pricing.buildSnapshot({
+        patientUserId: input.patientUserId,
+        providerUserId: booking.provider_user_id as string,
+        serviceTypeKey:
+          (booking.service_type_key as string) || 'in_person_visit',
+        promotionCode: input.promotionCode,
+        slotId: (booking.slot_id as string | null) ?? null,
+      });
+
+      await manager.query<Record<string, unknown>[]>(
+        `UPDATE booking.bookings
+         SET pricing_snapshot = $2, updated_at = now()
+         WHERE booking_id = $1`,
+        [input.bookingId, JSON.stringify(pricing.snapshot)],
+      );
+
+      const fresh = await this.loadBooking(manager, input.bookingId);
+      return this.toView(fresh);
+    });
+  }
+
+  // ── Remove promotion from held booking ─────────────────────────────────
+  async removePromotion(input: {
+    bookingId: string;
+    patientUserId: string;
+  }): Promise<BookingView> {
+    return this.withBookingOps(async (manager) => {
+      const booking = await this.loadBooking(manager, input.bookingId, true);
+      if (booking.patient_user_id !== input.patientUserId) {
+        throw new ForbiddenException('BOOKING_NOT_OWNED');
+      }
+      if (booking.status !== 'HELD') {
+        throw new ConflictException(
+          `BOOKING_NOT_HELD: status is ${booking.status as string}`,
+        );
+      }
+
+      const pricing = await this.pricing.buildSnapshot({
+        patientUserId: input.patientUserId,
+        providerUserId: booking.provider_user_id as string,
+        serviceTypeKey:
+          (booking.service_type_key as string) || 'in_person_visit',
+        promotionCode: null,
+        slotId: (booking.slot_id as string | null) ?? null,
+      });
+
+      await manager.query<Record<string, unknown>[]>(
+        `UPDATE booking.bookings
+         SET pricing_snapshot = $2, updated_at = now()
+         WHERE booking_id = $1`,
+        [input.bookingId, JSON.stringify(pricing.snapshot)],
+      );
+
+      const fresh = await this.loadBooking(manager, input.bookingId);
+      return this.toView(fresh);
+    });
+  }
+
   async findById(
     bookingId: string,
     actorUserId: string,

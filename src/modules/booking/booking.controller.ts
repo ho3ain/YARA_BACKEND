@@ -193,6 +193,35 @@ export class BookingController {
     return this.bookings.findById(bookingId, user.user_id, user.role);
   }
 
+  // ── Apply / Remove promotion on held booking ───────────────────────────
+  @Post(':bookingId/promotions/apply')
+  @Roles('patient')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  async applyPromotion(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('bookingId', ParseUUIDPipe) bookingId: string,
+    @Body() body: { code: string },
+  ) {
+    return this.bookings.applyPromotion({
+      bookingId,
+      promotionCode: body.code,
+      patientUserId: user.user_id,
+    });
+  }
+
+  @Post(':bookingId/promotions/remove')
+  @Roles('patient')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  async removePromotion(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('bookingId', ParseUUIDPipe) bookingId: string,
+  ) {
+    return this.bookings.removePromotion({
+      bookingId,
+      patientUserId: user.user_id,
+    });
+  }
+
   // ── Cancel ─────────────────────────────────────────────────────────────
   @Post(':bookingId/cancel')
   @Roles('patient', 'doctor', 'pharmacist', 'admin', 'super_admin')
