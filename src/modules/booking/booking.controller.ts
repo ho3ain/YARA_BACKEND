@@ -846,6 +846,25 @@ export class BookingOpsController {
     });
   }
 
+  @Get('transactions')
+  @Roles('admin', 'super_admin')
+  @Permissions(BOOKING_OPERATIONS_READ)
+  async listTransactions(
+    @Query('status') status?: string,
+    @Query('gateway') gateway?: string,
+    @Query('search') search?: string,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+  ) {
+    return this.payments.listOpsTransactions({
+      status: status || undefined,
+      gateway: gateway || undefined,
+      search: search || undefined,
+      limit: limit ? Number(limit) : 50,
+      offset: offset ? Number(offset) : 0,
+    });
+  }
+
   @Get('payouts')
   @Roles('admin', 'super_admin')
   @Permissions(BOOKING_OPERATIONS_READ)

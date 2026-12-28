@@ -20,6 +20,7 @@ import type { BookingHook } from './booking.hook';
 import { PricingService } from './pricing.service';
 import { SchedulingService } from './scheduling.service';
 import { RlsContextService } from '../security/services/rls-context.service';
+import { generateNumericBookingNumber } from './booking-numeric-identifiers';
 
 export interface BookingView {
   booking_id: string;
@@ -484,7 +485,7 @@ export class BookingService implements BookingHook {
         policy?.hold_ttl_minutes ?? DEFAULT_HOLD_TTL_MINUTES;
       const holdExpiresAt = new Date(Date.now() + holdTtlMinutes * 60_000);
 
-      const bookingNumber = `BK-${new Date().getFullYear()}-${randomUUID().slice(0, 8).toUpperCase()}`;
+      const bookingNumber = generateNumericBookingNumber();
 
       let subjectDisplayName = 'خودم';
       if (input.subjectMode === 'new' && input.newPatientDetails?.full_name) {
@@ -704,7 +705,7 @@ export class BookingService implements BookingHook {
         }
       }
 
-      const bookingNumber = `BK-${new Date().getFullYear()}-${randomUUID().slice(0, 8).toUpperCase()}`;
+      const bookingNumber = generateNumericBookingNumber();
       const bookingRows = await manager.query<Record<string, unknown>[]>(
         `INSERT INTO booking.bookings
            (booking_number, patient_user_id, provider_user_id, service_type_key,
@@ -1538,7 +1539,7 @@ export class BookingService implements BookingHook {
       providerUserId: input.providerUserId,
       serviceTypeKey: input.serviceTypeKey,
     });
-    const bookingNumber = `BK-${new Date().getFullYear()}-${randomUUID().slice(0, 8).toUpperCase()}`;
+    const bookingNumber = generateNumericBookingNumber();
     const rows = await input.manager.query<Record<string, unknown>[]>(
       `INSERT INTO booking.bookings
          (booking_number, patient_user_id, provider_user_id, service_type_id,

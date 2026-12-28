@@ -17,6 +17,7 @@ import { PricingService } from './pricing.service';
 import { PolicyService } from './policy.service';
 import { FinanceService } from './finance.service';
 import { WalletService } from '../consultation-commerce/services/wallet.service';
+import { generateNumericPaymentReference } from './booking-numeric-identifiers';
 
 export interface GatewayAdapter {
   name: string;
@@ -69,7 +70,7 @@ export class SandboxBookingGateway implements GatewayAdapter {
     currency: string;
     callbackUrl: string;
   }): Promise<{ gatewayUrl: string | null; authority: string | null }> {
-    const authority = `AUTH_SBX_${randomUUID().slice(0, 12).toUpperCase()}`;
+    const authority = generateNumericPaymentReference('authority');
     const gatewayUrl = `/payment/gateway/sandbox?authority=${authority}&reference=${input.paymentReference}&amount=${input.amountMinor}`;
     return { gatewayUrl, authority };
   }
@@ -84,8 +85,7 @@ export class SandboxBookingGateway implements GatewayAdapter {
     transactionReference: string | null;
     errorCode: string | null;
   }> {
-    const rrnSuffix = (Date.now() % 100000000).toString().padStart(8, '0');
-    const transactionReference = `SHAPARAK-RRN-${rrnSuffix}`;
+    const transactionReference = generateNumericPaymentReference('gateway');
     return {
       ok: true,
       transactionReference,
@@ -115,7 +115,7 @@ export class SandboxBookingGateway implements GatewayAdapter {
     void input;
     return {
       ok: true,
-      transactionReference: `REF_SBX_${randomUUID().slice(0, 8).toUpperCase()}`,
+      transactionReference: generateNumericPaymentReference('refund'),
       errorCode: null,
     };
   }
@@ -380,7 +380,7 @@ export class BookingPaymentService {
         policySnapshot: snapshot,
       });
 
-      const paymentReference = `WAL-${randomUUID().slice(0, 12).toUpperCase()}`;
+      const paymentReference = generateNumericPaymentReference('wallet');
       const rows = await manager.query<Record<string, unknown>[]>(
         `INSERT INTO booking.payment_intents
            (booking_id, patient_user_id, gateway, payment_reference,
@@ -525,7 +525,7 @@ export class BookingPaymentService {
         throw new ConflictException('PRICE_SNAPSHOT_MISSING');
       }
 
-      const paymentReference = `PAY-${randomUUID().slice(0, 12).toUpperCase()}`;
+      const paymentReference = generateNumericPaymentReference('gateway');
       const rows = await manager.query<Record<string, unknown>[]>(
         `INSERT INTO booking.payment_intents
            (booking_id, patient_user_id, gateway, payment_reference,
@@ -871,7 +871,7 @@ export class BookingPaymentService {
           [
             refund.refund_id,
             isFull ? 'SUCCEEDED' : 'PARTIAL',
-            `REF-WAL-${(refund.refund_id as string).slice(0, 8)}`,
+            generateNumericPaymentReference('refund'),
           ],
         );
         await manager.query<Record<string, unknown>[]>(
@@ -1000,6 +1000,82 @@ export class BookingPaymentService {
         [bookingId],
       );
       return rows;
+    });
+  }
+
+  /**
+   * Phase 4 / Ops: Comprehensive Transaction Registry for Admin & Support.
+   * Lists all transactions across payment intents and transactions with search & filters.
+   */
+  async listOpsTransactions(params: {
+    status?: string;
+    gateway?: string;
+    search?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<{ items: Record<string, unknown>[]; total: number }> {
+    return this.withBookingOps(async (manager) => {
+      const limit = Math.min(Math.max(Number(params.limit || 50), 1), 200);
+      const offset = Math.max(Number(params.offset || 0), 0);
+      const conditions: string[] = ['1=1'];
+      const values: unknown[] = [];
+      let idx = 1;
+
+      if (params.status) {
+        conditions.push(`pi.status = $${idx++}`);
+        values.push(params.status);
+      }
+      if (params.gateway) {
+        conditions.push(`pi.gateway = $${idx++}`);
+        values.push(params.gateway);
+      }
+      if (params.search) {
+        const term = `%${params.search.trim()}%`;
+        conditions.push(
+          `(pi.payment_reference ILIKE $${idx} OR pi.transaction_reference ILIKE $${idx} OR b.booking_number ILIKE $${idx} OR pi.authority ILIKE $${idx})`,
+        );
+        values.push(term);
+        idx++;
+      }
+
+      const whereClause = conditions.join(' AND ');
+
+      const countRows = await manager.query<Record<string, unknown>[]>(
+        `SELECT count(*)::int AS total
+         FROM booking.payment_intents pi
+         LEFT JOIN booking.bookings b ON b.booking_id = pi.booking_id
+         WHERE ${whereClause}`,
+        values,
+      );
+      const total = Number(countRows[0]?.total ?? 0);
+
+      const items = await manager.query<Record<string, unknown>[]>(
+        `SELECT pi.intent_id,
+                pi.booking_id,
+                b.booking_number,
+                pi.patient_user_id,
+                pi.gateway,
+                pi.payment_reference,
+                pi.authority,
+                pi.amount_minor,
+                pi.currency,
+                pi.status,
+                pi.transaction_reference,
+                pi.verified_at,
+                pi.refunded_minor,
+                pi.created_at,
+                pi.updated_at,
+                b.service_type_key,
+                b.provider_user_id
+         FROM booking.payment_intents pi
+         LEFT JOIN booking.bookings b ON b.booking_id = pi.booking_id
+         WHERE ${whereClause}
+         ORDER BY pi.created_at DESC
+         LIMIT $${idx++} OFFSET $${idx++}`,
+        [...values, limit, offset],
+      );
+
+      return { items, total };
     });
   }
 }
