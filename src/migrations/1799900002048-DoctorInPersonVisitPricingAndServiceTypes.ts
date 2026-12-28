@@ -116,7 +116,8 @@ export class DoctorInPersonVisitPricingAndServiceTypes1799900002048
            effective_from = COALESCE(service_case.pricing_configs.effective_from, now()),
            validation_status = 'validated',
            approval_status = 'engineering_validated',
-           updated_at = now()`,
+           provider_share_minor = NULL,
+           platform_share_minor = NULL`,
         [stId, s.amount_minor, s.currency, s.commission_bps],
       );
 
