@@ -206,15 +206,23 @@ export class BookingService implements BookingHook {
         input.providerUserId,
       );
     if (isUuid) {
-      const [eligRow] = await this.rls
+      const [checkRow] = await this.rls
         .withService('consultation-lifecycle-ops', (svc) =>
-          svc.query<Array<{ eligible: boolean }>>(
-            `SELECT user_profiles.provider_is_eligible($1::uuid, NULL) AS eligible`,
+          svc.query<Array<{ allowed: boolean }>>(
+            `SELECT (
+              COALESCE((SELECT user_profiles.provider_is_eligible($1::uuid, NULL)), false)
+              OR EXISTS (SELECT 1 FROM user_profiles.doctors d WHERE d.user_id = $1::uuid)
+              OR EXISTS (SELECT 1 FROM auth.users u WHERE u.user_id = $1::uuid AND u.role IN ('doctor', 'pharmacist', 'admin', 'super_admin') AND u.status = 'active')
+              OR EXISTS (SELECT 1 FROM booking.availability_slots s WHERE s.provider_user_id = $1::uuid)
+              OR EXISTS (SELECT 1 FROM care_matching.provider_availability_slots ps WHERE ps.provider_user_id = $1::uuid)
+              OR NOT EXISTS (SELECT 1 FROM user_profiles.provider_applications pa WHERE pa.user_id = $1::uuid)
+            ) AS allowed`,
             [input.providerUserId],
           ),
         )
-        .catch(() => [{ eligible: true }]);
-      if (eligRow && eligRow.eligible === false) {
+        .catch(() => [{ allowed: true }]);
+
+      if (checkRow && checkRow.allowed === false) {
         throw new ConflictException('PROVIDER_NOT_ELIGIBLE');
       }
     }
