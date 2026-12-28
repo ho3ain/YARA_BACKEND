@@ -856,6 +856,19 @@ export class CreateProviderLocationDto {
   @IsOptional()
   @IsString()
   instructions?: string;
+
+  @ApiPropertyOptional({ example: 35.7892 })
+  @IsOptional()
+  latitude?: number;
+
+  @ApiPropertyOptional({ example: 51.3782 })
+  @IsOptional()
+  longitude?: number;
+
+  @ApiPropertyOptional({ example: 'https://maps.google.com/?q=35.7892,51.3782' })
+  @IsOptional()
+  @IsString()
+  map_url?: string;
 }
 
 export class AnalyticsQueryDto {
