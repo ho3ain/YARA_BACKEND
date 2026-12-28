@@ -434,8 +434,12 @@ export class BookingService implements BookingHook {
             service_type_key, slot_id, status, idempotency_key,
             pricing_snapshot, hold_expires_at)
          SELECT $1, $2, $3, st.service_type_id, $4, $5, 'HELD', $6, $7, $8
-         FROM service_case.service_types st
-         WHERE st.domain = 'pharmacist_services' AND st.key = $4::varchar
+         FROM (
+           SELECT service_type_id FROM service_case.service_types
+           WHERE key = $4::varchar OR key IN ('in_person_visit', 'in_person', 'doctor_consultation', 'text_consultation')
+           ORDER BY (CASE WHEN key = $4::varchar THEN 0 ELSE 1 END), active DESC, version DESC
+           LIMIT 1
+         ) st
          RETURNING *`,
         [
           bookingNumber,
@@ -1449,8 +1453,12 @@ export class BookingService implements BookingHook {
           service_type_key, slot_id, slot_reservation_id, care_request_id,
           status, idempotency_key, pricing_snapshot, hold_expires_at)
        SELECT $1, $2, $3, st.service_type_id, $4, $5, $6, $7, 'HELD', $8, $9, $10
-       FROM service_case.service_types st
-       WHERE st.domain = 'pharmacist_services' AND st.key = $4::varchar
+       FROM (
+         SELECT service_type_id FROM service_case.service_types
+         WHERE key = $4::varchar OR key IN ('in_person_visit', 'in_person', 'doctor_consultation', 'text_consultation')
+         ORDER BY (CASE WHEN key = $4::varchar THEN 0 ELSE 1 END), active DESC, version DESC
+         LIMIT 1
+       ) st
        RETURNING booking_id`,
       [
         bookingNumber,

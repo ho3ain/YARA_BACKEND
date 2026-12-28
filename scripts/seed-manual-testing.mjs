@@ -345,22 +345,55 @@ async function main() {
       );
     }
 
-    console.log('🩺 2. Seeding Service Types...');
-    const stRows = await client.query(
+    console.log('🩺 2. Seeding Service Types & Pricing Configs...');
+    await client.query(
       `INSERT INTO service_case.service_types
-         (domain, key, name_fa, version, active)
+         (domain, key, name_fa, version, active, validation_status, approval_status)
        VALUES
-         ('consultation', 'cardiology-teleconsult', 'مشاوره آنلاین قلب و عروق', 1, true),
-         ('consultation', 'neurology-teleconsult', 'مشاوره آنلاین مغز و اعصاب', 1, true),
-         ('consultation', 'general-consult', 'مشاوره عمومی و بررسی آزمایشات', 1, true)
-       ON CONFLICT DO NOTHING
-       RETURNING service_type_id, key`,
+         ('medical_services', 'in_person_visit', 'ویزیت حضوری در مطب', 1, true, 'validated', 'engineering_validated'),
+         ('medical_services', 'in_person', 'ویزیت حضوری', 1, true, 'validated', 'engineering_validated'),
+         ('medical_services', 'doctor_consultation', 'مشاوره تخصصی پزشک', 1, true, 'validated', 'engineering_validated'),
+         ('medical_services', 'specialist_review', 'بررسی تخصصی و آزمایش', 1, true, 'validated', 'engineering_validated'),
+         ('pharmacist_services', 'text_consultation', 'مشاوره متنی داروساز', 1, true, 'validated', 'engineering_validated'),
+         ('consultation', 'cardiology-teleconsult', 'مشاوره آنلاین قلب و عروق', 1, true, 'validated', 'engineering_validated'),
+         ('consultation', 'neurology-teleconsult', 'مشاوره آنلاین مغز و اعصاب', 1, true, 'validated', 'engineering_validated'),
+         ('consultation', 'general-consult', 'مشاوره عمومی و بررسی آزمایشات', 1, true, 'validated', 'engineering_validated')
+       ON CONFLICT (domain, key, version) DO UPDATE SET
+         active = true, validation_status = 'validated', approval_status = 'engineering_validated'`,
     );
 
-    const stMap = {};
     const allSt = await client.query(`SELECT service_type_id, key FROM service_case.service_types`);
+    const stMap = {};
     for (const r of allSt.rows) {
       stMap[r.key] = r.service_type_id;
+
+      // Seed default active pricing config for each service type
+      const priceAmount = r.key.includes('specialist')
+        ? 4500000
+        : r.key.includes('in_person')
+        ? 3500000
+        : r.key.includes('text')
+        ? 1500000
+        : 3000000;
+
+      await client.query(
+        `INSERT INTO service_case.pricing_configs
+           (service_type_id, version, amount_minor, currency, commission_bps, active, validation_status, approval_status)
+         VALUES ($1, 1, $2, 'IRR', 1500, true, 'validated', 'engineering_validated')
+         ON CONFLICT (service_type_id, version) DO UPDATE SET
+           amount_minor = EXCLUDED.amount_minor, active = true, validation_status = 'validated', approval_status = 'engineering_validated'`,
+        [r.service_type_id, priceAmount],
+      );
+
+      // Seed scheduling policy
+      await client.query(
+        `INSERT INTO booking.service_scheduling_policies
+           (service_type_id, version, duration_minutes, buffer_before_minutes, buffer_after_minutes, capacity, hold_ttl_minutes, payment_timing, active, validation_status, approval_status)
+         VALUES ($1, 1, 30, 0, 10, 1, 15, 'prepayment', true, 'validated', 'engineering_validated')
+         ON CONFLICT (service_type_id, version) DO UPDATE SET
+           active = true, validation_status = 'validated', approval_status = 'engineering_validated'`,
+        [r.service_type_id],
+      );
     }
 
     console.log('📁 3. Seeding Consultation Cases, Conversations & EMR Records...');

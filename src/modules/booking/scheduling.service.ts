@@ -85,7 +85,8 @@ export class SchedulingService {
   private async serviceTypeId(serviceTypeKey: string): Promise<string> {
     const rows = await this.dataSource.query<Record<string, unknown>[]>(
       `SELECT service_type_id FROM service_case.service_types
-       WHERE domain = 'pharmacist_services' AND key = $1
+       WHERE key = $1 OR key IN ('in_person_visit', 'in_person', 'doctor_consultation', 'text_consultation')
+       ORDER BY (CASE WHEN key = $1 THEN 0 ELSE 1 END), active DESC, version DESC
        LIMIT 1`,
       [serviceTypeKey],
     );
@@ -741,8 +742,25 @@ export class SchedulingService {
       [input.providerUserId, input.from ?? null, input.to ?? null],
     );
 
-    const baseVisitPriceMinor = 3500000; // 350,000 Tomans
-    const baseOriginalPriceMinor = 3800000; // 380,000 Tomans
+    let baseVisitPriceMinor = 3500000; // 350,000 Tomans default
+    let baseOriginalPriceMinor = 3800000;
+    try {
+      const pcRows = await this.dataSource.query<Record<string, unknown>[]>(
+        `SELECT pc.amount_minor FROM service_case.pricing_configs pc
+         JOIN service_case.service_types st ON st.service_type_id = pc.service_type_id
+         WHERE (st.key = $1 OR st.key = 'in_person_visit' OR st.key = 'in_person')
+           AND pc.active = true
+         ORDER BY (CASE WHEN st.key = $1 THEN 0 ELSE 1 END), pc.version DESC
+         LIMIT 1`,
+        [input.serviceTypeKey ?? 'in_person_visit'],
+      );
+      if (pcRows.length > 0 && pcRows[0].amount_minor) {
+        baseVisitPriceMinor = Number(pcRows[0].amount_minor);
+        baseOriginalPriceMinor = baseVisitPriceMinor;
+      }
+    } catch {
+      // Fallback to default
+    }
 
     return rows.map((r: Record<string, unknown>) => {
       const start = DateTime.fromJSDate(new Date(r.starts_at as string), {

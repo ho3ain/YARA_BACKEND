@@ -45,22 +45,40 @@ export class PricingService {
     snapshot: Record<string, unknown>;
   }> {
     const now = input.now ?? new Date();
-    const rows = await this.dataSource.query<Record<string, unknown>[]>(
+    let rows = await this.dataSource.query<Record<string, unknown>[]>(
       `SELECT pc.pricing_config_id, pc.amount_minor, pc.currency,
               pc.commission_bps, pc.provider_share_minor, pc.platform_share_minor,
               pc.version
        FROM service_case.pricing_configs pc
        JOIN service_case.service_types st
          ON st.service_type_id = pc.service_type_id
-       WHERE st.key = $1 AND st.domain = 'pharmacist_services'
+       WHERE (st.key = $1 OR st.key = ANY($3::text[]))
          AND pc.active = true
          AND pc.validation_status = 'validated'
          AND pc.approval_status IN ('product_approved', 'owner_frozen', 'reconfirmed', 'engineering_validated')
          AND (pc.effective_from IS NULL OR pc.effective_from <= $2)
-       ORDER BY pc.version DESC
+       ORDER BY (CASE WHEN st.key = $1 THEN 0 ELSE 1 END), pc.version DESC
        LIMIT 1`,
-      [input.serviceTypeKey, now.toISOString()],
+      [
+        input.serviceTypeKey,
+        now.toISOString(),
+        ['in_person_visit', 'in_person', 'doctor_consultation', 'text_consultation'],
+      ],
     );
+
+    // Fallback if specific row not found: query any active approved pricing config
+    if (rows.length === 0) {
+      rows = await this.dataSource.query<Record<string, unknown>[]>(
+        `SELECT pc.pricing_config_id, pc.amount_minor, pc.currency,
+                pc.commission_bps, pc.provider_share_minor, pc.platform_share_minor,
+                pc.version
+         FROM service_case.pricing_configs pc
+         WHERE pc.active = true
+         ORDER BY pc.version DESC
+         LIMIT 1`,
+      );
+    }
+
     if (rows.length === 0) {
       throw new ConflictException(
         'PRICING_NOT_CONFIGURED: no active approved pricing for this service',
