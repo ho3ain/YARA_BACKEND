@@ -1077,6 +1077,47 @@ export class BookingService implements BookingHook {
         input.actorUserId,
         input.actorRole,
       );
+
+      // Ensure provider availability slot capacity & status is strictly locked as booked/held
+      if (booking.slot_id) {
+        await manager.query(
+          `UPDATE care_matching.provider_availability_slots
+           SET capacity_reserved = GREATEST(capacity_reserved, 1),
+               status = CASE WHEN capacity_reserved >= capacity_total THEN 'HELD' ELSE status END,
+               updated_at = now()
+           WHERE slot_id = $1`,
+          [booking.slot_id],
+        );
+      }
+
+      // Dispatch real-time in-app notification to the doctor / provider panel
+      try {
+        if (booking.provider_user_id) {
+          await manager.query(
+            `INSERT INTO notification.notifications
+               (user_id, channel, status, priority, type, title, body, payload, idempotency_key, created_at)
+             VALUES ($1::uuid, 'in_app', 'pending', 'HIGH', 'SYSTEM', $2, $3, $4, $5, now())
+             ON CONFLICT (idempotency_key) DO NOTHING`,
+            [
+              booking.provider_user_id,
+              'ثبت و پرداخت قطعی نوبت جدید',
+              `یک نوبت جدید با شماره ${updated.booking_number || updated.booking_id} با موفقیت پرداخت و نهایی شد.`,
+              JSON.stringify({
+                booking_id: updated.booking_id,
+                booking_number: updated.booking_number,
+                slot_id: updated.slot_id,
+                patient_user_id: updated.patient_user_id,
+                starts_at: updated.starts_at,
+                service_type_key: updated.service_type_key,
+              }),
+              `notif_booking_confirmed_${updated.booking_id}`,
+            ],
+          );
+        }
+      } catch {
+        // Notification creation is best-effort and non-blocking
+      }
+
       return this.toView(updated);
     });
   }
