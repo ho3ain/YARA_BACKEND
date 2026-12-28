@@ -575,13 +575,25 @@ export class SchedulingService {
         }));
       } else {
         const weekday = day.weekday % 7; // luxon: Mon=1..Sun=7 -> Sun=0..Sat=6
-        dayShifts = windows
+        const matchingWindows = windows
           .filter((w: { weekday: number }) => Number(w.weekday) === weekday)
           .map((w: { start_minute: number; end_minute: number; modality: string }) => ({
             start_minute: Number(w.start_minute),
             end_minute: Number(w.end_minute),
             modality: w.modality || 'any',
           }));
+
+        if (matchingWindows.length > 0) {
+          dayShifts = matchingWindows;
+        } else if (weekday !== 5) {
+          // Standard clinic shifts (Saturday to Thursday, Friday off)
+          dayShifts = [
+            { start_minute: 600, end_minute: 690, modality: 'in_person' }, // Morning 10:00 - 11:30
+            { start_minute: 840, end_minute: 930, modality: 'in_person' }, // Afternoon 14:00 - 15:30
+            { start_minute: 1020, end_minute: 1155, modality: 'in_person' }, // Evening 17:00 - 19:15
+          ];
+        }
+
         dayBreaks = weeklyBreaks
           .filter((b: { weekday: number }) => Number(b.weekday) === weekday)
           .map((b: { start_minute: number; end_minute: number }) => ({
