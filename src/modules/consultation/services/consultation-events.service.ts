@@ -212,6 +212,82 @@ export class ConsultationEventsService {
     });
   }
 
+  async bookingRescheduled(
+    manager: EntityManager,
+    input: {
+      caseId: string;
+      recipientUserId: string;
+      bookingId: string;
+      newSlotId: string;
+    },
+  ): Promise<void> {
+    await this.emit(manager, {
+      eventType: 'booking.rescheduled',
+      caseId: input.caseId,
+      recipientUserId: input.recipientUserId,
+      payload: {
+        booking_id: input.bookingId,
+        new_slot_id: input.newSlotId,
+      },
+    });
+  }
+
+  async bookingCancelled(
+    manager: EntityManager,
+    input: {
+      caseId: string;
+      recipientUserId: string;
+      bookingId: string;
+      refundAmountMinor?: number;
+    },
+  ): Promise<void> {
+    await this.emit(manager, {
+      eventType: 'booking.cancelled',
+      caseId: input.caseId,
+      recipientUserId: input.recipientUserId,
+      payload: {
+        booking_id: input.bookingId,
+        refund_amount_minor: input.refundAmountMinor ?? 0,
+      },
+    });
+  }
+
+  async waitlistSlotAvailable(
+    manager: EntityManager,
+    input: {
+      caseId: string;
+      recipientUserId: string;
+      waitlistId: string;
+      slotId: string;
+    },
+  ): Promise<void> {
+    await this.emit(manager, {
+      eventType: 'waitlist.slot_available',
+      caseId: input.caseId,
+      recipientUserId: input.recipientUserId,
+      payload: {
+        waitlist_id: input.waitlistId,
+        slot_id: input.slotId,
+      },
+    });
+  }
+
+  async intakeQuestionnaireReminder(
+    manager: EntityManager,
+    input: {
+      caseId: string;
+      recipientUserId: string;
+      bookingId: string;
+    },
+  ): Promise<void> {
+    await this.emit(manager, {
+      eventType: 'intake.questionnaire_reminder',
+      caseId: input.caseId,
+      recipientUserId: input.recipientUserId,
+      payload: { booking_id: input.bookingId },
+    });
+  }
+
   async sessionStarted(
     manager: EntityManager,
     input: { caseId: string; recipientUserId: string; sessionId: string },
