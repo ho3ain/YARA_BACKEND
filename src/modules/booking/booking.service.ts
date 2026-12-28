@@ -37,6 +37,12 @@ export interface BookingView {
   confirmed_at: string | null;
   created_at: string;
   version: number;
+  created_by_user_id?: string | null;
+  payer_user_id?: string | null;
+  subject_mode?: 'self' | 'circle' | 'new' | string;
+  care_circle_connection_id?: string | null;
+  new_patient_details?: Record<string, unknown> | null;
+  subject_display_name?: string | null;
 }
 
 /**
@@ -474,12 +480,20 @@ export class BookingService implements BookingHook {
 
       const bookingNumber = `BK-${new Date().getFullYear()}-${randomUUID().slice(0, 8).toUpperCase()}`;
 
+      let subjectDisplayName = 'خودم';
+      if (input.subjectMode === 'new' && input.newPatientDetails?.full_name) {
+        subjectDisplayName = `${input.newPatientDetails.full_name} (${input.newPatientDetails.guardian_relationship || 'تحت تکفل'})`;
+      } else if (input.subjectMode === 'circle') {
+        subjectDisplayName = 'همراه درمان';
+      }
+
       const bookingRows = await manager.query<Record<string, unknown>[]>(
         `INSERT INTO booking.bookings
            (booking_number, patient_user_id, provider_user_id, service_type_id,
             service_type_key, slot_id, status, idempotency_key,
-            pricing_snapshot, hold_expires_at)
-         SELECT $1, $2, $3, st.service_type_id, $4, $5, 'HELD', $6, $7, $8
+            pricing_snapshot, hold_expires_at, created_by_user_id,
+            subject_mode, care_circle_connection_id, new_patient_details, subject_display_name)
+         SELECT $1, $2, $3, st.service_type_id, $4, $5, 'HELD', $6, $7, $8, $9, $10, $11, $12, $13
          FROM (
            SELECT service_type_id FROM service_case.service_types
            WHERE key = $4::varchar OR key IN ('in_person_visit', 'in_person', 'doctor_consultation', 'text_consultation')
@@ -496,6 +510,11 @@ export class BookingService implements BookingHook {
           input.idempotencyKey,
           JSON.stringify(pricing.snapshot),
           holdExpiresAt.toISOString(),
+          actorUserId,
+          input.subjectMode ?? 'self',
+          input.careCircleConnectionId ?? null,
+          input.newPatientDetails ? JSON.stringify(input.newPatientDetails) : null,
+          subjectDisplayName,
         ],
       );
       const booking = bookingRows[0];
@@ -1415,7 +1434,7 @@ export class BookingService implements BookingHook {
         await manager.query(
           `UPDATE booking.bookings
            SET status = 'EXPIRED', updated_at = now()
-           WHERE patient_user_id = $1 AND status = 'HELD' AND hold_expires_at IS NOT NULL AND hold_expires_at <= now()`,
+           WHERE (patient_user_id = $1 OR created_by_user_id = $1) AND status = 'HELD' AND hold_expires_at IS NOT NULL AND hold_expires_at <= now()`,
           [patientUserId],
         );
       } catch {
@@ -1424,7 +1443,7 @@ export class BookingService implements BookingHook {
 
       const rows = await manager.query<Record<string, unknown>[]>(
         `SELECT * FROM booking.bookings
-         WHERE patient_user_id = $1
+         WHERE patient_user_id = $1 OR created_by_user_id = $1
          ORDER BY created_at DESC LIMIT 100`,
         [patientUserId],
       );
@@ -1671,6 +1690,18 @@ export class BookingService implements BookingHook {
       confirmed_at: toIso(row.confirmed_at),
       created_at: toIso(row.created_at) ?? new Date().toISOString(),
       version: Number(row.version),
+      created_by_user_id:
+        (row.created_by_user_id as string | null) ??
+        (row.patient_user_id as string),
+      payer_user_id: (row.payer_user_id as string | null) ?? null,
+      subject_mode: (row.subject_mode as string | null) ?? 'self',
+      care_circle_connection_id:
+        (row.care_circle_connection_id as string | null) ?? null,
+      new_patient_details:
+        typeof row.new_patient_details === 'string'
+          ? JSON.parse(row.new_patient_details)
+          : ((row.new_patient_details as Record<string, unknown> | null) ?? null),
+      subject_display_name: (row.subject_display_name as string | null) ?? null,
     };
   }
 }
