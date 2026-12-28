@@ -15,6 +15,7 @@ import {
 import { BookingService } from './booking.service';
 import { PricingService } from './pricing.service';
 import { PolicyService } from './policy.service';
+import { FinanceService } from './finance.service';
 import { WalletService } from '../consultation-commerce/services/wallet.service';
 
 export interface GatewayAdapter {
