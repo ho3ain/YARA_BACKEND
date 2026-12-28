@@ -685,17 +685,58 @@ export class SchedulingService {
       discountRules = [];
     }
 
+    // Sweep expired holds so capacity is accurately restored
+    try {
+      await this.dataSource.query(
+        `UPDATE care_matching.provider_availability_slots s
+         SET capacity_reserved = GREATEST(0, (
+           SELECT count(*)::int FROM booking.bookings b
+           WHERE b.slot_id = s.slot_id
+             AND (
+               b.status IN ('CONFIRMED', 'IN_PROGRESS', 'PENDING_CONFIRMATION')
+               OR (b.status = 'HELD' AND (b.hold_expires_at IS NULL OR b.hold_expires_at > now()))
+             )
+         )),
+         status = CASE
+           WHEN (
+             SELECT count(*)::int FROM booking.bookings b
+             WHERE b.slot_id = s.slot_id
+               AND (
+                 b.status IN ('CONFIRMED', 'IN_PROGRESS', 'PENDING_CONFIRMATION')
+                 OR (b.status = 'HELD' AND (b.hold_expires_at IS NULL OR b.hold_expires_at > now()))
+               )
+           ) >= s.capacity_total THEN 'HELD'
+           ELSE 'AVAILABLE'
+         END,
+         updated_at = now()
+         WHERE s.provider_user_id = $1 AND s.starts_at > now()`,
+        [input.providerUserId],
+      );
+    } catch {
+      // Best effort sync
+    }
+
     const rows = await this.dataSource.query<Record<string, unknown>[]>(
-      `SELECT slot_id, provider_user_id, starts_at, ends_at, status,
-              capacity_total, capacity_reserved, modality
-       FROM care_matching.provider_availability_slots
-       WHERE provider_user_id = $1
-         AND status = 'AVAILABLE'
-         AND capacity_reserved < capacity_total
-         AND starts_at > now()
-         AND ($2::timestamptz IS NULL OR starts_at >= $2::timestamptz)
-         AND ($3::timestamptz IS NULL OR starts_at <= $3::timestamptz)
-       ORDER BY starts_at ASC
+      `SELECT s.slot_id, s.provider_user_id, s.starts_at, s.ends_at, s.modality,
+              s.capacity_total,
+              COALESCE(
+                (
+                  SELECT count(*)::int FROM booking.bookings b
+                  WHERE b.slot_id = s.slot_id
+                    AND (
+                      b.status IN ('CONFIRMED', 'IN_PROGRESS', 'PENDING_CONFIRMATION')
+                      OR (b.status = 'HELD' AND (b.hold_expires_at IS NULL OR b.hold_expires_at > now()))
+                    )
+                ),
+                s.capacity_reserved
+              ) AS effective_reserved,
+              s.status AS raw_status
+       FROM care_matching.provider_availability_slots s
+       WHERE s.provider_user_id = $1
+         AND s.starts_at > now()
+         AND ($2::timestamptz IS NULL OR s.starts_at >= $2::timestamptz)
+         AND ($3::timestamptz IS NULL OR s.starts_at <= $3::timestamptz)
+       ORDER BY s.starts_at ASC
        LIMIT 200`,
       [input.providerUserId, input.from ?? null, input.to ?? null],
     );
@@ -758,16 +799,21 @@ export class SchedulingService {
 
       const finalPriceMinor = Math.max(0, baseVisitPriceMinor - discountAmountMinor);
 
+      const capacityTotal = Number(r.capacity_total || 1);
+      const capacityReserved = Number(r.effective_reserved || 0);
+      const remainingCapacity = Math.max(0, capacityTotal - capacityReserved);
+      const isAvailable = remainingCapacity > 0 && r.raw_status !== 'CANCELLED' && r.raw_status !== 'BLOCKED';
+      const slotStatus = isAvailable ? 'AVAILABLE' : 'SOLD_OUT';
+
       return {
         slot_id: r.slot_id as string,
         provider_user_id: r.provider_user_id as string,
         starts_at: new Date(r.starts_at as string).toISOString(),
         ends_at: new Date(r.ends_at as string).toISOString(),
-        status: r.status as string,
-        capacity_total: Number(r.capacity_total),
-        capacity_reserved: Number(r.capacity_reserved),
-        remaining_capacity:
-          Number(r.capacity_total) - Number(r.capacity_reserved),
+        status: slotStatus,
+        capacity_total: capacityTotal,
+        capacity_reserved: capacityReserved,
+        remaining_capacity: remainingCapacity,
         provider_timezone: providerTimezone,
         display_starts_at: start.setZone(displayTimezone).toISO() ?? '',
         display_ends_at: end.setZone(displayTimezone).toISO() ?? '',

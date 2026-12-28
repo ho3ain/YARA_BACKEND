@@ -328,6 +328,22 @@ export class BookingService implements BookingHook {
         throw new ConflictException('SLOT_CAPACITY_EXCEEDED');
       }
 
+      // Verify active unexpired reservations count (Concurrency Lock Guard)
+      const [activeHoldRows] = await manager.query<Array<{ active_count: number }>>(
+        `SELECT count(*)::int AS active_count
+         FROM booking.bookings
+         WHERE slot_id = $1
+           AND (
+             status IN ('CONFIRMED', 'IN_PROGRESS', 'PENDING_CONFIRMATION')
+             OR (status = 'HELD' AND (hold_expires_at IS NULL OR hold_expires_at > now()))
+           )`,
+        [input.slotId],
+      );
+      const activeCount = Number(activeHoldRows?.active_count || slot.capacity_reserved || 0);
+      if (activeCount >= Number(slot.capacity_total)) {
+        throw new ConflictException('SLOT_NOT_AVAILABLE');
+      }
+
       // Schedule exception check (holiday/leave/unavailable).
       const exception = await manager.query<Record<string, unknown>[]>(
         `SELECT 1 FROM booking.schedule_exceptions
