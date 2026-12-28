@@ -733,6 +733,19 @@ export class BookingPaymentService {
             error_code: verification.errorCode ?? 'PAYMENT_VERIFICATION_FAILED',
           },
         );
+        // Automatically release booking hold and free the slot capacity for others
+        try {
+          if (intent.booking_id) {
+            await this.bookings.cancel({
+              bookingId: intent.booking_id as string,
+              actorUserId: (intent.patient_user_id as string) || 'system',
+              actorRole: 'admin',
+              reason: 'لغو خودکار به علت عدم تایید و تراکنش ناموفق درگاه پرداخت',
+            });
+          }
+        } catch {
+          // ignore if already cancelled or expired
+        }
         return {
           status: updated.status as string,
           booking_status: 'PAYMENT_FAILED',
