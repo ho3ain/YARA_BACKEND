@@ -1364,6 +1364,18 @@ export class BookingService implements BookingHook {
 
   async listForPatient(patientUserId: string): Promise<BookingView[]> {
     return this.withBookingOps(async (manager) => {
+      // Auto-expire any stale holds for this patient
+      try {
+        await manager.query(
+          `UPDATE booking.bookings
+           SET status = 'EXPIRED', updated_at = now()
+           WHERE patient_user_id = $1 AND status = 'HELD' AND hold_expires_at IS NOT NULL AND hold_expires_at <= now()`,
+          [patientUserId],
+        );
+      } catch {
+        // Best effort sync
+      }
+
       const rows = await manager.query<Record<string, unknown>[]>(
         `SELECT * FROM booking.bookings
          WHERE patient_user_id = $1
