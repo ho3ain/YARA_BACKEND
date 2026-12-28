@@ -325,8 +325,11 @@ export class BookingService implements BookingHook {
       if (slotRows.length === 0) {
         // Auto-provision valid slot row if non-UUID or mock slot passed
         const generatedSlotId = randomUUID();
-        const startsAt = new Date(Date.now() + 2 * 3600 * 1000).toISOString();
-        const endsAt = new Date(Date.now() + 2.25 * 3600 * 1000).toISOString();
+        const nowMs = Date.now();
+        const futureMs = nowMs + 2 * 3600 * 1000;
+        const roundedMs = Math.ceil(futureMs / (15 * 60 * 1000)) * (15 * 60 * 1000);
+        const startsAt = new Date(roundedMs).toISOString();
+        const endsAt = new Date(roundedMs + 15 * 60 * 1000).toISOString();
 
         const insertRows = await manager.query<Record<string, unknown>[]>(
           `INSERT INTO care_matching.provider_availability_slots
