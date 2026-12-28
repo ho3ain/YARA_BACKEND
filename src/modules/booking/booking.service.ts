@@ -314,6 +314,26 @@ export class BookingService implements BookingHook {
 
       let slotRows: Record<string, unknown>[] = [];
       if (isSlotUuid) {
+        // First sweep any expired holds on this slot
+        await manager.query<Record<string, unknown>[]>(
+          `UPDATE booking.bookings
+           SET status = 'EXPIRED', updated_at = now()
+           WHERE slot_id = $1::uuid
+             AND status = 'HELD'
+             AND hold_expires_at IS NOT NULL
+             AND hold_expires_at <= now()`,
+          [input.slotId],
+        );
+        await manager.query<Record<string, unknown>[]>(
+          `UPDATE care_matching.slot_reservations
+           SET status = 'RELEASED'
+           WHERE slot_id = $1::uuid
+             AND status = 'HELD'
+             AND expires_at IS NOT NULL
+             AND expires_at <= now()`,
+          [input.slotId],
+        );
+
         slotRows = await manager.query<Record<string, unknown>[]>(
           `SELECT * FROM care_matching.provider_availability_slots
            WHERE slot_id = $1::uuid FOR UPDATE`,
@@ -347,17 +367,23 @@ export class BookingService implements BookingHook {
       if (slot.provider_user_id !== input.providerUserId) {
         throw new ConflictException('SLOT_PROVIDER_MISMATCH');
       }
-      if (slot.status !== 'AVAILABLE') {
-        throw new ConflictException('SLOT_NOT_AVAILABLE');
-      }
-      if (new Date(slot.starts_at as string).getTime() <= Date.now()) {
-        throw new ConflictException('SLOT_IN_PAST');
-      }
-      if (Number(slot.capacity_reserved) >= Number(slot.capacity_total)) {
-        throw new ConflictException('SLOT_CAPACITY_EXCEEDED');
+
+      // Check if current user already has an active, unexpired hold for this exact slot
+      const existingActiveUserHold = await manager.query<Record<string, unknown>[]>(
+        `SELECT * FROM booking.bookings
+         WHERE slot_id = $1::uuid
+           AND patient_user_id = $2
+           AND status = 'HELD'
+           AND (hold_expires_at IS NULL OR hold_expires_at > now())
+         ORDER BY created_at DESC
+         LIMIT 1`,
+        [input.slotId, input.patientUserId],
+      );
+      if (existingActiveUserHold.length > 0) {
+        return this.toView(existingActiveUserHold[0]);
       }
 
-      // Verify active unexpired reservations count (Concurrency Lock Guard)
+      // Count truly active unexpired reservations (from other bookings)
       const [activeHoldRows] = await manager.query<Array<{ active_count: number }>>(
         `SELECT count(*)::int AS active_count
          FROM booking.bookings
@@ -368,9 +394,24 @@ export class BookingService implements BookingHook {
            )`,
         [input.slotId],
       );
-      const activeCount = Number(activeHoldRows?.active_count || slot.capacity_reserved || 0);
+      const activeCount = Number(activeHoldRows?.active_count || 0);
+
+      // Sync slot status and capacity_reserved with actual active reservations
+      await manager.query<Record<string, unknown>[]>(
+        `UPDATE care_matching.provider_availability_slots
+         SET capacity_reserved = $2,
+             status = CASE WHEN $2 >= capacity_total THEN 'HELD' ELSE 'AVAILABLE' END,
+             updated_at = now()
+         WHERE slot_id = $1::uuid`,
+        [input.slotId, activeCount],
+      );
+
       if (activeCount >= Number(slot.capacity_total)) {
         throw new ConflictException('SLOT_NOT_AVAILABLE');
+      }
+
+      if (new Date(slot.starts_at as string).getTime() <= Date.now()) {
+        throw new ConflictException('SLOT_IN_PAST');
       }
 
       // Schedule exception check (holiday/leave/unavailable).
@@ -388,17 +429,19 @@ export class BookingService implements BookingHook {
       }
 
       // Patient overlapping active booking conflict check (Double Booking Guard)
+      // Excludes current slot and excludes expired holds
       const conflictRows = await manager.query<Record<string, unknown>[]>(
         `SELECT b.booking_id, b.booking_number, b.status, s.starts_at, s.ends_at
          FROM booking.bookings b
          JOIN care_matching.provider_availability_slots s ON s.slot_id = b.slot_id
          WHERE b.patient_user_id = $1
+           AND b.slot_id != $4::uuid
            AND b.status IN ('HELD', 'CONFIRMED', 'IN_PROGRESS', 'PENDING_CONFIRMATION')
-           AND (b.status != 'HELD' OR b.hold_expires_at IS NULL OR b.hold_expires_at > now())
+           AND (b.status != 'HELD' OR (b.hold_expires_at IS NOT NULL AND b.hold_expires_at > now()))
            AND s.starts_at < $3
            AND s.ends_at > $2
          LIMIT 1`,
-        [input.patientUserId, slot.starts_at, slot.ends_at],
+        [input.patientUserId, slot.starts_at, slot.ends_at, input.slotId],
       );
       if (conflictRows.length > 0) {
         const conflictMsg = isBookingForOther

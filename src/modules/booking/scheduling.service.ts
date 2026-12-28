@@ -701,6 +701,20 @@ export class SchedulingService {
     // Sweep expired holds so capacity is accurately restored
     try {
       await this.dataSource.query(
+        `UPDATE booking.bookings
+         SET status = 'EXPIRED', updated_at = now()
+         WHERE status = 'HELD'
+           AND hold_expires_at IS NOT NULL
+           AND hold_expires_at <= now()`,
+      );
+      await this.dataSource.query(
+        `UPDATE care_matching.slot_reservations
+         SET status = 'RELEASED'
+         WHERE status = 'HELD'
+           AND expires_at IS NOT NULL
+           AND expires_at <= now()`,
+      );
+      await this.dataSource.query(
         `UPDATE care_matching.provider_availability_slots s
          SET capacity_reserved = GREATEST(0, (
            SELECT count(*)::int FROM booking.bookings b
