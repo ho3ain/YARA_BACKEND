@@ -1220,23 +1220,32 @@ export class BookingService implements BookingHook {
 
       // Now release the OLD slot and move the booking.
       await this.releaseSlotCapacity(manager, booking);
-      await this.transition(
-        manager,
-        booking,
-        'RESCHEDULED',
-        input.actorRole,
-        'booking.rescheduled',
-        input.actorUserId,
-        input.actorRole,
-        input.reason ?? null,
-        { new_slot_id: input.newSlotId },
-      );
-      await manager.query<Record<string, unknown>[]>(
-        `UPDATE booking.bookings
-         SET slot_id = $2, slot_reservation_id = $3, updated_at = now()
-         WHERE booking_id = $1`,
-        [booking.booking_id, input.newSlotId, newReservationId],
-      );
+      if (booking.status === 'HELD') {
+        await manager.query<Record<string, unknown>[]>(
+          `UPDATE booking.bookings
+           SET slot_id = $2, slot_reservation_id = $3, hold_expires_at = $4, updated_at = now()
+           WHERE booking_id = $1`,
+          [booking.booking_id, input.newSlotId, newReservationId, holdExpiresAt.toISOString()],
+        );
+      } else {
+        await this.transition(
+          manager,
+          booking,
+          'RESCHEDULED',
+          input.actorRole,
+          'booking.rescheduled',
+          input.actorUserId,
+          input.actorRole,
+          input.reason ?? null,
+          { new_slot_id: input.newSlotId },
+        );
+        await manager.query<Record<string, unknown>[]>(
+          `UPDATE booking.bookings
+           SET slot_id = $2, slot_reservation_id = $3, updated_at = now()
+           WHERE booking_id = $1`,
+          [booking.booking_id, input.newSlotId, newReservationId],
+        );
+      }
       const fresh = await this.loadBooking(
         manager,
         booking.booking_id as string,
