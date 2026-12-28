@@ -132,16 +132,22 @@ export class BookingService implements BookingHook {
   ): Promise<Record<string, unknown>> {
     const from = booking.status as string;
     assertBookingTransition(from as never, to as never, actor);
+    const isActorUuid =
+      actorUserId &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        actorUserId,
+      );
     const rows = await manager.query<Record<string, unknown>[]>(
       `UPDATE booking.bookings
        SET status = $2::varchar, version = version + 1, updated_at = now(),
            confirmed_at = CASE WHEN $2::varchar = 'CONFIRMED' THEN now() ELSE confirmed_at END,
+           payer_user_id = CASE WHEN $2::varchar = 'CONFIRMED' AND $3::uuid IS NOT NULL THEN COALESCE(payer_user_id, $3::uuid) ELSE payer_user_id END,
            started_at = CASE WHEN $2::varchar = 'IN_PROGRESS' THEN now() ELSE started_at END,
            completed_at = CASE WHEN $2::varchar = 'COMPLETED' THEN now() ELSE completed_at END,
            cancelled_at = CASE WHEN $2::varchar = 'CANCELLED' THEN now() ELSE cancelled_at END
        WHERE booking_id = $1
        RETURNING *`,
-      [booking.booking_id, to],
+      [booking.booking_id, to, isActorUuid ? actorUserId : null],
     );
     await this.recordEvent(manager, {
       bookingId: booking.booking_id as string,
