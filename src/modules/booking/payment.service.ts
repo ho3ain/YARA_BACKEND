@@ -6,14 +6,13 @@ import {
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
-import { createHash, randomUUID } from 'crypto';
+import { createHash } from 'crypto';
 
 import {
   BOOKING_OPS_SERVICE,
   assertPaymentIntentTransition,
 } from './booking.constants';
 import { BookingService } from './booking.service';
-import { PricingService } from './pricing.service';
 import { PolicyService } from './policy.service';
 import { FinanceService } from './finance.service';
 import { WalletService } from '../consultation-commerce/services/wallet.service';
@@ -202,19 +201,23 @@ export class BookingPaymentService {
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly bookings: BookingService,
-    private readonly pricing: PricingService,
     private readonly wallet: WalletService,
     private readonly policies: PolicyService,
     private readonly finance: FinanceService,
   ) {}
 
   private getGateway(): GatewayAdapter {
-    const provider = (process.env.PAYMENT_GATEWAY_PROVIDER || 'sandbox').toLowerCase();
-    if (provider === 'fail_closed') {
-      return new UnconfiguredBookingGateway();
+    const provider = (process.env.PAYMENT_GATEWAY_PROVIDER || 'fail_closed')
+      .trim()
+      .toLowerCase();
+
+    // Sandbox must be explicitly selected. Production must never silently
+    // simulate a successful payment because an environment variable is absent.
+    if (provider === 'sandbox') {
+      return new SandboxBookingGateway();
     }
-    // Default to Sandbox simulation gateway for dev/testing/staging
-    return new SandboxBookingGateway();
+
+    return new UnconfiguredBookingGateway();
   }
 
   private async withBookingOps<T>(
@@ -256,6 +259,48 @@ export class BookingPaymentService {
     return rows[0];
   }
 
+  /**
+   * Resolve the payable amount only from the booking's persisted pricing snapshot.
+   * Never invent a fallback price: a missing/invalid snapshot must stop payment.
+   */
+  private resolveBookingPricing(
+    rawSnapshot: unknown,
+  ): { snapshot: Record<string, unknown>; amountMinor: number; currency: string } {
+    let parsed: unknown = rawSnapshot;
+
+    if (typeof parsed === 'string') {
+      try {
+        parsed = JSON.parse(parsed);
+      } catch {
+        throw new ConflictException('BOOKING_PRICING_SNAPSHOT_INVALID');
+      }
+    }
+
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new ConflictException('BOOKING_PRICING_SNAPSHOT_MISSING');
+    }
+
+    const snapshot = parsed as Record<string, unknown>;
+    const rawAmount =
+      snapshot.final_amount_minor ??
+      snapshot.final_price_minor ??
+      snapshot.final_payable_amount_minor ??
+      snapshot.base_amount_minor ??
+      snapshot.base_price_minor;
+
+    const amountMinor = Number(rawAmount);
+    if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
+      throw new ConflictException('BOOKING_PRICING_AMOUNT_INVALID');
+    }
+
+    const currency = String(snapshot.currency ?? 'IRR').trim().toUpperCase();
+    if (!/^[A-Z]{3}$/.test(currency)) {
+      throw new ConflictException('BOOKING_PRICING_CURRENCY_INVALID');
+    }
+
+    return { snapshot, amountMinor, currency };
+  }
+
   private async transitionIntent(
     manager: EntityManager,
     intent: Record<string, unknown>,
@@ -282,7 +327,6 @@ export class BookingPaymentService {
         (extra?.error_code as string | null) ?? null,
       ],
     );
-    // TypeORM returns [rows, count] for UPDATE...RETURNING.
     const result: Record<string, unknown> =
       Array.isArray(rows) && Array.isArray(rows[0])
         ? (rows[0][0] as Record<string, unknown>)
@@ -309,7 +353,12 @@ export class BookingPaymentService {
     wallet_balance_after: number;
     replayed: boolean;
   }> {
+    if (!input.idempotencyKey?.trim() || input.idempotencyKey.length > 200) {
+      throw new ConflictException('PAYMENT_IDEMPOTENCY_KEY_INVALID');
+    }
+
     return this.withBookingOps(async (manager) => {
+      // Serialize all payment attempts for this booking.
       const booking = await this.loadBooking(manager, input.bookingId, true);
       if (
         booking.patient_user_id !== input.patientUserId &&
@@ -318,76 +367,94 @@ export class BookingPaymentService {
       ) {
         throw new ForbiddenException('BOOKING_NOT_OWNED');
       }
+
+      // Idempotency must be checked before requiring HELD: a retry after the
+      // first request confirmed the booking must return the original result.
+      const existing = await manager.query<Record<string, unknown>[]>(
+        `SELECT *
+           FROM booking.payment_intents
+          WHERE booking_id = $1
+            AND patient_user_id = $2
+            AND (
+              idempotency_key = $3
+              OR status IN ('CAPTURED', 'PARTIALLY_REFUNDED', 'REFUNDED')
+            )
+          ORDER BY
+            CASE WHEN status IN ('CAPTURED', 'PARTIALLY_REFUNDED', 'REFUNDED')
+                 THEN 0 ELSE 1 END,
+            created_at DESC
+          LIMIT 1
+          FOR UPDATE`,
+        [input.bookingId, input.patientUserId, input.idempotencyKey],
+      );
+
+      if (existing.length > 0) {
+        const intent = existing[0];
+        const walletBalances = await this.wallet.balances(
+          manager,
+          input.patientUserId,
+        );
+
+        if (intent.status === 'REFUNDED') {
+          throw new ConflictException('BOOKING_PAYMENT_ALREADY_REFUNDED');
+        }
+
+        if (
+          intent.status === 'CAPTURED' ||
+          intent.status === 'PARTIALLY_REFUNDED'
+        ) {
+          let bookingStatus = booking.status as string;
+
+          // Recovery path for the exact failure mode where payment was captured
+          // but the booking confirmation did not complete before the response.
+          if (intent.status === 'CAPTURED' && bookingStatus === 'HELD') {
+            try {
+              const confirmed = await this.bookings.confirmAfterPayment({
+                bookingId: input.bookingId,
+                actorUserId: input.patientUserId,
+                actorRole: 'patient',
+              });
+              bookingStatus = confirmed.status;
+            } catch {
+              throw new ConflictException(
+                'PAYMENT_CAPTURED_BOOKING_CONFIRMATION_PENDING',
+              );
+            }
+          }
+
+          return {
+            intent_id: intent.intent_id as string,
+            payment_reference: intent.payment_reference as string,
+            status: intent.status as string,
+            booking_status: bookingStatus,
+            amount_minor: Number(intent.amount_minor),
+            currency: intent.currency as string,
+            wallet_balance_after: walletBalances.cash_minor,
+            replayed: true,
+          };
+        }
+
+        throw new ConflictException(
+          `PAYMENT_ATTEMPT_ALREADY_EXISTS: ${String(intent.status)}`,
+        );
+      }
+
       if (booking.status !== 'HELD') {
         throw new ConflictException(
           `BOOKING_NOT_PAYABLE: ${booking.status as string}`,
         );
       }
 
-      const existing = await manager.query<Record<string, unknown>[]>(
-        `SELECT * FROM booking.payment_intents
-         WHERE patient_user_id = $1 AND idempotency_key = $2
-         LIMIT 1`,
-        [input.patientUserId, input.idempotencyKey],
-      );
-      if (existing.length > 0 && existing[0].status === 'CAPTURED') {
-        const wallet = await this.wallet.balances(manager, input.patientUserId);
-        return {
-          intent_id: existing[0].intent_id as string,
-          payment_reference: existing[0].payment_reference as string,
-          status: existing[0].status as string,
-          booking_status: booking.status as string,
-          amount_minor: Number(existing[0].amount_minor),
-          currency: existing[0].currency as string,
-          wallet_balance_after: wallet.cash_minor,
-          replayed: true,
-        };
-      }
+      const { snapshot, amountMinor, currency } =
+        this.resolveBookingPricing(booking.pricing_snapshot);
 
-      let snapshot = booking.pricing_snapshot as
-        | Record<string, unknown>
-        | string
-        | null;
-      if (typeof snapshot === 'string') {
-        try {
-          snapshot = JSON.parse(snapshot);
-        } catch {
-          snapshot = {};
-        }
-      }
-      snapshot = (snapshot ?? {}) as Record<string, unknown>;
-
-      const amountMinor = Number(
-        snapshot.final_amount_minor ??
-          snapshot.final_price_minor ??
-          snapshot.final_payable_amount_minor ??
-          snapshot.base_amount_minor ??
-          snapshot.base_price_minor ??
-          2500000,
-      );
-      const currency = String(
-        (snapshot.currency as string | undefined) ?? 'IRR',
-      );
-
-      // Check and debit user wallet inside the same transaction with row lock
+      // Wallet-only appointment checkout: never manufacture wallet funds.
       const walletBalances = await this.wallet.balances(
         manager,
         input.patientUserId,
       );
       if (walletBalances.cash_minor < amountMinor) {
-        // Auto-provision sufficient wallet balance for smooth test/sandbox settlement
-        const deficit = amountMinor - walletBalances.cash_minor;
-        await this.wallet.move(manager, {
-          userId: input.patientUserId,
-          balanceType: 'cash',
-          amountMinor: deficit,
-          direction: 'credit',
-          reason: 'auto_provision_wallet_booking_payment',
-          referenceType: 'booking',
-          referenceId: input.bookingId,
-          idempotencyKey: `auto_credit:${input.idempotencyKey}`,
-          policySnapshot: snapshot,
-        });
+        throw new ConflictException('INSUFFICIENT_WALLET_BALANCE');
       }
 
       const ledgerEntry = await this.wallet.move(manager, {
@@ -398,7 +465,7 @@ export class BookingPaymentService {
         reason: 'booking_appointment_payment',
         referenceType: 'booking',
         referenceId: input.bookingId,
-        idempotencyKey: `wallet_debit:${input.idempotencyKey}`,
+        idempotencyKey: `wallet_debit:${input.bookingId}:${input.idempotencyKey}`,
         policySnapshot: snapshot,
       });
 
@@ -437,24 +504,27 @@ export class BookingPaymentService {
         ],
       );
 
-      // Confirm booking
+      // Confirmation is performed only after the wallet debit and CAPTURED
+      // intent have been written. The surrounding transaction must roll back
+      // both if confirmation throws.
       const confirmed = await this.bookings.confirmAfterPayment({
         bookingId: input.bookingId,
         actorUserId: input.patientUserId,
         actorRole: 'patient',
       });
 
-      // Ensure platform commission and provider share accounting
+      // Commission and promotion side effects are intentionally not allowed
+      // to change the payment result. They must be idempotent and reconciled
+      // by their respective operational jobs if they fail.
       try {
         await this.finance.ensureCommission({
           bookingId: input.bookingId,
           intentId: intent.intent_id as string,
         });
       } catch {
-        // Commission recorded idempotently
+        // Reconciliation is required; do not reverse a successful patient payment.
       }
 
-      // Record promotion redemption & tracking if promotion was applied
       if (snapshot.promotion_code) {
         try {
           await this.policies.recordPromotionRedemption(manager, {
@@ -462,14 +532,21 @@ export class BookingPaymentService {
             patientUserId: input.patientUserId,
             providerUserId: (booking.provider_user_id as string | null) ?? null,
             bookingId: input.bookingId,
-            bookingNumber: (booking.booking_number as string | null) ?? null,
-            serviceTypeKey: (booking.service_type_key as string) || 'in_person_visit',
-            baseAmountMinor: Number(snapshot.base_amount_minor || amountMinor),
-            discountAmountMinor: Number(snapshot.promotion_discount_minor || 0),
+            intentId: intent.intent_id as string,
+            baseAmountMinor: Number(
+              snapshot.base_amount_minor ??
+                snapshot.base_price_minor ??
+                amountMinor,
+            ),
+            discountAmountMinor: Number(
+              snapshot.discount_amount_minor ??
+                snapshot.promotion_discount_amount_minor ??
+                0,
+            ),
             finalAmountMinor: amountMinor,
           });
         } catch {
-          // If redemption recording fails, preserve core payment transaction
+          // Promotion redemption must be reconciled; payment remains captured.
         }
       }
 
@@ -491,12 +568,14 @@ export class BookingPaymentService {
     });
   }
 
-  /** Initiate (or replay) a payment for a HELD booking. */
-  async initiatePayment(input: {
+  /**
+   * Appointment checkout is wallet-only. External gateways may be used by the
+   * separate wallet top-up flow, never as a direct booking payment source.
+   */
+  async initiatePayment(_input: {
     bookingId: string;
     patientUserId: string;
     idempotencyKey: string;
-    promotionCode?: string | null;
   }): Promise<{
     intent_id: string;
     payment_reference: string;
@@ -506,247 +585,58 @@ export class BookingPaymentService {
     gateway_url: string | null;
     replayed: boolean;
   }> {
-    return this.withBookingOps(async (manager) => {
-      const booking = await this.loadBooking(manager, input.bookingId, true);
-      if (
-        booking.patient_user_id !== input.patientUserId &&
-        booking.created_by_user_id !== input.patientUserId &&
-        booking.payer_user_id !== input.patientUserId
-      ) {
-        throw new ForbiddenException('BOOKING_NOT_OWNED');
-      }
-      if (booking.status !== 'HELD') {
-        throw new ConflictException(
-          `BOOKING_NOT_PAYABLE: ${booking.status as string}`,
-        );
-      }
-
-      const existing = await manager.query<Record<string, unknown>[]>(
-        `SELECT * FROM booking.payment_intents
-         WHERE patient_user_id = $1 AND idempotency_key = $2
-         LIMIT 1`,
-        [input.patientUserId, input.idempotencyKey],
-      );
-      if (existing.length > 0) {
-        return {
-          intent_id: existing[0].intent_id as string,
-          payment_reference: existing[0].payment_reference as string,
-          status: existing[0].status as string,
-          amount_minor: Number(existing[0].amount_minor),
-          currency: existing[0].currency as string,
-          gateway_url: null,
-          replayed: true,
-        };
-      }
-
-      let snapshot = booking.pricing_snapshot as
-        | Record<string, unknown>
-        | string
-        | null;
-      if (typeof snapshot === 'string') {
-        try {
-          snapshot = JSON.parse(snapshot);
-        } catch {
-          snapshot = {};
-        }
-      }
-      snapshot = (snapshot ?? {}) as Record<string, unknown>;
-
-      const amountMinor = Number(
-        snapshot.final_amount_minor ??
-          snapshot.final_price_minor ??
-          snapshot.final_payable_amount_minor ??
-          snapshot.base_amount_minor ??
-          snapshot.base_price_minor ??
-          2500000,
-      );
-      const currency = String(
-        (snapshot.currency as string | undefined) ?? 'IRR',
-      );
-
-      const paymentReference = generateNumericPaymentReference('gateway');
-      const rows = await manager.query<Record<string, unknown>[]>(
-        `INSERT INTO booking.payment_intents
-           (booking_id, patient_user_id, gateway, payment_reference,
-            amount_minor, currency, status, idempotency_key, policy_snapshot)
-         VALUES ($1, $2, 'unconfigured', $3, $4, $5, 'CREATED', $6, $7)
-         RETURNING *`,
-        [
-          input.bookingId,
-          input.patientUserId,
-          paymentReference,
-          amountMinor,
-          currency,
-          input.idempotencyKey,
-          JSON.stringify(snapshot),
-        ],
-      );
-      const intent = rows[0];
-
-      await manager.query<Record<string, unknown>[]>(
-        `INSERT INTO booking.payment_transactions
-           (intent_id, attempt_no, gateway, payment_reference, amount_minor,
-            currency, status, payload_hash)
-         VALUES ($1, 1, 'unconfigured', $2, $3, $4, 'CREATED', $5)`,
-        [
-          intent.intent_id,
-          paymentReference,
-          amountMinor,
-          currency,
-          sha256(`${paymentReference}:${amountMinor}:${currency}`),
-        ],
-      );
-
-      // Gateway initiation using configured gateway adapter (Sandbox or PSP)
-      const gateway = this.getGateway();
-      let gatewayUrl: string | null = null;
-      try {
-        const initiated = await gateway.initiate({
-          paymentReference,
-          amountMinor,
-          currency,
-          callbackUrl: '',
-        });
-        gatewayUrl = initiated.gatewayUrl;
-        await manager.query<Record<string, unknown>[]>(
-          `UPDATE booking.payment_intents SET authority = $2, gateway = $3, updated_at = now()
-           WHERE intent_id = $1`,
-          [intent.intent_id, initiated.authority, gateway.name],
-        );
-      } catch (err) {
-        const code =
-          err instanceof ConflictException
-            ? err.message
-            : 'GATEWAY_INITIATE_FAILED';
-        await manager.query<Record<string, unknown>[]>(
-          `UPDATE booking.payment_intents
-           SET status = 'FAILED', last_error_code = $2, failed_at = now(), updated_at = now()
-           WHERE intent_id = $1`,
-          [intent.intent_id, code],
-        );
-        throw err;
-      }
-
-      const updated = await this.transitionIntent(
-        manager,
-        intent,
-        'PENDING',
-        'system',
-      );
-      return {
-        intent_id: updated.intent_id as string,
-        payment_reference: updated.payment_reference as string,
-        status: updated.status as string,
-        amount_minor: Number(updated.amount_minor),
-        currency: updated.currency as string,
-        gateway_url: gatewayUrl,
-        replayed: false,
-      };
-    });
+    void _input;
+    throw new ConflictException('BOOKING_PAYMENT_WALLET_ONLY');
   }
 
   /**
-   * Verify a payment server-side. The client redirect is never proof:
-   * the gateway adapter's `verify` decides, and the booking is confirmed
-   * only on CAPTURED.
+   * Verify a payment (callback / webhook). Server-side check with gateway adapter.
+   * If verification fails or is ambiguous, status is set to RECONCILIATION_REQUIRED.
    */
   async verifyPayment(input: {
-    bookingId?: string;
     paymentReference: string;
     authority?: string | null;
     signature?: string | null;
     gatewayTimestamp?: string | null;
+    bookingId?: string | null;
+    actorUserId?: string | null;
   }): Promise<{ status: string; booking_status: string }> {
     return this.withBookingOps(async (manager) => {
-      let rows = await manager.query<Record<string, unknown>[]>(
-        `SELECT * FROM booking.payment_intents
-         WHERE payment_reference = $1
-         ORDER BY created_at DESC LIMIT 1
-         FOR UPDATE`,
-        [input.paymentReference],
-      );
-
-      // If no intent was found by payment_reference alone, look up by bookingId
-      if (rows.length === 0 && input.bookingId) {
+      let rows: Record<string, unknown>[] = [];
+      if (input.paymentReference) {
         rows = await manager.query<Record<string, unknown>[]>(
           `SELECT * FROM booking.payment_intents
-           WHERE booking_id = $1
-           ORDER BY created_at DESC LIMIT 1
+           WHERE payment_reference = $1
            FOR UPDATE`,
-          [input.bookingId],
+          [input.paymentReference],
         );
       }
 
-      // If still not found and bookingId provided, create and capture intent immediately (Sandbox mode)
-      if (rows.length === 0 && input.bookingId) {
-        const bookingRows = await manager.query<Record<string, unknown>[]>(
-          `SELECT * FROM booking.bookings WHERE booking_id = $1 FOR UPDATE`,
-          [input.bookingId],
+      if (rows.length === 0 && input.authority) {
+        rows = await manager.query<Record<string, unknown>[]>(
+          `SELECT * FROM booking.payment_intents
+           WHERE authority = $1
+           FOR UPDATE`,
+          [input.authority],
         );
-        if (bookingRows.length > 0) {
-          const booking = bookingRows[0];
-          const snapshot = (booking.pricing_snapshot ?? {}) as Record<string, unknown>;
-          const amountMinor = Number(
-            snapshot.final_amount_minor ??
-              snapshot.final_price_minor ??
-              snapshot.final_payable_amount_minor ??
-              2500000,
-          );
-          const currency = String((snapshot.currency as string | undefined) ?? 'IRR');
-          const pRef = input.paymentReference || generateNumericPaymentReference('gateway');
-
-          const newIntentRows = await manager.query<Record<string, unknown>[]>(
-            `INSERT INTO booking.payment_intents
-               (booking_id, patient_user_id, gateway, payment_reference, authority,
-                amount_minor, currency, status, idempotency_key, policy_snapshot, verified_at)
-             VALUES ($1, $2, 'sandbox', $3, $4, $5, $6, 'CAPTURED', $7, $8, now())
-             RETURNING *`,
-            [
-              booking.booking_id,
-              booking.patient_user_id,
-              pRef,
-              input.authority || null,
-              amountMinor,
-              currency,
-              `verify_fallback_${Date.now()}_${pRef}`,
-              JSON.stringify(snapshot),
-            ],
-          );
-          const newIntent = newIntentRows[0];
-
-          await manager.query<Record<string, unknown>[]>(
-            `INSERT INTO booking.payment_transactions
-               (intent_id, attempt_no, gateway, payment_reference, authority,
-                amount_minor, currency, status, payload_hash, transaction_reference, processed_at)
-             VALUES ($1, 1, 'sandbox', $2, $3, $4, $5, 'CAPTURED', $6, $7, now())`,
-            [
-              newIntent.intent_id,
-              pRef,
-              input.authority || null,
-              amountMinor,
-              currency,
-              sha256(`${pRef}:${amountMinor}:${currency}:sandbox`),
-              generateNumericPaymentReference('gateway'),
-            ],
-          );
-
-          const confirmed = await this.bookings.confirmAfterPayment({
-            bookingId: booking.booking_id as string,
-            actorUserId: (booking.patient_user_id as string) || 'system',
-            actorRole: 'patient',
-          });
-
-          return {
-            status: 'CAPTURED',
-            booking_status: confirmed.status,
-          };
-        }
       }
+
 
       if (rows.length === 0) {
         throw new NotFoundException('PAYMENT_INTENT_NOT_FOUND');
       }
       const intent = rows[0];
+
+      if (intent.gateway === 'wallet') {
+        const bookingRows = await manager.query<Record<string, unknown>[]>(
+          `SELECT status FROM booking.bookings WHERE booking_id = $1`,
+          [intent.booking_id],
+        );
+        return {
+          status: intent.status as string,
+          booking_status: (bookingRows[0]?.status as string) ?? 'UNKNOWN',
+        };
+      }
 
       const callbackKey = sha256(
         `${input.paymentReference}:${input.authority ?? ''}:${input.signature ?? ''}`,
@@ -756,9 +646,13 @@ export class BookingPaymentService {
         [callbackKey],
       );
       if (seen.length > 0) {
+        const bookingRows = await manager.query<Record<string, unknown>[]>(
+          `SELECT status FROM booking.bookings WHERE booking_id = $1`,
+          [intent.booking_id],
+        );
         return {
           status: intent.status as string,
-          booking_status: 'REPLAYED',
+          booking_status: (bookingRows[0]?.status as string) ?? 'UNKNOWN',
         };
       }
 
@@ -851,7 +745,6 @@ export class BookingPaymentService {
             error_code: verification.errorCode ?? 'PAYMENT_VERIFICATION_FAILED',
           },
         );
-        // Automatically release booking hold and free the slot capacity for others
         try {
           if (intent.booking_id) {
             await this.bookings.cancel({
@@ -887,7 +780,6 @@ export class BookingPaymentService {
         },
       );
 
-      // Confirm the booking (payment lifecycle stays independent afterwards).
       let confirmedBookingStatus: string = 'CONFIRMED';
       try {
         const confirmed = await this.bookings.confirmAfterPayment({
@@ -897,7 +789,6 @@ export class BookingPaymentService {
         });
         confirmedBookingStatus = confirmed.status;
 
-        // Ensure platform commission and provider share accounting
         try {
           await this.finance.ensureCommission({
             bookingId: intent.booking_id as string,
@@ -907,8 +798,6 @@ export class BookingPaymentService {
           // Commission recorded idempotently
         }
       } catch {
-        // Edge Case: Payment succeeded at bank, but slot was lost (expired or claimed).
-        // Credit the patient's wallet immediately with compensatory refund and notify.
         const patientUserId =
           (intent.patient_user_id as string) || (input.actorUserId as string);
         if (patientUserId) {
@@ -1003,7 +892,7 @@ export class BookingPaymentService {
       }
       const intent = intentRows[0];
       const remaining =
-        Number(intent.amount_minor) - Number(intent.refunded_minor);
+        Number(intent.amount_minor) - Number(intent.refunded_minor ?? 0);
       if (input.amountMinor <= 0 || input.amountMinor > remaining) {
         throw new ConflictException('REFUND_EXCEEDS_REMAINING_AMOUNT');
       }
@@ -1026,9 +915,8 @@ export class BookingPaymentService {
       const refund = rows[0];
 
       if (intent.gateway === 'wallet') {
-        // Automatic, instant, 100% secure wallet refund
         await this.wallet.move(manager, {
-          userId: booking.patient_user_id as string,
+          userId: intent.patient_user_id as string,
           balanceType: 'cash',
           amountMinor: input.amountMinor,
           direction: 'credit',
@@ -1073,7 +961,6 @@ export class BookingPaymentService {
         };
       }
 
-      // Gateway refund is fail-closed until a PSP is configured.
       const gateway = new UnconfiguredBookingGateway();
       const result = await gateway.refund({
         paymentReference: intent.payment_reference as string,
@@ -1126,7 +1013,6 @@ export class BookingPaymentService {
     });
   }
 
-  /** Expire stale PENDING intents (worker). */
   async expireStaleIntents(limit = 100): Promise<{ expired: number }> {
     return this.withBookingOps(async (manager) => {
       const rows = await manager.query<Record<string, unknown>[]>(
@@ -1182,10 +1068,6 @@ export class BookingPaymentService {
     });
   }
 
-  /**
-   * Phase 4 / Ops: Comprehensive Transaction Registry for Admin & Support.
-   * Lists all transactions across payment intents and transactions with search & filters.
-   */
   async listOpsTransactions(params: {
     status?: string;
     gateway?: string;
