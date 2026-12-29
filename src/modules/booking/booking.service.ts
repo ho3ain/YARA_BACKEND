@@ -145,7 +145,8 @@ export class BookingService implements BookingHook {
            payer_user_id = CASE WHEN $2::varchar = 'CONFIRMED' AND $3::uuid IS NOT NULL THEN COALESCE(payer_user_id, $3::uuid) ELSE payer_user_id END,
            started_at = CASE WHEN $2::varchar = 'IN_PROGRESS' THEN now() ELSE started_at END,
            completed_at = CASE WHEN $2::varchar = 'COMPLETED' THEN now() ELSE completed_at END,
-           cancelled_at = CASE WHEN $2::varchar = 'CANCELLED' THEN now() ELSE cancelled_at END
+           cancelled_at = CASE WHEN $2::varchar = 'CANCELLED' THEN now() ELSE cancelled_at END,
+           hold_expires_at = CASE WHEN $2::varchar IN ('CONFIRMED', 'CANCELLED', 'COMPLETED', 'IN_PROGRESS', 'EXPIRED', 'REJECTED') THEN NULL ELSE hold_expires_at END
        WHERE booking_id = $1
        RETURNING *`,
       [booking.booking_id, to, isActorUuid ? actorUserId : null],
@@ -1743,7 +1744,7 @@ export class BookingService implements BookingHook {
       status: row.status as string,
       pricing_snapshot:
         (row.pricing_snapshot as Record<string, unknown> | null) ?? null,
-      hold_expires_at: toIso(row.hold_expires_at),
+      hold_expires_at: (row.status === 'HELD' || row.status === 'PENDING_PAYMENT') ? toIso(row.hold_expires_at) : null,
       confirmed_at: toIso(row.confirmed_at),
       created_at: toIso(row.created_at) ?? new Date().toISOString(),
       version: Number(row.version),
