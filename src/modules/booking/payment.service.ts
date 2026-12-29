@@ -858,9 +858,9 @@ export class BookingPaymentService {
 
       // Confirm the booking (payment lifecycle stays independent afterwards).
       const confirmed = await this.bookings.confirmAfterPayment({
-        bookingId: intent.booking_id as string,
-        actorUserId: 'system',
-        actorRole: 'system',
+        bookingId: (intent.booking_id as string) || input.bookingId!,
+        actorUserId: (intent.patient_user_id as string) || 'system',
+        actorRole: 'patient',
       });
 
       // Ensure platform commission and provider share accounting

@@ -1103,6 +1103,32 @@ export class BookingService implements BookingHook {
         );
       }
 
+      // Clear any other lingering HELD holds for this patient so no stale timers or banners remain
+      if (booking.patient_user_id) {
+        try {
+          await manager.query(
+            `UPDATE booking.bookings
+             SET status = 'CANCELLED', hold_expires_at = NULL, updated_at = now()
+             WHERE (patient_user_id = $1 OR created_by_user_id = $1)
+               AND status = 'HELD'
+               AND booking_id != $2`,
+            [booking.patient_user_id, booking.booking_id],
+          );
+          if (booking.slot_id) {
+            await manager.query(
+              `UPDATE care_matching.slot_reservations
+               SET status = 'RELEASED', updated_at = now()
+               WHERE reserved_for_user_id = $1
+                 AND status = 'HELD'
+                 AND slot_id != $2`,
+              [booking.patient_user_id, booking.slot_id],
+            );
+          }
+        } catch {
+          // non-blocking cleanup
+        }
+      }
+
       // Dispatch real-time in-app notification to the doctor / provider panel
       try {
         if (booking.provider_user_id) {
