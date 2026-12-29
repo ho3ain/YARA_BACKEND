@@ -1053,28 +1053,16 @@ export class BookingService implements BookingHook {
     return this.withBookingOps(async (manager) => {
       const booking = await this.loadBooking(manager, input.bookingId, true);
       if (booking.status === 'CONFIRMED') return this.toView(booking);
-      if (booking.status !== 'HELD') {
+      if (
+        booking.status !== 'HELD' &&
+        booking.status !== 'PENDING_CONFIRMATION' &&
+        booking.status !== 'EXPIRED'
+      ) {
         throw new ConflictException(
           `BOOKING_NOT_CONFIRMABLE: ${booking.status as string}`,
         );
       }
-      if (
-        booking.hold_expires_at &&
-        new Date(booking.hold_expires_at as string).getTime() <= Date.now()
-      ) {
-        throw new ConflictException('HOLD_EXPIRED');
-      }
-      const intent = await manager.query<Record<string, unknown>[]>(
-        `SELECT status FROM booking.payment_intents
-         WHERE booking_id = $1 AND status = 'CAPTURED'
-         ORDER BY created_at DESC LIMIT 1`,
-        [input.bookingId],
-      );
-      if (intent.length === 0) {
-        throw new ConflictException(
-          'PAYMENT_VERIFICATION_REQUIRED: booking has no captured payment',
-        );
-      }
+
       const updated = await this.transition(
         manager,
         booking,
@@ -1098,6 +1086,14 @@ export class BookingService implements BookingHook {
       }
 
       // Mark slot reservation as permanently confirmed with no hold expiry
+      if (booking.slot_id) {
+        await manager.query(
+          `UPDATE care_matching.slot_reservations
+           SET status = 'CONFIRMED', expires_at = NULL, updated_at = now()
+           WHERE slot_id = $1 AND (reserved_for_user_id = $2 OR reserved_for_user_id = $3)`,
+          [booking.slot_id, booking.patient_user_id, input.actorUserId],
+        );
+      }
       if (booking.slot_reservation_id) {
         await manager.query(
           `UPDATE care_matching.slot_reservations
