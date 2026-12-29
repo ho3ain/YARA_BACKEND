@@ -1598,8 +1598,7 @@ export class BookingService implements BookingHook {
            SET status = 'EXPIRED', hold_expires_at = NULL, updated_at = now()
            WHERE (patient_user_id = $1 OR created_by_user_id = $1 OR payer_user_id = $1)
              AND status = 'HELD'
-             AND hold_expires_at IS NOT NULL
-             AND hold_expires_at <= now()`,
+             AND (hold_expires_at IS NULL OR hold_expires_at <= now() OR created_at < now() - interval '10 minutes')`,
           [patientUserId],
         );
       } catch {
