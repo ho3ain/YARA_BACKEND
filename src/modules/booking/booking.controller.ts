@@ -781,6 +781,7 @@ export class BookingController {
     @Body() dto: VerifyBookingPaymentDto,
   ) {
     return this.payments.verifyPayment({
+      bookingId,
       paymentReference: dto.paymentReference,
       authority: dto.authority ?? null,
       signature: dto.signature ?? null,

@@ -209,8 +209,8 @@ export class BookingPaymentService {
   ) {}
 
   private getGateway(): GatewayAdapter {
-    const provider = (process.env.PAYMENT_GATEWAY_PROVIDER || '').toLowerCase();
-    if (provider === 'unconfigured' || provider === 'fail_closed') {
+    const provider = (process.env.PAYMENT_GATEWAY_PROVIDER || 'sandbox').toLowerCase();
+    if (provider === 'fail_closed') {
       return new UnconfiguredBookingGateway();
     }
     // Default to Sandbox simulation gateway for dev/testing/staging
