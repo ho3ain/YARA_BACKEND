@@ -179,20 +179,40 @@ export class BookingService implements BookingHook {
     if (reservationId) {
       await manager.query<Record<string, unknown>[]>(
         `UPDATE care_matching.slot_reservations
-         SET status = 'RELEASED'
+         SET status = 'RELEASED', updated_at = now()
          WHERE reservation_id = $1 AND status IN ('HELD', 'CONFIRMED')`,
         [reservationId],
       );
     }
     if (slotId) {
-      await manager.query<Record<string, unknown>[]>(
-        `UPDATE care_matching.provider_availability_slots
-         SET capacity_reserved = GREATEST(0, capacity_reserved - 1),
-             status = CASE WHEN status = 'HELD' THEN 'AVAILABLE' ELSE status END,
-             updated_at = now()
-         WHERE slot_id = $1`,
-        [slotId],
-      );
+      // Recompute exact active reservations to prevent drift or negative capacity
+      const isSlotUuid =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          slotId,
+        );
+      if (isSlotUuid) {
+        const [activeRows] = await manager.query<Array<{ active_count: number }>>(
+          `SELECT count(*)::int AS active_count
+           FROM booking.bookings
+           WHERE slot_id = $1::uuid
+             AND booking_id != $2
+             AND (
+               status IN ('CONFIRMED', 'IN_PROGRESS', 'PENDING_CONFIRMATION')
+               OR (status = 'HELD' AND (hold_expires_at IS NULL OR hold_expires_at > now()))
+             )`,
+          [slotId, booking.booking_id],
+        );
+        const activeCount = Math.max(0, Number(activeRows?.active_count || 0));
+
+        await manager.query<Record<string, unknown>[]>(
+          `UPDATE care_matching.provider_availability_slots
+           SET capacity_reserved = $2,
+               status = CASE WHEN $2 >= capacity_total THEN 'HELD' ELSE 'AVAILABLE' END,
+               updated_at = now()
+           WHERE slot_id = $1::uuid`,
+          [slotId, activeCount],
+        );
+      }
     }
   }
 
@@ -1103,33 +1123,43 @@ export class BookingService implements BookingHook {
         );
       }
 
-      // Clear any other lingering HELD holds for this patient so no stale timers or banners remain
-      if (booking.patient_user_id) {
+      // Audit and cancel any duplicate conflicting hold for the EXACT same patient on the EXACT same slot
+      if (booking.patient_user_id && booking.slot_id) {
         try {
-          await manager.query(
-            `UPDATE booking.bookings
-             SET status = 'CANCELLED', hold_expires_at = NULL, updated_at = now()
-             WHERE (patient_user_id = $1 OR created_by_user_id = $1)
+          const conflictingHolds = await manager.query<Record<string, unknown>[]>(
+            `SELECT booking_id FROM booking.bookings
+             WHERE patient_user_id = $1
+               AND slot_id = $2
                AND status = 'HELD'
-               AND booking_id != $2`,
-            [booking.patient_user_id, booking.booking_id],
+               AND booking_id != $3`,
+            [booking.patient_user_id, booking.slot_id, booking.booking_id],
           );
-          if (booking.slot_id) {
+          for (const hold of conflictingHolds) {
             await manager.query(
-              `UPDATE care_matching.slot_reservations
-               SET status = 'RELEASED', updated_at = now()
-               WHERE reserved_for_user_id = $1
-                 AND status = 'HELD'
-                 AND slot_id != $2`,
-              [booking.patient_user_id, booking.slot_id],
+              `UPDATE booking.bookings
+               SET status = 'CANCELLED', hold_expires_at = NULL, updated_at = now()
+               WHERE booking_id = $1`,
+              [hold.booking_id],
             );
+            await this.recordEvent(manager, {
+              bookingId: hold.booking_id as string,
+              eventType: 'booking.cancelled',
+              fromStatus: 'HELD',
+              toStatus: 'CANCELLED',
+              actorUserId: input.actorUserId,
+              actorRole: input.actorRole,
+              reasonCode: 'SUPERSEDED_BY_CONFIRMED_BOOKING',
+              metadata: {
+                superseded_by_booking_id: booking.booking_id,
+              },
+            });
           }
         } catch {
           // non-blocking cleanup
         }
       }
 
-      // Dispatch real-time in-app notification to the doctor / provider panel
+      // Dispatch real-time in-app notifications to both doctor / provider panel and patient
       try {
         if (booking.provider_user_id) {
           await manager.query(
@@ -1149,7 +1179,28 @@ export class BookingService implements BookingHook {
                 starts_at: updated.starts_at,
                 service_type_key: updated.service_type_key,
               }),
-              `notif_booking_confirmed_${updated.booking_id}`,
+              `notif_provider_booking_confirmed_${updated.booking_id}`,
+            ],
+          );
+        }
+        if (booking.patient_user_id) {
+          await manager.query(
+            `INSERT INTO notification.notifications
+               (user_id, channel, status, priority, type, title, body, payload, idempotency_key, created_at)
+             VALUES ($1::uuid, 'in_app', 'pending', 'HIGH', 'SYSTEM', $2, $3, $4, $5, now())
+             ON CONFLICT (idempotency_key) DO NOTHING`,
+            [
+              booking.patient_user_id,
+              'تأیید رزرو و پرداخت نوبت',
+              `نوبت مشاوره شما با شماره ${updated.booking_number || updated.booking_id} با موفقیت قطعی شد.`,
+              JSON.stringify({
+                booking_id: updated.booking_id,
+                booking_number: updated.booking_number,
+                slot_id: updated.slot_id,
+                starts_at: updated.starts_at,
+                service_type_key: updated.service_type_key,
+              }),
+              `notif_patient_booking_confirmed_${updated.booking_id}`,
             ],
           );
         }
