@@ -191,6 +191,13 @@ export class BookingService implements BookingHook {
           slotId,
         );
       if (isSlotUuid) {
+        // Lock slot row with FOR UPDATE first to prevent concurrent recount race conditions
+        await manager.query<Record<string, unknown>[]>(
+          `SELECT slot_id, status, capacity_total FROM care_matching.provider_availability_slots
+           WHERE slot_id = $1::uuid FOR UPDATE`,
+          [slotId],
+        );
+
         const [activeRows] = await manager.query<Array<{ active_count: number }>>(
           `SELECT count(*)::int AS active_count
            FROM booking.bookings
@@ -204,10 +211,15 @@ export class BookingService implements BookingHook {
         );
         const activeCount = Math.max(0, Number(activeRows?.active_count || 0));
 
+        // Preserve non-available statuses (e.g. BLOCKED, CLOSED, DISABLED, UNAVAILABLE, CANCELLED, MAINTENANCE)
         await manager.query<Record<string, unknown>[]>(
           `UPDATE care_matching.provider_availability_slots
            SET capacity_reserved = $2,
-               status = CASE WHEN $2 >= capacity_total THEN 'HELD' ELSE 'AVAILABLE' END,
+               status = CASE
+                 WHEN status IN ('BLOCKED', 'CLOSED', 'DISABLED', 'UNAVAILABLE', 'CANCELLED', 'MAINTENANCE') THEN status
+                 WHEN $2 >= capacity_total THEN 'HELD'
+                 ELSE 'AVAILABLE'
+               END,
                updated_at = now()
            WHERE slot_id = $1::uuid`,
           [slotId, activeCount],

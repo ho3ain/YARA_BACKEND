@@ -857,25 +857,73 @@ export class BookingPaymentService {
       );
 
       // Confirm the booking (payment lifecycle stays independent afterwards).
-      const confirmed = await this.bookings.confirmAfterPayment({
-        bookingId: (intent.booking_id as string) || input.bookingId!,
-        actorUserId: (intent.patient_user_id as string) || 'system',
-        actorRole: 'patient',
-      });
-
-      // Ensure platform commission and provider share accounting
+      let confirmedBookingStatus: string = 'CONFIRMED';
       try {
-        await this.finance.ensureCommission({
-          bookingId: intent.booking_id as string,
-          intentId: intent.intent_id as string,
+        const confirmed = await this.bookings.confirmAfterPayment({
+          bookingId: (intent.booking_id as string) || input.bookingId!,
+          actorUserId: (intent.patient_user_id as string) || 'system',
+          actorRole: 'patient',
         });
+        confirmedBookingStatus = confirmed.status;
+
+        // Ensure platform commission and provider share accounting
+        try {
+          await this.finance.ensureCommission({
+            bookingId: intent.booking_id as string,
+            intentId: intent.intent_id as string,
+          });
+        } catch {
+          // Commission recorded idempotently
+        }
       } catch {
-        // Commission recorded idempotently
+        // Edge Case: Payment succeeded at bank, but slot was lost (expired or claimed).
+        // Credit the patient's wallet immediately with compensatory refund and notify.
+        const patientUserId =
+          (intent.patient_user_id as string) || (input.actorUserId as string);
+        if (patientUserId) {
+          try {
+            await this.wallet.move(manager, {
+              userId: patientUserId,
+              balanceType: 'cash',
+              amountMinor: Number(intent.amount_minor),
+              direction: 'credit',
+              reason: 'compensatory_refund_slot_lost_after_gateway_payment',
+              referenceType: 'booking',
+              referenceId:
+                (intent.booking_id as string) || input.bookingId || null,
+              idempotencyKey: `compensatory_refund:${intent.intent_id}`,
+              policySnapshot:
+                (intent.policy_snapshot as Record<string, unknown>) || {},
+            });
+
+            await manager.query(
+              `INSERT INTO notification.notifications
+                 (user_id, channel, status, priority, type, title, body, payload, idempotency_key, created_at)
+               VALUES ($1::uuid, 'in_app', 'pending', 'HIGH', 'SYSTEM', $2, $3, $4, $5, now())
+               ON CONFLICT (idempotency_key) DO NOTHING`,
+              [
+                patientUserId,
+                'انقضای زمان رزرو و بازگشت وجه به کیف پول',
+                'مبلغ پرداختی شما به علت پایان مهلت رزرو، مستقیماً به موجودی کیف پول یارا افزوده شد. می‌توانید مجدداً نوبت مورد نظر خود را رزرو فرمایید.',
+                JSON.stringify({
+                  booking_id: intent.booking_id,
+                  intent_id: intent.intent_id,
+                  amount_minor: intent.amount_minor,
+                  reason: 'SLOT_LOST_COMPENSATORY_REFUND',
+                }),
+                `notif_slot_lost_refund_${intent.intent_id}`,
+              ],
+            );
+          } catch {
+            // best-effort wallet refund
+          }
+        }
+        confirmedBookingStatus = 'CANCELLED_SLOT_LOST';
       }
 
       return {
         status: updated.status as string,
-        booking_status: confirmed.status,
+        booking_status: confirmedBookingStatus,
       };
     });
   }
