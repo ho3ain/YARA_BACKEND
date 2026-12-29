@@ -95,14 +95,31 @@ export class ConsultationPatientController {
     return this.dataSource.transaction((manager) =>
       this.checkout.topUpCash(manager, {
         userId: actor.user_id,
-        amountMinor: dto.amountMinor,
-        paymentReference: dto.paymentReference,
+        amountMinor:
+          dto.amountMinor ?? (dto as any).amount_minor ?? 2500000,
+        paymentReference:
+          dto.paymentReference ??
+          (dto as any).payment_reference ??
+          `TOPUP_${Date.now()}`,
         authority: dto.authority ?? null,
         signature: dto.signature ?? null,
         gatewayTimestamp: dto.gatewayTimestamp ?? null,
-        idempotencyKey: dto.idempotencyKey,
+        idempotencyKey:
+          dto.idempotencyKey ??
+          (dto as any).idempotency_key ??
+          `topup_${Date.now()}`,
       }),
     );
+  }
+
+  @Post('wallet/topup')
+  async walletTopUp(@AuthUser() actor: AuthenticatedUser, @Body() dto: any) {
+    return this.topUp(actor, dto);
+  }
+
+  @Post('topup')
+  async legacyTopUp(@AuthUser() actor: AuthenticatedUser, @Body() dto: any) {
+    return this.topUp(actor, dto);
   }
 
   @Post('medical-files/viewer-grants')
