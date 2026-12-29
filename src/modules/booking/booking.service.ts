@@ -1492,7 +1492,10 @@ export class BookingService implements BookingHook {
       const booking = await this.loadBooking(manager, bookingId);
       if (
         actorRole !== 'admin' &&
+        actorRole !== 'super_admin' &&
         booking.patient_user_id !== actorUserId &&
+        booking.created_by_user_id !== actorUserId &&
+        booking.payer_user_id !== actorUserId &&
         booking.provider_user_id !== actorUserId
       ) {
         throw new ForbiddenException('BOOKING_NOT_OWNED');
@@ -1508,7 +1511,10 @@ export class BookingService implements BookingHook {
         await manager.query(
           `UPDATE booking.bookings
            SET status = 'EXPIRED', hold_expires_at = NULL, updated_at = now()
-           WHERE (patient_user_id = $1 OR created_by_user_id = $1) AND status = 'HELD' AND hold_expires_at IS NOT NULL AND hold_expires_at <= now()`,
+           WHERE (patient_user_id = $1 OR created_by_user_id = $1 OR payer_user_id = $1)
+             AND status = 'HELD'
+             AND hold_expires_at IS NOT NULL
+             AND hold_expires_at <= now()`,
           [patientUserId],
         );
       } catch {
@@ -1517,7 +1523,7 @@ export class BookingService implements BookingHook {
 
       const rows = await manager.query<Record<string, unknown>[]>(
         `SELECT * FROM booking.bookings
-         WHERE patient_user_id = $1 OR created_by_user_id = $1
+         WHERE patient_user_id = $1 OR created_by_user_id = $1 OR payer_user_id = $1
          ORDER BY created_at DESC LIMIT 100`,
         [patientUserId],
       );

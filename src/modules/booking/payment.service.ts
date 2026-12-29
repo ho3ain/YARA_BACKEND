@@ -311,7 +311,11 @@ export class BookingPaymentService {
   }> {
     return this.withBookingOps(async (manager) => {
       const booking = await this.loadBooking(manager, input.bookingId, true);
-      if (booking.patient_user_id !== input.patientUserId) {
+      if (
+        booking.patient_user_id !== input.patientUserId &&
+        booking.created_by_user_id !== input.patientUserId &&
+        booking.payer_user_id !== input.patientUserId
+      ) {
         throw new ForbiddenException('BOOKING_NOT_OWNED');
       }
       if (booking.status !== 'HELD') {
@@ -486,7 +490,11 @@ export class BookingPaymentService {
   }> {
     return this.withBookingOps(async (manager) => {
       const booking = await this.loadBooking(manager, input.bookingId, true);
-      if (booking.patient_user_id !== input.patientUserId) {
+      if (
+        booking.patient_user_id !== input.patientUserId &&
+        booking.created_by_user_id !== input.patientUserId &&
+        booking.payer_user_id !== input.patientUserId
+      ) {
         throw new ForbiddenException('BOOKING_NOT_OWNED');
       }
       if (booking.status !== 'HELD') {

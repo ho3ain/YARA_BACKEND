@@ -117,7 +117,7 @@ export class BookingController {
 
   // ── Patient: my bookings ───────────────────────────────────────────────
   @Get('mine')
-  @Roles('patient')
+  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'super_admin')
   async myBookings(@AuthUser() user: AuthenticatedUser) {
     return this.bookings.listForPatient(user.user_id);
   }
@@ -195,7 +195,7 @@ export class BookingController {
 
   // ── Apply / Remove promotion on held booking ───────────────────────────
   @Post(':bookingId/promotions/apply')
-  @Roles('patient')
+  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'super_admin')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   async applyPromotion(
     @AuthUser() user: AuthenticatedUser,
@@ -210,7 +210,7 @@ export class BookingController {
   }
 
   @Post(':bookingId/promotions/remove')
-  @Roles('patient')
+  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'super_admin')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   async removePromotion(
     @AuthUser() user: AuthenticatedUser,
@@ -740,7 +740,7 @@ export class BookingController {
 
   // ── Payment: pay with YARA Wallet ──────────────────────────────────────
   @Post(':bookingId/payment/wallet')
-  @Roles('patient')
+  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'super_admin')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   async payWithWallet(
     @AuthUser() user: AuthenticatedUser,
@@ -757,7 +757,7 @@ export class BookingController {
 
   // ── Payment: initiate ──────────────────────────────────────────────────
   @Post(':bookingId/payment/initiate')
-  @Roles('patient')
+  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'super_admin')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   async initiatePayment(
     @AuthUser() user: AuthenticatedUser,
@@ -774,7 +774,7 @@ export class BookingController {
 
   // ── Payment: verify (server-side; redirect is never proof) ─────────────
   @Post(':bookingId/payment/verify')
-  @Roles('patient')
+  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'super_admin')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   async verifyPayment(
     @Param('bookingId', ParseUUIDPipe) bookingId: string,
