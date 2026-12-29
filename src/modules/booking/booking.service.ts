@@ -495,6 +495,12 @@ export class BookingService implements BookingHook {
         subjectDisplayName = 'همراه درمان';
       }
 
+      const enrichedSnapshot = {
+        ...pricing.snapshot,
+        starts_at: slot.starts_at,
+        ends_at: slot.ends_at,
+      };
+
       const bookingRows = await manager.query<Record<string, unknown>[]>(
         `INSERT INTO booking.bookings
            (booking_number, patient_user_id, provider_user_id, service_type_id,
@@ -516,7 +522,7 @@ export class BookingService implements BookingHook {
           input.serviceTypeKey,
           input.slotId,
           input.idempotencyKey,
-          JSON.stringify(pricing.snapshot),
+          JSON.stringify(enrichedSnapshot),
           holdExpiresAt.toISOString(),
           actorUserId,
           input.subjectMode ?? 'self',
