@@ -1091,6 +1091,16 @@ export class BookingService implements BookingHook {
         );
       }
 
+      // Mark slot reservation as permanently confirmed with no hold expiry
+      if (booking.slot_reservation_id) {
+        await manager.query(
+          `UPDATE care_matching.slot_reservations
+           SET status = 'CONFIRMED', expires_at = NULL, updated_at = now()
+           WHERE reservation_id = $1`,
+          [booking.slot_reservation_id],
+        );
+      }
+
       // Dispatch real-time in-app notification to the doctor / provider panel
       try {
         if (booking.provider_user_id) {
@@ -1491,7 +1501,7 @@ export class BookingService implements BookingHook {
       try {
         await manager.query(
           `UPDATE booking.bookings
-           SET status = 'EXPIRED', updated_at = now()
+           SET status = 'EXPIRED', hold_expires_at = NULL, updated_at = now()
            WHERE (patient_user_id = $1 OR created_by_user_id = $1) AND status = 'HELD' AND hold_expires_at IS NOT NULL AND hold_expires_at <= now()`,
           [patientUserId],
         );
