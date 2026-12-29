@@ -60,8 +60,24 @@ describe('BookingService — Core Lifecycle, Concurrency & Operations', () => {
             capacity_reserved: 0,
           },
         ]) // slot for update
+        .mockResolvedValueOnce([]) // existingActiveUserHold
+        .mockResolvedValueOnce([{ active_count: 0 }]) // activeHoldRows
+        .mockResolvedValueOnce([]) // update slot capacity
         .mockResolvedValueOnce([]) // exception check
-        .mockResolvedValueOnce([{ booking_id: 'b-1', service_type_id: 'st-1' }]) // insert booking
+        .mockResolvedValueOnce([]) // double booking conflict check
+        .mockResolvedValueOnce([
+          {
+            booking_id: 'b-1',
+            booking_number: 'BK-2026-ABCD',
+            patient_user_id: 'patient-1',
+            provider_user_id: 'provider-1',
+            service_type_key: 'text_consultation',
+            slot_id: 'slot-1',
+            status: 'HELD',
+            hold_expires_at: new Date(Date.now() + 600000).toISOString(),
+            version: 1,
+          },
+        ]) // insert booking
         .mockResolvedValueOnce([{ reservation_id: 'res-1' }]) // insert slot reservation
         .mockResolvedValueOnce([]) // update booking with slot_reservation_id
         .mockResolvedValueOnce([]) // update slot capacity
@@ -106,7 +122,10 @@ describe('BookingService — Core Lifecycle, Concurrency & Operations', () => {
             capacity_total: 1,
             capacity_reserved: 1, // Full!
           },
-        ]);
+        ])
+        .mockResolvedValueOnce([]) // existingActiveUserHold
+        .mockResolvedValueOnce([{ active_count: 1 }]) // activeHoldRows (full)
+        .mockResolvedValueOnce([]); // update slot capacity
 
       await expect(
         service.createHold({

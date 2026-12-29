@@ -409,11 +409,12 @@ export class BookingPaymentService {
           // but the booking confirmation did not complete before the response.
           if (intent.status === 'CAPTURED' && bookingStatus === 'HELD') {
             try {
-              const confirmed = await this.bookings.confirmAfterPayment({
-                bookingId: input.bookingId,
-                actorUserId: input.patientUserId,
-                actorRole: 'patient',
-              });
+              const confirmed =
+                await this.bookings.confirmAfterPaymentInTransaction(manager, {
+                  bookingId: input.bookingId,
+                  actorUserId: input.patientUserId,
+                  actorRole: 'patient',
+                });
               bookingStatus = confirmed.status;
             } catch {
               throw new ConflictException(
@@ -507,11 +508,12 @@ export class BookingPaymentService {
       // Confirmation is performed only after the wallet debit and CAPTURED
       // intent have been written. The surrounding transaction must roll back
       // both if confirmation throws.
-      const confirmed = await this.bookings.confirmAfterPayment({
-        bookingId: input.bookingId,
-        actorUserId: input.patientUserId,
-        actorRole: 'patient',
-      });
+      const confirmed =
+        await this.bookings.confirmAfterPaymentInTransaction(manager, {
+          bookingId: input.bookingId,
+          actorUserId: input.patientUserId,
+          actorRole: 'patient',
+        });
 
       // Commission and promotion side effects are intentionally not allowed
       // to change the payment result. They must be idempotent and reconciled
@@ -532,7 +534,6 @@ export class BookingPaymentService {
             patientUserId: input.patientUserId,
             providerUserId: (booking.provider_user_id as string | null) ?? null,
             bookingId: input.bookingId,
-            intentId: intent.intent_id as string,
             baseAmountMinor: Number(
               snapshot.base_amount_minor ??
                 snapshot.base_price_minor ??
@@ -782,11 +783,12 @@ export class BookingPaymentService {
 
       let confirmedBookingStatus: string = 'CONFIRMED';
       try {
-        const confirmed = await this.bookings.confirmAfterPayment({
-          bookingId: (intent.booking_id as string) || input.bookingId!,
-          actorUserId: (intent.patient_user_id as string) || 'system',
-          actorRole: 'patient',
-        });
+        const confirmed =
+          await this.bookings.confirmAfterPaymentInTransaction(manager, {
+            bookingId: (intent.booking_id as string) || input.bookingId!,
+            actorUserId: (intent.patient_user_id as string) || 'system',
+            actorRole: 'patient',
+          });
         confirmedBookingStatus = confirmed.status;
 
         try {
