@@ -71,7 +71,9 @@ const DB_CONFIG = {
   host: process.env.DB_HOST || '127.0.0.1',
   port: Number(process.env.DB_PORT || 5432),
   user: process.env.DB_USERNAME || 'postgres',
-  password: process.env.DB_PASSWORD || '@Hossein2287040',
+  // Never hardcode a database password; set DB_PASSWORD in YARA_BACKEND/.env
+  // or pass it in the shell environment.
+  password: process.env.DB_PASSWORD || '',
   database: process.env.DB_NAME || 'salamat_application',
 };
 
