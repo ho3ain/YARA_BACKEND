@@ -55,4 +55,11 @@ test('seed approves every trust, catalog and availability row booking reads requ
   assert.ok(sql.includes("approval_status = 'product_approved'"));
   assert.ok(sql.includes("consultation_mode = 'in_person'"));
   assert.ok(sql.includes("status = 'AVAILABLE'"));
+  // DB trust-boundary triggers require the submitted -> verified claim workflow
+  // and an approver identity in app.user_id with super_admin permissions.
+  assert.ok(sql.includes("set_config($1, $2, true)"));
+  assert.ok(sql.includes("'super_admin'"));
+  assert.ok(sql.includes("'submitted', 'self_declared'"));
+  assert.ok(sql.includes("version = version + 1"));
+  assert.ok(sql.includes("document_ids = ARRAY[$3]::uuid[]"));
 });

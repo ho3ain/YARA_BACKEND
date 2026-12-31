@@ -7,7 +7,9 @@
  *   GET  /booking/providers/:providerUserId/availability?service_type_key=in_person_visit
  *   POST /booking/holds
  *
- * Everything is deterministic (fixed UUIDs) and idempotent. The seed is meant
+ * Everything is deterministic (fixed UUIDs) and idempotent. The seed follows
+ * the provider trust workflow enforced by DB triggers (submitted → verified
+ * claims, approval authority via `app.user_id`, version bumps) and is meant
  * ONLY for a local / staging manual-test database — it explicitly approves the
  * catalog and trust chain rows that migrations 2051/2052 intentionally leave
  * pending. Never run it on production.
@@ -61,6 +63,10 @@ export const DOCTOR_BOOKING_SEED = {
   catalog_entry_ids: [
     'a1000000-0000-0000-0000-000000000a01',
     'a1000000-0000-0000-0000-000000000a02',
+  ],
+  evidence_document_ids: [
+    'a2000000-0000-0000-0000-000000000a01',
+    'a2000000-0000-0000-0000-000000000a02',
   ],
   location_id: 'b1000000-0000-0000-0000-000000000b01',
   slot_days_ahead: 7,
@@ -135,10 +141,21 @@ export async function seedDoctorBookingSlots(clientInstance = null) {
   try {
     await client.query('BEGIN');
 
-    // 1. Users: approver admin, verified doctor, patient for manual booking.
-    await upsertUser(client, cfg.admin, 'admin');
+    // 1. Users: `super_admin` holds both provider.review.approve and
+    // provider.authorization.manage required by the trust-boundary triggers.
+    await upsertUser(client, cfg.admin, 'super_admin');
     await upsertUser(client, cfg.doctor, 'doctor');
     await upsertUser(client, cfg.patient, 'patient');
+
+    // Act as the approver for every trigger that checks app.user_id.
+    await client.query('SELECT set_config($1, $2, true)', ['app.user_id', cfg.admin.user_id]);
+
+    await client.query(
+      `INSERT INTO auth.role_permissions (role, permission_id)
+       SELECT 'super_admin', permission_id FROM auth.permissions
+       WHERE code IN ('provider.review.approve', 'provider.authorization.manage', 'provider.catalog.manage')
+       ON CONFLICT DO NOTHING`,
+    );
 
     await client.query(
       `INSERT INTO user_profiles.doctors (user_id, first_name, last_name, license_number, verification_status, verified_at, verified_by)
@@ -148,7 +165,6 @@ export async function seedDoctorBookingSlots(clientInstance = null) {
          last_name = EXCLUDED.last_name,
          license_number = EXCLUDED.license_number,
          verification_status = 'APPROVED',
-         verified_at = now(),
          verified_by = EXCLUDED.verified_by`,
       [
         cfg.doctor.user_id,
@@ -159,33 +175,41 @@ export async function seedDoctorBookingSlots(clientInstance = null) {
       ],
     );
 
-    await client.query(
-      `INSERT INTO user_profiles.patients (patient_id, user_id, first_name, last_name, is_self, status)
-       VALUES ($1, $2, $3, $4, true, 'active')
-       ON CONFLICT (user_id) DO NOTHING`,
-      [
-        'c1000000-0000-0000-0000-000000000c01',
-        cfg.patient.user_id,
-        cfg.patient.first_name,
-        cfg.patient.last_name,
-      ],
+    // `UQ_patients_user_id` is a partial unique index, so conflict on the PK.
+    const existingPatient = await client.query(
+      'SELECT patient_id FROM user_profiles.patients WHERE user_id = $1',
+      [cfg.patient.user_id],
     );
+    if (!existingPatient.rows.length) {
+      await client.query(
+        `INSERT INTO user_profiles.patients (patient_id, user_id, first_name, last_name, is_self, status)
+         VALUES ($1, $2, $3, $4, true, 'active')
+         ON CONFLICT (patient_id) DO UPDATE SET
+           user_id = EXCLUDED.user_id,
+           first_name = EXCLUDED.first_name,
+           last_name = EXCLUDED.last_name,
+           status = 'active'`,
+        [
+          'c1000000-0000-0000-0000-000000000c01',
+          cfg.patient.user_id,
+          cfg.patient.first_name,
+          cfg.patient.last_name,
+        ],
+      );
+    }
 
-    // 2. Approved governance policies required by provider_is_eligible().
+    // 2. Approved governance policies (immutable: DO NOTHING on re-run).
     for (const key of ['review', 'expiry', 'location', 'public_profile']) {
       await client.query(
         `INSERT INTO user_profiles.provider_governance_policies
            (key, version, config, status, approved_by, approval_reference, approved_at)
          VALUES ($1, 1, '{}'::jsonb, 'approved', $2, $3, now())
-         ON CONFLICT (key) WHERE status = 'approved' DO UPDATE SET
-           approved_by = EXCLUDED.approved_by,
-           approval_reference = EXCLUDED.approval_reference,
-           approved_at = now()`,
+         ON CONFLICT (key) WHERE status = 'approved' DO NOTHING`,
         [key, cfg.admin.user_id, `MANUAL_TEST_BOOKING_SEED_${key.toUpperCase()}`],
       );
     }
 
-    // 3. Catalog entries + application + submission + verified claims.
+    // 3. Catalog entries.
     const catalog = [
       { id: cfg.catalog_entry_ids[0], key: 'manual_test_identity', label: 'احراز هویت پزشک' },
       { id: cfg.catalog_entry_ids[1], key: 'manual_test_license', label: 'پروانه پزشکی' },
@@ -206,57 +230,9 @@ export async function seedDoctorBookingSlots(clientInstance = null) {
     }
     const credentialCatalogId = resolvedCatalogIds['manual_test_license'];
 
-    await client.query(
-      `INSERT INTO user_profiles.provider_applications
-         (application_id, user_id, provider_type, state, version, revision, approved_revision, eligibility_status, draft_encrypted, license_fingerprint)
-       VALUES ($1, $2, 'doctor', 'APPROVED', 1, $3, $3, 'active', 'manual-test-seed-draft', $4)
-       ON CONFLICT (user_id) DO UPDATE SET
-         state = 'APPROVED',
-         revision = EXCLUDED.revision,
-         approved_revision = EXCLUDED.approved_revision,
-         eligibility_status = 'active'`,
-      [cfg.application_id, cfg.doctor.user_id, cfg.submission_revision, cfg.doctor.license_number],
-    );
-
-    await client.query(
-      `INSERT INTO user_profiles.provider_submissions
-         (submission_id, application_id, user_id, revision, payload_encrypted, fingerprint)
-       VALUES ('90000000-0000-0000-0000-000000000902', $1, $2, $3, 'manual-test-seed-submission', 'manual-test-seed-fingerprint')
-       ON CONFLICT (application_id, revision) DO NOTHING`,
-      [cfg.application_id, cfg.doctor.user_id, cfg.submission_revision],
-    );
-
-    const claims = [
-      { id: '90000000-0000-0000-0000-000000000911', dimension: 'identity', catalog: null },
-      { id: '90000000-0000-0000-0000-000000000912', dimension: 'credential', catalog: null },
-    ];
-    for (const claim of claims) {
-      await client.query(
-        `INSERT INTO user_profiles.provider_claims
-           (claim_id, user_id, application_id, revision, dimension, catalog_entry_id, catalog_version,
-            value_encrypted, status, provenance, valid_from, expires_at, reviewed_by, version)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 'manual-test-seed-claim', 'verified', 'human_reviewed',
-                 now() - interval '1 day', now() + interval '2 years', $8, 1)
-         ON CONFLICT (claim_id) DO UPDATE SET
-           status = 'verified',
-           valid_from = EXCLUDED.valid_from,
-           expires_at = EXCLUDED.expires_at,
-           reviewed_by = EXCLUDED.reviewed_by`,
-        [
-          claim.id,
-          cfg.doctor.user_id,
-          cfg.application_id,
-          cfg.submission_revision,
-          claim.dimension,
-          claim.catalog,
-          claim.catalog ? 1 : null,
-          cfg.admin.user_id,
-        ],
-      );
-    }
-
-    // 4. Product-approved service type, pricing config and scheduling policy.
-    // Explicitly approved ONLY for this manual-test seed; see migration 2051.
+    // 4. Product-approved service type, pricing config, scheduling policy and
+    // provider service requirement — explicitly approved ONLY for manual tests
+    // (see migration 2051). Must exist before authorizations are written.
     await client.query(
       `INSERT INTO service_case.service_types
          (service_type_id, domain, key, name_fa, version, active, effective_from,
@@ -301,7 +277,6 @@ export async function seedDoctorBookingSlots(clientInstance = null) {
          buffer_after_minutes = EXCLUDED.buffer_after_minutes,
          hold_ttl_minutes = EXCLUDED.hold_ttl_minutes,
          active = true,
-         effective_from = COALESCE(booking.service_scheduling_policies.effective_from, now()),
          validation_status = 'validated',
          approval_status = 'product_approved'`,
       [
@@ -313,7 +288,6 @@ export async function seedDoctorBookingSlots(clientInstance = null) {
       ],
     );
 
-    // 5. Provider service requirement + authorization (drives serviceModality).
     await client.query(
       `INSERT INTO user_profiles.provider_service_requirements
          (requirement_id, service_type_id, provider_type, description, required_entry_ids,
@@ -329,6 +303,79 @@ export async function seedDoctorBookingSlots(clientInstance = null) {
       [serviceTypeId, credentialCatalogId, cfg.service.duration_minutes],
     );
 
+    // 5. Application + submission + claims following the insert/update guardrails.
+    const application = await client.query(
+      `INSERT INTO user_profiles.provider_applications
+         (application_id, user_id, provider_type, state, version, revision, approved_revision,
+          eligibility_status, draft_encrypted, license_fingerprint)
+       VALUES ($1, $2, 'doctor', 'APPROVED', 1, $3, $3, 'active', 'manual-test-seed-draft', $4)
+       ON CONFLICT (user_id) DO UPDATE SET
+         version = user_profiles.provider_applications.version + 1,
+         state = 'APPROVED',
+         revision = EXCLUDED.revision,
+         approved_revision = EXCLUDED.approved_revision,
+         eligibility_status = 'active'
+       RETURNING application_id`,
+      [cfg.application_id, cfg.doctor.user_id, cfg.submission_revision, cfg.doctor.license_number],
+    );
+    const applicationId = application.rows[0].application_id;
+
+    await client.query(
+      `INSERT INTO user_profiles.provider_submissions
+         (submission_id, application_id, user_id, revision, payload_encrypted, fingerprint)
+       VALUES ('90000000-0000-0000-0000-000000000902', $1, $2, $3, 'manual-test-seed-submission', 'manual-test-seed-fingerprint')
+       ON CONFLICT (application_id, revision) DO NOTHING`,
+      [applicationId, cfg.doctor.user_id, cfg.submission_revision],
+    );
+
+    const claims = [
+      {
+        id: '90000000-0000-0000-0000-000000000911',
+        dimension: 'identity',
+        catalog: null,
+        document_id: cfg.evidence_document_ids[0],
+      },
+      {
+        id: '90000000-0000-0000-0000-000000000912',
+        dimension: 'credential',
+        catalog: credentialCatalogId,
+        document_id: cfg.evidence_document_ids[1],
+      },
+    ];
+    for (const claim of claims) {
+      // provider_claim_insert_boundary: every claim starts as submitted evidence.
+      await client.query(
+        `INSERT INTO user_profiles.provider_claims
+           (claim_id, user_id, application_id, revision, dimension, catalog_entry_id, catalog_version,
+            value_encrypted, status, provenance, version)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'manual-test-seed-claim', 'submitted', 'self_declared', 0)
+         ON CONFLICT (claim_id) DO NOTHING`,
+        [
+          claim.id,
+          cfg.doctor.user_id,
+          applicationId,
+          cfg.submission_revision,
+          claim.dimension,
+          claim.catalog,
+          claim.catalog ? 1 : null,
+        ],
+      );
+      // provider_claim_boundary: human review by app.user_id, version + 1, private evidence.
+      await client.query(
+        `UPDATE user_profiles.provider_claims
+            SET status = 'verified',
+                provenance = 'human_reviewed',
+                reviewed_by = $2,
+                valid_from = now() - interval '1 day',
+                expires_at = now() + interval '10 years',
+                document_ids = ARRAY[$3]::uuid[],
+                version = version + 1
+          WHERE claim_id = $1 AND status <> 'verified'`,
+        [claim.id, cfg.admin.user_id, claim.document_id],
+      );
+    }
+
+    // 6. Service authorization (triggers verify provider_is_eligible + linked claims).
     await client.query(
       `INSERT INTO user_profiles.provider_service_authorizations
          (authorization_id, user_id, application_id, service_type_id, requirement_version,
@@ -338,11 +385,12 @@ export async function seedDoctorBookingSlots(clientInstance = null) {
                'authorized', now() + interval '2 years', $4,
                'Manual test doctor booking authorization', 1)
        ON CONFLICT (user_id, service_type_id) DO UPDATE SET
+         version = user_profiles.provider_service_authorizations.version + 1,
          requirement_version = 1,
          claim_ids = EXCLUDED.claim_ids,
          status = 'authorized',
          expires_at = EXCLUDED.expires_at`,
-      [cfg.doctor.user_id, cfg.application_id, serviceTypeId, cfg.admin.user_id],
+      [cfg.doctor.user_id, applicationId, serviceTypeId, cfg.admin.user_id],
     );
 
     await client.query(
@@ -381,7 +429,7 @@ export async function seedDoctorBookingSlots(clientInstance = null) {
       [cfg.doctor.user_id, cfg.location_id],
     );
 
-    // 6. Future available slots — the actual rows the user picks when booking.
+    // 7. Future available slots — the actual rows the user picks when booking.
     const slots = buildSlotTimes();
     let inserted = 0;
     for (const slot of slots) {
@@ -431,6 +479,7 @@ export async function cleanupDoctorBookingSlots(clientInstance = null) {
   const cfg = DOCTOR_BOOKING_SEED;
   try {
     await client.query('BEGIN');
+    await client.query('SELECT set_config($1, $2, true)', ['app.user_id', cfg.admin.user_id]);
     await client.query(
       `DELETE FROM care_matching.provider_availability_slots WHERE provider_user_id = $1`,
       [cfg.doctor.user_id],

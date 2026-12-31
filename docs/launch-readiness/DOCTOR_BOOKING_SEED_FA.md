@@ -5,6 +5,13 @@
 نگه داشته است؛ این سید به‌صورت صریح تنها ردیف‌های مربوط به سناریوی تست دستی را
 `product_approved` و `AVAILABLE` می‌کند.
 
+## پیش‌نیازها
+- PostgreSQL 17 با **تمام مایگریشن‌ها اجراشده** (`npm run migration:run`).
+- اتصال با نقش دیتابیس دارای `BYPASSRLS` (مثلاً `postgres`) یا نقشی با مجوزهای لازم؛
+  سید درون تراکنش `app.user_id` را روی ادمین `super_admin` تنظیم می‌کند تا تریگرهای
+  اعتماد ارائه‌دهنده (`provider_claim_boundary`، `provider_authorization_boundary` و …) راضی شوند.
+- مقداردهی `DB_PASSWORD` در `YARA_BACKEND/.env` (یا محیط شل)؛ رمزی در کد سید ذخیره نشده است.
+
 ## اجرا
 
 پس از اجرای کامل مایگریشن‌ها و بالا آمدن PostgreSQL:
@@ -26,7 +33,7 @@ node qa/seed-doctor-booking-slots.mjs --cleanup --yes
 |---|---|---|---|
 | پزشک | `dr.booking@yara.health` | `Password123!` | `70000000-0000-0000-0000-000000000701` |
 | بیمار (برای رزرو) | `patient.booking@yara.health` | `Password123!` | `70000000-0000-0000-0000-000000000702` |
-| ادمج تأییدکننده | `admin.booking@yara.health` | `Password123!` | `70000000-0000-0000-0000-000000000703` |
+| ادمین تأییدکننده (`super_admin`) | `admin.booking@yara.health` | `Password123!` | `70000000-0000-0000-0000-000000000703` |
 
 - سرویس: `in_person_visit` («ویزیت حضوری در مطب») به مبلغ `۳٬۵۰۰٬۰۰۰ ریال`، مدت ۳۰ دقیقه، نگه‌داری ۱۵ دقیقه.
 - مطب: «مطب دکتر عمرانی»، تهران، خیابان ولیعصر، پلاک ۱۲۳۴.
@@ -59,6 +66,10 @@ POST /booking/holds
   "service_type_key": "in_person_visit"
 }
 ```
+
+سید مراحل الزامی تریگرها را رعایت می‌کند: ثبت Claim به‌صورت `submitted/self_declared`
+و سپس تأیید آن توسط `super_admin` با `document_ids` و `version + 1`، تنظیم
+`app.user_id`، و به‌روزرسانی نسخهٔ مجوزها هنگام تکرار.
 
 سید اجرا را دوباره می‌توان تکرار کرد (idempotent)؛ اسلات‌هایی که already `BOOKED`/`HELD` شده‌اند
 توسط سید بازنویسی نمی‌شوند تا رزروهای تستی از بین نروند.
