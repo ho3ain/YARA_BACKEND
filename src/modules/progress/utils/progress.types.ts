@@ -43,6 +43,10 @@ export interface ProgressEvent {
    * Never rendered as a user-facing field.
    */
   patient_medication_id?: string | null;
+  /** User-selected medication appearance (stable icon/color identifiers). */
+  appearance_icon?: string | null;
+  appearance_color?: string | null;
+  dosage_form?: string | null;
   status?: {
     code: string;
     label: string;

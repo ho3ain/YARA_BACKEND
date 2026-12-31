@@ -41,6 +41,8 @@ export interface MedicationDoseRow {
   medication_name: string | null;
   custom_name: string | null;
   dosage_form?: string | null;
+  appearance_icon?: string | null;
+  appearance_color?: string | null;
   quantity_per_dose: string | null;
   scheduled_times: string[] | null;
   expected_at: Date | string;
@@ -153,6 +155,8 @@ export class ProgressMedicationAggregationService {
           'adherence.patient_medication_id AS patient_medication_id',
           'medication.name AS medication_name',
           'patient_medication.custom_name AS custom_name',
+          'patient_medication.appearance_icon AS appearance_icon',
+          'patient_medication.appearance_color AS appearance_color',
           'medication.dosage_form AS dosage_form',
           'plan.quantity_per_dose AS quantity_per_dose',
           'plan.time_of_day AS scheduled_times',
@@ -238,6 +242,8 @@ export class ProgressMedicationAggregationService {
           'intake.patient_medication_id AS patient_medication_id',
           'medication.name AS medication_name',
           'patient_medication.custom_name AS custom_name',
+          'patient_medication.appearance_icon AS appearance_icon',
+          'patient_medication.appearance_color AS appearance_color',
           'medication.dosage_form AS dosage_form',
           'plan.quantity_per_dose AS quantity_per_dose',
           'plan.time_of_day AS scheduled_times',
@@ -266,6 +272,8 @@ export class ProgressMedicationAggregationService {
         patient_medication_id: String(row.patient_medication_id),
         medication_name: (row.medication_name as string | null) ?? null,
         custom_name: (row.custom_name as string | null) ?? null,
+        appearance_icon: (row.appearance_icon as string | null) ?? null,
+        appearance_color: (row.appearance_color as string | null) ?? null,
         dosage_form: (row.dosage_form as string | null) ?? null,
         quantity_per_dose: (row.quantity_per_dose as string | null) ?? null,
         scheduled_times: normalizeScheduledTimes(row.scheduled_times),
@@ -367,6 +375,9 @@ export class ProgressMedicationAggregationService {
       recorded_time: recordedTime,
       primary_value: dosage ?? undefined,
       patient_medication_id: dose.patient_medication_id,
+      appearance_icon: dose.appearance_icon ?? null,
+      appearance_color: dose.appearance_color ?? null,
+      dosage_form: dose.dosage_form ?? null,
       status: { code: String(dose.status).toLowerCase(), label, tone },
       fields,
       note: dose.intake_note?.trim() || null,
