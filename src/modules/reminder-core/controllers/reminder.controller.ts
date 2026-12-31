@@ -178,6 +178,14 @@ export class ReminderController {
     );
   }
 
+  @Post('occurrences/:id/undo')
+  undo(
+    @AuthUser() actor: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.occurrences.undoOccurrenceForActor(actor, id);
+  }
+
   @Post('occurrences/:id/miss')
   miss(
     @AuthUser() actor: AuthenticatedUser,

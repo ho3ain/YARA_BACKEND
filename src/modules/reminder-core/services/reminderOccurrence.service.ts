@@ -6,14 +6,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { DateTime } from 'luxon';
-import {
-  Between,
-  DataSource,
-  EntityManager,
-  In,
-  MoreThan,
-  Repository,
-} from 'typeorm';
+import { DataSource, EntityManager, In, MoreThan, Repository } from 'typeorm';
 import { ReminderOccurrence } from '../../../entities/reminder/reminder-occurrence.entity';
 import { Reminder } from '../../../entities/reminder/reminder.entity';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
@@ -45,7 +38,7 @@ export class ReminderOccurrenceService {
     }
     const dueTimes = ReminderScheduleUtil.generateOccurrences(
       reminder.schedule_config,
-      reminder.timezone,
+      reminder.timezone || 'Asia/Tehran',
       from,
       to,
     );
@@ -159,6 +152,8 @@ export class ReminderOccurrenceService {
       CaregiverPermission.MANAGE_REMINDERS,
     );
 
+    const timezone = patient.timezone || 'Asia/Tehran';
+
     const qb = this.occurrenceRepo
       .createQueryBuilder('o')
       .where('o.patient_id = :patientId', { patientId: patient.patient_id });
@@ -174,7 +169,12 @@ export class ReminderOccurrenceService {
 
     const summary = occurrences.reduce(
       (acc, curr) => {
-        const dateKey = curr.due_at.toISOString().split('T')[0];
+        // Bucket by the patient's local day, matching Today's `day_key` and
+        // progress aggregation; a UTC date shifts late-evening doses to the
+        // previous day for east-of-UTC subjects.
+        const dateKey =
+          DateTime.fromJSDate(curr.due_at, { zone: timezone }).toISODate() ??
+          curr.due_at.toISOString().split('T')[0];
         if (!acc[dateKey]) {
           acc[dateKey] = {
             date: dateKey,
@@ -227,9 +227,23 @@ export class ReminderOccurrenceService {
       CaregiverPermission.MANAGE_REMINDERS,
     );
 
-    // Simple streak calculation: count consecutive past days where at least 1 was completed and 0 missed
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const timezone = patient.timezone || 'Asia/Tehran';
+    const todayLocal = DateTime.now().setZone(timezone).startOf('day');
+    const today = todayLocal.toUTC().toJSDate();
+    const isSuccessfulDay = (day: {
+      completed: number;
+      missed: number;
+      skipped: number;
+      total: number;
+    }) =>
+      day.total > 0 &&
+      day.completed > 0 &&
+      day.missed === 0 &&
+      day.skipped === 0;
+    const previousDayKey = (dayKey: string) =>
+      DateTime.fromISO(dayKey, { zone: timezone })
+        .minus({ days: 1 })
+        .toISODate();
 
     const pastOccurrences = await this.occurrenceRepo
       .createQueryBuilder('o')
@@ -240,53 +254,61 @@ export class ReminderOccurrenceService {
 
     const dailyStatus = pastOccurrences.reduce(
       (acc, curr) => {
-        const dateKey = curr.due_at.toISOString().split('T')[0];
+        const dateKey =
+          DateTime.fromJSDate(curr.due_at, { zone: timezone }).toISODate() ??
+          curr.due_at.toISOString().split('T')[0];
         if (!acc[dateKey]) {
-          acc[dateKey] = { completed: 0, missed: 0, total: 0 };
+          acc[dateKey] = { completed: 0, missed: 0, skipped: 0, total: 0 };
         }
         acc[dateKey].total++;
         if (curr.status === ReminderOccurrenceStatus.COMPLETED)
           acc[dateKey].completed++;
         if (curr.status === ReminderOccurrenceStatus.MISSED)
           acc[dateKey].missed++;
+        if (curr.status === ReminderOccurrenceStatus.SKIPPED)
+          acc[dateKey].skipped++;
         return acc;
       },
       {} as Record<
         string,
-        { completed: number; missed: number; total: number }
+        { completed: number; missed: number; skipped: number; total: number }
       >,
     );
 
-    let currentStreak = 0;
     const sortedDates = Object.keys(dailyStatus).sort((a, b) =>
       b.localeCompare(a),
     );
 
-    // Calculate current streak
+    // Current streak: consecutive patient-local calendar days ending yesterday.
+    let currentStreak = 0;
+    let expectedDay = todayLocal.minus({ days: 1 }).toISODate();
     for (const date of sortedDates) {
-      const day = dailyStatus[date];
-      // A successful day is when we had items, completed at least one, and missed none (or business rule). Let's say all completed:
-      if (day.total > 0 && day.completed > 0 && day.missed === 0) {
-        currentStreak++;
-      } else {
-        break; // Streak broken
-      }
+      if (date !== expectedDay || !isSuccessfulDay(dailyStatus[date])) break;
+      currentStreak++;
+      expectedDay = previousDayKey(date);
     }
 
-    // Longest streak calculation is a bit more complex, we'll just mock longest = max(current, 12) for now or properly calculate
-    let maxStreak = currentStreak;
-    let tempStreak = 0;
+    // Longest streak: consecutive successful calendar days anywhere in history.
+    let longestStreak = 0;
+    let running = 0;
+    let previousDate: string | null = null;
     for (const date of sortedDates.slice().reverse()) {
-      const day = dailyStatus[date];
-      if (day.total > 0 && day.completed > 0 && day.missed === 0) {
-        tempStreak++;
-        if (tempStreak > maxStreak) maxStreak = tempStreak;
+      if (
+        isSuccessfulDay(dailyStatus[date]) &&
+        (previousDate === null || previousDayKey(date) === previousDate)
+      ) {
+        running++;
       } else {
-        tempStreak = 0;
+        running = isSuccessfulDay(dailyStatus[date]) ? 1 : 0;
       }
+      longestStreak = Math.max(longestStreak, running);
+      previousDate = date;
     }
 
-    return { currentStreak, longestStreak: maxStreak };
+    return {
+      currentStreak,
+      longestStreak: Math.max(longestStreak, currentStreak),
+    };
   }
 
   async getTodayForActor(
@@ -306,11 +328,19 @@ export class ReminderOccurrenceService {
     const to = day.endOf('day').toUTC().toJSDate();
     await this.generatePatientRange(patient.patient_id, from, to);
 
-    return this.occurrenceRepo.find({
-      where: { patient_id: patient.patient_id, due_at: Between(from, to) },
-      relations: ['reminder'],
-      order: { due_at: 'ASC' },
-    });
+    // Rescheduled occurrences carry a shifted `override_time` while `due_at`
+    // stays at the original slot; selecting by the effective time keeps them
+    // on the day the patient actually expects to see them.
+    return this.occurrenceRepo
+      .createQueryBuilder('o')
+      .leftJoinAndSelect('o.reminder', 'reminder')
+      .where('o.patient_id = :patientId', { patientId: patient.patient_id })
+      .andWhere('COALESCE(o.override_time, o.due_at) BETWEEN :from AND :to', {
+        from,
+        to,
+      })
+      .orderBy('COALESCE(o.override_time, o.due_at)', 'ASC')
+      .getMany();
   }
 
   async getHistoryForActor(
@@ -328,11 +358,19 @@ export class ReminderOccurrenceService {
     // We should make sure occurrences for this range are generated if it's future
     await this.generatePatientRange(patient.patient_id, from, to);
 
-    return this.occurrenceRepo.find({
-      where: { patient_id: patient.patient_id, due_at: Between(from, to) },
-      relations: ['reminder'],
-      order: { due_at: 'ASC' },
-    });
+    // Rescheduled occurrences carry a shifted `override_time` while `due_at`
+    // stays at the original slot; selecting by the effective time keeps them
+    // on the day the patient actually expects to see them.
+    return this.occurrenceRepo
+      .createQueryBuilder('o')
+      .leftJoinAndSelect('o.reminder', 'reminder')
+      .where('o.patient_id = :patientId', { patientId: patient.patient_id })
+      .andWhere('COALESCE(o.override_time, o.due_at) BETWEEN :from AND :to', {
+        from,
+        to,
+      })
+      .orderBy('COALESCE(o.override_time, o.due_at)', 'ASC')
+      .getMany();
   }
 
   async applyAction(
@@ -439,18 +477,19 @@ export class ReminderOccurrenceService {
       if (!isMedication) return;
 
       const planId = reminder.entity_id;
-      let patientMedicationId =
-        (reminder.metadata?.patient_medication_id as string) ?? null;
+      let patientMedicationId: string | null =
+        (reminder.metadata?.patient_medication_id as string | undefined) ??
+        null;
 
       if (!patientMedicationId && planId) {
-        const planRows: any[] = await this.dataSource
+        const planRows: Record<string, unknown>[] = (await this.dataSource
           .query(
             `SELECT patient_medication_id FROM medication.medication_plans WHERE plan_id = $1 LIMIT 1`,
             [planId],
           )
-          .catch(() => []);
-        if (planRows.length > 0 && planRows[0].patient_medication_id) {
-          patientMedicationId = planRows[0].patient_medication_id;
+          .catch(() => [])) as Record<string, unknown>[];
+        if (planRows.length > 0 && String(planRows[0].patient_medication_id)) {
+          patientMedicationId = String(planRows[0].patient_medication_id);
         }
       }
 
@@ -461,7 +500,7 @@ export class ReminderOccurrenceService {
         : 1;
 
       // Deduct inventory
-      const invRows: any[] = await this.dataSource
+      const invRows: Record<string, unknown>[] = (await this.dataSource
         .query(
           `SELECT inventory_id, remaining_count
            FROM medication.medication_inventory
@@ -469,7 +508,7 @@ export class ReminderOccurrenceService {
            LIMIT 1`,
           [patientMedicationId],
         )
-        .catch(() => []);
+        .catch(() => [])) as Record<string, unknown>[];
 
       if (invRows.length > 0) {
         const inv = invRows[0];
@@ -484,7 +523,7 @@ export class ReminderOccurrenceService {
             `UPDATE medication.medication_inventory
              SET remaining_count = $1, last_taken_at = $2, updated_at = NOW()
              WHERE inventory_id = $3`,
-            [newRemaining, new Date(), inv.inventory_id],
+            [newRemaining, new Date(), String(inv.inventory_id)],
           )
           .catch(() => undefined);
 
@@ -496,7 +535,7 @@ export class ReminderOccurrenceService {
                VALUES ($1, $2, $3, 'CONSUMPTION', $4, $5, $6, $7, NOW())
                ON CONFLICT DO NOTHING`,
               [
-                inv.inventory_id,
+                String(inv.inventory_id),
                 patientMedicationId,
                 `occurrence:${occurrence.occurrence_id}`,
                 actualDelta,
@@ -508,8 +547,223 @@ export class ReminderOccurrenceService {
             .catch(() => undefined);
         }
       }
+
+      // Persist the operational intake log AND update the canonical adherence
+      // projection. Without this bridge, Today's completion only changes
+      // reminder_occurrences / inventory, while Progress (which reads
+      // medication_adherence) and reconciliation (which reads intake logs)
+      // still treat the dose as pending or eventually MISSED.
+      const expectedRows: Record<string, unknown>[] = (await this.dataSource
+        .query(
+          `SELECT adherence_id, expected_at
+             FROM medication.medication_adherence
+            WHERE patient_medication_id = $1
+              AND ($2::uuid IS NULL OR medication_plan_id = $2::uuid)
+              AND expected_at BETWEEN ($3::timestamptz - INTERVAL '2 hours')
+                                  AND ($3::timestamptz + INTERVAL '2 hours')
+            ORDER BY ABS(EXTRACT(EPOCH FROM (expected_at - $3::timestamptz))) ASC
+            LIMIT 1`,
+          [
+            patientMedicationId,
+            planId ?? null,
+            new Date(
+              Math.min(
+                new Date(occurrence.actioned_at ?? new Date()).getTime(),
+                new Date(occurrence.due_at).getTime(),
+              ),
+            ),
+          ],
+        )
+        .catch(() => [])) as Record<string, unknown>[];
+      const expectedRow = expectedRows[0];
+      if (!expectedRow) return;
+      const expectedAt = new Date(String(expectedRow.expected_at));
+      const takenAt = new Date(occurrence.actioned_at ?? new Date());
+      const adherenceStatus =
+        Math.abs(takenAt.getTime() - expectedAt.getTime()) <= 30 * 60 * 1000
+          ? 'taken'
+          : 'late';
+
+      await this.dataSource
+        .query(
+          `INSERT INTO medication.medication_intake_logs
+             (patient_medication_id, medication_plan_id, recorded_by_user_id,
+              source_type, taken_at, expected_at, scheduled_time, status,
+              dose_taken, note)
+           VALUES ($1, $2, $3, $4, $5, $6, $6, 'TAKEN', $7, $8)
+           ON CONFLICT (patient_medication_id, expected_at) DO NOTHING`,
+          [
+            patientMedicationId,
+            planId ?? null,
+            actorUserId,
+            'patient',
+            takenAt,
+            expectedAt,
+            doseAmount,
+            reason ?? null,
+          ],
+        )
+        .catch(() => undefined);
+
+      await this.dataSource
+        .query(
+          `UPDATE medication.medication_adherence
+              SET status = $1, taken_at = $2
+            WHERE adherence_id = $3
+              AND status IN ('pending', 'missed', 'skipped')`,
+          [adherenceStatus, takenAt, String(expectedRow.adherence_id)],
+        )
+        .catch(() => undefined);
     } catch {
       // Non-fatal background side effects
+    }
+  }
+
+  /**
+   * Revert a finalized occurrence to DUE (undo of an accidental completion,
+   * skip or miss). CAS protects against racing actions; compensating writes
+   * restore inventory, intake log and adherence projection so re-completing
+   * the occurrence cannot double-deduct stock or fabricate adherence.
+   */
+  async undoOccurrenceForActor(actor: AuthenticatedUser, occurrenceId: string) {
+    const occurrence = await this.occurrenceRepo.findOne({
+      where: { occurrence_id: occurrenceId },
+      relations: ['reminder'],
+    });
+    if (!occurrence)
+      throw new NotFoundException('Reminder occurrence not found');
+    await this.patientAccess.resolvePatientForActor(
+      actor,
+      occurrence.patient_id,
+      CaregiverPermission.MANAGE_REMINDERS,
+    );
+
+    const updated = await this.occurrenceRepo.update(
+      {
+        occurrence_id: occurrenceId,
+        patient_id: occurrence.patient_id,
+        status: In([
+          ReminderOccurrenceStatus.COMPLETED,
+          ReminderOccurrenceStatus.SKIPPED,
+          ReminderOccurrenceStatus.MISSED,
+        ]),
+      },
+      {
+        status: ReminderOccurrenceStatus.DUE,
+        actioned_at: null,
+        actioned_by_user_id: null,
+        action_reason: null,
+        claim_token: null,
+        claimed_at: null,
+      },
+    );
+    if (!updated.affected) {
+      throw new ConflictException('Cannot undo: occurrence is not finalized');
+    }
+    const fresh = await this.occurrenceRepo.findOne({
+      where: { occurrence_id: occurrenceId },
+      relations: ['reminder'],
+    });
+    if (!fresh) throw new NotFoundException('Reminder occurrence not found');
+
+    await this.reverseMedicationCompletionEffects(occurrence);
+    return fresh;
+  }
+
+  private async reverseMedicationCompletionEffects(
+    occurrence: ReminderOccurrence,
+  ): Promise<void> {
+    try {
+      const clientEventId = `occurrence:${occurrence.occurrence_id}`;
+      const events: Record<string, unknown>[] = (await this.dataSource
+        .query(
+          `SELECT inventory_id, patient_medication_id, quantity_delta
+             FROM medication.medication_inventory_events
+            WHERE client_event_id = $1 AND event_type = 'CONSUMPTION'
+            LIMIT 1`,
+          [clientEventId],
+        )
+        .catch(() => [])) as Record<string, unknown>[];
+      const event = events[0];
+      if (event) {
+        const restored = Math.max(0, Number(Number(event.quantity_delta)) * -1);
+        await this.dataSource
+          .query(
+            `UPDATE medication.medication_inventory
+                SET remaining_count = remaining_count + $1, updated_at = NOW()
+              WHERE inventory_id = $2`,
+            [restored, String(event.inventory_id)],
+          )
+          .catch(() => undefined);
+        await this.dataSource
+          .query(
+            `INSERT INTO medication.medication_inventory_events
+               (inventory_id, patient_medication_id, client_event_id, event_type,
+                quantity_delta, resulting_remaining_count, note, created_by_user_id, created_at)
+             VALUES ($1, $2, $3, 'CONSUMPTION_REVERSAL', $4, 0, 'واگردانی مصرف', $5, NOW())
+             ON CONFLICT DO NOTHING`,
+            [
+              String(event.inventory_id),
+              String(event.patient_medication_id),
+              `${clientEventId}:undo`,
+              restored,
+              occurrence.actioned_by_user_id ?? null,
+            ],
+          )
+          .catch(() => undefined);
+      }
+
+      const reminder = occurrence.reminder;
+      if (!reminder) return;
+      const planId = reminder.entity_id;
+      let patientMedicationId: string | null =
+        (reminder.metadata?.patient_medication_id as string | undefined) ??
+        null;
+      if (!patientMedicationId && planId) {
+        const planRows: Record<string, unknown>[] = (await this.dataSource
+          .query(
+            `SELECT patient_medication_id FROM medication.medication_plans WHERE plan_id = $1 LIMIT 1`,
+            [planId],
+          )
+          .catch(() => [])) as Record<string, unknown>[];
+        patientMedicationId =
+          (planRows[0]?.patient_medication_id as string | undefined) ?? null;
+      }
+      if (!patientMedicationId) return;
+
+      const expectedRows: Record<string, unknown>[] = (await this.dataSource
+        .query(
+          `SELECT adherence_id, expected_at
+             FROM medication.medication_adherence
+            WHERE patient_medication_id = $1
+              AND ($2::uuid IS NULL OR medication_plan_id = $2::uuid)
+              AND expected_at BETWEEN ($3::timestamptz - INTERVAL '2 hours')
+                                  AND ($3::timestamptz + INTERVAL '2 hours')
+            ORDER BY ABS(EXTRACT(EPOCH FROM (expected_at - $3::timestamptz))) ASC
+            LIMIT 1`,
+          [patientMedicationId, planId ?? null, occurrence.due_at],
+        )
+        .catch(() => [])) as Record<string, unknown>[];
+      const expectedRow = expectedRows[0];
+      if (!expectedRow) return;
+
+      await this.dataSource
+        .query(
+          `DELETE FROM medication.medication_intake_logs
+            WHERE patient_medication_id = $1 AND expected_at = $2`,
+          [patientMedicationId, String(expectedRow.expected_at)],
+        )
+        .catch(() => undefined);
+      await this.dataSource
+        .query(
+          `UPDATE medication.medication_adherence
+              SET status = 'pending', taken_at = NULL
+            WHERE adherence_id = $1 AND status IN ('taken', 'late')`,
+          [String(expectedRow.adherence_id)],
+        )
+        .catch(() => undefined);
+    } catch {
+      // Non-fatal compensating side effects
     }
   }
 

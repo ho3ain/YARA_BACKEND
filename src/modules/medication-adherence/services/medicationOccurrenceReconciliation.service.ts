@@ -114,7 +114,8 @@ export class MedicationOccurrenceReconciliationService {
     }> = [];
 
     for (const plan of activePlans) {
-      const timezone = plan.patient_medication?.patient?.timezone ?? 'UTC';
+      const timezone =
+        plan.patient_medication?.patient?.timezone ?? 'Asia/Tehran';
       const expectedTimes = generateMedicationOccurrences(
         plan,
         from,

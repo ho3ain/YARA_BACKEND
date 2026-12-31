@@ -276,6 +276,7 @@ export class ProgressMedicationAggregationService {
       at: expectedAt.toISOString(),
       day_key: toLocalDayKey(expectedAt, timezone),
       time: toLocalTime(expectedAt, timezone),
+      patient_medication_id: dose.patient_medication_id,
       status: { code: String(dose.status).toLowerCase(), label, tone },
       fields,
     };

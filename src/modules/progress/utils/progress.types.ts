@@ -30,6 +30,12 @@ export interface ProgressEvent {
   day_key: string;
   /** Local "HH:mm" in the subject timezone. */
   time: string;
+  /**
+   * Present on medication dose events: lets clients bind a dose to its exact
+   * patient medication even when the patient renamed the catalog entry.
+   * Never rendered as a user-facing field.
+   */
+  patient_medication_id?: string | null;
   status?: {
     code: string;
     label: string;
