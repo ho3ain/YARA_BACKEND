@@ -172,6 +172,7 @@ export class ProgressSymptomAggregationService {
         });
       }
 
+      const recordedTime = toLocalTime(at, timezone);
       events.push({
         id: head.log_id,
         tab: 'symptoms',
@@ -186,7 +187,12 @@ export class ProgressSymptomAggregationService {
             : 'ثبت حال روزانه',
         at: at.toISOString(),
         day_key: dayKeyOf(head, timezone),
-        time: toLocalTime(at, timezone),
+        time: recordedTime,
+        recorded_at: at.toISOString(),
+        recorded_time: recordedTime,
+        primary_value: fields.length
+          ? fields.map((field) => field.value).join(' · ')
+          : null,
         fields,
         note: head.note ?? null,
       });

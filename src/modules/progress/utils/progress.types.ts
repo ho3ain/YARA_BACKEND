@@ -25,11 +25,18 @@ export interface ProgressEvent {
   tab: string;
   kind: string;
   title: string;
-  /** UTC instant. */
+  /** UTC instant of the recorded action (not the scheduled time). */
   at: string;
+  /** Subject-local day key of `at` — the day the action was recorded. */
   day_key: string;
-  /** Local "HH:mm" in the subject timezone. */
+  /** Local "HH:mm" of `at` in the subject timezone. */
   time: string;
+  /** UTC instant of the recorded action; mirrors `at` for forward compatibility. */
+  recorded_at?: string | null;
+  /** Local "HH:mm" of the recorded action; mirrors `time`. */
+  recorded_time?: string | null;
+  /** Primary displayed quantity (e.g. «2 قرص», «5 دقیقه», «120 / 80 mmHg»). */
+  primary_value?: string | null;
   /**
    * Present on medication dose events: lets clients bind a dose to its exact
    * patient medication even when the patient renamed the catalog entry.

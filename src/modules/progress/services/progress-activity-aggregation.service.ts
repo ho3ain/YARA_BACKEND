@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 
 import { ActivityLog } from '../../../entities/activity/activity-log.entity';
 import { ActivityMetricType } from '../../activities/enums/activity-metric-type.enum';
+import { ActivityLogStatus } from '../../activities/enums/activity-log-status.enum';
 import { Patient } from '../../../entities/user-profiles/patient.entity';
 import {
   ProgressChart,
@@ -79,7 +80,7 @@ export class ProgressActivityAggregationService {
         .select([
           'log.id AS log_id',
           'log.activity_plan_id AS plan_id',
-          'COALESCE(template.name, plan.custom_name) AS name',
+          "COALESCE(NULLIF(template.name, ''), NULLIF(plan.custom_name, ''), NULLIF(template.category, ''), 'فعالیت') AS name",
           'template.category AS category',
           'template.metric_type AS metric_type',
           'log.value AS value',
@@ -129,8 +130,10 @@ export class ProgressActivityAggregationService {
     const fields: ProgressField[] = [];
     const value = row.value == null ? null : Number(row.value);
 
+    let primaryValue: string | null = null;
     if (value != null && !Number.isNaN(value)) {
       const formatted = formatActivityValue(value, row.metric_type, row.unit);
+      primaryValue = formatted;
       fields.push({
         key: 'amount',
         label: amountLabel(row.metric_type),
@@ -139,6 +142,7 @@ export class ProgressActivityAggregationService {
       });
     }
 
+    const recordedTime = toLocalTime(at, timezone);
     return {
       id: row.log_id,
       tab: 'activities',
@@ -146,7 +150,10 @@ export class ProgressActivityAggregationService {
       title: row.name || 'فعالیت',
       at: at.toISOString(),
       day_key: toLocalDayKey(at, timezone),
-      time: toLocalTime(at, timezone),
+      time: recordedTime,
+      recorded_at: at.toISOString(),
+      recorded_time: recordedTime,
+      primary_value: primaryValue ?? label,
       status: { code: String(row.status).toLowerCase(), label, tone },
       fields,
     };
@@ -155,17 +162,17 @@ export class ProgressActivityAggregationService {
 
 export function amountLabel(metricType: unknown): string {
   switch (String(metricType)) {
-    case ActivityMetricType.DURATION:
+    case String(ActivityMetricType.DURATION):
       return 'مدت';
-    case ActivityMetricType.DISTANCE:
+    case String(ActivityMetricType.DISTANCE):
       return 'مسافت';
-    case ActivityMetricType.STEPS:
+    case String(ActivityMetricType.STEPS):
       return 'گام';
-    case ActivityMetricType.VOLUME:
+    case String(ActivityMetricType.VOLUME):
       return 'حجم';
-    case ActivityMetricType.COUNT:
+    case String(ActivityMetricType.COUNT):
       return 'تعداد';
-    case ActivityMetricType.QUANTITY:
+    case String(ActivityMetricType.QUANTITY):
       return 'مقدار';
     default:
       return 'مقدار';
@@ -215,7 +222,7 @@ export function formatActivityValue(
   unit: string | null,
 ): string {
   const metric = String(metricType);
-  if (metric === ActivityMetricType.DURATION) {
+  if (metric === String(ActivityMetricType.DURATION)) {
     // The activity log stores minutes for duration metrics (see the today
     // entry screen); fall back to the stored unit if it says otherwise.
     if (unit && unit.toLowerCase() !== 'min' && unit !== 'دقیقه') {
@@ -223,7 +230,7 @@ export function formatActivityValue(
     }
     return formatDurationMinutes(value) ?? `${value} دقیقه`;
   }
-  if (metric === ActivityMetricType.COMPLETION) {
+  if (metric === String(ActivityMetricType.COMPLETION)) {
     return value >= 1 ? 'انجام شد' : 'ثبت شد';
   }
   const rounded = roundTo(value, 2);
@@ -246,10 +253,11 @@ export function buildActivityCharts(
     const dayKey = toLocalDayKey(row.logged_at, timezone);
     const entry = byDay.get(dayKey) ?? { minutes: 0, count: 0, done: 0 };
     entry.count += 1;
-    if (String(row.status).toLowerCase() === 'done') entry.done += 1;
+    if (String(row.status).toLowerCase() === String(ActivityLogStatus.DONE))
+      entry.done += 1;
     const value = row.value == null ? 0 : Number(row.value);
     if (
-      String(row.metric_type) === ActivityMetricType.DURATION &&
+      String(row.metric_type) === String(ActivityMetricType.DURATION) &&
       Number.isFinite(value)
     ) {
       entry.minutes += activityDurationMinutes(value, row.unit);
@@ -303,7 +311,9 @@ export function buildActivityCharts(
         key: 'skipped',
         label: 'رد شد',
         value: rows.filter(
-          (row) => String(row.status).toLowerCase() === 'skipped',
+          (row) =>
+            String(row.status).toLowerCase() ===
+            String(ActivityLogStatus.SKIPPED),
         ).length,
         tone: 'neutral',
       },
@@ -311,7 +321,9 @@ export function buildActivityCharts(
         key: 'missed',
         label: 'انجام نشد',
         value: rows.filter(
-          (row) => String(row.status).toLowerCase() === 'missed',
+          (row) =>
+            String(row.status).toLowerCase() ===
+            String(ActivityLogStatus.MISSED),
         ).length,
         tone: 'danger',
       },

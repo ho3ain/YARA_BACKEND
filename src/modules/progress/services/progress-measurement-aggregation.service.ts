@@ -217,6 +217,21 @@ export class ProgressMeasurementAggregationService {
         tone: 'neutral',
       });
     }
+    // Custom definitions with no strategy series still render their real values.
+    if (!fields.length) {
+      for (const [key, entry] of group.values.entries()) {
+        fields.push({
+          key,
+          label: key,
+          value: `${formatValue(entry.value)}${entry.symbol ? ` ${entry.symbol}` : ''}`,
+          tone: 'neutral',
+        });
+      }
+    }
+    const primaryValue = fields.length
+      ? fields.map((field) => field.value).join(' / ')
+      : null;
+    const recordedTime = toLocalTime(group.recorded_at, timezone);
 
     return {
       id: group.record_id,
@@ -225,7 +240,10 @@ export class ProgressMeasurementAggregationService {
       title: group.definition.display_name,
       at: group.recorded_at.toISOString(),
       day_key: toLocalDayKey(group.recorded_at, timezone),
-      time: toLocalTime(group.recorded_at, timezone),
+      time: recordedTime,
+      recorded_at: group.recorded_at.toISOString(),
+      recorded_time: recordedTime,
+      primary_value: primaryValue,
       fields,
       note: group.note,
     };
@@ -255,10 +273,14 @@ export function groupRows(rows: MeasurementRow[]): MeasurementRecordGroup[] {
       };
       byRecord.set(row.record_id, group);
     }
+    const normalized =
+      row.normalized_value == null || Number.isNaN(Number(row.normalized_value))
+        ? row.entered_value
+        : row.normalized_value;
     group.values.set(row.component_key, {
-      value: Number(row.normalized_value),
+      value: Number(normalized ?? 0),
       unit: row.normalized_unit_code,
-      symbol: row.normalized_unit_symbol,
+      symbol: row.normalized_unit_symbol || row.entered_unit_symbol,
     });
   }
 

@@ -74,7 +74,7 @@ export function moodTone(mood: number): ProgressFieldTone {
   return 'danger';
 }
 
-/** Human "1h 20m" from minutes, with a safe fallback for null/NaN. */
+/** Human «1 ساعت و 20 دقیقه» from minutes, with a safe fallback for null/NaN. */
 export function formatDurationMinutes(
   value: number | null | undefined,
 ): string | null {
@@ -82,9 +82,9 @@ export function formatDurationMinutes(
   const total = Math.round(value);
   const hours = Math.floor(total / 60);
   const minutes = total % 60;
-  if (hours && minutes) return `${hours}h ${minutes}m`;
-  if (hours) return `${hours}h`;
-  return `${minutes}m`;
+  if (hours && minutes) return `${hours} ساعت و ${minutes} دقیقه`;
+  if (hours) return `${hours} ساعت`;
+  return `${minutes} دقیقه`;
 }
 
 /**
