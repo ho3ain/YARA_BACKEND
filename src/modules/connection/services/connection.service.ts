@@ -42,6 +42,8 @@ export interface CreateConnectionInput {
 
 export interface ConnectionWithCounterparty extends Connection {
   counterparty_display_name: string | null;
+  /** Canonical auth user id of the patient subject (not patients.patient_id). */
+  target_user_id?: string | null;
   notification_muted?: boolean;
 }
 
@@ -332,7 +334,7 @@ export class ConnectionService {
       limit?: number;
     } = {},
   ): Promise<{
-    items: Connection[];
+    items: ConnectionWithCounterparty[];
     total: number;
     page: number;
     limit: number;
@@ -427,17 +429,24 @@ export class ConnectionService {
       idCol: string,
       ids: Set<string>,
     ): Promise<
-      Array<{ id: string; first_name: string | null; last_name: string | null }>
+      Array<{
+        id: string;
+        first_name: string | null;
+        last_name: string | null;
+        user_id?: string | null;
+      }>
     > => {
       if (ids.size === 0) return [];
+      const patientIdentity = table === 'user_profiles.patients' ? ', user_id' : '';
       const rows = await this.dataSource.query<
         Array<{
           id: string;
           first_name: string | null;
           last_name: string | null;
+          user_id?: string | null;
         }>
       >(
-        `SELECT ${idCol} AS id, first_name, last_name FROM ${table} WHERE ${idCol} = ANY($1::uuid[])`,
+        `SELECT ${idCol} AS id, first_name, last_name${patientIdentity} FROM ${table} WHERE ${idCol} = ANY($1::uuid[])`,
         [[...ids]],
       );
       return rows;
@@ -447,6 +456,9 @@ export class ConnectionService {
       pick('user_profiles.caregivers', 'caregiver_id', caregiverIds),
       pick('user_profiles.doctors', 'doctor_id', doctorIds),
     ]);
+    const targetUserByPerson = new Map(
+      patients.map((patient) => [patient.id, patient.user_id ?? null]),
+    );
     return items.map((c) => {
       const view = c as ConnectionWithCounterparty;
       view.counterparty_display_name =
@@ -457,6 +469,13 @@ export class ConnectionService {
             : c.connection_type === ConnectionType.DOCTOR
               ? nameOf(doctors, c.acceptor_person_id)
               : null;
+      // Caregiver/doctor connections use patients.patient_id as the target;
+      // pharmacy connections intentionally use auth.users.user_id instead.
+      // Never send the profile id to booking as though it were a user id.
+      view.target_user_id =
+        c.connection_type === ConnectionType.PHARMACY
+          ? c.target_person_id
+          : targetUserByPerson.get(c.target_person_id) ?? null;
       return view;
     });
   }

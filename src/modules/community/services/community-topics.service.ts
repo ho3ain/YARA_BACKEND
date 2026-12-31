@@ -1,4 +1,5 @@
 import { Injectable, BadRequestException, NotFoundException, ConflictException, Logger } from '@nestjs/common';
+import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 import * as fs from 'fs';
 import * as path from 'path';
 import {
@@ -61,62 +62,52 @@ export interface TopicItem {
   children?: TopicItem[];
 }
 
-export class CreateTopicDto {
-  code?: string;
-  level?: TaxonomyLevel;
+/**
+ * Shared community-taxonomy fields. The schema names on the two public DTOs
+ * are deliberately distinct from the content-admin DTOs with the same
+ * TypeScript class names; otherwise Swagger silently overwrites one contract
+ * with the other while generating a single document.
+ */
+abstract class CommunityTopicFieldsDto {
+  @ApiPropertyOptional() code?: string;
+  @ApiPropertyOptional({ enum: TaxonomyLevel }) level?: TaxonomyLevel;
+  @ApiPropertyOptional({ enum: TaxonomyUiDisplayGroup })
   ui_group_key?: TaxonomyUiDisplayGroup;
+  @ApiPropertyOptional({ enum: TaxonomyDimensionType })
   dimension_type?: TaxonomyDimensionType;
-  parent_id?: string | null;
-  name!: string;
-  slug?: string;
-  description?: string;
-  short_description?: string;
+  @ApiPropertyOptional({ type: String, nullable: true }) parent_id?: string | null;
+  @ApiPropertyOptional() slug?: string;
+  @ApiPropertyOptional() description?: string;
+  @ApiPropertyOptional() short_description?: string;
+  @ApiPropertyOptional({ type: Object, additionalProperties: true })
   translations?: Record<string, any>;
-  aliases?: string[];
-  synonyms?: string[];
-  search_keywords?: string[];
-  icon?: string;
-  image?: string;
-  cover_image?: string;
-  status?: TopicStatus;
-  is_featured?: boolean;
-  show_in_onboarding?: boolean;
-  show_in_explore?: boolean;
-  is_service_linkable?: boolean;
-  is_content_taggable?: boolean;
-  is_commercial_prohibited?: boolean;
-  display_order?: number;
-  safety_level?: TopicSafetyLevel;
+  @ApiPropertyOptional({ type: [String] }) aliases?: string[];
+  @ApiPropertyOptional({ type: [String] }) synonyms?: string[];
+  @ApiPropertyOptional({ type: [String] }) search_keywords?: string[];
+  @ApiPropertyOptional() icon?: string;
+  @ApiPropertyOptional() image?: string;
+  @ApiPropertyOptional() cover_image?: string;
+  @ApiPropertyOptional({ enum: TopicStatus }) status?: TopicStatus;
+  @ApiPropertyOptional() is_featured?: boolean;
+  @ApiPropertyOptional() show_in_onboarding?: boolean;
+  @ApiPropertyOptional() show_in_explore?: boolean;
+  @ApiPropertyOptional() is_service_linkable?: boolean;
+  @ApiPropertyOptional() is_content_taggable?: boolean;
+  @ApiPropertyOptional() is_commercial_prohibited?: boolean;
+  @ApiPropertyOptional() display_order?: number;
+  @ApiPropertyOptional({ enum: TopicSafetyLevel }) safety_level?: TopicSafetyLevel;
+  @ApiPropertyOptional({ type: Object, additionalProperties: true })
   metadata?: Record<string, any>;
 }
 
-export class UpdateTopicDto {
-  code?: string;
-  level?: TaxonomyLevel;
-  ui_group_key?: TaxonomyUiDisplayGroup;
-  dimension_type?: TaxonomyDimensionType;
-  parent_id?: string | null;
-  name?: string;
-  slug?: string;
-  description?: string;
-  short_description?: string;
-  translations?: Record<string, any>;
-  aliases?: string[];
-  synonyms?: string[];
-  search_keywords?: string[];
-  icon?: string;
-  image?: string;
-  cover_image?: string;
-  status?: TopicStatus;
-  is_featured?: boolean;
-  show_in_onboarding?: boolean;
-  show_in_explore?: boolean;
-  is_service_linkable?: boolean;
-  is_content_taggable?: boolean;
-  is_commercial_prohibited?: boolean;
-  display_order?: number;
-  safety_level?: TopicSafetyLevel;
-  metadata?: Record<string, any>;
+@ApiSchema({ name: 'CommunityCreateTopicDto' })
+export class CreateTopicDto extends CommunityTopicFieldsDto {
+  @ApiProperty() name!: string;
+}
+
+@ApiSchema({ name: 'CommunityUpdateTopicDto' })
+export class UpdateTopicDto extends CommunityTopicFieldsDto {
+  @ApiPropertyOptional() name?: string;
 }
 
 export class MergeTopicsDto {

@@ -10,7 +10,12 @@ import { createHash } from 'crypto';
 
 import {
   BOOKING_OPS_SERVICE,
+  activePaymentIntentSql,
   assertPaymentIntentTransition,
+  findActiveCapturedPayment,
+  isBookingParticipant,
+  isFullyRefundedIntent,
+  refundedAmountForIntent,
 } from './booking.constants';
 import { BookingService } from './booking.service';
 import { PolicyService } from './policy.service';
@@ -281,12 +286,13 @@ export class BookingPaymentService {
     }
 
     const snapshot = parsed as Record<string, unknown>;
+    // A base price is not a payable amount: it may exclude schedule, Pro, or
+    // promotion discounts. Legacy base-only snapshots must stop payment rather
+    // than silently charging the wrong amount.
     const rawAmount =
       snapshot.final_amount_minor ??
       snapshot.final_price_minor ??
-      snapshot.final_payable_amount_minor ??
-      snapshot.base_amount_minor ??
-      snapshot.base_price_minor;
+      snapshot.final_payable_amount_minor;
 
     const amountMinor = Number(rawAmount);
     if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
@@ -335,6 +341,76 @@ export class BookingPaymentService {
   }
 
   /**
+   * Reconcile an already-captured intent without risking the capture record.
+   * A savepoint contains any failed booking update; the payment intent remains
+   * CAPTURED and the caller receives an explicit reconciliation state instead
+   * of a fabricated confirmation, cancellation, or compensatory credit.
+   */
+  private async reconcileCapturedBooking(
+    manager: EntityManager,
+    intent: Record<string, unknown>,
+    bookingId: string,
+  ): Promise<{
+    bookingStatus: string;
+    confirmationStatus: 'CONFIRMED' | 'RECONCILIATION_REQUIRED';
+  }> {
+    const rows = await manager.query<Record<string, unknown>[]>(
+      `SELECT status FROM booking.bookings WHERE booking_id = $1`,
+      [bookingId],
+    );
+    const currentStatus = (rows[0]?.status as string) ?? 'UNKNOWN';
+    if (
+      !['HELD', 'PENDING_CONFIRMATION', 'EXPIRED', 'CONFIRMED', 'RESCHEDULED'].includes(
+        currentStatus,
+      )
+    ) {
+      return {
+        bookingStatus: currentStatus,
+        confirmationStatus: ['IN_PROGRESS', 'COMPLETED', 'RESCHEDULED'].includes(
+          currentStatus,
+        )
+          ? 'CONFIRMED'
+          : 'RECONCILIATION_REQUIRED',
+      };
+    }
+
+    const savepoint = 'booking_capture_confirmation';
+    await manager.query(`SAVEPOINT ${savepoint}`);
+    try {
+      const confirmed = await this.bookings.confirmAfterPaymentInTransaction(
+        manager,
+        {
+          bookingId,
+          actorUserId: (intent.patient_user_id as string) || 'system',
+          actorRole: 'patient',
+        },
+      );
+      await manager.query(`RELEASE SAVEPOINT ${savepoint}`);
+      return {
+        bookingStatus: confirmed.status,
+        confirmationStatus: 'CONFIRMED',
+      };
+    } catch {
+      await manager.query(`ROLLBACK TO SAVEPOINT ${savepoint}`);
+      await manager.query(`RELEASE SAVEPOINT ${savepoint}`);
+      await manager.query(
+        `UPDATE booking.payment_intents
+         SET last_error_code = 'BOOKING_CONFIRMATION_PENDING', updated_at = now()
+         WHERE intent_id = $1`,
+        [intent.intent_id],
+      );
+      const fresh = await manager.query<Record<string, unknown>[]>(
+        `SELECT status FROM booking.bookings WHERE booking_id = $1`,
+        [bookingId],
+      );
+      return {
+        bookingStatus: (fresh[0]?.status as string) ?? currentStatus,
+        confirmationStatus: 'RECONCILIATION_REQUIRED',
+      };
+    }
+  }
+
+  /**
    * Pay a HELD booking exclusively from the patient's YARA Wallet.
    * Atomically locks wallet, checks balance >= amount, debits wallet,
    * writes immutable ledger entry, records payment intent, and confirms booking.
@@ -352,6 +428,7 @@ export class BookingPaymentService {
     currency: string;
     wallet_balance_after: number;
     replayed: boolean;
+    confirmation_status?: 'CONFIRMED' | 'RECONCILIATION_REQUIRED';
   }> {
     if (!input.idempotencyKey?.trim() || input.idempotencyKey.length > 200) {
       throw new ConflictException('PAYMENT_IDEMPOTENCY_KEY_INVALID');
@@ -360,36 +437,81 @@ export class BookingPaymentService {
     return this.withBookingOps(async (manager) => {
       // Serialize all payment attempts for this booking.
       const booking = await this.loadBooking(manager, input.bookingId, true);
-      if (
-        booking.patient_user_id !== input.patientUserId &&
-        booking.created_by_user_id !== input.patientUserId &&
-        booking.payer_user_id !== input.patientUserId
-      ) {
+      if (!isBookingParticipant(booking, input.patientUserId)) {
         throw new ForbiddenException('BOOKING_NOT_OWNED');
       }
 
       // Idempotency must be checked before requiring HELD: a retry after the
       // first request confirmed the booking must return the original result.
-      const existing = await manager.query<Record<string, unknown>[]>(
+      const intentRows = await manager.query<Record<string, unknown>[]>(
         `SELECT *
            FROM booking.payment_intents
           WHERE booking_id = $1
-            AND patient_user_id = $2
-            AND (
-              idempotency_key = $3
-              OR status IN ('CAPTURED', 'PARTIALLY_REFUNDED', 'REFUNDED')
-            )
           ORDER BY
             CASE WHEN status IN ('CAPTURED', 'PARTIALLY_REFUNDED', 'REFUNDED')
                  THEN 0 ELSE 1 END,
             created_at DESC
-          LIMIT 1
           FOR UPDATE`,
-        [input.bookingId, input.patientUserId, input.idempotencyKey],
+        [input.bookingId],
       );
+      const refundRows = await manager.query<Record<string, unknown>[]>(
+        `SELECT * FROM booking.booking_refunds WHERE booking_id = $1`,
+        [input.bookingId],
+      );
+      const successfulStatuses = new Set([
+        'CAPTURED',
+        'PARTIALLY_REFUNDED',
+        'REFUNDED',
+      ]);
+      const otherPayerConflict = intentRows.find(
+        (row) =>
+          row.patient_user_id !== input.patientUserId &&
+          (row.idempotency_key === input.idempotencyKey ||
+            successfulStatuses.has(String(row.status))),
+      );
+      if (otherPayerConflict) {
+        throw new ConflictException(
+          `BOOKING_PAYMENT_ALREADY_EXISTS: ${String(otherPayerConflict.status)}`,
+        );
+      }
+      const samePayerRows = intentRows.filter(
+        (row) => row.patient_user_id === input.patientUserId,
+      );
+      const activeCaptured = findActiveCapturedPayment(
+        intentRows,
+        input.patientUserId,
+        refundRows,
+      );
+      const refundedForPayer = samePayerRows.find((row) =>
+        isFullyRefundedIntent(row, refundRows),
+      );
+      const matchingAttempt = samePayerRows.find(
+        (row) => row.idempotency_key === input.idempotencyKey,
+      );
+      const closedCapture = samePayerRows.find(
+        (row) =>
+          ['CAPTURED', 'PARTIALLY_REFUNDED'].includes(String(row.status)) &&
+          isFullyRefundedIntent(row, refundRows),
+      );
+      if (closedCapture) {
+        throw new ConflictException('BOOKING_PAYMENT_ALREADY_REFUNDED');
+      }
+      const existing = activeCaptured
+        ? [activeCaptured]
+        : refundedForPayer
+          ? [refundedForPayer]
+          : matchingAttempt
+            ? [matchingAttempt]
+            : [];
 
       if (existing.length > 0) {
         const intent = existing[0];
+        if (
+          ['CAPTURED', 'PARTIALLY_REFUNDED'].includes(String(intent.status)) &&
+          intent !== activeCaptured
+        ) {
+          throw new ConflictException('BOOKING_PAYMENT_ALREADY_REFUNDED');
+        }
         const walletBalances = await this.wallet.balances(
           manager,
           input.patientUserId,
@@ -404,23 +526,27 @@ export class BookingPaymentService {
           intent.status === 'PARTIALLY_REFUNDED'
         ) {
           let bookingStatus = booking.status as string;
+          let confirmationStatus:
+            | 'CONFIRMED'
+            | 'RECONCILIATION_REQUIRED'
+            | undefined;
 
-          // Recovery path for the exact failure mode where payment was captured
-          // but the booking confirmation did not complete before the response.
-          if (intent.status === 'CAPTURED' && bookingStatus === 'HELD') {
-            try {
-              const confirmed =
-                await this.bookings.confirmAfterPaymentInTransaction(manager, {
-                  bookingId: input.bookingId,
-                  actorUserId: input.patientUserId,
-                  actorRole: 'patient',
-                });
-              bookingStatus = confirmed.status;
-            } catch {
-              throw new ConflictException(
-                'PAYMENT_CAPTURED_BOOKING_CONFIRMATION_PENDING',
-              );
-            }
+          // Recovery path for legacy or interrupted confirmations.  Both
+          // CAPTURED and partially refunded intents represent money received.
+          if (
+            (intent.status === 'CAPTURED' ||
+              intent.status === 'PARTIALLY_REFUNDED') &&
+            ['HELD', 'PENDING_CONFIRMATION', 'EXPIRED', 'CONFIRMED', 'RESCHEDULED'].includes(
+              bookingStatus,
+            )
+          ) {
+            const reconciled = await this.reconcileCapturedBooking(
+              manager,
+              intent,
+              input.bookingId,
+            );
+            bookingStatus = reconciled.bookingStatus;
+            confirmationStatus = reconciled.confirmationStatus;
           }
 
           return {
@@ -432,6 +558,9 @@ export class BookingPaymentService {
             currency: intent.currency as string,
             wallet_balance_after: walletBalances.cash_minor,
             replayed: true,
+            ...(confirmationStatus
+              ? { confirmation_status: confirmationStatus }
+              : {}),
           };
         }
 
@@ -573,7 +702,7 @@ export class BookingPaymentService {
    * Appointment checkout is wallet-only. External gateways may be used by the
    * separate wallet top-up flow, never as a direct booking payment source.
    */
-  async initiatePayment(_input: {
+  async initiatePayment(input: {
     bookingId: string;
     patientUserId: string;
     idempotencyKey: string;
@@ -586,8 +715,15 @@ export class BookingPaymentService {
     gateway_url: string | null;
     replayed: boolean;
   }> {
-    void _input;
-    throw new ConflictException('BOOKING_PAYMENT_WALLET_ONLY');
+    return this.withBookingOps(async (manager) => {
+      const booking = await this.loadBooking(manager, input.bookingId, true);
+      if (!isBookingParticipant(booking, input.patientUserId)) {
+        throw new ForbiddenException('BOOKING_NOT_OWNED');
+      }
+      // External direct-booking PSPs are deliberately not enabled. Wallet
+      // top-up is a separate lifecycle; this route never creates an intent.
+      throw new ConflictException('BOOKING_PAYMENT_WALLET_ONLY');
+    });
   }
 
   /**
@@ -601,14 +737,17 @@ export class BookingPaymentService {
     gatewayTimestamp?: string | null;
     bookingId?: string | null;
     actorUserId?: string | null;
-  }): Promise<{ status: string; booking_status: string }> {
+  }): Promise<{
+    status: string;
+    booking_status: string;
+    confirmation_status?: 'CONFIRMED' | 'RECONCILIATION_REQUIRED';
+  }> {
     return this.withBookingOps(async (manager) => {
       let rows: Record<string, unknown>[] = [];
       if (input.paymentReference) {
         rows = await manager.query<Record<string, unknown>[]>(
           `SELECT * FROM booking.payment_intents
-           WHERE payment_reference = $1
-           FOR UPDATE`,
+           WHERE payment_reference = $1`,
           [input.paymentReference],
         );
       }
@@ -616,8 +755,7 @@ export class BookingPaymentService {
       if (rows.length === 0 && input.authority) {
         rows = await manager.query<Record<string, unknown>[]>(
           `SELECT * FROM booking.payment_intents
-           WHERE authority = $1
-           FOR UPDATE`,
+           WHERE authority = $1`,
           [input.authority],
         );
       }
@@ -626,16 +764,71 @@ export class BookingPaymentService {
       if (rows.length === 0) {
         throw new NotFoundException('PAYMENT_INTENT_NOT_FOUND');
       }
-      const intent = rows[0];
+      let intent = rows[0];
+      // Use the same booking -> intent lock order as payWithWallet and the
+      // expiry worker.  Reload after waiting so a concurrent capture is seen.
+      const booking = await this.loadBooking(
+        manager,
+        intent.booking_id as string,
+        true,
+      );
+      if (
+        input.actorUserId &&
+        !isBookingParticipant(booking, input.actorUserId)
+      ) {
+        throw new ForbiddenException('BOOKING_NOT_OWNED');
+      }
+      const lockedIntentRows = await manager.query<Record<string, unknown>[]>(
+        `SELECT * FROM booking.payment_intents
+         WHERE intent_id = $1 FOR UPDATE`,
+        [intent.intent_id],
+      );
+      intent = lockedIntentRows[0] ?? intent;
+      if (input.bookingId && intent.booking_id !== input.bookingId) {
+        throw new ConflictException('PAYMENT_BOOKING_MISMATCH');
+      }
 
-      if (intent.gateway === 'wallet') {
-        const bookingRows = await manager.query<Record<string, unknown>[]>(
-          `SELECT status FROM booking.bookings WHERE booking_id = $1`,
-          [intent.booking_id],
-        );
+      // Successful financial states are terminal for callback processing.
+      // Re-read and reconcile them before considering another gateway call;
+      // in particular, a late failure must never undo a capture or a refund.
+      if (
+        intent.status === 'CAPTURED' ||
+        intent.status === 'PARTIALLY_REFUNDED' ||
+        intent.status === 'REFUNDED'
+      ) {
+        let bookingStatus: string;
+        let confirmationStatus:
+          | 'CONFIRMED'
+          | 'RECONCILIATION_REQUIRED';
+
+        if (intent.status === 'REFUNDED') {
+          const bookingRows = await manager.query<Record<string, unknown>[]>(
+            `SELECT status FROM booking.bookings WHERE booking_id = $1`,
+            [intent.booking_id],
+          );
+          bookingStatus = (bookingRows[0]?.status as string) ?? 'UNKNOWN';
+          confirmationStatus = [
+            'CONFIRMED',
+            'RESCHEDULED',
+            'IN_PROGRESS',
+            'COMPLETED',
+          ].includes(bookingStatus)
+            ? 'CONFIRMED'
+            : 'RECONCILIATION_REQUIRED';
+        } else {
+          const reconciled = await this.reconcileCapturedBooking(
+            manager,
+            intent,
+            intent.booking_id as string,
+          );
+          bookingStatus = reconciled.bookingStatus;
+          confirmationStatus = reconciled.confirmationStatus;
+        }
+
         return {
           status: intent.status as string,
-          booking_status: (bookingRows[0]?.status as string) ?? 'UNKNOWN',
+          booking_status: bookingStatus,
+          confirmation_status: confirmationStatus,
         };
       }
 
@@ -651,9 +844,32 @@ export class BookingPaymentService {
           `SELECT status FROM booking.bookings WHERE booking_id = $1`,
           [intent.booking_id],
         );
+        let bookingStatus = (bookingRows[0]?.status as string) ?? 'UNKNOWN';
+        let confirmationStatus:
+          | 'CONFIRMED'
+          | 'RECONCILIATION_REQUIRED'
+          | undefined;
+        if (
+          (intent.status === 'CAPTURED' ||
+            intent.status === 'PARTIALLY_REFUNDED') &&
+          ['HELD', 'PENDING_CONFIRMATION', 'EXPIRED', 'CONFIRMED', 'RESCHEDULED'].includes(
+            bookingStatus,
+          )
+        ) {
+          const reconciled = await this.reconcileCapturedBooking(
+            manager,
+            intent,
+            intent.booking_id as string,
+          );
+          bookingStatus = reconciled.bookingStatus;
+          confirmationStatus = reconciled.confirmationStatus;
+        }
         return {
           status: intent.status as string,
-          booking_status: (bookingRows[0]?.status as string) ?? 'UNKNOWN',
+          booking_status: bookingStatus,
+          ...(confirmationStatus
+            ? { confirmation_status: confirmationStatus }
+            : {}),
         };
       }
 
@@ -701,9 +917,14 @@ export class BookingPaymentService {
               callbackCheck.errorCode ?? 'CALLBACK_VERIFICATION_FAILED',
           },
         );
+        const bookingRows = await manager.query<Record<string, unknown>[]>(
+          `SELECT status FROM booking.bookings WHERE booking_id = $1`,
+          [intent.booking_id],
+        );
         return {
           status: updated.status as string,
-          booking_status: 'RECONCILIATION_REQUIRED',
+          booking_status: (bookingRows[0]?.status as string) ?? 'UNKNOWN',
+          confirmation_status: 'RECONCILIATION_REQUIRED',
         };
       }
 
@@ -746,21 +967,14 @@ export class BookingPaymentService {
             error_code: verification.errorCode ?? 'PAYMENT_VERIFICATION_FAILED',
           },
         );
-        try {
-          if (intent.booking_id) {
-            await this.bookings.cancel({
+        const released = intent.booking_id
+          ? await this.bookings.releaseUnpaidHoldInTransaction(manager, {
               bookingId: intent.booking_id as string,
-              actorUserId: (intent.patient_user_id as string) || 'system',
-              actorRole: 'admin',
-              reason: 'لغو خودکار به علت عدم تایید و تراکنش ناموفق درگاه پرداخت',
-            });
-          }
-        } catch {
-          // ignore if already cancelled or expired
-        }
+            })
+          : null;
         return {
           status: updated.status as string,
-          booking_status: 'PAYMENT_FAILED',
+          booking_status: released?.status ?? 'UNKNOWN',
         };
       }
 
@@ -781,71 +995,27 @@ export class BookingPaymentService {
         },
       );
 
-      let confirmedBookingStatus: string = 'CONFIRMED';
-      try {
-        const confirmed =
-          await this.bookings.confirmAfterPaymentInTransaction(manager, {
-            bookingId: (intent.booking_id as string) || input.bookingId!,
-            actorUserId: (intent.patient_user_id as string) || 'system',
-            actorRole: 'patient',
-          });
-        confirmedBookingStatus = confirmed.status;
-
+      const bookingId = (intent.booking_id as string) || input.bookingId!;
+      const reconciled = await this.reconcileCapturedBooking(
+        manager,
+        intent,
+        bookingId,
+      );
+      if (reconciled.confirmationStatus === 'CONFIRMED') {
         try {
           await this.finance.ensureCommission({
-            bookingId: intent.booking_id as string,
+            bookingId,
             intentId: intent.intent_id as string,
           });
         } catch {
-          // Commission recorded idempotently
+          // Commission reconciliation must not invalidate a captured payment.
         }
-      } catch {
-        const patientUserId =
-          (intent.patient_user_id as string) || (input.actorUserId as string);
-        if (patientUserId) {
-          try {
-            await this.wallet.move(manager, {
-              userId: patientUserId,
-              balanceType: 'cash',
-              amountMinor: Number(intent.amount_minor),
-              direction: 'credit',
-              reason: 'compensatory_refund_slot_lost_after_gateway_payment',
-              referenceType: 'booking',
-              referenceId:
-                (intent.booking_id as string) || input.bookingId || null,
-              idempotencyKey: `compensatory_refund:${intent.intent_id}`,
-              policySnapshot:
-                (intent.policy_snapshot as Record<string, unknown>) || {},
-            });
-
-            await manager.query(
-              `INSERT INTO notification.notifications
-                 (user_id, channel, status, priority, type, title, body, payload, idempotency_key, created_at)
-               VALUES ($1::uuid, 'in_app', 'pending', 'HIGH', 'SYSTEM', $2, $3, $4, $5, now())
-               ON CONFLICT (idempotency_key) DO NOTHING`,
-              [
-                patientUserId,
-                'انقضای زمان رزرو و بازگشت وجه به کیف پول',
-                'مبلغ پرداختی شما به علت پایان مهلت رزرو، مستقیماً به موجودی کیف پول یارا افزوده شد. می‌توانید مجدداً نوبت مورد نظر خود را رزرو فرمایید.',
-                JSON.stringify({
-                  booking_id: intent.booking_id,
-                  intent_id: intent.intent_id,
-                  amount_minor: intent.amount_minor,
-                  reason: 'SLOT_LOST_COMPENSATORY_REFUND',
-                }),
-                `notif_slot_lost_refund_${intent.intent_id}`,
-              ],
-            );
-          } catch {
-            // best-effort wallet refund
-          }
-        }
-        confirmedBookingStatus = 'CANCELLED_SLOT_LOST';
       }
 
       return {
         status: updated.status as string,
-        booking_status: confirmedBookingStatus,
+        booking_status: reconciled.bookingStatus,
+        confirmation_status: reconciled.confirmationStatus,
       };
     });
   }
@@ -863,7 +1033,7 @@ export class BookingPaymentService {
       const booking = await this.loadBooking(manager, input.bookingId, true);
       if (
         input.actorRole === 'patient' &&
-        booking.patient_user_id !== input.actorUserId
+        !isBookingParticipant(booking, input.actorUserId)
       ) {
         throw new ForbiddenException('BOOKING_NOT_OWNED');
       }
@@ -875,6 +1045,12 @@ export class BookingPaymentService {
         [input.bookingId, input.idempotencyKey],
       );
       if (existing.length > 0) {
+        if (
+          input.actorRole === 'patient' &&
+          existing[0].requested_by !== input.actorUserId
+        ) {
+          throw new ForbiddenException('REFUND_NOT_OWNED');
+        }
         return {
           refund_id: existing[0].refund_id as string,
           status: existing[0].status as string,
@@ -883,21 +1059,46 @@ export class BookingPaymentService {
       }
 
       const intentRows = await manager.query<Record<string, unknown>[]>(
-        `SELECT * FROM booking.payment_intents
-         WHERE booking_id = $1 AND status IN ('CAPTURED', 'PARTIALLY_REFUNDED')
-         ORDER BY created_at DESC LIMIT 1
+        `SELECT pi.* FROM booking.payment_intents pi
+         WHERE pi.booking_id = $1
+           AND ${activePaymentIntentSql('pi')}
+           AND ($2::uuid IS NULL OR pi.patient_user_id = $2::uuid)
+         ORDER BY COALESCE(pi.verified_at, pi.updated_at, pi.created_at) DESC
+         LIMIT 1
          FOR UPDATE`,
-        [input.bookingId],
+        [
+          input.bookingId,
+          input.actorRole === 'patient' ? input.actorUserId : null,
+        ],
       );
       if (intentRows.length === 0) {
         throw new ConflictException('NO_CAPTURED_PAYMENT_TO_REFUND');
       }
       const intent = intentRows[0];
-      const remaining =
-        Number(intent.amount_minor) - Number(intent.refunded_minor ?? 0);
-      if (input.amountMinor <= 0 || input.amountMinor > remaining) {
+      const refundRows = await manager.query<Record<string, unknown>[]>(
+        `SELECT * FROM booking.booking_refunds
+         WHERE intent_id = $1 AND status IN ('SUCCEEDED', 'PARTIAL')`,
+        [intent.intent_id],
+      );
+      const alreadyRefunded = Math.max(
+        Number(intent.refunded_minor ?? 0),
+        refundedAmountForIntent(intent, refundRows),
+      );
+      const remaining = Number(intent.amount_minor) - alreadyRefunded;
+      if (
+        !Number.isSafeInteger(input.amountMinor) ||
+        input.amountMinor <= 0 ||
+        !Number.isSafeInteger(alreadyRefunded) ||
+        !Number.isSafeInteger(remaining) ||
+        remaining <= 0 ||
+        input.amountMinor > remaining
+      ) {
         throw new ConflictException('REFUND_EXCEEDS_REMAINING_AMOUNT');
       }
+      const updatedRefundedMinor = Math.min(
+        Number(intent.amount_minor),
+        alreadyRefunded + input.amountMinor,
+      );
 
       const rows = await manager.query<Record<string, unknown>[]>(
         `INSERT INTO booking.booking_refunds
@@ -945,9 +1146,9 @@ export class BookingPaymentService {
         );
         await manager.query<Record<string, unknown>[]>(
           `UPDATE booking.payment_intents
-           SET refunded_minor = refunded_minor + $2, updated_at = now()
+           SET refunded_minor = $2, updated_at = now()
            WHERE intent_id = $1`,
-          [intent.intent_id, input.amountMinor],
+          [intent.intent_id, updatedRefundedMinor],
         );
         await this.transitionIntent(
           manager,
@@ -996,9 +1197,9 @@ export class BookingPaymentService {
       );
       await manager.query<Record<string, unknown>[]>(
         `UPDATE booking.payment_intents
-         SET refunded_minor = refunded_minor + $2, updated_at = now()
+         SET refunded_minor = $2, updated_at = now()
          WHERE intent_id = $1`,
-        [intent.intent_id, input.amountMinor],
+        [intent.intent_id, updatedRefundedMinor],
       );
       await this.transitionIntent(
         manager,
@@ -1039,6 +1240,107 @@ export class BookingPaymentService {
     return this.withBookingOps(async (manager) => {
       const intent = await this.loadIntent(manager, intentId);
       return intent;
+    });
+  }
+
+  /**
+   * Return payment history only to a patient/caregiver booking party (or an
+   * administrator). Once the booking has a recorded payer, financial evidence
+   * is scoped to that payer on the server as well as in the UI. For legacy rows
+   * without a payer, a unique identifiable payer is used; ambiguous multiple-
+   * payer rows are restricted to the authenticated payer rather than exposed
+   * wholesale. Rows with no identifiable payer retain legacy compatibility.
+   */
+  async listPaymentDetailsForBooking(input: {
+    bookingId: string;
+    actorUserId: string;
+    actorRole: string;
+  }): Promise<{
+    intents: Record<string, unknown>[];
+    refunds: Record<string, unknown>[];
+  }> {
+    return this.withBookingOps(async (manager) => {
+      const booking = await this.loadBooking(manager, input.bookingId, true);
+      const isAdmin = ['admin', 'super_admin'].includes(input.actorRole);
+      const isPatientParty = ['patient', 'caregiver'].includes(input.actorRole);
+      if (
+        !isAdmin &&
+        (!isPatientParty || !isBookingParticipant(booking, input.actorUserId))
+      ) {
+        throw new ForbiddenException('BOOKING_NOT_OWNED');
+      }
+
+      const intents = await manager.query<Record<string, unknown>[]>(
+        `SELECT * FROM booking.payment_intents
+         WHERE booking_id = $1
+         ORDER BY created_at DESC`,
+        [input.bookingId],
+      );
+      const refunds = await manager.query<Record<string, unknown>[]>(
+        `SELECT * FROM booking.booking_refunds
+         WHERE booking_id = $1
+         ORDER BY created_at DESC`,
+        [input.bookingId],
+      );
+      const recordedPayerId =
+        booking.payer_user_id === null || booking.payer_user_id === undefined
+          ? null
+          : String(booking.payer_user_id);
+      let payerId = recordedPayerId;
+      if (!isAdmin && !payerId) {
+        const knownPayerIds = new Set<string>();
+        for (const row of [...intents, ...refunds]) {
+          const rowPayer =
+            (typeof row.patient_user_id === 'string' && row.patient_user_id) ||
+            (typeof row.payer_user_id === 'string' && row.payer_user_id) ||
+            null;
+          if (rowPayer) knownPayerIds.add(String(rowPayer));
+        }
+        if (knownPayerIds.size === 1) {
+          // A single identifiable legacy payer is safe to use for the booking
+          // party view only when that payer belongs to the booking party. A
+          // completely unrelated payer must not become visible through a
+          // patient/booker fallback.
+          const onlyPayer = [...knownPayerIds][0];
+          if (!isBookingParticipant(booking, onlyPayer)) {
+            throw new ForbiddenException('BOOKING_NOT_OWNED');
+          }
+          payerId = onlyPayer;
+        } else if (knownPayerIds.size > 1) {
+          // Multiple payers make the legacy fallback ambiguous. Only the
+          // authenticated payer may read their own slice; never expose the
+          // other payer's wallet/reference metadata to the booking party.
+          if (!knownPayerIds.has(input.actorUserId)) {
+            throw new ForbiddenException('BOOKING_NOT_OWNED');
+          }
+          payerId = input.actorUserId;
+        }
+        // With no identifiable payer at all, retain the legacy rows for
+        // compatibility; there is no cross-payer identity to filter by.
+      }
+      if (isAdmin || !payerId) return { intents, refunds };
+
+      const payerIntents = intents.filter(
+        (intent) => intent.patient_user_id === payerId,
+      );
+      const payerRefunds = refunds.filter((refund) => {
+        const refundPayer =
+          (typeof refund.patient_user_id === 'string' && refund.patient_user_id) ||
+          (typeof refund.payer_user_id === 'string' && refund.payer_user_id) ||
+          null;
+        if (refundPayer) return refundPayer === payerId;
+        if (refund.intent_id === null || refund.intent_id === undefined) {
+          return false;
+        }
+        const linkedIntent = intents.find(
+          (intent) =>
+            intent.intent_id !== null &&
+            intent.intent_id !== undefined &&
+            String(intent.intent_id) === String(refund.intent_id),
+        );
+        return linkedIntent?.patient_user_id === payerId;
+      });
+      return { intents: payerIntents, refunds: payerRefunds };
     });
   }
 

@@ -72,7 +72,9 @@ export class UpdateExploreShelfDto {
 
 @Injectable()
 export class CommunityExploreShelvesService {
-  // In-memory backing state for fast retrieval and dynamic composition
+  // Process-local seed data is intentional for this contract pass. It is not a
+  // durable admin repository and must not be described as surviving restarts;
+  // persistent shelves require a separate schema/migration product decision.
   private shelves: Map<string, ExploreShelfView> = new Map();
 
   constructor() {

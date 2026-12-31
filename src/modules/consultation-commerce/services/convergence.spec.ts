@@ -41,7 +41,7 @@ function services(harness: CommerceHarness) {
   const policies = new CommercePolicyService();
   const trials = new FreeTrialService(policies);
   const wallet = new WalletService();
-  const subscriptions = new SubscriptionService(policies, trials);
+  const subscriptions = new SubscriptionService(policies, trials, wallet);
   const checkout = new CheckoutService(
     policies,
     trials,

@@ -11,8 +11,8 @@ import { ConnectionRequestStatus } from '../enums/connection-request-status.enum
  *   - PHARMACY accepts persist the membership pharmacy id (tenant-isolation
  *     anchor) while every other type keeps pharmacy_id NULL (no rewrite of
  *     the caregiver/doctor semantics)
- *   - duplicate ACTIVE connection of the same type is refused (replay of a
- *     second accept cannot create a second connection)
+ *   - an already-active connection is re-granted without creating a duplicate
+ *     connection; permissions are refreshed from the locked request
  *   - listByPharmacy is scoped to the resolved pharmacy ONLY and projects a
  *     safe shape: opaque short patient ref + metadata, never identity data
  */
@@ -168,22 +168,28 @@ describe('ConnectionService — pharmacy scoping + safe projection', () => {
     });
   });
 
-  it('3. duplicate ACTIVE connection of the same type is refused (a replayed accept creates nothing)', async () => {
+  it('3. an already-active connection is re-granted without creating a duplicate', async () => {
     const { service, savedRows, manager } = buildService({
+      accepted: acceptedRequest({ requested_permissions: ['manage_refills'] }),
       existingConnection: { id: 'conn-0', status: ConnectionStatus.ACTIVE },
     });
-    await expect(
-      service.acceptRequest({
-        requestId: 'req-1',
-        acceptorAccountId: 'pharmacist-user-1',
-        acceptorPersonId: 'pharmacist-user-1',
-        acceptorPersonType: 'pharmacist',
-        permissions: ['manage_refills'],
-        pharmacyId: PHARMACY_A,
-      }),
-    ).rejects.toBeInstanceOf(ForbiddenException);
-    expect(manager.save).not.toHaveBeenCalled();
-    expect(savedRows).toHaveLength(0);
+    const result = await service.acceptRequest({
+      requestId: 'req-1',
+      acceptorAccountId: 'pharmacist-user-1',
+      acceptorPersonId: 'pharmacist-user-1',
+      acceptorPersonType: 'pharmacist',
+      permissions: ['manage_refills'],
+      pharmacyId: PHARMACY_A,
+    });
+    expect(result).toMatchObject({
+      id: 'conn-0',
+      status: ConnectionStatus.ACTIVE,
+      permissions: ['manage_refills'],
+      pharmacy_id: PHARMACY_A,
+    });
+    expect(manager.create).not.toHaveBeenCalled();
+    expect(manager.save).toHaveBeenCalledTimes(1);
+    expect(savedRows).toHaveLength(1);
   });
 
   it('4. listByPharmacy queries ONLY the resolved pharmacy + PHARMACY type, ordered and bounded', async () => {

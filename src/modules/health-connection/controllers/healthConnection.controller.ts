@@ -6,12 +6,19 @@ import {
   Get,
   HttpCode,
   Param,
+  ParseEnumPipe,
   Patch,
   Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiParam,
+  ApiQuery,
+  ApiTags,
+} from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 
 import { AuthUser } from '../../auth/decorators/user.decorator';
@@ -84,12 +91,50 @@ export class HealthConnectionController {
     };
   }
 
+  // Legacy collection route retained for the existing App/e2e contract.
+  // The provider query parameter is optional for Health Connect, while the
+  // path-based route remains available for Apple Health and explicit
+  // multi-provider clients.
+  @Post('observations')
+  @UseGuards(JwtAccessGuard, HealthDataConsentGuard, RolesGuard)
+  @HttpCode(200)
+  @Roles(UserRole.PATIENT)
+  @ApiBearerAuth('bearer')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @ApiQuery({
+    name: 'provider',
+    required: false,
+    description: 'Defaults to health_connect for the legacy collection route.',
+    schema: {
+      type: 'string',
+      enum: Object.values(HealthProvider),
+      default: HealthProvider.HEALTH_CONNECT,
+    },
+  })
+  @ApiOperation({ summary: 'Legacy health observation ingestion alias' })
+  async ingestLegacy(
+    @AuthUser() actor: AuthenticatedUser,
+    @Query('provider') provider: HealthProvider | undefined,
+    @Body() dto: IngestHealthObservationsDto,
+  ) {
+    const selectedProvider = provider ?? HealthProvider.HEALTH_CONNECT;
+    if (!Object.values(HealthProvider).includes(selectedProvider)) {
+      throw new BadRequestException('INVALID_HEALTH_PROVIDER');
+    }
+    return this.ingest(actor, selectedProvider, dto);
+  }
+
   @Post('observations/:provider')
   @UseGuards(JwtAccessGuard, HealthDataConsentGuard, RolesGuard)
   @HttpCode(200)
   @Roles(UserRole.PATIENT)
   @ApiBearerAuth('bearer')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @ApiParam({
+    name: 'provider',
+    enum: Object.values(HealthProvider),
+    description: 'Health provider whose observations are being appended',
+  })
   @ApiOperation({
     summary: 'Append newly observed health points',
     description:
@@ -97,7 +142,7 @@ export class HealthConnectionController {
   })
   async ingest(
     @AuthUser() actor: AuthenticatedUser,
-    @Param('provider') provider: HealthProvider,
+    @Param('provider', new ParseEnumPipe(HealthProvider)) provider: HealthProvider,
     @Body() dto: IngestHealthObservationsDto,
   ) {
     return this.health.ingest(actor.user_id, provider, dto);
@@ -123,12 +168,38 @@ export class HealthConnectionController {
     });
   }
 
+  // Backwards-compatible alias for the App's existing connector client.
+  // The canonical route remains /health/provider/:provider.
+  @Delete('connector/:provider')
+  @UseGuards(JwtAccessGuard, RolesGuard)
+  @HttpCode(200)
+  @Roles(UserRole.PATIENT, UserRole.ADMIN)
+  @ApiBearerAuth('bearer')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiParam({
+    name: 'provider',
+    enum: Object.values(HealthProvider),
+    description: 'Health provider to disconnect',
+  })
+  @ApiOperation({ summary: 'Legacy alias for disconnecting a health provider' })
+  async disconnectConnectorAlias(
+    @AuthUser() actor: AuthenticatedUser,
+    @Param('provider', new ParseEnumPipe(HealthProvider)) provider: HealthProvider,
+  ) {
+    return this.disconnect(actor, provider);
+  }
+
   @Delete('provider/:provider')
   @UseGuards(JwtAccessGuard, RolesGuard)
   @HttpCode(200)
   @Roles(UserRole.PATIENT, UserRole.ADMIN)
   @ApiBearerAuth('bearer')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiParam({
+    name: 'provider',
+    enum: Object.values(HealthProvider),
+    description: 'Health provider to disconnect',
+  })
   @ApiOperation({
     summary: 'Disconnect provider and purge ingested points (SET-010)',
     description:
@@ -136,7 +207,7 @@ export class HealthConnectionController {
   })
   async disconnect(
     @AuthUser() actor: AuthenticatedUser,
-    @Param('provider') provider: HealthProvider,
+    @Param('provider', new ParseEnumPipe(HealthProvider)) provider: HealthProvider,
   ) {
     return this.health.disconnect(actor.user_id, provider);
   }

@@ -4,9 +4,16 @@ import { DataSource, EntityManager } from 'typeorm';
 import { DateTime } from 'luxon';
 
 import {
+  scheduleDiscountAmountMinor,
+  scheduleDiscountRuleMatches,
+} from './scheduleDiscount';
+import {
   DEFAULT_SLOT_GENERATION_DAYS,
   MAX_SLOT_GENERATION_DAYS,
+  activePaymentIntentSql,
   isEffectivePolicy,
+  slotOccupancySql,
+  successfulPaymentExistsSql,
 } from './booking.constants';
 import type {
   DailyScheduleOverrideDto,
@@ -25,6 +32,9 @@ export interface GeneratedSlot {
   capacity_total: number;
   capacity_reserved: number;
   remaining_capacity: number;
+  modality?: string | null;
+  service_type_key?: string | null;
+  location_id?: string | null;
 }
 
 export interface AvailabilitySlotView {
@@ -40,13 +50,15 @@ export interface AvailabilitySlotView {
   display_starts_at: string;
   display_ends_at: string;
   display_timezone: string;
-  modality?: string;
+  modality?: string | null;
+  service_type_key?: string | null;
   location_id?: string | null;
   location_title?: string | null;
-  base_price_minor: number;
-  original_price_minor: number;
-  final_price_minor: number;
-  discount_amount_minor: number;
+  location_address?: string | null;
+  base_price_minor: number | null;
+  original_price_minor: number | null;
+  final_price_minor: number | null;
+  discount_amount_minor: number | null;
   discount_percent: number | null;
   discount_badge: string | null;
   discount_type: string | null;
@@ -85,8 +97,11 @@ export class SchedulingService {
   private async serviceTypeId(serviceTypeKey: string): Promise<string> {
     const rows = await this.dataSource.query<Record<string, unknown>[]>(
       `SELECT service_type_id FROM service_case.service_types
-       WHERE key = $1 OR key IN ('in_person_visit', 'in_person', 'doctor_consultation', 'text_consultation')
-       ORDER BY (CASE WHEN key = $1 THEN 0 ELSE 1 END), active DESC, version DESC
+       WHERE key = $1
+         AND active = true
+         AND approval_status = 'product_approved'
+         AND (effective_from IS NULL OR effective_from <= now())
+       ORDER BY version DESC
        LIMIT 1`,
       [serviceTypeKey],
     );
@@ -94,6 +109,43 @@ export class SchedulingService {
       throw new ConflictException('SERVICE_TYPE_NOT_FOUND');
     }
     return rows[0].service_type_id as string;
+  }
+
+  private async authorizedServiceModality(
+    providerUserId: string,
+    serviceTypeKey: string,
+  ): Promise<string | null> {
+    const rows = await this.dataSource.query<Record<string, unknown>[]>(
+      `SELECT req.consultation_mode AS modality
+       FROM service_case.service_types st
+       JOIN user_profiles.provider_service_requirements req
+         ON req.service_type_id = st.service_type_id
+        AND req.status = 'active'
+       JOIN user_profiles.provider_service_authorizations sa
+         ON sa.service_type_id = st.service_type_id
+        AND sa.requirement_version = req.version
+        AND sa.user_id = $2
+        AND sa.status = 'authorized'
+        AND sa.expires_at > now()
+       JOIN user_profiles.provider_applications a
+         ON a.application_id = sa.application_id
+        AND a.user_id = sa.user_id
+        AND a.eligibility_status = 'active'
+       WHERE st.key = $1
+         AND st.active = true
+         AND st.approval_status = 'product_approved'
+         AND (st.effective_from IS NULL OR st.effective_from <= now())
+         AND req.provider_type = a.provider_type
+         AND user_profiles.provider_is_eligible($2, st.service_type_id)
+       ORDER BY req.version DESC
+       LIMIT 1`,
+      [serviceTypeKey, providerUserId],
+    );
+    if (rows.length === 0) return null;
+    const modality = String(rows[0].modality ?? '')
+      .trim()
+      .toLowerCase();
+    return modality || null;
   }
 
   async activeSchedulingPolicy(serviceTypeKey: string): Promise<{
@@ -163,7 +215,7 @@ export class SchedulingService {
         : 'Asia/Tehran';
 
     const windows = await this.dataSource.query<Record<string, unknown>[]>(
-      `SELECT window_id, provider_user_id, weekday, start_minute, end_minute, modality, active
+       `SELECT window_id, provider_user_id, weekday, start_minute, end_minute, modality, active, location_id
        FROM care_matching.provider_availability_windows
        WHERE provider_user_id = $1
        ORDER BY weekday, start_minute`,
@@ -199,7 +251,7 @@ export class SchedulingService {
         end_minute: Number(w.end_minute),
         modality: (w.modality as string) || 'any',
         active: Boolean(w.active),
-        location_id: null,
+        location_id: (w.location_id as string | null) ?? null,
         breaks: dayBreaks,
       };
     });
@@ -237,6 +289,25 @@ export class SchedulingService {
       }
     }
 
+    const locationIds = Array.from(
+      new Set(
+        input.windows
+          .map((window) => window.location_id?.trim())
+          .filter((value): value is string => Boolean(value)),
+      ),
+    );
+    if (locationIds.length > 0) {
+      const locations = await this.dataSource.query<Record<string, unknown>[]>(
+        `SELECT location_id FROM booking.provider_locations
+         WHERE provider_user_id = $1 AND active = true
+           AND location_id = ANY($2::uuid[])`,
+        [input.providerUserId, locationIds],
+      );
+      if (locations.length !== locationIds.length) {
+        throw new BadRequestException('PROVIDER_LOCATION_NOT_ACTIVE');
+      }
+    }
+
     return this.dataSource.transaction(async (manager: EntityManager) => {
       await manager.query<Record<string, unknown>[]>(
         `DELETE FROM care_matching.provider_availability_windows WHERE provider_user_id = $1`,
@@ -267,8 +338,8 @@ export class SchedulingService {
       for (const w of allWindows) {
         await manager.query<Record<string, unknown>[]>(
           `INSERT INTO care_matching.provider_availability_windows
-             (provider_user_id, weekday, start_minute, end_minute, modality, active)
-           VALUES ($1, $2, $3, $4, $5, $6)`,
+             (provider_user_id, weekday, start_minute, end_minute, modality, active, location_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
           [
             input.providerUserId,
             w.weekday,
@@ -276,6 +347,7 @@ export class SchedulingService {
             w.end_minute,
             w.modality ?? 'any',
             w.active !== false,
+            w.location_id ?? null,
           ],
         );
 
@@ -404,7 +476,7 @@ export class SchedulingService {
        FROM booking.bookings b
        JOIN care_matching.provider_availability_slots s ON b.slot_id = s.slot_id
        WHERE b.provider_user_id = $1
-         AND b.status IN ('CONFIRMED', 'HELD', 'RESCHEDULED', 'PENDING_CONFIRMATION')
+         AND ${slotOccupancySql('b')}
          AND s.starts_at >= $2::timestamptz
          AND s.starts_at <= $3::timestamptz
        ORDER BY s.starts_at ASC`,
@@ -474,16 +546,36 @@ export class SchedulingService {
     days?: number;
     startIntervalMinutes?: number;
   }): Promise<{ generated: number; slots: GeneratedSlot[] }> {
-    const serviceTypeKey = input.serviceTypeKey ?? 'text_consultation';
+    const serviceTypeKey = input.serviceTypeKey?.trim();
+    if (!serviceTypeKey) {
+      throw new BadRequestException('SERVICE_TYPE_REQUIRED');
+    }
     const days = Math.min(
       MAX_SLOT_GENERATION_DAYS,
       Math.max(1, input.days ?? DEFAULT_SLOT_GENERATION_DAYS),
     );
     const policy = await this.activeSchedulingPolicy(serviceTypeKey);
-    const durationMinutes = policy?.duration_minutes ?? 20;
-    const bufferBefore = policy?.buffer_before_minutes ?? 0;
-    const bufferAfter = policy?.buffer_after_minutes ?? 0;
-    const capacity = policy?.capacity ?? 1;
+    if (!policy) {
+      throw new ConflictException('SCHEDULING_POLICY_NOT_CONFIGURED');
+    }
+    const durationMinutes = policy.duration_minutes;
+    if (!durationMinutes || durationMinutes <= 0) {
+      throw new ConflictException('SCHEDULING_DURATION_NOT_CONFIGURED');
+    }
+    const serviceModality = await this.authorizedServiceModality(
+      input.providerUserId,
+      serviceTypeKey,
+    );
+    if (!serviceModality) {
+      throw new ConflictException('PROVIDER_SERVICE_NOT_AUTHORIZED');
+    }
+    const bufferBefore = policy.buffer_before_minutes ?? 0;
+    const bufferAfter = policy.buffer_after_minutes ?? 0;
+    const capacity = policy.capacity;
+    const matchesServiceModality = (modality: unknown): boolean => {
+      const value = String(modality ?? 'any').trim().toLowerCase() || 'any';
+      return value === 'any' || serviceModality === 'any' || value === serviceModality;
+    };
 
     const profile = await this.dataSource.query<Record<string, unknown>[]>(
       `SELECT timezone FROM care_matching.provider_operational_profiles
@@ -497,7 +589,7 @@ export class SchedulingService {
         : 'Asia/Tehran';
 
     const windows = await this.dataSource.query<Record<string, unknown>[]>(
-      `SELECT weekday, start_minute, end_minute, modality
+       `SELECT weekday, start_minute, end_minute, modality, location_id
        FROM care_matching.provider_availability_windows
        WHERE provider_user_id = $1 AND active = true
        ORDER BY weekday, start_minute`,
@@ -525,12 +617,34 @@ export class SchedulingService {
     } catch {
       dailyOverrides = [];
     }
-    const overridesMap = new Map<string, { shifts: Array<{ start_minute: number; end_minute: number; modality?: string }>; is_closed: boolean }>();
+    const overridesMap = new Map<string, { shifts: Array<{ start_minute: number; end_minute: number; modality?: string; location_id?: string | null }>; is_closed: boolean }>();
     for (const ov of dailyOverrides) {
       overridesMap.set(ov.override_date as string, {
         shifts: (ov.shifts as Array<{ start_minute: number; end_minute: number; modality?: string }>) || [],
         is_closed: Boolean(ov.is_closed),
       });
+    }
+
+    const requestedLocationIds = new Set<string>();
+    for (const window of windows) {
+      if (window.location_id) requestedLocationIds.add(String(window.location_id));
+    }
+    for (const override of overridesMap.values()) {
+      for (const shift of override.shifts) {
+        if (shift.location_id) requestedLocationIds.add(shift.location_id);
+      }
+    }
+    if (requestedLocationIds.size > 0) {
+      const locationIds = Array.from(requestedLocationIds);
+      const locations = await this.dataSource.query<Record<string, unknown>[]>(
+        `SELECT location_id FROM booking.provider_locations
+         WHERE provider_user_id = $1 AND active = true
+           AND location_id = ANY($2::uuid[])`,
+        [input.providerUserId, locationIds],
+      );
+      if (locations.length !== locationIds.length) {
+        throw new ConflictException('PROVIDER_LOCATION_NOT_ACTIVE');
+      }
     }
 
     let weeklyBreaks: Record<string, unknown>[] = [];
@@ -561,38 +675,40 @@ export class SchedulingService {
       const dateKey = day.toISODate() ?? '';
       if (exceptionDates.has(dateKey)) continue;
 
-      let dayShifts: Array<{ start_minute: number; end_minute: number; modality: string }> = [];
+      let dayShifts: Array<{ start_minute: number; end_minute: number; modality: string; location_id?: string | null }> = [];
       let dayBreaks: Array<{ start_minute: number; end_minute: number }> = [];
 
       // Check daily manual override precedence
       if (overridesMap.has(dateKey)) {
         const ov = overridesMap.get(dateKey)!;
         if (ov.is_closed) continue;
-        dayShifts = ov.shifts.map((s) => ({
-          start_minute: Number(s.start_minute),
-          end_minute: Number(s.end_minute),
-          modality: s.modality || 'any',
-        }));
+        dayShifts = ov.shifts
+          .filter((s) => matchesServiceModality(s.modality))
+          .map((s) => ({
+            start_minute: Number(s.start_minute),
+            end_minute: Number(s.end_minute),
+            modality: s.modality || 'any',
+            location_id: s.location_id ?? null,
+          }));
       } else {
         const weekday = day.weekday % 7; // luxon: Mon=1..Sun=7 -> Sun=0..Sat=6
         const matchingWindows = windows
-          .filter((w: { weekday: number }) => Number(w.weekday) === weekday)
-          .map((w: { start_minute: number; end_minute: number; modality: string }) => ({
+          .filter(
+            (w: { weekday: number; modality?: string; location_id?: string | null }) =>
+              Number(w.weekday) === weekday && matchesServiceModality(w.modality),
+          )
+          .map((w: { start_minute: number; end_minute: number; modality: string; location_id?: string | null }) => ({
             start_minute: Number(w.start_minute),
             end_minute: Number(w.end_minute),
             modality: w.modality || 'any',
+            location_id: w.location_id ?? null,
           }));
 
         if (matchingWindows.length > 0) {
           dayShifts = matchingWindows;
-        } else if (weekday !== 5) {
-          // Standard clinic shifts (Saturday to Thursday, Friday off)
-          dayShifts = [
-            { start_minute: 600, end_minute: 690, modality: 'in_person' }, // Morning 10:00 - 11:30
-            { start_minute: 840, end_minute: 930, modality: 'in_person' }, // Afternoon 14:00 - 15:30
-            { start_minute: 1020, end_minute: 1155, modality: 'in_person' }, // Evening 17:00 - 19:15
-          ];
         }
+        // No configured window means no generated availability. Never invent
+        // a standard clinic shift for a provider or service.
 
         dayBreaks = weeklyBreaks
           .filter((b: { weekday: number }) => Number(b.weekday) === weekday)
@@ -624,21 +740,30 @@ export class SchedulingService {
           if (!isInBreak && slotStart > now) {
             const rows = await this.dataSource.query<Record<string, unknown>[]>(
               `INSERT INTO care_matching.provider_availability_slots
-                 (provider_user_id, starts_at, ends_at, status, capacity_total)
-               VALUES ($1, $2, $3, 'AVAILABLE', $4)
+                 (provider_user_id, starts_at, ends_at, status, capacity_total, modality,
+                  service_type_key, location_id)
+               VALUES ($1, $2, $3, 'AVAILABLE', $4, $5, $6, $7)
                ON CONFLICT (provider_user_id, starts_at, ends_at)
-               DO UPDATE SET capacity_total = EXCLUDED.capacity_total
+               DO NOTHING
                RETURNING slot_id, provider_user_id, starts_at, ends_at,
-                         status, capacity_total, capacity_reserved`,
+                         status, capacity_total, capacity_reserved, modality,
+                         service_type_key, location_id`,
               [
                 input.providerUserId,
                 slotStart.toUTC().toISO(),
                 slotEnd.toUTC().toISO(),
                 capacity,
+                shift.modality,
+                serviceTypeKey,
+                shift.location_id ?? null,
               ],
             );
-            generated += 1;
             const r = rows[0];
+            // A concurrent or repeated generation may win the uniqueness
+            // conflict. It is not a newly generated slot and must not overwrite
+            // the existing slot's status, modality, or reserved capacity.
+            if (!r) continue;
+            generated += 1;
             slots.push({
               slot_id: r.slot_id as string,
               provider_user_id: r.provider_user_id as string,
@@ -649,6 +774,9 @@ export class SchedulingService {
               capacity_reserved: Number(r.capacity_reserved),
               remaining_capacity:
                 Number(r.capacity_total) - Number(r.capacity_reserved),
+              modality: (r.modality as string | null) ?? null,
+              service_type_key: (r.service_type_key as string | null) ?? serviceTypeKey,
+              location_id: (r.location_id as string | null) ?? null,
             });
           }
           cursor = cursor.plus({ minutes: step });
@@ -681,57 +809,70 @@ export class SchedulingService {
         : 'Asia/Tehran';
     const displayTimezone = input.displayTimezone ?? providerTimezone;
 
-    // Load active schedule discount rules for this provider (and platform-wide)
-    let discountRules: Record<string, unknown>[] = [];
-    try {
-      discountRules = await this.dataSource.query<Record<string, unknown>[]>(
-        `SELECT rule_id, provider_user_id, rule_name, discount_type, value_bps, amount_minor,
-                badge_label, days_of_week, start_time, end_time, starts_at, ends_at
-         FROM booking.schedule_discount_rules
-         WHERE active = true
-           AND (provider_user_id IS NULL OR provider_user_id = $1)
-           AND (starts_at IS NULL OR starts_at <= now())
-           AND (ends_at IS NULL OR ends_at >= now())`,
-        [input.providerUserId],
+    // Resolve the requested service through the same authorization records
+    // used by slot generation; never infer a service from a slot or show
+    // unauthorized prices. Slot service keys are checked again by the write path.
+    let serviceModality: string | null = null;
+    if (input.serviceTypeKey) {
+      serviceModality = await this.authorizedServiceModality(
+        input.providerUserId,
+        input.serviceTypeKey,
       );
-    } catch {
-      discountRules = [];
+      if (!serviceModality) return [];
     }
+
+    // Load active schedule discount rules for this provider (and platform-wide).
+    // Do not hide a missing table/query failure: availability without its
+    // authoritative discount policy is not a safe pricing representation.
+    const discountRules = await this.dataSource.query<Record<string, unknown>[]>(
+      `SELECT rule_id, provider_user_id, rule_name, discount_type, value_bps, amount_minor,
+              badge_label, days_of_week, start_time, end_time, starts_at, ends_at
+       FROM booking.schedule_discount_rules
+       WHERE active = true
+         AND (provider_user_id IS NULL OR provider_user_id = $1)`,
+      [input.providerUserId],
+    );
 
     // Sweep expired holds so capacity is accurately restored
     try {
       await this.dataSource.query(
-        `UPDATE booking.bookings
-         SET status = 'EXPIRED', updated_at = now()
-         WHERE status = 'HELD'
-           AND hold_expires_at IS NOT NULL
-           AND hold_expires_at <= now()`,
+        `UPDATE booking.bookings b
+         SET status = 'EXPIRED', hold_expires_at = NULL, updated_at = now()
+         WHERE b.status = 'HELD'
+           AND b.hold_expires_at IS NOT NULL
+           AND b.hold_expires_at <= now()
+           AND NOT ${successfulPaymentExistsSql('b')}`,
       );
       await this.dataSource.query(
-        `UPDATE care_matching.slot_reservations
-         SET status = 'RELEASED'
-         WHERE status = 'HELD'
-           AND expires_at IS NOT NULL
-           AND expires_at <= now()`,
+        `UPDATE care_matching.slot_reservations r
+         SET status = 'RELEASED', released_at = COALESCE(released_at, now())
+         WHERE r.status = 'HELD'
+           AND r.expires_at IS NOT NULL
+           AND r.expires_at <= now()
+           AND NOT EXISTS (
+             SELECT 1 FROM booking.bookings b
+             WHERE b.slot_reservation_id = r.reservation_id
+               AND b.status IN ('CONFIRMED', 'IN_PROGRESS', 'PENDING_CONFIRMATION')
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM booking.bookings b
+             JOIN booking.payment_intents pi ON pi.booking_id = b.booking_id
+             WHERE b.slot_reservation_id = r.reservation_id
+               AND ${activePaymentIntentSql('pi')}
+           )`,
       );
       await this.dataSource.query(
         `UPDATE care_matching.provider_availability_slots s
          SET capacity_reserved = GREATEST(0, (
            SELECT count(*)::int FROM booking.bookings b
            WHERE b.slot_id = s.slot_id
-             AND (
-               b.status IN ('CONFIRMED', 'IN_PROGRESS', 'PENDING_CONFIRMATION')
-               OR (b.status = 'HELD' AND (b.hold_expires_at IS NULL OR b.hold_expires_at > now()))
-             )
+             AND ${slotOccupancySql('b')}
          )),
          status = CASE
            WHEN (
              SELECT count(*)::int FROM booking.bookings b
              WHERE b.slot_id = s.slot_id
-               AND (
-                 b.status IN ('CONFIRMED', 'IN_PROGRESS', 'PENDING_CONFIRMATION')
-                 OR (b.status = 'HELD' AND (b.hold_expires_at IS NULL OR b.hold_expires_at > now()))
-               )
+               AND ${slotOccupancySql('b')}
            ) >= s.capacity_total THEN 'HELD'
            ELSE 'AVAILABLE'
          END,
@@ -745,50 +886,120 @@ export class SchedulingService {
 
     const rows = await this.dataSource.query<Record<string, unknown>[]>(
       `SELECT s.slot_id, s.provider_user_id, s.starts_at, s.ends_at, s.modality,
+              s.service_type_key, s.location_id AS slot_location_id,
               s.capacity_total,
+              (SELECT count(*) FROM booking.provider_locations lc
+               WHERE lc.provider_user_id = s.provider_user_id AND lc.active = true
+              ) AS active_location_count,
+              explicit_loc.location_id IS NOT NULL AS slot_location_active,
+              COALESCE(
+                explicit_loc.location_id,
+                CASE WHEN s.location_id IS NULL THEN fallback_loc.location_id END
+              ) AS location_id,
+              COALESCE(
+                explicit_loc.title,
+                CASE WHEN s.location_id IS NULL THEN fallback_loc.title END
+              ) AS location_title,
+              COALESCE(
+                explicit_loc.address,
+                CASE WHEN s.location_id IS NULL THEN fallback_loc.address END
+              ) AS location_address,
               COALESCE(
                 (
                   SELECT count(*)::int FROM booking.bookings b
                   WHERE b.slot_id = s.slot_id
-                    AND (
-                      b.status IN ('CONFIRMED', 'IN_PROGRESS', 'PENDING_CONFIRMATION')
-                      OR (b.status = 'HELD' AND (b.hold_expires_at IS NULL OR b.hold_expires_at > now()))
-                    )
+                    AND ${slotOccupancySql('b')}
                 ),
                 s.capacity_reserved
               ) AS effective_reserved,
               s.status AS raw_status
        FROM care_matching.provider_availability_slots s
+       LEFT JOIN booking.provider_locations explicit_loc
+         ON explicit_loc.location_id = s.location_id
+        AND explicit_loc.provider_user_id = s.provider_user_id
+        AND explicit_loc.active = true
+       LEFT JOIN LATERAL (
+         SELECT loc.location_id, loc.title, loc.address
+         FROM booking.provider_locations loc
+         WHERE loc.provider_user_id = s.provider_user_id AND loc.active = true
+         ORDER BY loc.created_at ASC LIMIT 1
+       ) fallback_loc ON (
+         SELECT count(*) FROM booking.provider_locations lc
+         WHERE lc.provider_user_id = s.provider_user_id AND lc.active = true
+       ) = 1
        WHERE s.provider_user_id = $1
          AND s.starts_at > now()
+         AND s.status NOT IN ('BLOCKED', 'CLOSED', 'DISABLED', 'UNAVAILABLE',
+                              'CANCELLED', 'MAINTENANCE', 'EXPIRED')
          AND ($2::timestamptz IS NULL OR s.starts_at >= $2::timestamptz)
          AND ($3::timestamptz IS NULL OR s.starts_at <= $3::timestamptz)
+         AND ($4::text IS NULL OR $4::text = 'any' OR s.modality = 'any'
+              OR lower(s.modality) = $4::text)
+         AND ($5::text IS NULL OR s.service_type_key = $5)
+         AND (s.location_id IS NULL OR explicit_loc.location_id IS NOT NULL)
+         AND (
+           s.service_type_key IS NULL OR EXISTS (
+             SELECT 1 FROM service_case.service_types st
+             WHERE st.key = s.service_type_key AND st.active = true
+               AND st.approval_status = 'product_approved'
+               AND (st.effective_from IS NULL OR st.effective_from <= now())
+           )
+         )
        ORDER BY s.starts_at ASC
        LIMIT 200`,
-      [input.providerUserId, input.from ?? null, input.to ?? null],
+      [
+        input.providerUserId,
+        input.from ?? null,
+        input.to ?? null,
+        serviceModality,
+        input.serviceTypeKey?.trim() || null,
+      ],
     );
-
-    let baseVisitPriceMinor = 3500000; // 350,000 Tomans default
-    let baseOriginalPriceMinor = 3800000;
-    try {
-      const pcRows = await this.dataSource.query<Record<string, unknown>[]>(
-        `SELECT pc.amount_minor FROM service_case.pricing_configs pc
-         JOIN service_case.service_types st ON st.service_type_id = pc.service_type_id
-         WHERE (st.key = $1 OR st.key = 'in_person_visit' OR st.key = 'in_person')
-           AND pc.active = true
-         ORDER BY (CASE WHEN st.key = $1 THEN 0 ELSE 1 END), pc.version DESC
-         LIMIT 1`,
-        [input.serviceTypeKey ?? 'in_person_visit'],
+    const visibleRows = rows.filter((row) => {
+      const slotLocationId = row.slot_location_id as string | null;
+      const requiresLocation =
+        serviceModality === 'in_person' ||
+        String(row.modality || '').toLowerCase() === 'in_person';
+      return !(
+        requiresLocation &&
+        !slotLocationId &&
+        Number(row.active_location_count || 0) > 1
       );
-      if (pcRows.length > 0 && pcRows[0].amount_minor) {
-        baseVisitPriceMinor = Number(pcRows[0].amount_minor);
-        baseOriginalPriceMinor = baseVisitPriceMinor;
+    });
+
+    let baseVisitPriceMinor: number | null = null;
+    let baseOriginalPriceMinor: number | null = null;
+    if (input.serviceTypeKey) {
+      try {
+        const pcRows = await this.dataSource.query<Record<string, unknown>[]>(
+          `SELECT pc.amount_minor FROM service_case.pricing_configs pc
+           JOIN service_case.service_types st ON st.service_type_id = pc.service_type_id
+           WHERE st.key = $1
+             AND st.active = true
+             AND st.approval_status = 'product_approved'
+             AND pc.active = true
+             AND pc.validation_status = 'validated'
+             AND pc.approval_status = 'product_approved'
+             AND (pc.effective_from IS NULL OR pc.effective_from <= $2)
+           ORDER BY pc.version DESC
+           LIMIT 1`,
+          [input.serviceTypeKey, new Date().toISOString()],
+        );
+        if (pcRows.length > 0) {
+          const amount = Number(pcRows[0].amount_minor);
+          if (Number.isSafeInteger(amount) && amount >= 0) {
+            baseVisitPriceMinor = amount;
+            baseOriginalPriceMinor = amount;
+          }
+        }
+      } catch {
+        // A missing pricing table/configuration means unknown, never a default.
+        baseVisitPriceMinor = null;
+        baseOriginalPriceMinor = null;
       }
-    } catch {
-      // Fallback to default
     }
 
-    return rows.map((r: Record<string, unknown>) => {
+    return visibleRows.map((r: Record<string, unknown>) => {
       const start = DateTime.fromJSDate(new Date(r.starts_at as string), {
         zone: providerTimezone,
       });
@@ -796,26 +1007,14 @@ export class SchedulingService {
         zone: providerTimezone,
       });
 
-      // Match discount rule for this slot (based on weekday 0..6 and HH:mm time)
-      const slotWeekday = start.weekday % 7; // Luxon 7=Sun->0, 1=Mon, ..., 6=Sat
-      const slotTimeStr = start.toFormat('HH:mm');
-
+      // Use the same slot-time matcher as snapshot pricing. In particular,
+      // validity dates are evaluated at this slot rather than at catalog read time.
+      const slotStartsAt = new Date(r.starts_at as string);
       let matchedRule: Record<string, unknown> | null = null;
       for (const rule of discountRules) {
-        // Weekday check
-        if (rule.days_of_week && Array.isArray(rule.days_of_week) && rule.days_of_week.length > 0) {
-          const days = (rule.days_of_week as unknown[]).map(Number);
-          if (!days.includes(slotWeekday)) continue;
-        }
-        // Start time check
-        if (rule.start_time && typeof rule.start_time === 'string' && slotTimeStr < rule.start_time.slice(0, 5)) {
+        if (!scheduleDiscountRuleMatches(rule, slotStartsAt, providerTimezone)) {
           continue;
         }
-        // End time check
-        if (rule.end_time && typeof rule.end_time === 'string' && slotTimeStr > rule.end_time.slice(0, 5)) {
-          continue;
-        }
-
         matchedRule = rule;
         break;
       }
@@ -826,22 +1025,34 @@ export class SchedulingService {
       let discountType: string | null = null;
       let hasDiscount = false;
 
-      if (matchedRule) {
-        discountType = (matchedRule.discount_type as string) || 'PERCENTAGE';
-        if (discountType === 'PERCENTAGE') {
-          const bps = Number(matchedRule.value_bps || 0);
-          discountAmountMinor = Math.floor((baseVisitPriceMinor * bps) / 10000);
-          discountPercent = Math.round(bps / 100);
-          discountBadge = (matchedRule.badge_label as string) || `تخفیف ${discountPercent}٪`;
-        } else {
-          discountAmountMinor = Math.min(baseVisitPriceMinor, Number(matchedRule.amount_minor || 0));
-          discountPercent = Math.round((discountAmountMinor / baseVisitPriceMinor) * 100);
-          discountBadge = (matchedRule.badge_label as string) || `تخفیف ${Math.round(discountAmountMinor / 10).toLocaleString('fa-IR')} تومان`;
+      if (
+        matchedRule &&
+        baseVisitPriceMinor !== null &&
+        baseVisitPriceMinor > 0
+      ) {
+        const calculatedDiscount = scheduleDiscountAmountMinor(
+          matchedRule,
+          baseVisitPriceMinor,
+        );
+        if (calculatedDiscount !== null) {
+          discountAmountMinor = calculatedDiscount;
+          discountType = String(matchedRule.discount_type ?? 'PERCENTAGE').toUpperCase();
+          if (discountType === 'PERCENTAGE') {
+            const bps = Number(matchedRule.value_bps);
+            discountPercent = Math.round(bps / 100);
+            discountBadge = (matchedRule.badge_label as string) || `تخفیف ${discountPercent}٪`;
+          } else {
+            discountPercent = Math.round((discountAmountMinor / baseVisitPriceMinor) * 100);
+            discountBadge = (matchedRule.badge_label as string) || `تخفیف ${Math.round(discountAmountMinor / 10).toLocaleString('fa-IR')} تومان`;
+          }
+          hasDiscount = discountAmountMinor > 0;
         }
-        hasDiscount = discountAmountMinor > 0;
       }
 
-      const finalPriceMinor = Math.max(0, baseVisitPriceMinor - discountAmountMinor);
+      const finalPriceMinor =
+        baseVisitPriceMinor === null
+          ? null
+          : Math.max(0, baseVisitPriceMinor - discountAmountMinor);
 
       const capacityTotal = Number(r.capacity_total || 1);
       const capacityReserved = Number(r.effective_reserved || 0);
@@ -862,11 +1073,16 @@ export class SchedulingService {
         display_starts_at: start.setZone(displayTimezone).toISO() ?? '',
         display_ends_at: end.setZone(displayTimezone).toISO() ?? '',
         display_timezone: displayTimezone,
-        modality: (r.modality as string) || 'in_person',
+        modality: (r.modality as string | null) ?? null,
+        service_type_key: (r.service_type_key as string | null) ?? null,
+        location_id: (r.location_id as string | null) ?? null,
+        location_title: (r.location_title as string | null) ?? null,
+        location_address: (r.location_address as string | null) ?? null,
         base_price_minor: baseVisitPriceMinor,
         original_price_minor: hasDiscount ? baseOriginalPriceMinor : baseVisitPriceMinor,
         final_price_minor: finalPriceMinor,
-        discount_amount_minor: discountAmountMinor,
+        discount_amount_minor:
+          baseVisitPriceMinor === null ? null : discountAmountMinor,
         discount_percent: discountPercent,
         discount_badge: discountBadge,
         discount_type: discountType,
@@ -976,51 +1192,72 @@ export class SchedulingService {
   }
 
   /**
-   * Returns authoritative service offerings for a provider
+   * Returns only services currently authorized for this provider. The catalog,
+   * requirement, pricing and scheduling values all come from their owning
+   * tables; this endpoint never substitutes a demo service or price.
    */
   async getServiceCatalogForProvider(providerUserId: string): Promise<Array<{
     service_type_key: string;
     title: string;
-    duration_minutes: number;
-    buffer_after_minutes: number;
-    price_amount_minor: number;
-    currency: string;
-    hold_ttl_minutes: number;
-    modality: string;
+    duration_minutes: number | null;
+    buffer_after_minutes: number | null;
+    price_amount_minor: number | null;
+    currency: string | null;
+    hold_ttl_minutes: number | null;
+    modality: string | null;
   }>> {
-    const services = [
-      {
-        service_type_key: 'text_consultation',
-        title: 'مشاوره متنی / آنلاین',
-        duration_minutes: 20,
-        buffer_after_minutes: 5,
-        price_amount_minor: 1500000,
-        currency: 'IRR',
-        hold_ttl_minutes: 15,
-        modality: 'online',
-      },
-      {
-        service_type_key: 'in_person_visit',
-        title: 'ویزیت حضوری در مطب',
-        duration_minutes: 30,
-        buffer_after_minutes: 10,
-        price_amount_minor: 3000000,
-        currency: 'IRR',
-        hold_ttl_minutes: 15,
-        modality: 'in_person',
-      },
-      {
-        service_type_key: 'specialist_review',
-        title: 'بررسی تخصصی و آزمایش',
-        duration_minutes: 45,
-        buffer_after_minutes: 15,
-        price_amount_minor: 4500000,
-        currency: 'IRR',
-        hold_ttl_minutes: 15,
-        modality: 'in_person',
-      },
-    ];
-    return services;
+    const rows = await this.dataSource.query<Record<string, unknown>[]>(
+      `SELECT st.key AS service_type_key, st.name_fa AS title,
+              COALESCE(sp.duration_minutes, req.duration_minutes) AS duration_minutes,
+              req.consultation_mode AS modality,
+              sp.buffer_after_minutes, sp.hold_ttl_minutes,
+              pc.amount_minor AS price_amount_minor, pc.currency
+       FROM user_profiles.provider_service_authorizations sa
+       JOIN user_profiles.provider_applications a
+         ON a.application_id = sa.application_id AND a.user_id = sa.user_id
+       JOIN user_profiles.provider_service_requirements req
+         ON req.service_type_id = sa.service_type_id
+        AND req.version = sa.requirement_version AND req.status = 'active'
+        AND req.provider_type = a.provider_type
+       JOIN service_case.service_types st
+         ON st.service_type_id = sa.service_type_id
+        AND st.active = true AND st.approval_status = 'product_approved'
+       LEFT JOIN LATERAL (
+         SELECT policy.duration_minutes, policy.buffer_after_minutes, policy.hold_ttl_minutes
+         FROM booking.service_scheduling_policies policy
+         WHERE policy.service_type_id = st.service_type_id AND policy.active = true
+           AND policy.validation_status = 'validated'
+           AND policy.approval_status IN ('product_approved', 'owner_frozen', 'reconfirmed')
+           AND (policy.effective_from IS NULL OR policy.effective_from <= now())
+         ORDER BY policy.version DESC LIMIT 1
+       ) sp ON true
+       LEFT JOIN LATERAL (
+         SELECT config.amount_minor, config.currency
+         FROM service_case.pricing_configs config
+         WHERE config.service_type_id = st.service_type_id
+           AND config.active = true AND config.validation_status = 'validated'
+           AND config.approval_status = 'product_approved'
+           AND (config.effective_from IS NULL OR config.effective_from <= now())
+         ORDER BY config.version DESC LIMIT 1
+       ) pc ON true
+       WHERE sa.user_id = $1 AND sa.status = 'authorized'
+         AND (sa.expires_at IS NULL OR sa.expires_at > now())
+         AND user_profiles.provider_is_eligible($1, st.service_type_id)
+       ORDER BY st.key`,
+      [providerUserId],
+    );
+    const optionalNumber = (value: unknown): number | null =>
+      value === null || value === undefined ? null : Number(value);
+    return rows.map((row) => ({
+      service_type_key: row.service_type_key as string,
+      title: row.title as string,
+      duration_minutes: optionalNumber(row.duration_minutes),
+      buffer_after_minutes: optionalNumber(row.buffer_after_minutes),
+      price_amount_minor: optionalNumber(row.price_amount_minor),
+      currency: (row.currency as string | null) ?? null,
+      hold_ttl_minutes: optionalNumber(row.hold_ttl_minutes),
+      modality: (row.modality as string | null) ?? null,
+    }));
   }
 }
 

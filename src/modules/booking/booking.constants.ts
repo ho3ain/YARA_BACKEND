@@ -29,6 +29,414 @@ export const DEFAULT_HOLD_TTL_MINUTES = 10;
 export const DEFAULT_SLOT_GENERATION_DAYS = 14;
 export const MAX_SLOT_GENERATION_DAYS = 60;
 
+/**
+ * A captured (or partially refunded) intent is proof that money is still held.
+ * Such a booking must never be expired by a timer, even when its original hold
+ * has elapsed. A fully REFUNDED intent is historical evidence only: it must not
+ * keep an unpaid-looking hold alive or reserve capacity after the refund.
+ */
+export const SUCCESSFUL_PAYMENT_INTENT_STATUSES = [
+  'CAPTURED',
+  'PARTIALLY_REFUNDED',
+] as const;
+
+function captureEventTimeSql(intentAlias: string): string {
+  return `COALESCE(
+    ${intentAlias}.verified_at, ${intentAlias}.updated_at, ${intentAlias}.created_at
+  )`;
+}
+
+function refundEventTimeSql(intentAlias: string): string {
+  return `COALESCE(
+    ${intentAlias}.updated_at, ${intentAlias}.created_at, ${intentAlias}.verified_at
+  )`;
+}
+
+function refundRowEventTimeSql(refundAlias: string): string {
+  return `COALESCE(
+    ${refundAlias}.completed_at, ${refundAlias}.updated_at,
+    ${refundAlias}.requested_at, ${refundAlias}.created_at
+  )`;
+}
+
+function samePayerSql(leftAlias: string, rightAlias: string): string {
+  return `(
+    ${leftAlias}.patient_user_id = ${rightAlias}.patient_user_id
+    OR ${leftAlias}.patient_user_id IS NULL
+    OR ${rightAlias}.patient_user_id IS NULL
+  )`;
+}
+
+/** The greatest of the cached counter and completed refund-ledger rows. */
+function refundedAmountSql(intentAlias: string): string {
+  return `GREATEST(
+    COALESCE(${intentAlias}.refunded_minor, 0),
+    COALESCE((
+      SELECT SUM(refund_row.amount_minor)
+      FROM booking.booking_refunds refund_row
+      WHERE refund_row.intent_id = ${intentAlias}.intent_id
+        AND refund_row.status IN ('SUCCEEDED', 'PARTIAL')
+    ), 0)
+  )`;
+}
+
+/**
+ * A refund row is a financial event in its own right. Some legacy/imported
+ * rows can be complete without the intent's status/counter having been repaired.
+ */
+function fullyRefundedIntentSql(intentAlias: string): string {
+  return `(
+    ${intentAlias}.status = 'REFUNDED'
+    OR COALESCE(${intentAlias}.refunded_minor, 0) >= ${intentAlias}.amount_minor
+    OR COALESCE((
+      SELECT SUM(full_refund.amount_minor)
+      FROM booking.booking_refunds full_refund
+      WHERE full_refund.intent_id = ${intentAlias}.intent_id
+        AND full_refund.status IN ('SUCCEEDED', 'PARTIAL')
+    ), 0) >= ${intentAlias}.amount_minor
+    OR EXISTS (
+      SELECT 1 FROM booking.booking_refunds successful_refund
+      WHERE successful_refund.intent_id = ${intentAlias}.intent_id
+        AND successful_refund.status = 'SUCCEEDED'
+    )
+  )`;
+}
+
+export function activePaymentIntentSql(intentAlias = 'pi'): string {
+  const alias = intentAlias;
+  const refundedAlias = `${alias}_refunded_intent`;
+  const refundRowAlias = `${alias}_refund_row`;
+  const linkedRefundAlias = `${alias}_refund_row_intent`;
+  return `(
+    ${alias}.status IN ('CAPTURED', 'PARTIALLY_REFUNDED')
+    AND ${refundedAmountSql(alias)} < ${alias}.amount_minor
+    AND NOT EXISTS (
+      SELECT 1 FROM booking.payment_intents ${refundedAlias}
+      WHERE ${refundedAlias}.booking_id = ${alias}.booking_id
+        AND ${fullyRefundedIntentSql(refundedAlias)}
+        AND (
+          ${refundedAlias}.intent_id = ${alias}.intent_id
+          OR (
+            ${samePayerSql(refundedAlias, alias)}
+            AND ${refundEventTimeSql(refundedAlias)} >= ${captureEventTimeSql(alias)}
+          )
+        )
+    )
+    AND NOT EXISTS (
+      SELECT 1
+      FROM booking.booking_refunds ${refundRowAlias}
+      JOIN booking.payment_intents ${linkedRefundAlias}
+        ON ${linkedRefundAlias}.intent_id = ${refundRowAlias}.intent_id
+      WHERE ${refundRowAlias}.booking_id = ${alias}.booking_id
+        AND ${linkedRefundAlias}.booking_id = ${alias}.booking_id
+        AND ${refundRowAlias}.status IN ('SUCCEEDED', 'PARTIAL')
+        AND ${fullyRefundedIntentSql(linkedRefundAlias)}
+        AND (
+          ${refundRowAlias}.intent_id = ${alias}.intent_id
+          OR (
+            ${samePayerSql(linkedRefundAlias, alias)}
+            AND ${refundRowEventTimeSql(refundRowAlias)} >= ${captureEventTimeSql(alias)}
+          )
+        )
+    )
+  )`;
+}
+
+export function successfulPaymentExistsSql(bookingAlias = 'b'): string {
+  return `EXISTS (
+    SELECT 1 FROM booking.payment_intents pi
+    WHERE pi.booking_id = ${bookingAlias}.booking_id
+      AND ${activePaymentIntentSql('pi')}
+  )`;
+}
+
+export function fullyRefundedPaymentExistsSql(bookingAlias = 'b'): string {
+  const alias = bookingAlias;
+  const refundedAlias = `${alias}_fully_refunded_intent`;
+  return `EXISTS (
+    SELECT 1 FROM booking.payment_intents ${refundedAlias}
+    WHERE ${refundedAlias}.booking_id = ${alias}.booking_id
+      AND ${fullyRefundedIntentSql(refundedAlias)}
+      AND (
+        ${alias}.payer_user_id IS NULL
+        OR ${refundedAlias}.patient_user_id = ${alias}.payer_user_id
+      )
+  )`;
+}
+
+/** JavaScript counterpart used for locked, multi-intent recovery decisions. */
+export interface PaymentIntentFinancialState {
+  intent_id?: unknown;
+  booking_id?: unknown;
+  status?: unknown;
+  patient_user_id?: unknown;
+  amount_minor?: unknown;
+  refunded_minor?: unknown;
+  created_at?: unknown;
+  updated_at?: unknown;
+  verified_at?: unknown;
+}
+
+export interface BookingRefundFinancialState {
+  intent_id?: unknown;
+  booking_id?: unknown;
+  amount_minor?: unknown;
+  status?: unknown;
+  patient_user_id?: unknown;
+  payer_user_id?: unknown;
+  requested_by?: unknown;
+  completed_at?: unknown;
+  updated_at?: unknown;
+  requested_at?: unknown;
+  created_at?: unknown;
+}
+
+function financialNumber(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function financialTime(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const parsed = value instanceof Date
+    ? value.getTime()
+    : new Date(value as string).getTime();
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function firstFinancialTime(values: unknown[]): number | null {
+  for (const value of values) {
+    const parsed = financialTime(value);
+    if (parsed !== null) return parsed;
+  }
+  return null;
+}
+
+function intentEventTime(
+  intent: PaymentIntentFinancialState,
+  refunded: boolean,
+): number | null {
+  const values = refunded
+    ? [intent.updated_at, intent.created_at, intent.verified_at]
+    : [intent.verified_at, intent.updated_at, intent.created_at];
+  return firstFinancialTime(values);
+}
+
+function refundRowEventTime(
+  refund: BookingRefundFinancialState,
+): number | null {
+  return firstFinancialTime([
+    refund.completed_at,
+    refund.updated_at,
+    refund.requested_at,
+    refund.created_at,
+  ]);
+}
+
+function samePayer(
+  left: { patient_user_id?: unknown },
+  right: { patient_user_id?: unknown },
+): boolean {
+  const leftId = typeof left.patient_user_id === 'string' && left.patient_user_id
+    ? left.patient_user_id
+    : null;
+  const rightId = typeof right.patient_user_id === 'string' && right.patient_user_id
+    ? right.patient_user_id
+    : null;
+  // Legacy rows may not expose a payer. Never let two known, different
+  // payers supersede one another; preserve the legacy fallback when unknown.
+  return !leftId || !rightId || leftId === rightId;
+}
+
+function sameIntent(
+  left: PaymentIntentFinancialState,
+  right: { intent_id?: unknown },
+): boolean {
+  return left.intent_id !== null && left.intent_id !== undefined &&
+    right.intent_id !== null && right.intent_id !== undefined &&
+    String(left.intent_id) === String(right.intent_id);
+}
+
+function completedRefundRows(
+  refunds: BookingRefundFinancialState[],
+  intent: PaymentIntentFinancialState,
+): BookingRefundFinancialState[] {
+  return refunds.filter(
+    (refund) =>
+      sameIntent(intent, refund) &&
+      ['SUCCEEDED', 'PARTIAL'].includes(String(refund.status).toUpperCase()),
+  );
+}
+
+/** Completed ledger value, without double-counting the cached counter. */
+export function refundedAmountForIntent(
+  intent: PaymentIntentFinancialState,
+  refunds: BookingRefundFinancialState[] = [],
+): number {
+  const ledgerTotal = completedRefundRows(refunds, intent).reduce(
+    (total, refund) => total + Math.max(0, financialNumber(refund.amount_minor) ?? 0),
+    0,
+  );
+  return Math.max(financialNumber(intent.refunded_minor) ?? 0, ledgerTotal);
+}
+
+export function isFullyRefundedIntent(
+  intent: PaymentIntentFinancialState,
+  refunds: BookingRefundFinancialState[] = [],
+): boolean {
+  if (String(intent.status).toUpperCase() === 'REFUNDED') return true;
+  const amount = financialNumber(intent.amount_minor);
+  if (amount !== null && refundedAmountForIntent(intent, refunds) >= amount) {
+    return true;
+  }
+  // SUCCEEDED is the full-refund terminal state in this booking service;
+  // PARTIAL rows become full only when their amounts reach the intent total.
+  return completedRefundRows(refunds, intent).some(
+    (refund) => String(refund.status).toUpperCase() === 'SUCCEEDED',
+  );
+}
+
+export function findActiveCapturedPayment<T extends PaymentIntentFinancialState>(
+  intents: T[],
+  payerUserId?: string | null,
+  refunds: BookingRefundFinancialState[] = [],
+): T | null {
+  const intentsById = new Map<string, T>();
+  for (const intent of intents) {
+    if (intent.intent_id !== null && intent.intent_id !== undefined) {
+      intentsById.set(String(intent.intent_id), intent);
+    }
+  }
+
+  type RefundEvent = {
+    kind: 'intent' | 'row';
+    index: number;
+    intentId?: unknown;
+    payer: unknown;
+    time: number | null;
+    full: boolean;
+  };
+  const refundEvents: RefundEvent[] = [];
+  intents.forEach((intent, index) => {
+    if (!isFullyRefundedIntent(intent, refunds)) return;
+    refundEvents.push({
+      kind: 'intent',
+      index,
+      intentId: intent.intent_id,
+      payer: intent.patient_user_id,
+      time: intentEventTime(intent, true),
+      full: true,
+    });
+  });
+  refunds.forEach((refund, index) => {
+    if (!['SUCCEEDED', 'PARTIAL'].includes(String(refund.status).toUpperCase())) {
+      return;
+    }
+    const linkedIntent = refund.intent_id === null || refund.intent_id === undefined
+      ? undefined
+      : intentsById.get(String(refund.intent_id));
+    const payer = typeof refund.patient_user_id === 'string' && refund.patient_user_id
+      ? refund.patient_user_id
+      : typeof refund.payer_user_id === 'string' && refund.payer_user_id
+        ? refund.payer_user_id
+        : linkedIntent?.patient_user_id ?? null;
+    refundEvents.push({
+      kind: 'row',
+      index,
+      intentId: refund.intent_id,
+      payer,
+      time: refundRowEventTime(refund) ??
+        (linkedIntent ? intentEventTime(linkedIntent, true) : null),
+      full: linkedIntent
+        ? isFullyRefundedIntent(linkedIntent, refunds)
+        : String(refund.status).toUpperCase() === 'SUCCEEDED',
+    });
+  });
+
+  const candidates = payerUserId
+    ? intents.filter((intent) => intent.patient_user_id === payerUserId)
+    : intents;
+  const decorated = candidates.map((intent, index) => ({
+    intent,
+    index: intents.indexOf(intent),
+    captureTime: intentEventTime(intent, false),
+  }));
+  decorated.sort((left, right) => {
+    if (
+      left.captureTime !== null && right.captureTime !== null &&
+      left.captureTime !== right.captureTime
+    ) {
+      return right.captureTime - left.captureTime;
+    }
+    return left.index - right.index;
+  });
+
+  const match = decorated.find(({ intent, index }) => {
+    if (!['CAPTURED', 'PARTIALLY_REFUNDED'].includes(String(intent.status).toUpperCase())) {
+      return false;
+    }
+    // A completed refund linked directly to this intent is authoritative,
+    // even when an imported row has no usable timestamp.
+    if (isFullyRefundedIntent(intent, refunds)) return false;
+    const captureTime = intentEventTime(intent, false);
+    return !refundEvents.some((event) => {
+      if (!event.full) return false;
+      if (
+        intent.intent_id !== null && intent.intent_id !== undefined &&
+        event.intentId !== null && event.intentId !== undefined &&
+        String(intent.intent_id) === String(event.intentId)
+      ) {
+        return true;
+      }
+      if (!samePayer(intent, { patient_user_id: event.payer })) return false;
+      if (captureTime !== null && event.time !== null) {
+        // A tie is refund-first: the capture must not be resurrected.
+        return event.time >= captureTime;
+      }
+      // Only intent rows share the API's newest-first ordering. Separate
+      // refund arrays cannot provide a safe cross-array order fallback.
+      return event.kind === 'intent' && event.index <= index;
+    });
+  });
+  return match?.intent ?? null;
+}
+
+/**
+ * SQL predicate shared by capacity and conflict queries. Active captured value
+ * retains capacity. A fully refunded HELD row does not reserve capacity just
+ * because its original timer is still running; confirmed appointments still
+ * require the explicit cancellation workflow.
+ */
+export function slotOccupancySql(bookingAlias = 'b'): string {
+  const alias = bookingAlias;
+  return `(
+    ${alias}.status IN ('CONFIRMED', 'IN_PROGRESS', 'PENDING_CONFIRMATION', 'RESCHEDULED')
+    OR (
+      ${alias}.status = 'HELD' AND (
+        ${successfulPaymentExistsSql(alias)}
+        OR (
+          NOT ${fullyRefundedPaymentExistsSql(alias)}
+          AND (${alias}.hold_expires_at IS NULL OR ${alias}.hold_expires_at > now())
+        )
+      )
+    )
+    OR (
+      ${alias}.status = 'EXPIRED' AND ${successfulPaymentExistsSql(alias)}
+    )
+  )`;
+}
+
+/** Patient-side parties: the subject, the booker, or the recorded payer. */
+export function isBookingParticipant(
+  booking: Record<string, unknown>,
+  actorUserId: string,
+): boolean {
+  return [booking.patient_user_id, booking.created_by_user_id, booking.payer_user_id]
+    .filter((value): value is string => typeof value === 'string')
+    .includes(actorUserId);
+}
+
 // ── Booking state machine ────────────────────────────────────────────────
 export type BookingActorKind = 'patient' | 'provider' | 'system' | 'admin';
 
@@ -61,6 +469,15 @@ export const BOOKING_TRANSITIONS: ReadonlyArray<{
     to: 'CONFIRMED',
     event: 'booking.confirmed',
     actor: 'admin',
+  },
+  {
+    // A captured payment can arrive just after the hold worker expired an
+    // unpaid-looking row.  Recovery is allowed only after the payment service
+    // has verified a captured intent and rechecked slot capacity.
+    from: 'EXPIRED',
+    to: 'CONFIRMED',
+    event: 'booking.confirmed',
+    actor: 'system',
   },
   {
     from: 'HELD',
@@ -352,6 +769,12 @@ export const PAYMENT_INTENT_TRANSITIONS: ReadonlyArray<{
   },
   {
     from: 'AUTHORIZED',
+    to: 'RECONCILIATION_REQUIRED',
+    event: 'payment.reconciliation_required',
+    actor: 'system',
+  },
+  {
+    from: 'AUTHORIZED',
     to: 'EXPIRED',
     event: 'payment.expired',
     actor: 'system',
@@ -364,9 +787,21 @@ export const PAYMENT_INTENT_TRANSITIONS: ReadonlyArray<{
   },
   {
     from: 'RECONCILIATION_REQUIRED',
+    to: 'CAPTURED',
+    event: 'payment.reconciled',
+    actor: 'system',
+  },
+  {
+    from: 'RECONCILIATION_REQUIRED',
     to: 'FAILED',
     event: 'payment.reconciliation_failed',
     actor: 'admin',
+  },
+  {
+    from: 'RECONCILIATION_REQUIRED',
+    to: 'FAILED',
+    event: 'payment.failed',
+    actor: 'system',
   },
   {
     from: 'RECONCILIATION_REQUIRED',

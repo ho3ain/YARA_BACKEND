@@ -30,7 +30,7 @@ describe('Consultation commerce — Free Trial, Pro, wallets and checkout', () =
     policies = new CommercePolicyService();
     trials = new FreeTrialService(policies);
     wallet = new WalletService();
-    subscriptions = new SubscriptionService(policies, trials);
+    subscriptions = new SubscriptionService(policies, trials, wallet);
     checkout = new CheckoutService(
       policies,
       trials,
@@ -212,7 +212,11 @@ describe('Consultation commerce — Free Trial, Pro, wallets and checkout', () =
         idempotencyKey: 'order-no-funds',
         now: NOW,
       }),
-    ).rejects.toThrow('INSUFFICIENT_BALANCE');
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({
+        error_code: 'INSUFFICIENT_WALLET_BALANCE',
+      }),
+    });
     expect(harness.all('ConsultationOrder')).toHaveLength(0);
     expect(harness.all('WalletLedgerEntry')).toHaveLength(0);
   });

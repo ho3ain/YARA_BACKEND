@@ -40,6 +40,10 @@ export enum CaregiverPermission {
   // Care Tasks
   MANAGE_CARE_TASKS = 'manage_care_tasks',
 
+  // Appointment booking is a separate, explicit grant. Other care/profile
+  // permissions must never silently authorize booking on a patient's behalf.
+  BOOK_APPOINTMENTS = 'book_appointments',
+
   // Reports & Adherence (default OFF)
   VIEW_REPORTS = 'view_reports',
   VIEW_ADHERENCE = 'view_adherence',
@@ -89,6 +93,7 @@ export const PERMISSION_TIERS: Record<
   manage_routines: 'manage',
 
   manage_care_tasks: 'manage',
+  book_appointments: 'manage',
 
   view_reports: 'view',
   view_adherence: 'view',
@@ -116,6 +121,7 @@ export const DEFAULT_OFF_PERMISSIONS: CaregiverPermission[] = [
   CaregiverPermission.RECEIVE_REMINDERS,
   CaregiverPermission.RECEIVE_FOLLOWUPS,
   CaregiverPermission.RECEIVE_ALERTS,
+  CaregiverPermission.BOOK_APPOINTMENTS,
 ];
 
 /**

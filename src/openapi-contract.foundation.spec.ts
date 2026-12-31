@@ -68,7 +68,13 @@ describe('OpenAPI spec integrity (OPS-003)', () => {
   it('documents the OPS-003 routes with the methods the controllers register', () => {
     // (path, method, path-parameters that must be declared)
     const expectations: Array<[string, string, string[]]> = [
+      ['/connection-requests', 'get', []],
+      ['/connection-requests', 'post', []],
       ['/connection-requests/{id}', 'get', ['id']],
+      ['/connection-requests/{id}/permissions', 'patch', ['id']],
+      ['/connections/{id}/customization', 'patch', ['id']],
+      ['/connections/{id}/escalate', 'post', ['id']],
+      ['/health', 'get', []],
       ['/auth/phone/request-otp', 'post', []],
       ['/auth/phone/verify-otp', 'post', []],
       ['/activities/analytics/stats', 'get', []],
@@ -108,7 +114,8 @@ describe('OpenAPI spec integrity (OPS-003)', () => {
         .map((param) => param.name);
       expect(declared).toEqual(pathParams);
     }
-    // The bare list route never existed in code and must stay out of the spec.
-    expect(spec.paths['/connection-requests']?.['get']).toBeUndefined();
+    // GET /connection-requests is a real, guarded list operation consumed by
+    // App's connectionApi.listRequests; keep it aligned with the controller.
+    expect(spec.paths['/connection-requests']?.['get']).toBeDefined();
   });
 });

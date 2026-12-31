@@ -1,7 +1,9 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Headers,
   Param,
@@ -61,6 +63,31 @@ import {
   AnalyticsQueryDto,
 } from './dto/booking.dto';
 
+function bookingActorRole(
+  user: AuthenticatedUser,
+): 'patient' | 'provider' | 'admin' {
+  if (user.role === UserRole.PATIENT || user.role === UserRole.CAREGIVER) {
+    return 'patient';
+  }
+  if (user.role === UserRole.ADMIN || user.role === UserRole.SUPER_ADMIN) {
+    return 'admin';
+  }
+  return 'provider';
+}
+
+function isAdminActor(user: AuthenticatedUser): boolean {
+  return user.role === UserRole.ADMIN || user.role === UserRole.SUPER_ADMIN;
+}
+
+function assertProviderOwner(
+  user: AuthenticatedUser,
+  providerUserId?: string | null,
+): void {
+  if (!isAdminActor(user) && user.user_id !== providerUserId) {
+    throw new ForbiddenException('PROVIDER_NOT_OWNED');
+  }
+}
+
 function idempotencyKey(
   header: string | string[] | undefined,
   body: string | undefined,
@@ -88,7 +115,7 @@ export class BookingController {
 
   // ── Patient: create hold ───────────────────────────────────────────────
   @Post('holds')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'super_admin')
+  @Roles('patient', 'caregiver', 'doctor', 'pharmacist', 'admin', 'super_admin')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   async createHold(
     @AuthUser() user: AuthenticatedUser,
@@ -97,27 +124,32 @@ export class BookingController {
   ) {
     const actorUserId = user.user_id;
     const subjectMode = dto.subject_mode ?? 'self';
+    if (subjectMode === 'circle' && !dto.patient_user_id) {
+      throw new BadRequestException('CARE_CIRCLE_PATIENT_REQUIRED');
+    }
+    if (subjectMode === 'circle' && !dto.care_circle_connection_id) {
+      throw new BadRequestException('CARE_CIRCLE_CONNECTION_REQUIRED');
+    }
     const subjectPatientUserId =
-      subjectMode === 'circle' && dto.patient_user_id
-        ? dto.patient_user_id
-        : actorUserId;
+      subjectMode === 'circle' ? dto.patient_user_id! : actorUserId;
 
     return this.bookings.createHold({
       actorUserId,
       patientUserId: subjectPatientUserId,
       providerUserId: dto.provider_user_id,
       slotId: dto.slot_id,
-      serviceTypeKey: dto.service_type_key ?? 'text_consultation',
+      serviceTypeKey: dto.service_type_key,
       idempotencyKey: idempotencyKey(idemHeader, dto.idempotency_key),
       subjectMode,
       careCircleConnectionId: dto.care_circle_connection_id,
-      newPatientDetails: dto.new_patient_details,
+      newPatientDetails:
+        subjectMode === 'new' ? dto.new_patient_details : undefined,
     });
   }
 
   // ── Patient: my bookings ───────────────────────────────────────────────
   @Get('mine')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'super_admin')
+  @Roles('patient', 'caregiver', 'doctor', 'pharmacist', 'admin', 'super_admin')
   async myBookings(@AuthUser() user: AuthenticatedUser) {
     return this.bookings.listForPatient(user.user_id);
   }
@@ -138,7 +170,7 @@ export class BookingController {
   ) {
     return this.scheduling.listAvailability({
       providerUserId,
-      serviceTypeKey: query.service_type_key ?? 'text_consultation',
+      serviceTypeKey: query.service_type_key?.trim() || undefined,
       from: query.from,
       to: query.to,
       displayTimezone: query.display_timezone,
@@ -159,7 +191,7 @@ export class BookingController {
     }
     return this.scheduling.generateSlots({
       providerUserId,
-      serviceTypeKey: dto.service_type_key ?? 'text_consultation',
+      serviceTypeKey: dto.service_type_key,
       fromDate: dto.from_date,
       days: dto.days,
     });
@@ -185,7 +217,7 @@ export class BookingController {
 
   // ── Booking detail ─────────────────────────────────────────────────────
   @Get(':bookingId')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'super_admin')
+  @Roles('patient', 'caregiver', 'doctor', 'pharmacist', 'admin', 'super_admin')
   async getBooking(
     @AuthUser() user: AuthenticatedUser,
     @Param('bookingId', ParseUUIDPipe) bookingId: string,
@@ -195,7 +227,7 @@ export class BookingController {
 
   // ── Apply / Remove promotion on held booking ───────────────────────────
   @Post(':bookingId/promotions/apply')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'super_admin')
+  @Roles('patient', 'caregiver', 'doctor', 'pharmacist', 'admin', 'super_admin')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   async applyPromotion(
     @AuthUser() user: AuthenticatedUser,
@@ -206,11 +238,12 @@ export class BookingController {
       bookingId,
       promotionCode: body.code,
       patientUserId: user.user_id,
+      actorUserId: user.user_id,
     });
   }
 
   @Post(':bookingId/promotions/remove')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'super_admin')
+  @Roles('patient', 'caregiver', 'doctor', 'pharmacist', 'admin', 'super_admin')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   async removePromotion(
     @AuthUser() user: AuthenticatedUser,
@@ -219,24 +252,20 @@ export class BookingController {
     return this.bookings.removePromotion({
       bookingId,
       patientUserId: user.user_id,
+      actorUserId: user.user_id,
     });
   }
 
   // ── Cancel ─────────────────────────────────────────────────────────────
   @Post(':bookingId/cancel')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'super_admin')
+  @Roles('patient', 'caregiver', 'doctor', 'pharmacist', 'admin', 'super_admin')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   async cancel(
     @AuthUser() user: AuthenticatedUser,
     @Param('bookingId', ParseUUIDPipe) bookingId: string,
     @Body() dto: CancelBookingDto,
   ) {
-    const actorRole =
-      user.role === UserRole.PATIENT
-        ? 'patient'
-        : user.role === UserRole.ADMIN || user.role === UserRole.SUPER_ADMIN
-          ? 'admin'
-          : 'provider';
+    const actorRole = bookingActorRole(user);
     return this.bookings.cancel({
       bookingId,
       actorUserId: user.user_id,
@@ -247,19 +276,14 @@ export class BookingController {
 
   // ── Reschedule ─────────────────────────────────────────────────────────
   @Post(':bookingId/reschedule')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'super_admin')
+  @Roles('patient', 'caregiver', 'doctor', 'pharmacist', 'admin', 'super_admin')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   async reschedule(
     @AuthUser() user: AuthenticatedUser,
     @Param('bookingId', ParseUUIDPipe) bookingId: string,
     @Body() dto: RescheduleBookingDto,
   ) {
-    const actorRole =
-      user.role === UserRole.PATIENT
-        ? 'patient'
-        : user.role === UserRole.ADMIN || user.role === UserRole.SUPER_ADMIN
-          ? 'admin'
-          : 'provider';
+    const actorRole = bookingActorRole(user);
     return this.bookings.reschedule({
       bookingId,
       newSlotId: dto.new_slot_id,
@@ -288,17 +312,12 @@ export class BookingController {
 
   // ── Confirm booking ───────────────────────────────────────────────────
   @Post(':bookingId/confirm')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'super_admin')
+  @Roles('patient', 'caregiver', 'doctor', 'pharmacist', 'admin', 'super_admin')
   async confirm(
     @AuthUser() user: AuthenticatedUser,
     @Param('bookingId', ParseUUIDPipe) bookingId: string,
   ) {
-    const actorRole =
-      user.role === UserRole.PATIENT
-        ? 'patient'
-        : user.role === UserRole.ADMIN || user.role === UserRole.SUPER_ADMIN
-          ? 'admin'
-          : 'provider';
+    const actorRole = bookingActorRole(user);
     return this.bookings.confirm({
       bookingId,
       actorUserId: user.user_id,
@@ -499,6 +518,24 @@ export class BookingController {
     return this.bookings.listWaitlistForProvider(providerUserId);
   }
 
+  @Post('waitlist/:waitlistId/claim')
+  @Roles('patient')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  async claimWaitlistSlot(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('waitlistId', ParseUUIDPipe) waitlistId: string,
+    @Body() dto: ClaimWaitlistSlotDto,
+    @Headers('idempotency-key') idemHeader?: string | string[],
+  ) {
+    const headerKey = Array.isArray(idemHeader) ? idemHeader[0] : idemHeader;
+    return this.bookings.claimWaitlistSlot({
+      waitlistId,
+      patientUserId: user.user_id,
+      slotId: dto.slot_id,
+      idempotencyKey: headerKey ?? dto.idempotency_key,
+    });
+  }
+
   @Delete('waitlist/:waitlistId')
   @Roles('patient')
   async leaveWaitlist(
@@ -674,15 +711,17 @@ export class BookingController {
 
   // ── Schedule Discounts & Happy Hours (Doctor / Admin) ──────────────────
   @Get('schedule/discount-rules')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'super_admin')
+  @Roles('doctor', 'pharmacist', 'admin', 'super_admin')
   async listScheduleDiscountRules(
+    @AuthUser() user: AuthenticatedUser,
     @Query('provider_user_id') providerUserId?: string,
     @Query('active_only') activeOnly?: string,
     @Query('limit') limit = 50,
     @Query('offset') offset = 0,
   ) {
+    assertProviderOwner(user, providerUserId ?? (isAdminActor(user) ? null : user.user_id));
     return this.policies.listScheduleDiscountRules({
-      providerUserId,
+      providerUserId: providerUserId ?? (isAdminActor(user) ? undefined : user.user_id),
       activeOnly:
         activeOnly === 'true'
           ? true
@@ -691,6 +730,8 @@ export class BookingController {
             : undefined,
       limit: Number(limit),
       offset: Number(offset),
+      actorUserId: user.user_id,
+      actorRole: user.role,
     });
   }
 
@@ -700,8 +741,10 @@ export class BookingController {
     @AuthUser() user: AuthenticatedUser,
     @Body() dto: CreateScheduleDiscountRuleDto,
   ) {
+    const providerUserId = dto.provider_user_id ?? user.user_id;
+    assertProviderOwner(user, providerUserId);
     return this.policies.createScheduleDiscountRule({
-      providerUserId: dto.provider_user_id ?? user.user_id,
+      providerUserId,
       ruleName: dto.rule_name,
       discountType: dto.discount_type,
       valueBps: dto.value_bps,
@@ -713,6 +756,7 @@ export class BookingController {
       startsAt: dto.starts_at,
       endsAt: dto.ends_at,
       actorUserId: user.user_id,
+      actorRole: user.role,
     });
   }
 
@@ -727,20 +771,26 @@ export class BookingController {
       ruleId,
       active: Boolean(body.active),
       actorUserId: user.user_id,
+      actorRole: user.role,
     });
   }
 
   @Delete('schedule/discount-rules/:ruleId')
   @Roles('doctor', 'pharmacist', 'admin', 'super_admin')
   async deleteScheduleDiscountRule(
+    @AuthUser() user: AuthenticatedUser,
     @Param('ruleId', ParseUUIDPipe) ruleId: string,
   ) {
-    return this.policies.deleteScheduleDiscountRule({ ruleId });
+    return this.policies.deleteScheduleDiscountRule({
+      ruleId,
+      actorUserId: user.user_id,
+      actorRole: user.role,
+    });
   }
 
   // ── Payment: pay with YARA Wallet ──────────────────────────────────────
   @Post(':bookingId/payment/wallet')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'super_admin')
+  @Roles('patient', 'caregiver', 'doctor', 'pharmacist', 'admin', 'super_admin')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   async payWithWallet(
     @AuthUser() user: AuthenticatedUser,
@@ -757,7 +807,7 @@ export class BookingController {
 
   // ── Payment: initiate ──────────────────────────────────────────────────
   @Post(':bookingId/payment/initiate')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'super_admin')
+  @Roles('patient', 'caregiver', 'doctor', 'pharmacist', 'admin', 'super_admin')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   async initiatePayment(
     @AuthUser() user: AuthenticatedUser,
@@ -774,14 +824,16 @@ export class BookingController {
 
   // ── Payment: verify (server-side; redirect is never proof) ─────────────
   @Post(':bookingId/payment/verify')
-  @Roles('patient', 'doctor', 'pharmacist', 'admin', 'super_admin')
+  @Roles('patient', 'caregiver', 'doctor', 'pharmacist', 'admin', 'super_admin')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   async verifyPayment(
+    @AuthUser() user: AuthenticatedUser,
     @Param('bookingId', ParseUUIDPipe) bookingId: string,
     @Body() dto: VerifyBookingPaymentDto,
   ) {
     return this.payments.verifyPayment({
       bookingId,
+      actorUserId: user.user_id,
       paymentReference: dto.paymentReference,
       authority: dto.authority ?? null,
       signature: dto.signature ?? null,
@@ -791,18 +843,23 @@ export class BookingController {
 
   // ── Payment: intents + refunds for a booking ───────────────────────────
   @Get(':bookingId/payment')
-  @Roles('patient', 'admin', 'super_admin')
+  @Roles('patient', 'caregiver', 'admin', 'super_admin')
   async paymentForBooking(
+    @AuthUser() user: AuthenticatedUser,
     @Param('bookingId', ParseUUIDPipe) bookingId: string,
   ) {
-    const intents = await this.payments.listIntentsForBooking(bookingId);
-    const refunds = await this.payments.listRefundsForBooking(bookingId);
-    return { intents, refunds };
+    // Authorization and payer scoping happen on the server; predictable booking
+    // ids must not expose another payer's wallet or refund metadata.
+    return this.payments.listPaymentDetailsForBooking({
+      bookingId,
+      actorUserId: user.user_id,
+      actorRole: user.role,
+    });
   }
 
   // ── Refund: request ────────────────────────────────────────────────────
   @Post(':bookingId/refund')
-  @Roles('patient', 'admin', 'super_admin')
+  @Roles('patient', 'caregiver', 'admin', 'super_admin')
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   async requestRefund(
     @AuthUser() user: AuthenticatedUser,
@@ -810,7 +867,7 @@ export class BookingController {
     @Body() dto: RequestRefundDto,
     @Headers('idempotency-key') idemHeader?: string | string[],
   ) {
-    const actorRole = user.role === UserRole.PATIENT ? 'patient' : 'admin';
+    const actorRole = bookingActorRole(user) === 'admin' ? 'admin' : 'patient';
     return this.payments.requestRefund({
       bookingId,
       actorUserId: user.user_id,

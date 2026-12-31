@@ -27,6 +27,7 @@ import { CommunityDiscoveryEventsService } from './services/community-discovery-
 import { CommunitySponsoredService } from './services/community-sponsored.service';
 import { CommunityExploreShelvesService } from './services/community-explore-shelves.service';
 import { CommunitySearchService } from './services/community-search.service';
+import { ProviderFollowService } from './services/provider-follow.service';
 import { FeedFeedbackType } from './entities/feed-entities';
 import { EmojiReactionType } from './constants/community.constants';
 
@@ -47,6 +48,7 @@ export class CommunityFeedController {
     private readonly sponsoredService: CommunitySponsoredService,
     private readonly shelvesService: CommunityExploreShelvesService,
     private readonly searchService: CommunitySearchService,
+    private readonly followService: ProviderFollowService,
   ) {}
 
   // ── Universal Health Search Engine (Public / Optional Auth) ───────────
@@ -251,9 +253,18 @@ export class CommunityFeedController {
   @Get('my/follows')
   @UseGuards(OptionalJwtAccessGuard)
   async getMyFollows(@AuthUser() user?: AuthenticatedUser) {
-    const userId = user?.user_id ?? 'guest-anonymous';
-    const followedIds = await this.publishers.getFollowedPublishers(userId);
-    return { followed_publisher_ids: followedIds };
+    const userId = user?.user_id ?? user?.sub;
+    if (!userId) {
+      return { items: [], followed_publisher_ids: [] };
+    }
+
+    // Keep the legacy id list for publisher clients while returning the
+    // provider-follow rows consumed by App's followed-items screen.
+    const [items, followedPublisherIds] = await Promise.all([
+      this.followService.getFollowedProviders(userId),
+      this.publishers.getFollowedPublishers(userId),
+    ]);
+    return { items, followed_publisher_ids: followedPublisherIds };
   }
 
   @Post('publishers/:id/follow')

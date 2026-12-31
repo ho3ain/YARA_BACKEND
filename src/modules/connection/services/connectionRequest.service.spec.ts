@@ -20,7 +20,8 @@ import {
  *     vocabulary (no identity/health permissions — the pharmacy is not a CRM)
  *   - the DOCTOR read-only block is unchanged
  *   - lookup: invalid code → 404 (+ brute-force audit event), expired → 410
- *     (lazily marked EXPIRED), consumed/accepted → 410 (replay-safe),
+ *     (lazily marked EXPIRED), consumed/accepted without an active relationship
+ *     → 410; an accepted code may re-grant an existing active relationship,
  *     self-lookup → 403
  */
 
@@ -29,6 +30,7 @@ function buildService() {
 
   const requestRepo = {
     count: jest.fn().mockResolvedValue(0),
+    find: jest.fn().mockResolvedValue([]),
     create: jest.fn((entity: Record<string, unknown>) => entity),
     save: jest.fn(async (entity: Record<string, unknown>) => {
       const row = {
@@ -52,7 +54,12 @@ function buildService() {
     hash: jest.fn((v: string) => `hash(${v})`),
   };
 
-  const dataSource = { transaction: jest.fn() };
+  const connectionRepo = { findOne: jest.fn().mockResolvedValue(null) };
+  const dataSource = {
+    transaction: jest.fn(),
+    getRepository: jest.fn(() => connectionRepo),
+    query: jest.fn().mockResolvedValue([]),
+  };
 
   const service = new ConnectionRequestService(
     requestRepo as never,
@@ -63,7 +70,7 @@ function buildService() {
     { get: jest.fn().mockReturnValue('10') } as never,
   );
 
-  return { service, requestRepo, auditService, codeService, saved };
+  return { service, requestRepo, auditService, codeService, saved, connectionRepo };
 }
 
 const PATIENT_ACTOR = {
@@ -122,9 +129,14 @@ describe('ConnectionRequestService — pharmacy type + lookup security gates', (
       ).rejects.toBeInstanceOf(ForbiddenException);
     });
 
-    it('4. enforces the max-active-requests cap (brute-force hygiene)', async () => {
-      const { service, requestRepo } = buildService();
-      requestRepo.count.mockResolvedValue(5);
+    it('4. rolls over the oldest pending requests at the cap instead of blocking creation', async () => {
+      const { service, requestRepo, saved } = buildService();
+      requestRepo.find.mockResolvedValue(
+        Array.from({ length: 5 }, (_, index) => ({
+          id: `old-${index}`,
+          created_at: new Date(2026, 8, index + 1),
+        })),
+      );
       await expect(
         service.create(
           PATIENT_ACTOR,
@@ -132,7 +144,14 @@ describe('ConnectionRequestService — pharmacy type + lookup security gates', (
           ConnectionTargetType.PATIENT,
           ['manage_refills'],
         ),
-      ).rejects.toMatchObject({ status: 409 });
+      ).resolves.toMatchObject({
+        status: ConnectionRequestStatus.PENDING,
+      });
+      expect(requestRepo.update).toHaveBeenCalledWith(
+        { id: 'old-0' },
+        { status: ConnectionRequestStatus.EXPIRED },
+      );
+      expect(saved).toHaveLength(1);
     });
   });
 
@@ -203,11 +222,12 @@ describe('ConnectionRequestService — pharmacy type + lookup security gates', (
       );
     });
 
-    it('8. replay: an already-consumed (accepted) code is 410 — single-use enforced', async () => {
+    it('8. replay without an active relationship is 410', async () => {
       const { service, requestRepo } = buildService();
       requestRepo.findOne.mockResolvedValue({
         id: 'req-3',
         requester_account_id: 'patient-account-1',
+        requester_person_id: 'patient-person-1',
         expires_at: new Date(Date.now() + 60_000),
         status: ConnectionRequestStatus.ACCEPTED,
         consumed_at: new Date(),
@@ -217,7 +237,32 @@ describe('ConnectionRequestService — pharmacy type + lookup security gates', (
       );
     });
 
-    it('9. self-lookup is 403 (a patient cannot resolve their own code as acceptor)', async () => {
+    it('9. an accepted code can re-grant an existing active relationship', async () => {
+      const { service, requestRepo, connectionRepo } = buildService();
+      requestRepo.findOne.mockResolvedValue({
+        id: 'req-3',
+        requester_account_id: 'patient-account-1',
+        requester_person_id: 'patient-person-1',
+        connection_type: ConnectionType.PHARMACY,
+        target_type: ConnectionTargetType.PATIENT,
+        requested_permissions: ['manage_refills'],
+        expires_at: new Date(Date.now() + 60_000),
+        status: ConnectionRequestStatus.ACCEPTED,
+        consumed_at: new Date(),
+      });
+      connectionRepo.findOne.mockResolvedValue({
+        id: 'conn-1',
+        status: 'active',
+      });
+      await expect(service.lookup(ACTOR, '123456')).resolves.toMatchObject({
+        connection_request: {
+          id: 'req-3',
+          status: ConnectionRequestStatus.ACCEPTED,
+        },
+      });
+    });
+
+    it('10. self-lookup is 403 (a patient cannot resolve their own code as acceptor)', async () => {
       const { service, requestRepo } = buildService();
       requestRepo.findOne.mockResolvedValue({
         id: 'req-4',

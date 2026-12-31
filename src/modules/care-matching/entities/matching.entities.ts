@@ -144,6 +144,9 @@ export class ProviderAvailabilityWindow {
   @Column({ type: 'boolean', default: true })
   active: boolean;
 
+  @Column({ type: 'uuid', nullable: true })
+  location_id: string | null;
+
   @CreateDateColumn({ type: 'timestamptz' })
   created_at: Date;
 
@@ -159,6 +162,13 @@ export class ProviderAvailabilitySlot {
   @Column({ type: 'uuid' })
   provider_user_id: string;
 
+  /** Null only for legacy/care-matching rows; booking writes require a key. */
+  @Column({ type: 'varchar', length: 80, nullable: true })
+  service_type_key: string | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  location_id: string | null;
+
   @Column({ type: 'varchar', length: 32, default: 'text_consultation' })
   modality: string;
 
@@ -170,6 +180,12 @@ export class ProviderAvailabilitySlot {
 
   @Column({ type: 'varchar', length: 24, default: 'AVAILABLE' })
   status: 'AVAILABLE' | 'HELD' | 'BOOKED' | 'BLOCKED' | 'EXPIRED';
+
+  @Column({ type: 'int', default: 1 })
+  capacity_total: number;
+
+  @Column({ type: 'int', default: 0 })
+  capacity_reserved: number;
 
   @CreateDateColumn({ type: 'timestamptz' })
   created_at: Date;

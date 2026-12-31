@@ -36,6 +36,109 @@ describe('Phase 4 Scheduling, Booking & Finance (Real PG + yara_runtime RLS e2e)
   let patientId = '';
   let patient2Token = '';
   let patient2Id = '';
+  let serviceTypeKey = '';
+  let serviceTypeId = '';
+
+  /**
+   * Synthetic, disposable-database catalog fixture. The migration deliberately
+   * leaves its canonical seeds pending; this isolated key lets the booking e2e
+   * exercise approved reads without changing production approval state.
+   */
+  async function provisionApprovedServiceFixture() {
+    serviceTypeKey = `phase4_e2e_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
+    serviceTypeId = randomUUID();
+    await seedDb.query(
+      `INSERT INTO service_case.service_types
+         (service_type_id, domain, key, name_fa, version, active,
+          effective_from, validation_status, schema_version, approval_status)
+       VALUES ($1, 'pharmacist_services', $2, 'مشاوره متنی آزمایشی فاز ۴',
+               1, true, now(), 'validated', 1, 'product_approved')`,
+      [serviceTypeId, serviceTypeKey],
+    );
+    await seedDb.query(
+      `INSERT INTO service_case.pricing_configs
+         (pricing_config_id, service_type_id, version, amount_minor, currency,
+          commission_bps, active, effective_from, validation_status,
+          schema_version, approval_status)
+       VALUES ($1, $2, 1, 1500000, 'IRR', 3000, true, now(), 'validated', 1,
+               'product_approved')`,
+      [randomUUID(), serviceTypeId],
+    );
+    await seedDb.query(
+      `INSERT INTO booking.service_scheduling_policies
+         (policy_id, service_type_id, version, duration_minutes,
+          buffer_before_minutes, buffer_after_minutes, capacity, hold_ttl_minutes,
+          payment_timing, active, effective_from, validation_status,
+          approval_status, config, created_by, approved_by)
+       VALUES ($1, $2, 1, 20, 0, 5, 1, 15, 'prepayment', true, now(),
+               'validated', 'product_approved', $4::jsonb, $3, $3)`,
+      [
+        randomUUID(),
+        serviceTypeId,
+        superAdminId,
+        JSON.stringify({ source: 'phase4-e2e-synthetic' }),
+      ],
+    );
+  }
+
+  /** Create the provider's requirement and grant through the real admin APIs. */
+  async function authorizeProviderService(applicationId: string) {
+    const requirementRes = await request(server)
+      .post('/admin/provider-services/requirements')
+      .set('Authorization', `Bearer ${superAdminToken}`)
+      .send({
+        expected_version: 0,
+        service_type_id: serviceTypeId,
+        provider_type: 'pharmacist',
+        description: 'Phase 4 synthetic text consultation requirement',
+        required_entry_ids: [],
+        consultation_mode: 'text_consultation',
+        duration_minutes: 20,
+        prerequisites: [],
+        safety_reference: 'Phase 4 e2e synthetic safety reference',
+        source_reference: 'Phase 4 e2e synthetic product reference',
+        status: 'active',
+        reason: 'Phase 4 e2e requirement fixture',
+      });
+    if (![200, 201].includes(requirementRes.status)) {
+      throw new Error(
+        `Requirement creation failed (${requirementRes.status}): ${JSON.stringify(requirementRes.body)}`,
+      );
+    }
+    const requirement = requirementRes.body as { version: number };
+    const claims = await seedDb.query<Array<{ claim_id: string }>>(
+      `SELECT c.claim_id
+       FROM user_profiles.provider_claims c
+       JOIN user_profiles.provider_applications a
+         ON a.user_id = c.user_id AND a.approved_revision = c.revision
+       WHERE c.user_id = $1 AND c.status = 'verified'`,
+      [pharmId],
+    );
+    const authorizationRes = await request(server)
+      .post(`/admin/provider-services/authorizations/${applicationId}`)
+      .set('Authorization', `Bearer ${superAdminToken}`)
+      .send({
+        expected_version: 0,
+        service_type_id: serviceTypeId,
+        requirement_version: requirement.version,
+        status: 'authorized',
+        claim_ids: claims.map((claim) => claim.claim_id),
+        expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+        reason: 'Phase 4 e2e provider service authorization',
+      });
+    if (![200, 201].includes(authorizationRes.status)) {
+      throw new Error(
+        `Authorization creation failed (${authorizationRes.status}): ${JSON.stringify(authorizationRes.body)}`,
+      );
+    }
+    const eligible = await seedDb.query<Array<{ eligible: boolean }>>(
+      `SELECT user_profiles.provider_is_eligible($1::uuid, $2::uuid) AS eligible`,
+      [pharmId, serviceTypeId],
+    );
+    if (!eligible[0]?.eligible) {
+      throw new Error('Canonical provider is not eligible for the synthetic service');
+    }
+  }
 
   async function createTestUser(role: string, tag: string) {
     const userId = randomUUID();
@@ -99,10 +202,11 @@ describe('Phase 4 Scheduling, Booking & Finance (Real PG + yara_runtime RLS e2e)
     const end = new Date(start.getTime() + 30 * 60_000);
     const rows = await seedDb.query(
       `INSERT INTO care_matching.provider_availability_slots
-         (provider_user_id, starts_at, ends_at, status, capacity_total)
-       VALUES ($1, $2, $3, 'AVAILABLE', 1)
+         (provider_user_id, service_type_key, modality, starts_at, ends_at,
+          status, capacity_total)
+       VALUES ($1, $2, 'text_consultation', $3, $4, 'AVAILABLE', 1)
        RETURNING slot_id, starts_at, ends_at`,
-      [providerId, start.toISOString(), end.toISOString()],
+      [providerId, serviceTypeKey, start.toISOString(), end.toISOString()],
     );
     return rows[0] as { slot_id: string; starts_at: string; ends_at: string };
   }
@@ -148,7 +252,8 @@ describe('Phase 4 Scheduling, Booking & Finance (Real PG + yara_runtime RLS e2e)
     const ph = await createTestUser('pharmacist', 'p4-ph1');
     pharmId = ph.userId;
     pharmToken = ph.token;
-    await verifyProviderCanonically(app, seedDb, {
+    await provisionApprovedServiceFixture();
+    const provider = await verifyProviderCanonically(app, seedDb, {
       userId: pharmId,
       token: pharmToken,
       providerType: 'pharmacist',
@@ -156,6 +261,7 @@ describe('Phase 4 Scheduling, Booking & Finance (Real PG + yara_runtime RLS e2e)
       lastName: 'داروساز',
       licenseNumber: `PH4-ONE-${Date.now().toString(36)}`,
     });
+    await authorizeProviderService(provider.applicationId);
 
     const pat = await createTestUser('patient', 'p4-pat1');
     patientId = pat.userId;
@@ -165,15 +271,20 @@ describe('Phase 4 Scheduling, Booking & Finance (Real PG + yara_runtime RLS e2e)
     patient2Id = pat2.userId;
     patient2Token = pat2.token;
 
-    // Operational profile: accepting requests, Tehran timezone.
-    await request(server)
-      .put('/care-matching/provider/profile')
+    // Operational profile: accepting requests; the service sets Tehran timezone.
+    const profileRes = await request(server)
+      .put('/matching/provider/operational-profile')
       .set('Authorization', `Bearer ${pharmToken}`)
       .send({
-        timezone: 'Asia/Tehran',
         accepting_requests: true,
-        allowed_service_type_keys: ['text_consultation'],
+        allowed_modalities: ['text_consultation'],
+        allowed_service_type_keys: [serviceTypeKey],
       });
+    if (profileRes.status !== 200) {
+      throw new Error(
+        `Operational profile setup failed (${profileRes.status}): ${JSON.stringify(profileRes.body)}`,
+      );
+    }
   }, 180000);
 
   afterAll(async () => {
@@ -186,13 +297,33 @@ describe('Phase 4 Scheduling, Booking & Finance (Real PG + yara_runtime RLS e2e)
   });
 
   it('booking schema tables exist with FORCE RLS', async () => {
+    const requiredTables = [
+      'bookings',
+      'booking_events',
+      'schedule_exceptions',
+      'service_scheduling_policies',
+      'payment_intents',
+      'payment_transactions',
+      'booking_refunds',
+      'platform_commissions',
+      'provider_payouts',
+      'promotions',
+      'pro_benefit_policies',
+      'cancellation_policies',
+      'payout_policies',
+      'attendance_events',
+    ];
     const rows = await seedDb.query(
-      `SELECT count(*)::int AS n FROM pg_class c
+      `SELECT c.relname FROM pg_class c
        JOIN pg_namespace n ON n.oid = c.relnamespace
        WHERE n.nspname = 'booking' AND c.relkind = 'r'
-         AND c.relrowsecurity = true AND c.relforcerowsecurity = true`,
+         AND c.relrowsecurity = true AND c.relforcerowsecurity = true
+         AND c.relname = ANY($1::text[])`,
+      [requiredTables],
     );
-    expect(rows[0].n).toBe(14);
+    expect(rows.map((row) => row.relname).sort()).toEqual(
+      [...requiredTables].sort(),
+    );
   });
 
   it('seeded policies are NOT in force (awaiting_product_approval)', async () => {
@@ -217,7 +348,7 @@ describe('Phase 4 Scheduling, Booking & Finance (Real PG + yara_runtime RLS e2e)
       .send({
         provider_user_id: pharmId,
         slot_id: slot.slot_id,
-        service_type_key: 'text_consultation',
+        service_type_key: serviceTypeKey,
       });
     expect([200, 201]).toContain(res.status);
     const body = res.body as {
@@ -251,7 +382,7 @@ describe('Phase 4 Scheduling, Booking & Finance (Real PG + yara_runtime RLS e2e)
       .send({
         provider_user_id: pharmId,
         slot_id: slot.slot_id,
-        service_type_key: 'text_consultation',
+        service_type_key: serviceTypeKey,
       });
     expect([200, 201]).toContain(first.status);
     const second = await request(server)
@@ -261,7 +392,7 @@ describe('Phase 4 Scheduling, Booking & Finance (Real PG + yara_runtime RLS e2e)
       .send({
         provider_user_id: pharmId,
         slot_id: slot.slot_id,
-        service_type_key: 'text_consultation',
+        service_type_key: serviceTypeKey,
       });
     expect([200, 201]).toContain(second.status);
     expect(second.body.booking_id).toBe(first.body.booking_id);
@@ -276,7 +407,7 @@ describe('Phase 4 Scheduling, Booking & Finance (Real PG + yara_runtime RLS e2e)
       .send({
         provider_user_id: pharmId,
         slot_id: slot.slot_id,
-        service_type_key: 'text_consultation',
+        service_type_key: serviceTypeKey,
       });
     expect([200, 201]).toContain(first.status);
 
@@ -287,7 +418,7 @@ describe('Phase 4 Scheduling, Booking & Finance (Real PG + yara_runtime RLS e2e)
       .send({
         provider_user_id: pharmId,
         slot_id: slot.slot_id,
-        service_type_key: 'text_consultation',
+        service_type_key: serviceTypeKey,
       });
     expect(second.status).toBe(409);
     expect(JSON.stringify(second.body)).toMatch(/SLOT_NOT_AVAILABLE|SLOT_CAPACITY_EXCEEDED/);
@@ -302,7 +433,7 @@ describe('Phase 4 Scheduling, Booking & Finance (Real PG + yara_runtime RLS e2e)
       .send({
         provider_user_id: pharmId,
         slot_id: slot.slot_id,
-        service_type_key: 'text_consultation',
+        service_type_key: serviceTypeKey,
       });
     expect([200, 201]).toContain(hold.status);
     const bookingId = hold.body.booking_id as string;
@@ -332,7 +463,7 @@ describe('Phase 4 Scheduling, Booking & Finance (Real PG + yara_runtime RLS e2e)
       .send({
         provider_user_id: pharmId,
         slot_id: slot.slot_id,
-        service_type_key: 'text_consultation',
+        service_type_key: serviceTypeKey,
       });
     expect([200, 201]).toContain(hold.status);
     const bookingId = hold.body.booking_id as string;
@@ -343,7 +474,7 @@ describe('Phase 4 Scheduling, Booking & Finance (Real PG + yara_runtime RLS e2e)
     expect(get.status).toBe(403);
   });
 
-  it('payment initiation is fail-closed without a configured PSP', async () => {
+  it('wallet-only payment initiation fails closed without creating an intent', async () => {
     const slot = await createSlot(pharmId, 7);
     const hold = await request(server)
       .post('/booking/holds')
@@ -352,7 +483,7 @@ describe('Phase 4 Scheduling, Booking & Finance (Real PG + yara_runtime RLS e2e)
       .send({
         provider_user_id: pharmId,
         slot_id: slot.slot_id,
-        service_type_key: 'text_consultation',
+        service_type_key: serviceTypeKey,
       });
     expect([200, 201]).toContain(hold.status);
     const bookingId = hold.body.booking_id as string;
@@ -363,10 +494,10 @@ describe('Phase 4 Scheduling, Booking & Finance (Real PG + yara_runtime RLS e2e)
       .set('Idempotency-Key', `p4-pay-init-${randomUUID()}`)
       .send({});
     expect(pay.status).toBe(409);
-    expect(JSON.stringify(pay.body)).toMatch(/PAYMENT_GATEWAY_NOT_CONFIGURED/);
+    expect(JSON.stringify(pay.body)).toMatch(/BOOKING_PAYMENT_WALLET_ONLY/);
 
-    // Fail-closed: no intent row is created when the gateway is unconfigured
-    // (transaction rolls back — no fake money movement).
+    // Fail-closed: the wallet-only endpoint rejects external initiation and
+    // creates no intent or fake money movement.
     const rows = await seedDb.query(
       `SELECT status FROM booking.payment_intents WHERE booking_id = $1`,
       [bookingId],
@@ -383,7 +514,7 @@ describe('Phase 4 Scheduling, Booking & Finance (Real PG + yara_runtime RLS e2e)
       .send({
         provider_user_id: pharmId,
         slot_id: slot.slot_id,
-        service_type_key: 'text_consultation',
+        service_type_key: serviceTypeKey,
       });
     expect([200, 201]).toContain(hold.status);
     const bookingId = hold.body.booking_id as string;
@@ -419,7 +550,7 @@ describe('Phase 4 Scheduling, Booking & Finance (Real PG + yara_runtime RLS e2e)
       .send({
         provider_user_id: pharmId,
         slot_id: slot.slot_id,
-        service_type_key: 'text_consultation',
+        service_type_key: serviceTypeKey,
       });
     expect([200, 201]).toContain(hold.status);
     const bookingId = hold.body.booking_id as string;
@@ -469,7 +600,7 @@ describe('Phase 4 Scheduling, Booking & Finance (Real PG + yara_runtime RLS e2e)
     expect(failed).toBe(true);
   });
 
-  it('reschedule is rejected for HELD bookings (CONFIRMED only)', async () => {
+  it('HELD booking can be edited to another slot with capacity moved atomically', async () => {
     const slot1 = await createSlot(pharmId, 11);
     const slot2 = await createSlot(pharmId, 12);
     const hold = await request(server)
@@ -478,19 +609,36 @@ describe('Phase 4 Scheduling, Booking & Finance (Real PG + yara_runtime RLS e2e)
       .send({
         provider_user_id: pharmId,
         slot_id: slot1.slot_id,
-        service_type_key: 'text_consultation',
+        service_type_key: serviceTypeKey,
         idempotency_key: `resched-${Date.now()}`,
       });
     expect(hold.status).toBe(201);
     const bookingId = hold.body.booking_id;
 
-    // HELD -> RESCHEDULED is not a valid transition (only CONFIRMED -> RESCHEDULED).
+    // Editing an unpaid hold keeps it HELD; it does not fabricate a confirmation.
     const resched = await request(server)
       .post(`/booking/${bookingId}/reschedule`)
       .set('Authorization', `Bearer ${patientToken}`)
       .send({ new_slot_id: slot2.slot_id });
-    expect(resched.status).toBe(409);
-    expect(resched.body.message).toContain('INVALID_BOOKING_TRANSITION');
+    expect(resched.status).toBe(201);
+    expect(resched.body.status).toBe('HELD');
+    expect(resched.body.slot_id).toBe(slot2.slot_id);
+
+    const slots = (await seedDb.query(
+      `SELECT slot_id, capacity_reserved, status
+       FROM care_matching.provider_availability_slots
+       WHERE slot_id = ANY($1::uuid[])`,
+      [[slot1.slot_id, slot2.slot_id]],
+    )) as Array<{
+      slot_id: string;
+      capacity_reserved: number;
+      status: string;
+    }>;
+    const byId = new Map(slots.map((row) => [row.slot_id, row] as const));
+    expect(Number(byId.get(slot1.slot_id)?.capacity_reserved)).toBe(0);
+    expect(byId.get(slot1.slot_id)?.status).toBe('AVAILABLE');
+    expect(Number(byId.get(slot2.slot_id)?.capacity_reserved)).toBe(1);
+    expect(byId.get(slot2.slot_id)?.status).toBe('HELD');
   });
 
   it('booking with ineligible provider is rejected', async () => {
@@ -501,7 +649,7 @@ describe('Phase 4 Scheduling, Booking & Finance (Real PG + yara_runtime RLS e2e)
       .send({
         provider_user_id: patientId,
         slot_id: slot.slot_id,
-        service_type_key: 'text_consultation',
+        service_type_key: serviceTypeKey,
         idempotency_key: `inelig-${Date.now()}`,
       });
     // Patient is not an eligible provider, so this must fail.

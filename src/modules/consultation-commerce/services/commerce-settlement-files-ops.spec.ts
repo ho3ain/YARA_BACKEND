@@ -54,7 +54,7 @@ describe('Consultation commerce — settlement, refunds, files, operations, comp
     policies = new CommercePolicyService();
     trials = new FreeTrialService(policies);
     wallet = new WalletService();
-    subscriptions = new SubscriptionService(policies, trials);
+    subscriptions = new SubscriptionService(policies, trials, wallet);
     checkout = new CheckoutService(
       policies,
       trials,

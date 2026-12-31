@@ -337,6 +337,141 @@ export class CommunityPostService {
   }
 
   /**
+   * Pin or unpin post (Owner/Moderator).
+   */
+  async setPinPost(
+    actorUserId: string,
+    postId: string,
+    dto: PinPostDto,
+  ): Promise<Record<string, unknown>> {
+    return this.withActor(actorUserId, async (manager) => {
+      const [post] = await manager.query<Record<string, unknown>[]>(
+        `SELECT community_id FROM community.community_posts WHERE post_id = $1 LIMIT 1`,
+        [postId],
+      );
+      if (!post) {
+        throw new NotFoundException('Post not found');
+      }
+
+      const communityId = post.community_id as string;
+      const [membership] = await manager.query<Record<string, unknown>[]>(
+        `SELECT role FROM community.community_memberships
+         WHERE community_id = $1 AND user_id = $2 AND status = 'ACTIVE' LIMIT 1`,
+        [communityId, actorUserId],
+      );
+
+      if (!membership || (membership.role !== 'OWNER' && membership.role !== 'MODERATOR')) {
+        throw new ForbiddenException('Only community staff can pin or unpin posts');
+      }
+
+      const [updated] = await manager.query<Record<string, unknown>[]>(
+        `UPDATE community.community_posts
+         SET is_pinned = $2, updated_at = now()
+         WHERE post_id = $1
+         RETURNING *`,
+        [postId, dto.pinned],
+      );
+
+      return updated;
+    });
+  }
+
+  /**
+   * Lock or unlock comments (Owner/Moderator).
+   */
+  async setLockComments(
+    actorUserId: string,
+    postId: string,
+    dto: LockCommentsDto,
+  ): Promise<Record<string, unknown>> {
+    return this.withActor(actorUserId, async (manager) => {
+      const [post] = await manager.query<Record<string, unknown>[]>(
+        `SELECT community_id FROM community.community_posts WHERE post_id = $1 LIMIT 1`,
+        [postId],
+      );
+      if (!post) {
+        throw new NotFoundException('Post not found');
+      }
+
+      const communityId = post.community_id as string;
+      const [membership] = await manager.query<Record<string, unknown>[]>(
+        `SELECT role FROM community.community_memberships
+         WHERE community_id = $1 AND user_id = $2 AND status = 'ACTIVE' LIMIT 1`,
+        [communityId, actorUserId],
+      );
+
+      if (!membership || (membership.role !== 'OWNER' && membership.role !== 'MODERATOR')) {
+        throw new ForbiddenException('Only community staff can lock or unlock comments');
+      }
+
+      const [updated] = await manager.query<Record<string, unknown>[]>(
+        `UPDATE community.community_posts
+         SET is_comments_locked = $2, updated_at = now()
+         WHERE post_id = $1
+         RETURNING *`,
+        [postId, dto.locked],
+      );
+
+      return updated;
+    });
+  }
+
+  /**
+   * List Posts for Community Feed.
+   */
+  async listCommunityFeed(
+    actorUserId: string,
+    communityId: string,
+    filters: { post_type?: string; limit?: number; offset?: number },
+  ): Promise<{ items: Record<string, unknown>[]; total: number }> {
+    return this.withActor(actorUserId, async (manager) => {
+      const limit = Math.min(Math.max(filters.limit ?? 20, 1), 100);
+      const offset = Math.max(filters.offset ?? 0, 0);
+
+      const conditions: string[] = [
+        `p.community_id = $1`,
+        `p.status = 'PUBLISHED'`,
+      ];
+      const params: unknown[] = [communityId];
+      let pIdx = 2;
+
+      if (filters.post_type) {
+        conditions.push(`p.post_type = $${pIdx++}`);
+        params.push(filters.post_type);
+      }
+
+      const whereClause = conditions.join(' AND ');
+
+      const countResult = await manager.query<Array<{ count: string }>>(
+        `SELECT COUNT(*) as count FROM community.community_posts p WHERE ${whereClause}`,
+        params,
+      );
+      const total = parseInt(countResult[0]?.count ?? '0', 10);
+
+      params.push(limit);
+      const limitIdx = pIdx++;
+      params.push(offset);
+      const offsetIdx = pIdx++;
+
+      const items = await manager.query<Record<string, unknown>[]>(
+        `SELECT p.*,
+                COALESCE(d.first_name, pat.first_name, '') as first_name,
+                COALESCE(d.last_name, pat.last_name, '') as last_name,
+                CASE WHEN d.doctor_id IS NOT NULL THEN 'Dr.' ELSE '' END as title
+         FROM community.community_posts p
+         LEFT JOIN user_profiles.doctors d ON d.user_id = p.author_user_id
+         LEFT JOIN user_profiles.patients pat ON pat.user_id = p.author_user_id
+         WHERE ${whereClause}
+         ORDER BY p.is_pinned DESC, p.published_at DESC
+         LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
+        params,
+      );
+
+      return { items, total };
+    });
+  }
+
+  /**
    * Submit Revision-Scoped Scientific Peer Review.
    * Prohibits author self-review and records review in relational table.
    */

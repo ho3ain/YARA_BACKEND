@@ -3,6 +3,10 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 
 import {
+  scheduleDiscountAmountMinor,
+  scheduleDiscountRuleMatches,
+} from './scheduleDiscount';
+import {
   applyBps,
   assertMinorUnits,
   isEffectivePolicy,
@@ -45,39 +49,24 @@ export class PricingService {
     snapshot: Record<string, unknown>;
   }> {
     const now = input.now ?? new Date();
-    let rows = await this.dataSource.query<Record<string, unknown>[]>(
+    const rows = await this.dataSource.query<Record<string, unknown>[]>(
       `SELECT pc.pricing_config_id, pc.amount_minor, pc.currency,
               pc.commission_bps, pc.provider_share_minor, pc.platform_share_minor,
               pc.version
        FROM service_case.pricing_configs pc
        JOIN service_case.service_types st
          ON st.service_type_id = pc.service_type_id
-       WHERE (st.key = $1 OR st.key = ANY($3::text[]))
+       WHERE st.key = $1
+         AND st.active = true
+         AND st.approval_status = 'product_approved'
          AND pc.active = true
          AND pc.validation_status = 'validated'
-         AND pc.approval_status IN ('product_approved', 'owner_frozen', 'reconfirmed', 'engineering_validated')
+         AND pc.approval_status = 'product_approved'
          AND (pc.effective_from IS NULL OR pc.effective_from <= $2)
-       ORDER BY (CASE WHEN st.key = $1 THEN 0 ELSE 1 END), pc.version DESC
+       ORDER BY pc.version DESC
        LIMIT 1`,
-      [
-        input.serviceTypeKey,
-        now.toISOString(),
-        ['in_person_visit', 'in_person', 'doctor_consultation', 'text_consultation'],
-      ],
+      [input.serviceTypeKey, now.toISOString()],
     );
-
-    // Fallback if specific row not found: query any active approved pricing config
-    if (rows.length === 0) {
-      rows = await this.dataSource.query<Record<string, unknown>[]>(
-        `SELECT pc.pricing_config_id, pc.amount_minor, pc.currency,
-                pc.commission_bps, pc.provider_share_minor, pc.platform_share_minor,
-                pc.version
-         FROM service_case.pricing_configs pc
-         WHERE pc.active = true
-         ORDER BY pc.version DESC
-         LIMIT 1`,
-      );
-    }
 
     if (rows.length === 0) {
       throw new ConflictException(
@@ -95,45 +84,54 @@ export class PricingService {
     let scheduleDiscountMinor = 0;
     let scheduleDiscountBadge: string | null = null;
     if (input.slotId) {
-      try {
-        const slotRows = await this.dataSource.query<Record<string, unknown>[]>(
-          `SELECT starts_at FROM care_matching.provider_availability_slots WHERE slot_id = $1 LIMIT 1`,
-          [input.slotId],
+      // A pricing configuration error must not silently turn into an
+      // undiscounted charge. Migrations own the optional discount table; a
+      // missing table or failed query is therefore surfaced to the caller.
+      const slotRows = await this.dataSource.query<Record<string, unknown>[]>(
+        `SELECT s.starts_at, op.timezone AS provider_timezone
+         FROM care_matching.provider_availability_slots s
+         LEFT JOIN care_matching.provider_operational_profiles op
+           ON op.user_id = s.provider_user_id
+         WHERE s.slot_id = $1
+         LIMIT 1`,
+        [input.slotId],
+      );
+      if (slotRows.length > 0 && slotRows[0].starts_at) {
+        const providerTimezone =
+          typeof slotRows[0].provider_timezone === 'string' &&
+          slotRows[0].provider_timezone
+            ? slotRows[0].provider_timezone
+            : 'Asia/Tehran';
+        const slotStartsAt = new Date(slotRows[0].starts_at as string);
+        const rules = await this.dataSource.query<Record<string, unknown>[]>(
+          `SELECT discount_type, value_bps, amount_minor, badge_label,
+                  days_of_week, start_time, end_time, starts_at, ends_at
+           FROM booking.schedule_discount_rules
+           WHERE active = true
+             AND (provider_user_id IS NULL OR provider_user_id = $1)`,
+          [input.providerUserId],
         );
-        if (slotRows.length > 0 && slotRows[0].starts_at) {
-          const slotDate = new Date(slotRows[0].starts_at as string);
-          const rules = await this.dataSource.query<Record<string, unknown>[]>(
-            `SELECT discount_type, value_bps, amount_minor, badge_label, days_of_week, start_time, end_time
-             FROM booking.schedule_discount_rules
-             WHERE active = true
-               AND (provider_user_id IS NULL OR provider_user_id = $1)
-               AND (starts_at IS NULL OR starts_at <= $2)
-               AND (ends_at IS NULL OR ends_at >= $2)`,
-            [input.providerUserId, slotDate.toISOString()],
-          );
-          const slotWeekday = slotDate.getDay();
-          const slotTimeStr = slotDate.toISOString().slice(11, 16);
-          for (const rule of rules) {
-            if (rule.days_of_week && Array.isArray(rule.days_of_week) && rule.days_of_week.length > 0) {
-              const days = (rule.days_of_week as unknown[]).map(Number);
-              if (!days.includes(slotWeekday)) continue;
-            }
-            if (rule.start_time && typeof rule.start_time === 'string' && slotTimeStr < rule.start_time.slice(0, 5)) continue;
-            if (rule.end_time && typeof rule.end_time === 'string' && slotTimeStr > rule.end_time.slice(0, 5)) continue;
-
-            if (rule.discount_type === 'PERCENTAGE') {
-              const bps = Number(rule.value_bps || 0);
-              scheduleDiscountMinor = Math.floor((baseAmountMinor * bps) / 10000);
-              scheduleDiscountBadge = (rule.badge_label as string) || `تخفیف ${Math.round(bps / 100)}٪`;
-            } else {
-              scheduleDiscountMinor = Math.min(baseAmountMinor, Number(rule.amount_minor || 0));
-              scheduleDiscountBadge = (rule.badge_label as string) || `تخفیف`;
-            }
-            break;
+        for (const rule of rules) {
+          // Keep availability and snapshot pricing on the same slot-time
+          // matcher, including provider-local weekdays and validity bounds.
+          if (!scheduleDiscountRuleMatches(rule, slotStartsAt, providerTimezone)) {
+            continue;
           }
+
+          const discountAmount = scheduleDiscountAmountMinor(
+            rule,
+            baseAmountMinor,
+          );
+          if (discountAmount === null) continue;
+          scheduleDiscountMinor = discountAmount;
+          if (String(rule.discount_type ?? 'PERCENTAGE').toUpperCase() === 'PERCENTAGE') {
+            const bps = Number(rule.value_bps);
+            scheduleDiscountBadge = (rule.badge_label as string) || `تخفیف ${Math.round(bps / 100)}٪`;
+          } else {
+            scheduleDiscountBadge = (rule.badge_label as string) || `تخفیف`;
+          }
+          break;
         }
-      } catch {
-        // If discount rules table not present or slot query fails, ignore
       }
     }
 

@@ -9,11 +9,15 @@ import {
   Post,
   Put,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Permissions } from '../auth/decorators/permissions.decorator';
 import { AuthUser } from '../auth/decorators/user.decorator';
+import { JwtAccessGuard } from '../auth/guards/jwt-access.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { PermissionGuard } from '../auth/guards/permission.guard';
 import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
 import { CommunityService } from './services/community.service';
 import { CommunityReportService } from './services/community-report.service';
@@ -454,6 +458,25 @@ export class CommunityAdminController {
     return this.reportService.resolveReport(user.user_id, reportId, dto);
   }
 
+  @Get('moderation-actions')
+  @UseGuards(JwtAccessGuard, RolesGuard, PermissionGuard)
+  @Roles('admin', 'super_admin')
+  @Permissions('community.admin')
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  async listModerationActions(
+    @AuthUser() user: AuthenticatedUser,
+    @Query('communityId') communityId?: string,
+    @Query('community_id') communityIdSnake?: string,
+    @Query('limit') limit?: number,
+    @Query('offset') offset?: number,
+  ) {
+    return this.moderationService.listActions(user.user_id, {
+      communityId: communityId ?? communityIdSnake,
+      limit: limit ? Number(limit) : undefined,
+      offset: offset ? Number(offset) : undefined,
+    });
+  }
+
   // ── Appeals ────────────────────────────────────────────────────────
 
   @Get('appeals')
@@ -829,6 +852,17 @@ export class CommunityAdminController {
     @Body() dto: UpdateExploreShelfDto,
   ) {
     return this.shelvesService.updateShelf(shelfId, dto, user.user_id);
+  }
+
+  @Delete('shelves/:shelfId')
+  @UseGuards(JwtAccessGuard, RolesGuard, PermissionGuard)
+  @Roles('admin', 'super_admin')
+  @Permissions('community.shelves.manage', 'community.admin')
+  async deleteShelf(
+    @AuthUser() user: AuthenticatedUser,
+    @Param('shelfId') shelfId: string,
+  ) {
+    return this.shelvesService.deleteShelf(shelfId, user.user_id);
   }
 
   @Post('shelves/reorder')

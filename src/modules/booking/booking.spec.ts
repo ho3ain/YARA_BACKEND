@@ -54,9 +54,12 @@ describe('Phase 4 — booking state machines', () => {
       ).toThrow(ConflictException);
     });
 
-    it('rejects EXPIRED -> CONFIRMED (terminal)', () => {
+    it('allows EXPIRED -> CONFIRMED only for system payment recovery', () => {
       expect(() =>
         assertBookingTransition('EXPIRED', 'CONFIRMED', 'system'),
+      ).not.toThrow();
+      expect(() =>
+        assertBookingTransition('EXPIRED', 'CONFIRMED', 'patient'),
       ).toThrow(ConflictException);
     });
 

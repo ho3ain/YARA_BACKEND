@@ -80,9 +80,11 @@ import { CommunitySearchService } from './services/community-search.service';
     ServiceCaseModule,
   ],
   controllers: [
-    CommunityController,
+    // Register static feed/discovery routes before the community ID/CRUD
+    // controller; Express otherwise lets /:communityId capture them.
     CommunityAdminController,
     CommunityFeedController,
+    CommunityController,
   ],
   providers: [
     CommunityService,

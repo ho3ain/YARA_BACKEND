@@ -118,6 +118,29 @@ export class CommerceHarness {
     const rows = (): Row[] => this.rows(name);
     const api = {
       create: (data: Row | Row[]): T => clone(data) as unknown as T,
+      createQueryBuilder: (alias: string) => {
+        let where: Where = {};
+        const builder = {
+          setLock: () => builder,
+          where: (clause: string, values: Record<string, unknown> = {}) => {
+            const match = clause.match(
+              new RegExp(
+                `^${alias}\\.([A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*:([A-Za-z_][A-Za-z0-9_]*)$`,
+              ),
+            );
+            if (!match) {
+              throw new Error(`Unsupported commerce harness where clause: ${clause}`);
+            }
+            where = { [match[1]]: values[match[2]] };
+            return builder;
+          },
+          getOne: (): Promise<T | null> => {
+            const found = rows().find((row) => matches(row, where));
+            return Promise.resolve(found ? (clone(found) as unknown as T) : null);
+          },
+        };
+        return builder;
+      },
       save: (data: Row | Row[]): Promise<T> => {
         const list = Array.isArray(data) ? data : [data];
         const currentRows = rows();

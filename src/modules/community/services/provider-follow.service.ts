@@ -116,7 +116,7 @@ export class ProviderFollowService {
   ): Promise<Record<string, unknown>[]> {
     return this.withActor(userId, async (manager) => {
       const rows = await manager.query<Record<string, unknown>[]>(
-        `SELECT pf.follow_id, pf.created_at, pf.provider_user_id,
+        `SELECT pf.follow_id, pf.created_at, pf.provider_user_id, pf.follower_user_id,
                 COALESCE(d.first_name, '') as first_name, COALESCE(d.last_name, '') as last_name, 'Dr.' as title, '' as specialty,
                 c.community_id, c.name as community_name, c.slug as community_slug
          FROM community.provider_follows pf

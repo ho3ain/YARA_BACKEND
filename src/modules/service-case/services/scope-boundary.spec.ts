@@ -41,6 +41,7 @@ import { CommercePolicyService } from '../../consultation-commerce/services/poli
 import { FreeTrialService } from '../../consultation-commerce/services/trial.service';
 import { SubscriptionService } from '../../consultation-commerce/services/subscription.service';
 import { SubscriptionGatewayService } from '../../consultation-commerce/services/subscription-gateway.service';
+import { WalletService } from '../../consultation-commerce/services/wallet.service';
 import type { DataSource, EntityManager } from 'typeorm';
 
 const CAPABILITIES = OUT_OF_SCOPE_CAPABILITIES;
@@ -50,7 +51,8 @@ function makeCommerce() {
   const harness = new CommerceHarness();
   const policies = new CommercePolicyService();
   const trials = new FreeTrialService(policies);
-  const subscriptions = new SubscriptionService(policies, trials);
+  const wallet = new WalletService();
+  const subscriptions = new SubscriptionService(policies, trials, wallet);
   const dataSource = {
     transaction: (work: (manager: EntityManager) => Promise<unknown>) =>
       harness.manager.transaction(work),

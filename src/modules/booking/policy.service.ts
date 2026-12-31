@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -7,6 +8,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
 
 import { BOOKING_OPS_SERVICE, isEffectivePolicy } from './booking.constants';
+import { parseScheduleDiscountWeekdays } from './scheduleDiscount';
 
 export type PolicyKind =
   'cancellation' | 'pro_benefit' | 'payout' | 'scheduling';
@@ -510,6 +512,43 @@ export class PolicyService {
     });
   }
 
+  private assertDiscountProviderAccess(input: {
+    providerUserId?: string | null;
+    actorUserId?: string;
+    actorRole?: string;
+  }): void {
+    const isAdmin = ['admin', 'super_admin'].includes(input.actorRole ?? '');
+    if (isAdmin) return;
+    if (
+      !input.actorUserId ||
+      !input.providerUserId ||
+      input.providerUserId !== input.actorUserId
+    ) {
+      throw new ForbiddenException('DISCOUNT_RULE_PROVIDER_NOT_OWNED');
+    }
+  }
+
+  private async assertDiscountRuleAccess(
+    manager: EntityManager,
+    input: { ruleId: string; actorUserId?: string; actorRole?: string },
+  ): Promise<void> {
+    const rows = await manager.query<Record<string, unknown>[]>(
+      `SELECT provider_user_id FROM booking.schedule_discount_rules
+       WHERE rule_id = $1`,
+      [input.ruleId],
+    );
+    if (rows.length === 0) throw new NotFoundException('DISCOUNT_RULE_NOT_FOUND');
+    const isAdmin = ['admin', 'super_admin'].includes(input.actorRole ?? '');
+    if (
+      !isAdmin &&
+      (!input.actorUserId ||
+        !rows[0].provider_user_id ||
+        rows[0].provider_user_id !== input.actorUserId)
+    ) {
+      throw new ForbiddenException('DISCOUNT_RULE_PROVIDER_NOT_OWNED');
+    }
+  }
+
   private async ensureDiscountRulesTable(manager: EntityManager): Promise<void> {
     await manager.query(`
       CREATE TABLE IF NOT EXISTS booking.schedule_discount_rules (
@@ -546,19 +585,44 @@ export class PolicyService {
     startsAt?: string;
     endsAt?: string;
     actorUserId: string;
+    actorRole?: string;
   }): Promise<Record<string, unknown>> {
     return this.withBookingOps(async (manager) => {
       await this.ensureDiscountRulesTable(manager);
+      this.assertDiscountProviderAccess({
+        providerUserId: input.providerUserId,
+        actorUserId: input.actorUserId,
+        actorRole: input.actorRole,
+      });
+
+      if (
+        input.discountType !== 'PERCENTAGE' &&
+        input.discountType !== 'FIXED_AMOUNT'
+      ) {
+        throw new ConflictException('INVALID_DISCOUNT_TYPE');
+      }
+      const normalizedDaysOfWeek =
+        input.daysOfWeek === undefined
+          ? null
+          : parseScheduleDiscountWeekdays(input.daysOfWeek);
+      if (normalizedDaysOfWeek === null) {
+        throw new ConflictException('INVALID_DISCOUNT_DAYS_OF_WEEK');
+      }
 
       if (input.discountType === 'PERCENTAGE') {
         if (
           input.valueBps === undefined ||
+          !Number.isInteger(input.valueBps) ||
           input.valueBps <= 0 ||
           input.valueBps > 10000
         ) {
           throw new ConflictException('INVALID_DISCOUNT_VALUE_BPS');
         }
-      } else if (input.amountMinor === undefined || input.amountMinor <= 0) {
+      } else if (
+        input.amountMinor === undefined ||
+        !Number.isSafeInteger(input.amountMinor) ||
+        input.amountMinor <= 0
+      ) {
         throw new ConflictException('INVALID_DISCOUNT_AMOUNT_MINOR');
       }
 
@@ -576,7 +640,7 @@ export class PolicyService {
           input.valueBps ?? null,
           input.amountMinor ?? null,
           input.badgeLabel ?? null,
-          input.daysOfWeek ?? null,
+          normalizedDaysOfWeek,
           input.startTime ?? null,
           input.endTime ?? null,
           input.startsAt ?? null,
@@ -593,9 +657,18 @@ export class PolicyService {
     activeOnly?: boolean;
     limit?: number;
     offset?: number;
+    actorUserId?: string;
+    actorRole?: string;
   }): Promise<{ items: Record<string, unknown>[]; total: number }> {
     return this.withBookingOps(async (manager) => {
       await this.ensureDiscountRulesTable(manager);
+      if (input.actorRole) {
+        this.assertDiscountProviderAccess({
+          providerUserId: input.providerUserId,
+          actorUserId: input.actorUserId,
+          actorRole: input.actorRole,
+        });
+      }
 
       const totalRows = await manager.query<Record<string, unknown>[]>(
         `SELECT count(*)::int AS total FROM booking.schedule_discount_rules
@@ -624,17 +697,27 @@ export class PolicyService {
     ruleId: string;
     active: boolean;
     actorUserId: string;
+    actorRole?: string;
   }): Promise<Record<string, unknown>> {
     return this.withBookingOps(async (manager) => {
       await this.ensureDiscountRulesTable(manager);
+      if (input.actorRole) {
+        await this.assertDiscountRuleAccess(manager, input);
+      }
 
-      const rows = await manager.query<Record<string, unknown>[]>(
+      const result = await manager.query<Record<string, unknown>[]>(
         `UPDATE booking.schedule_discount_rules
          SET active = $2, updated_at = now()
          WHERE rule_id = $1
          RETURNING *`,
         [input.ruleId, input.active],
       );
+      // TypeORM/Postgres can return UPDATE ... RETURNING as [rows, rowCount]
+      // instead of a plain row array. Normalize both driver shapes so the API
+      // returns the rule object rather than a nested array.
+      const rows = Array.isArray(result[0])
+        ? (result[0] as unknown as Record<string, unknown>[])
+        : result;
       if (rows.length === 0) throw new NotFoundException('DISCOUNT_RULE_NOT_FOUND');
       return rows[0];
     });
@@ -642,16 +725,24 @@ export class PolicyService {
 
   async deleteScheduleDiscountRule(input: {
     ruleId: string;
+    actorUserId?: string;
+    actorRole?: string;
   }): Promise<{ success: boolean; rule_id: string }> {
     return this.withBookingOps(async (manager) => {
       await this.ensureDiscountRulesTable(manager);
+      if (input.actorRole) {
+        await this.assertDiscountRuleAccess(manager, input);
+      }
 
-      const rows = await manager.query<Record<string, unknown>[]>(
+      const result = await manager.query<Record<string, unknown>[]>(
         `DELETE FROM booking.schedule_discount_rules
          WHERE rule_id = $1
          RETURNING rule_id`,
         [input.ruleId],
       );
+      const rows = Array.isArray(result[0])
+        ? (result[0] as unknown as Record<string, unknown>[])
+        : result;
       if (rows.length === 0) throw new NotFoundException('DISCOUNT_RULE_NOT_FOUND');
       return { success: true, rule_id: input.ruleId };
     });

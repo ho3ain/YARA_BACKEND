@@ -11,6 +11,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { ApiProperty } from '@nestjs/swagger';
 import {
   PostType,
   PostStatus,
@@ -274,12 +275,20 @@ export class ReviewPendingPostDto {
 }
 
 export class LockCommentsDto {
+  @ApiProperty({
+    description: 'Whether new comments are blocked for this post',
+    example: true,
+  })
   @IsBoolean()
   @IsNotEmpty()
   locked!: boolean;
 }
 
 export class PinPostDto {
+  @ApiProperty({
+    description: 'Whether this post is pinned in its community feed',
+    example: true,
+  })
   @IsBoolean()
   @IsNotEmpty()
   pinned!: boolean;

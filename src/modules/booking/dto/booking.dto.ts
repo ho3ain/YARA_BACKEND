@@ -16,6 +16,36 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
+export class NewPatientDetailsDto {
+  @ApiProperty({ minLength: 1, maxLength: 160 })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(160)
+  full_name!: string;
+
+  @ApiPropertyOptional({ description: 'Optional national identifier for the dependent patient' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  national_id?: string;
+
+  @ApiProperty({ minLength: 1, maxLength: 80 })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  guardian_relationship!: string;
+
+  @ApiProperty({ description: 'Explicit legal-representation affirmation; false is rejected by the service' })
+  @IsBoolean()
+  legal_representation_acknowledged!: boolean;
+
+  @ApiPropertyOptional({ description: 'Opaque client correlation id for a local-only recipient; not an identity or authorization grant' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  client_recipient_ref?: string;
+}
+
 export class CreateBookingHoldDto {
   @ApiProperty()
   @IsString()
@@ -29,11 +59,10 @@ export class CreateBookingHoldDto {
   @MaxLength(128)
   slot_id!: string;
 
-  @ApiPropertyOptional({ default: 'text_consultation' })
-  @IsOptional()
+  @ApiProperty({ description: 'Exact active, product-approved service for this hold' })
   @IsString()
   @MaxLength(80)
-  service_type_key?: string;
+  service_type_key!: string;
 
   @ApiPropertyOptional({
     description: 'Idempotency key (also accepted via Idempotency-Key header)',
@@ -46,7 +75,7 @@ export class CreateBookingHoldDto {
 
   @ApiPropertyOptional({ enum: ['self', 'circle', 'new'], default: 'self' })
   @IsOptional()
-  @IsString()
+  @IsIn(['self', 'circle', 'new'])
   subject_mode?: 'self' | 'circle' | 'new';
 
   @ApiPropertyOptional({ description: 'Subject patient user ID if booking for a care circle member' })
@@ -61,14 +90,11 @@ export class CreateBookingHoldDto {
   @MaxLength(128)
   care_circle_connection_id?: string;
 
-  @ApiPropertyOptional({ description: 'New patient details if acting as legal guardian' })
+  @ApiPropertyOptional({ type: NewPatientDetailsDto, description: 'New patient details if acting as legal guardian' })
   @IsOptional()
-  new_patient_details?: {
-    full_name?: string;
-    national_id?: string;
-    guardian_relationship?: string;
-    legal_representation_acknowledged?: boolean;
-  };
+  @ValidateNested()
+  @Type(() => NewPatientDetailsDto)
+  new_patient_details?: NewPatientDetailsDto;
 }
 
 export class InitiateBookingPaymentDto {
@@ -208,11 +234,10 @@ export class GenerateSlotsDto {
   @Max(60)
   days?: number;
 
-  @ApiPropertyOptional({ default: 'text_consultation' })
-  @IsOptional()
+  @ApiProperty({ description: 'Exact active, product-approved service whose policy drives generation' })
   @IsString()
   @MaxLength(80)
-  service_type_key?: string;
+  service_type_key!: string;
 }
 
 export class AvailabilityQueryDto {
@@ -226,7 +251,7 @@ export class AvailabilityQueryDto {
   @IsDateString()
   to?: string;
 
-  @ApiPropertyOptional({ default: 'text_consultation' })
+  @ApiPropertyOptional({ description: 'Active approved service; omit only for an unpriced operational calendar' })
   @IsOptional()
   @IsString()
   @MaxLength(80)
@@ -663,6 +688,11 @@ export class ShiftItemDto {
   @ValidateNested({ each: true })
   @Type(() => ScheduleBreakItemDto)
   breaks?: ScheduleBreakItemDto[];
+
+  @ApiPropertyOptional({ description: 'Active clinic/office location for an in-person shift' })
+  @IsOptional()
+  @IsUUID()
+  location_id?: string;
 }
 
 export class DailyScheduleOverrideDto {
@@ -732,11 +762,10 @@ export class CreateDirectBookingDto {
   @IsUUID()
   slot_id?: string;
 
-  @ApiPropertyOptional({ default: 'text_consultation' })
-  @IsOptional()
+  @ApiProperty({ description: 'Exact active, approved service authorized for the provider' })
   @IsString()
   @MaxLength(80)
-  service_type_key?: string;
+  service_type_key!: string;
 
   @ApiPropertyOptional({ default: false })
   @IsOptional()

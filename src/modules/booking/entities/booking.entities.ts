@@ -93,8 +93,8 @@ export type AttendanceEventType = (typeof ATTENDANCE_EVENT_TYPES)[number];
   where: 'service_case_id IS NOT NULL',
 })
 @Check(
-  'CHK_bookings_status',
-  `status IN ('HELD','CONFIRMED','IN_PROGRESS','COMPLETED','CANCELLED','EXPIRED','RESCHEDULED')`,
+  'chk_bookings_status',
+  `status IN ('HELD','PENDING_CONFIRMATION','CONFIRMED','IN_PROGRESS','COMPLETED','CANCELLED','EXPIRED','RESCHEDULED','REJECTED','NO_SHOW')`,
 )
 export class Booking {
   @PrimaryColumn({ type: 'uuid', default: () => 'uuid_generate_v4()' })
@@ -129,6 +129,26 @@ export class Booking {
 
   @Column({ type: 'uuid', nullable: true })
   service_case_id: string | null;
+
+  /** Authenticated booker, independent from the patient subject. */
+  @Column({ type: 'uuid', nullable: true })
+  created_by_user_id: string | null;
+
+  /** Authenticated wallet payer, independent from the patient subject. */
+  @Column({ type: 'uuid', nullable: true })
+  payer_user_id: string | null;
+
+  @Column({ type: 'varchar', length: 24, default: 'self' })
+  subject_mode: 'self' | 'circle' | 'new';
+
+  @Column({ type: 'uuid', nullable: true })
+  care_circle_connection_id: string | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  new_patient_details: Record<string, unknown> | null;
+
+  @Column({ type: 'varchar', length: 160, nullable: true })
+  subject_display_name: string | null;
 
   @Column({ type: 'varchar', length: 24, default: 'HELD' })
   status: BookingStatus;
@@ -1228,7 +1248,7 @@ export class ScheduleDiscountRule {
   @Column({ type: 'varchar', length: 60, nullable: true })
   badge_label: string | null;
 
-  @Column({ type: 'simple-array', nullable: true })
+  @Column({ type: 'int', array: true, nullable: true })
   days_of_week: number[] | null;
 
   @Column({ type: 'varchar', length: 8, nullable: true })
