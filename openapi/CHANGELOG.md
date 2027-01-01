@@ -5,9 +5,46 @@
 > Every PR that modifies `openapi/openapi-v1.yaml` MUST add an entry here.
 > CI will fail if a contract change lacks a changelog entry.
 
-**Current version:** V1.8.0
+**Current version:** V1.9.0
 **Current baseline:** `openapi/openapi-v1.baseline.yaml` (still V1.0.0; V1.1.0 did not require baseline update per `openapi:diff` additive rule)
 **Format:** [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)
+
+---
+
+## [V1.9.0] - 2027-01-01 — TASK-BE-003 (API-002): NEW READ ENDPOINT `GET /calendar/month`
+
+Contract `API-002` (`contracts/api/API-002-calendar.md` in `YARA-control-center`,
+DRAFT V1.8.0, owner decisions a–e). Additive minor version:
+
+### Added
+
+- New path `GET /calendar/month` (tag `calendar`; roles `patient`, `caregiver`;
+  bearer auth). Query: `month` (required, `YYYY-MM`), `patient_id` (optional
+  UUID). Returns the month in the subject patient timezone (fallback
+  `Asia/Tehran`): `refill_runout_days` (stored
+  `medication_inventory.depletion_estimated_at`, as stored), `refill_in_progress`
+  (per runout day), `streak_days` (`currentStreak`/`longestStreak`, identical
+  rule as `GET /reminders/streak`), `appointment_days` (actor-visible bookings
+  with a slot start in the month, computed by the endpoint; `GET /booking/mine`
+  is not changed) and `report` (per-day rows identical to
+  `GET /reminders/performance` plus month totals with month-level
+  `completionRate`).
+- New schemas: `CalendarMonthResponseDto`, `CalendarReportDto`,
+  `CalendarReportDayDto`, `CalendarReportTotalsDto`, `CalendarStreakDto`.
+- New module `src/modules/calendar` (controller, service, DTOs) — read-only,
+  no writes, no changes to any existing endpoint, response, or schema.
+
+### Notes
+
+- `info.version` is now `1.9.0`. 920 → 921 paths. No existing path, schema, or
+  response shape was modified (verified by diff: additions plus the version
+  line only).
+- Appointment-day status filter: no status filter (same set as
+  `GET /booking/mine`) — PENDING DISCOVERY item 1 of API-002 §7, confirmed
+  default by the orchestrator.
+- `refill_runout_days`/`refill_in_progress` return stored values without
+  recompute at read time; the stale-value limitation is documented in
+  API-002 §7 item 3.
 
 ---
 
