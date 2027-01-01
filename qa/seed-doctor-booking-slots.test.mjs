@@ -61,7 +61,22 @@ test('seed approves every trust, catalog and availability row booking reads requ
   assert.ok(sql.includes("'super_admin'"));
   assert.ok(sql.includes("'submitted', 'self_declared'"));
   assert.ok(sql.includes("version = version + 1"));
-  assert.ok(sql.includes("document_ids = ARRAY[$3]::uuid[]"));
+  // CLAIM_EVIDENCE_IMMUTABLE: document_ids must be supplied on INSERT and never
+  // mutated by the verification UPDATE.
+  assert.ok(sql.includes("'submitted', 'self_declared', 0,\n                     ARRAY[$8]::uuid[]"));
+  assert.ok(!/SET[\s\S]*?document_ids\s*=/.test(sql), 'claims UPDATE must not alter immutable document_ids');
+  assert.ok(sql.includes('CLAIM_EVIDENCE_IMMUTABLE'));
+  // Rich public doctor profiles for directory + doctor profile screen testing.
+  assert.ok(sql.includes('user_profiles.public_professionals'));
+  assert.ok(sql.includes("published_role = 'doctor'"));
+  assert.ok(sql.includes('experience = $10::jsonb'));
+  assert.ok(sql.includes('education = $11::jsonb'));
+  assert.ok(sql.includes('awards = $12::jsonb'));
+  assert.ok(DOCTOR_BOOKING_SEED.publicProfiles.length >= 4);
+  for (const doc of DOCTOR_BOOKING_SEED.publicProfiles) {
+    assert.ok(doc.headline && doc.about && doc.practice_address);
+    assert.ok(doc.specialties.length > 0 && doc.experience.length > 0);
+  }
   // No ON CONFLICT clause: every upsert uses explicit SELECT + INSERT/UPDATE so
   // missing/partial unique indexes cannot raise 42P10 on the user's database.
   assert.ok(!/ON\s+CONFLICT/i.test(sql), 'seed must not rely on ON CONFLICT targets');

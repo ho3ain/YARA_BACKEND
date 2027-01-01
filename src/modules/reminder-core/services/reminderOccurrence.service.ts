@@ -311,6 +311,102 @@ export class ReminderOccurrenceService {
     };
   }
 
+  /**
+   * Hydrate presentation-only medication details for Today/history responses.
+   * The reminder row carries only `entity_id = plan_id` and dose metadata; the
+   * user-recorded name and chosen appearance live on `patient_medications`.
+   * Without this join the mobile Today card falls back to «داروی نامشخص» and
+   * loses the custom icon/color on both pending and completed rows.
+   */
+  private async attachMedicationPresentation<T extends ReminderOccurrence>(
+    occurrences: T[],
+  ): Promise<T[]> {
+    const planIds = [
+      ...new Set(
+        occurrences
+          .filter(
+            (o) =>
+              o.reminder?.entity_type === 'medication_plan' &&
+              typeof o.reminder?.entity_id === 'string',
+          )
+          .map((o) => o.reminder.entity_id as string),
+      ),
+    ];
+    if (planIds.length === 0) return occurrences;
+
+    const rows = (await this.dataSource
+      .query(
+        `SELECT p.plan_id, p.patient_medication_id,
+                pm.custom_name, pm.appearance_icon, pm.appearance_color,
+                m.name AS medication_name, m.dosage_form
+           FROM medication.medication_plans p
+           JOIN medication.patient_medications pm
+             ON pm.patient_medication_id = p.patient_medication_id
+           LEFT JOIN medication.medications m
+             ON m.medication_id = pm.medication_id
+          WHERE p.plan_id = ANY($1::uuid[])`,
+        [planIds],
+      )
+      .catch(() => [] as Record<string, unknown>[])) as Record<string, unknown>[];
+
+    if (!rows.length) return occurrences;
+    const byPlan = new Map(
+      rows.map((row) => [String(row.plan_id), row]),
+    );
+
+    for (const occurrence of occurrences) {
+      const row = byPlan.get(String(occurrence.reminder?.entity_id));
+      if (!row) continue;
+      const customName = row.custom_name ? String(row.custom_name) : null;
+      const catalogName = row.medication_name
+        ? String(row.medication_name)
+        : null;
+      const appearanceIcon = row.appearance_icon
+        ? String(row.appearance_icon)
+        : null;
+      const appearanceColor = row.appearance_color
+        ? String(row.appearance_color)
+        : null;
+      occurrence.reminder = {
+        ...occurrence.reminder,
+        metadata: {
+          ...(occurrence.reminder?.metadata ?? {}),
+          ...(customName || catalogName
+            ? { medication_name: customName || catalogName }
+            : {}),
+          patient_medication_id: String(row.patient_medication_id),
+          ...(appearanceIcon ? { appearance_icon: appearanceIcon } : {}),
+          ...(appearanceColor ? { appearance_color: appearanceColor } : {}),
+          ...(row.dosage_form ? { dosage_form: String(row.dosage_form) } : {}),
+        },
+        entity: {
+          ...(occurrence.reminder?.entity ?? {}),
+          ...(customName ? { custom_name: customName } : {}),
+          ...(appearanceIcon ? { appearance_icon: appearanceIcon } : {}),
+          ...(appearanceColor ? { appearance_color: appearanceColor } : {}),
+          patient_medication: {
+            ...((occurrence.reminder?.entity as { patient_medication?: object } | undefined)
+              ?.patient_medication ?? {}),
+            custom_name: customName,
+            appearance_icon: appearanceIcon,
+            appearance_color: appearanceColor,
+          },
+          ...(catalogName
+            ? {
+                medication: {
+                  name: catalogName,
+                  dosage_form: row.dosage_form
+                    ? String(row.dosage_form)
+                    : null,
+                },
+              }
+            : {}),
+        },
+      } as Reminder;
+    }
+    return occurrences;
+  }
+
   async getTodayForActor(
     actor: AuthenticatedUser,
     requestedPatientId?: string,
@@ -331,7 +427,7 @@ export class ReminderOccurrenceService {
     // Rescheduled occurrences carry a shifted `override_time` while `due_at`
     // stays at the original slot; selecting by the effective time keeps them
     // on the day the patient actually expects to see them.
-    return this.occurrenceRepo
+    const occurrences = await this.occurrenceRepo
       .createQueryBuilder('o')
       .leftJoinAndSelect('o.reminder', 'reminder')
       .where('o.patient_id = :patientId', { patientId: patient.patient_id })
@@ -341,6 +437,7 @@ export class ReminderOccurrenceService {
       })
       .orderBy('COALESCE(o.override_time, o.due_at)', 'ASC')
       .getMany();
+    return this.attachMedicationPresentation(occurrences);
   }
 
   async getHistoryForActor(
@@ -361,7 +458,7 @@ export class ReminderOccurrenceService {
     // Rescheduled occurrences carry a shifted `override_time` while `due_at`
     // stays at the original slot; selecting by the effective time keeps them
     // on the day the patient actually expects to see them.
-    return this.occurrenceRepo
+    const occurrences = await this.occurrenceRepo
       .createQueryBuilder('o')
       .leftJoinAndSelect('o.reminder', 'reminder')
       .where('o.patient_id = :patientId', { patientId: patient.patient_id })
@@ -371,6 +468,7 @@ export class ReminderOccurrenceService {
       })
       .orderBy('COALESCE(o.override_time, o.due_at)', 'ASC')
       .getMany();
+    return this.attachMedicationPresentation(occurrences);
   }
 
   async applyAction(

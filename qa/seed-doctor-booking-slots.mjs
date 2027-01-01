@@ -73,6 +73,176 @@ export const DOCTOR_BOOKING_SEED = {
   location_id: 'b1000000-0000-0000-0000-000000000b01',
   slot_days_ahead: 7,
   slots_per_day: 4,
+  /**
+   * Rich public doctor profiles so the directory and every doctor profile
+   * screen can be tested end-to-end (identity, about, resume, awards, reviews,
+   * services and booking). The first four IDs match the existing community
+   * doctor seed so running both seeders stays consistent.
+   */
+  publicProfiles: [
+    {
+      user_id: '70000000-0000-0000-0000-000000000701',
+      profile_id: 'c7000000-0000-0000-0000-000000000c01',
+      email: 'dr.booking@yara.health',
+      phone: '+989127777701',
+      first_name: 'علیرضا',
+      last_name: 'عمرانی',
+      license_number: 'MED-BOOK-701',
+      headline: 'متخصص قلب و عروق — ویزیت حضوری و مشاوره تخصصی',
+      about:
+        'متخصص قلب و عروق با سابقه بالینی در مراکز درمانی تهران. تمرکز بر پیشگیری و درمان پرفشاری خون، نارسایی قلبی و آریتمی‌ها بر اساس گایدلاین‌های روز.',
+      city: 'تهران',
+      practice_address: 'تهران، خیابان ولیعصر، پلاک ۱۲۳۴، مطب دکتر عمرانی',
+      specialties: ['قلب و عروق', 'پرفشاری خون', 'آریتمی'],
+      skills: ['اکوکاردیوگرافی', 'نوار قلب', 'مدیریت دارودرمانی قلبی'],
+      languages: ['فارسی', 'انگلیسی'],
+      experience: [
+        {
+          title: 'متخصص قلب و عروق',
+          organization: 'بیمارستان قلب تهران',
+          period: '۱۳۹۸ – اکنون',
+          description: 'ویزیت سرپایی، پایش بیماران قلبی و اجرای programs پیشگیری.',
+        },
+        {
+          title: 'فلوشیپ اقدامات مداخله‌ای قلب',
+          organization: 'مرکز آموزشی درمانی شریعتی',
+          period: '۱۳۹۵ – ۱۳۹۸',
+          description: 'آموزش و participation در آنژیوپلاستی و کاتتریزاسیون قلبی.',
+        },
+      ],
+      education: [
+        {
+          title: 'دوره تخصصی قلب و عروق',
+          organization: 'دانشگاه علوم پزشکی تهران',
+          period: '۱۳۹۱ – ۱۳۹۵',
+          description: 'بورد تخصصی قلب و عروق.',
+        },
+        {
+          title: 'دکترای پزشکی عمومی',
+          organization: 'دانشگاه علوم پزشکی ایران',
+          period: '۱۳۸۵ – ۱۳۹۱',
+          description: 'فارغ‌التحصیل پزشکی عمومی.',
+        },
+      ],
+      awards: [
+        {
+          title: 'پژوهشگر برتر بالینی',
+          organization: 'انجمن قلب ایران',
+          period: '۱۴۰۱',
+          description: 'برای پژوهش در زمینه کنترل پرفشاری خون.',
+        },
+      ],
+    },
+    {
+      user_id: '20000000-0000-0000-0000-000000000101',
+      profile_id: 'c7000000-0000-0000-0000-000000000c02',
+      email: 'dr.bagheri@yara.health',
+      phone: '+989122222101',
+      first_name: 'احسان',
+      last_name: 'باقری',
+      license_number: 'MED-778899',
+      headline: 'متخصص قلب و عروق — فلوشیپ اقدامات مداخله‌ای',
+      about:
+        'بورد تخصصی قلب و عروق، عضو انجمن قلب ایران، متخصص کنترل پرفشاری خون و نارسایی قلبی.',
+      city: 'تهران',
+      practice_address: 'تهران، خیابان کریم‌خان زند، پلاک ۵۵',
+      specialties: ['قلب و عروق', 'مداخلات قلبی', 'نارسایی قلبی'],
+      skills: ['آنژیوپلاستی', 'اکوکاردیوگرافی', 'پایش فشار خون'],
+      languages: ['فارسی', 'انگلیسی'],
+      experience: [
+        {
+          title: 'متخصص مداخلات قلبی',
+          organization: 'بیمارستان قلب تهران',
+          period: '۱۳۹۶ – اکنون',
+          description: 'انجام آنژیوپلاستی و پیگیری بیماران قلبی.',
+        },
+      ],
+      education: [
+        {
+          title: 'فلوشیپ مداخلات قلبی',
+          organization: 'دانشگاه علوم پزشکی تهران',
+          period: '۱۳۹۳ – ۱۳۹۶',
+          description: 'پایان دوره فلوشیپ اقدامات مداخله‌ای.',
+        },
+      ],
+      awards: [
+        {
+          title: 'جایزه پژوهش بالینی',
+          organization: 'انجمن قلب ایران',
+          period: '۱۴۰۰',
+          description: 'مطالعه کیفیت زندگی پس از مداخله قلبی.',
+        },
+      ],
+    },
+    {
+      user_id: '20000000-0000-0000-0000-000000000103',
+      profile_id: 'c7000000-0000-0000-0000-000000000c03',
+      email: 'dr.rostami@yara.health',
+      phone: '+989122222103',
+      first_name: 'علی',
+      last_name: 'رستمی',
+      license_number: 'MED-112233',
+      headline: 'متخصص مغز و اعصاب — فلوشیپ اختلالات خواب',
+      about:
+        'درمان سردردهای میگرنی، اختلالات خواب، تشنج و بیماری‌های نورولوژیک با رویکرد جامع و پایش طولانی‌مدت.',
+      city: 'تهران',
+      practice_address: 'تهران، خیابان مطهری، پلاک ۸۸',
+      specialties: ['مغز و اعصاب', 'سردرد و میگرن', 'اختلالات خواب'],
+      skills: ['EEG', 'بررسی اختلالات خواب', 'درمان میگرن'],
+      languages: ['فارسی', 'انگلیسی'],
+      experience: [
+        {
+          title: 'متخصص مغز و اعصاب',
+          organization: 'بیمارستان کسری',
+          period: '۱۳۹۴ – اکنون',
+          description: 'ویزیت نورولوژی و کلینیک سردرد.',
+        },
+      ],
+      education: [
+        {
+          title: 'دوره تخصصی نورولوژی',
+          organization: 'دانشگاه علوم پزشکی شهید بهشتی',
+          period: '۱۳۸۹ – ۱۳۹۴',
+          description: 'بورد تخصصی مغز و اعصاب.',
+        },
+      ],
+      awards: [],
+    },
+    {
+      user_id: '20000000-0000-0000-0000-000000000104',
+      profile_id: 'c7000000-0000-0000-0000-000000000c04',
+      email: 'dr.farhadi@yara.health',
+      phone: '+989122222104',
+      first_name: 'نیما',
+      last_name: 'فرهادی',
+      license_number: 'MED-556677',
+      headline: 'فوق تخصص غدد درون‌ریز، دیابت و متابولیسم',
+      about:
+        'مدیریت و کنترل دیابت نوع ۱ و ۲، اختلالات تیروئید و چربی خون با برنامه درمانی شخصی‌سازی‌شده.',
+      city: 'تهران',
+      practice_address: 'تهران، خیابان نیاوران، پلاک ۲۱',
+      specialties: ['غدد و متابولیسم', 'دیابت', 'تیروئید'],
+      skills: ['پایش قند خون', 'مدیریت انسولین', 'تغذیه درمانی دیابت'],
+      languages: ['فارسی', 'انگلیسی'],
+      experience: [
+        {
+          title: 'فوق تخصص غدد',
+          organization: 'بیمارستان شریعتی',
+          period: '۱۳۹۵ – اکنون',
+          description: 'کلینیک دیابت و اختلالات متابولیک.',
+        },
+      ],
+      education: [
+        {
+          title: 'فلوشیپ غدد درون‌ریز و متابولیسم',
+          organization: 'دانشگاه علوم پزشکی تهران',
+          period: '۱۳۹۲ – ۱۳۹۵',
+          description: 'بورد فوق تخصصی غدد.',
+        },
+      ],
+      awards: [],
+    },
+  ],
 };
 
 const DB_CONFIG = {
@@ -495,13 +665,35 @@ export async function seedDoctorBookingSlots(clientInstance = null) {
         },
       ];
       for (const claim of claims) {
+        const current = await client.query(
+          'SELECT status, document_ids FROM user_profiles.provider_claims WHERE claim_id = $1 LIMIT 1',
+          [claim.id],
+        );
+        // provider_claim_boundary enforces CLAIM_EVIDENCE_IMMUTABLE on UPDATE:
+        // document_ids can never be added/changed after insertion. A partially
+        // seeded row without its private evidence must be recreated instead.
+        if (current.rowCount > 0) {
+          const docs = current.rows[0].document_ids;
+          if (
+            !Array.isArray(docs) ||
+            docs.length !== 1 ||
+            docs[0] !== claim.document_id
+          ) {
+            await client.query(
+              'DELETE FROM user_profiles.provider_claims WHERE claim_id = $1',
+              [claim.id],
+            );
+          }
+        }
         if (!(await exists(client, 'user_profiles.provider_claims', 'claim_id = $1', [claim.id]))) {
-          // provider_claim_insert_boundary: every claim starts as submitted evidence.
+          // provider_claim_insert_boundary: every claim starts as submitted
+          // evidence, with its immutable private document_ids already attached.
           await client.query(
             `INSERT INTO user_profiles.provider_claims
                (claim_id, user_id, application_id, revision, dimension, catalog_entry_id, catalog_version,
-                value_encrypted, status, provenance, version)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, 'manual-test-seed-claim', 'submitted', 'self_declared', 0)`,
+                value_encrypted, status, provenance, version, document_ids)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, 'manual-test-seed-claim', 'submitted', 'self_declared', 0,
+                     ARRAY[$8]::uuid[])`,
             [
               claim.id,
               cfg.doctor.user_id,
@@ -510,10 +702,12 @@ export async function seedDoctorBookingSlots(clientInstance = null) {
               claim.dimension,
               claim.catalog,
               claim.catalog ? 1 : null,
+              claim.document_id,
             ],
           );
         }
-        // provider_claim_boundary: human review by app.user_id, version + 1, private evidence.
+        // provider_claim_boundary: human review by app.user_id and version + 1.
+        // document_ids are deliberately NOT touched here (immutable evidence).
         await client.query(
           `UPDATE user_profiles.provider_claims
               SET status = 'verified',
@@ -521,10 +715,9 @@ export async function seedDoctorBookingSlots(clientInstance = null) {
                   reviewed_by = $2,
                   valid_from = now() - interval '1 day',
                   expires_at = now() + interval '10 years',
-                  document_ids = ARRAY[$3]::uuid[],
                   version = version + 1
             WHERE claim_id = $1 AND status <> 'verified'`,
-          [claim.id, cfg.admin.user_id, claim.document_id],
+          [claim.id, cfg.admin.user_id],
         );
       }
     });
@@ -641,6 +834,65 @@ export async function seedDoctorBookingSlots(clientInstance = null) {
       }
     });
 
+    // 6b. Rich public doctor profiles (directory + /professionals/:id detail).
+    // `identity()` requires an active doctor user with APPROVED verification,
+    // and `publicProfile()` requires published=true + published_role='doctor'
+    // plus an authorized provider application (already created above).
+    await at('public_profiles', async () => {
+      for (const doc of cfg.publicProfiles) {
+        await upsertUser(client, doc, 'doctor');
+        if (
+          !(await exists(client, 'user_profiles.doctors', 'user_id = $1', [doc.user_id]))
+        ) {
+          await client.query(
+            `INSERT INTO user_profiles.doctors
+               (user_id, first_name, last_name, license_number, verification_status, verified_at, verified_by)
+             VALUES ($1, $2, $3, $4, 'APPROVED', now(), $5)`,
+            [doc.user_id, doc.first_name, doc.last_name, doc.license_number, cfg.admin.user_id],
+          );
+        }
+        const params = [
+          doc.profile_id,
+          doc.user_id,
+          doc.headline,
+          doc.about,
+          doc.city,
+          doc.practice_address,
+          doc.specialties,
+          doc.skills,
+          doc.languages,
+          JSON.stringify(doc.experience),
+          JSON.stringify(doc.education),
+          JSON.stringify(doc.awards),
+        ];
+        const current = await client.query(
+          'SELECT profile_id FROM user_profiles.public_professionals WHERE owner_user_id = $1 LIMIT 1',
+          [doc.user_id],
+        );
+        if (current.rowCount > 0) {
+          await client.query(
+            `UPDATE user_profiles.public_professionals
+                SET published = true, published_role = 'doctor', revision = revision + 1,
+                    headline = $3, about = $4, city = $5, practice_address = $6,
+                    specialties = $7::text[], skills = $8::text[], languages = $9::text[],
+                    experience = $10::jsonb, education = $11::jsonb, awards = $12::jsonb
+              WHERE profile_id = $1`,
+            params,
+          );
+        } else {
+          await client.query(
+            `INSERT INTO user_profiles.public_professionals
+               (profile_id, owner_user_id, published, published_role, revision,
+                headline, about, city, practice_address,
+                specialties, skills, languages, experience, education, awards)
+             VALUES ($1, $2, true, 'doctor', 1, $3, $4, $5, $6,
+                     $7::text[], $8::text[], $9::text[], $10::jsonb, $11::jsonb, $12::jsonb)`,
+            params,
+          );
+        }
+      }
+    });
+
     // 7. Future available slots — the actual rows the user picks when booking.
     const slots = buildSlotTimes();
     let inserted = 0;
@@ -688,6 +940,7 @@ export async function seedDoctorBookingSlots(clientInstance = null) {
       serviceTypeKey: cfg.service.key,
       slotsPrepared: slots.length,
       slotsInsertedOrReset: inserted,
+      publicProfilesPrepared: cfg.publicProfiles.length,
     };
   } catch (error) {
     await client.query('ROLLBACK');
@@ -710,6 +963,10 @@ export async function cleanupDoctorBookingSlots(clientInstance = null) {
   try {
     await client.query('BEGIN');
     await client.query('SELECT set_config($1, $2, true)', ['app.user_id', cfg.admin.user_id]);
+    await client.query(
+      `DELETE FROM user_profiles.public_professionals WHERE profile_id = ANY($1::uuid[])`,
+      [cfg.publicProfiles.map((doc) => doc.profile_id)],
+    );
     await client.query(
       `DELETE FROM care_matching.provider_availability_slots WHERE provider_user_id = $1`,
       [cfg.doctor.user_id],

@@ -338,3 +338,41 @@ describe('Today ↔ Progress backend bridge', () => {
     jest.useRealTimers();
   });
 });
+
+describe('Today medication presentation hydration', () => {
+  it('attaches the user-recorded medication name and chosen appearance to every occurrence', async () => {
+    const planId = '11111111-1111-4111-8111-111111111111';
+    const { service, queryMock } = setup({
+      findResult: [
+        { occurrence_id: 'occ-1', reminder: { ...reminder } },
+        { occurrence_id: 'occ-2', reminder: { ...reminder } },
+      ],
+      queries: (sql) =>
+        String(sql).includes('FROM medication.medication_plans')
+          ? [
+              {
+                plan_id: planId,
+                patient_medication_id: 'pm-1',
+                custom_name: 'متفورمین ۵۰۰',
+                appearance_icon: 'pill',
+                appearance_color: 'mint',
+                medication_name: 'Metformin',
+                dosage_form: 'tablet',
+              },
+            ]
+          : [],
+    });
+    const result = await service.getTodayForActor(actor, 'p1', '2026-05-11');
+    expect(result).toHaveLength(2);
+    expect(result[0].reminder?.metadata?.medication_name).toBe('متفورمین ۵۰۰');
+    expect(result[0].reminder?.metadata?.appearance_icon).toBe('pill');
+    expect(result[0].reminder?.metadata?.appearance_color).toBe('mint');
+    expect(result[0].reminder?.entity?.custom_name).toBe('متفورمین ۵۰۰');
+    expect(result[1].reminder?.metadata?.patient_medication_id).toBe('pm-1');
+    expect(
+      queryMock.mock.calls.some((c: unknown[]) =>
+        String(c[0]).includes('FROM medication.medication_plans'),
+      ),
+    ).toBe(true);
+  });
+});
