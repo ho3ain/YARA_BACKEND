@@ -374,5 +374,42 @@ describe('Today medication presentation hydration', () => {
         String(c[0]).includes('FROM medication.medication_plans'),
       ),
     ).toBe(true);
+    expect(
+      (result[0].reminder as unknown as { patient_medication?: { custom_name?: string } })
+        .patient_medication?.custom_name,
+    ).toBe('متفورمین ۵۰۰');
+  });
+
+  it('hydrates legacy rows stored as entity_type medication with a patient_medication_id entity', async () => {
+    const pmId = '22222222-2222-4222-8222-222222222222';
+    const legacyReminder = {
+      ...reminder,
+      entity_type: ReminderEntityType.MEDICATION,
+      entity_id: pmId,
+    } as unknown as Reminder;
+    const { service } = setup({
+      findResult: [
+        { occurrence_id: 'occ-legacy', reminder: { ...legacyReminder } },
+      ],
+      queries: (sql) =>
+        String(sql).includes('FROM medication.medication_plans')
+          ? [
+              {
+                plan_id: '33333333-3333-4333-8333-333333333333',
+                patient_medication_id: pmId,
+                custom_name: 'لوزارتان شبانه',
+                appearance_icon: 'pill',
+                appearance_color: 'sky',
+                medication_name: 'Losartan',
+                generic_name: 'Losartan',
+                dosage_form: 'tablet',
+              },
+            ]
+          : [],
+    });
+    const result = await service.getTodayForActor(actor, 'p1', '2026-05-11');
+    expect(result[0].reminder?.metadata?.medication_name).toBe('لوزارتان شبانه');
+    expect(result[0].reminder?.metadata?.patient_medication_id).toBe(pmId);
+    expect(result[0].reminder?.entity?.custom_name).toBe('لوزارتان شبانه');
   });
 });

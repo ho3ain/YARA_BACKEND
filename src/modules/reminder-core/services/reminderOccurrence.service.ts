@@ -1,6 +1,7 @@
 import {
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -18,6 +19,8 @@ import { ReminderScheduleUtil } from '../utils/reminderSchedule.util';
 
 @Injectable()
 export class ReminderOccurrenceService {
+  private readonly logger = new Logger(ReminderOccurrenceService.name);
+
   constructor(
     @InjectRepository(ReminderOccurrence)
     private readonly occurrenceRepo: Repository<ReminderOccurrence>,
@@ -315,58 +318,150 @@ export class ReminderOccurrenceService {
    * Hydrate presentation-only medication details for Today/history responses.
    * The reminder row carries only `entity_id = plan_id` and dose metadata; the
    * user-recorded name and chosen appearance live on `patient_medications`.
-   * Without this join the mobile Today card falls back to «داروی نامشخص» and
-   * loses the custom icon/color on both pending and completed rows.
+   * Without this join the mobile Today card falls back to a placeholder name
+   * and loses the custom icon/color on both pending and completed rows.
+   *
+   * Both stored entity types are covered ('medication_plan' is the canonical
+   * plan bridge, 'medication' appears on legacy rows), and a legacy
+   * `entity_id` that already IS a patient_medication_id resolves through the
+   * patient_medication side of the join. A database that has not applied the
+   * appearance migration yet must still hydrate the name: the full query is
+   * retried without the appearance columns, and any remaining failure is
+   * logged instead of being silently swallowed.
    */
   private async attachMedicationPresentation<T extends ReminderOccurrence>(
     occurrences: T[],
   ): Promise<T[]> {
-    const planIds = [
-      ...new Set(
-        occurrences
-          .filter(
-            (o) =>
-              o.reminder?.entity_type === 'medication_plan' &&
-              typeof o.reminder?.entity_id === 'string',
-          )
-          .map((o) => o.reminder.entity_id as string),
-      ),
-    ];
-    if (planIds.length === 0) return occurrences;
+    const UUID_PATTERN =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const isMedicationOccurrence = (o: ReminderOccurrence): boolean =>
+      o.reminder?.entity_type === 'medication_plan' ||
+      o.reminder?.entity_type === 'medication';
+    const patientMedicationIdOf = (
+      o: ReminderOccurrence,
+    ): string | undefined => {
+      const reminder = o.reminder as
+        | {
+            metadata?: { patient_medication_id?: unknown } | null;
+            entity?: {
+              patient_medication_id?: unknown;
+              patient_medication?: { patient_medication_id?: unknown };
+            };
+          }
+        | undefined;
+      const candidates = [
+        reminder?.metadata?.patient_medication_id,
+        reminder?.entity?.patient_medication_id,
+        reminder?.entity?.patient_medication?.patient_medication_id,
+      ];
+      for (const candidate of candidates) {
+        if (typeof candidate === 'string' && UUID_PATTERN.test(candidate)) {
+          return candidate;
+        }
+      }
+      return undefined;
+    };
 
-    const rows = (await this.dataSource
-      .query(
-        `SELECT p.plan_id, p.patient_medication_id,
+    const ids = new Set<string>();
+    for (const occurrence of occurrences) {
+      if (!isMedicationOccurrence(occurrence)) continue;
+      const entityId = occurrence.reminder?.entity_id;
+      if (typeof entityId === 'string' && UUID_PATTERN.test(entityId)) {
+        ids.add(entityId);
+      }
+      const pmId = patientMedicationIdOf(occurrence);
+      if (pmId) ids.add(pmId);
+    }
+    if (ids.size === 0) return occurrences;
+    const idArray = [...ids];
+
+    const fullQuery = `SELECT p.plan_id, p.patient_medication_id,
                 pm.custom_name, pm.appearance_icon, pm.appearance_color,
-                m.name AS medication_name, m.dosage_form
+                m.name AS medication_name, m.generic_name, m.dosage_form
            FROM medication.medication_plans p
            JOIN medication.patient_medications pm
              ON pm.patient_medication_id = p.patient_medication_id
            LEFT JOIN medication.medications m
              ON m.medication_id = pm.medication_id
-          WHERE p.plan_id = ANY($1::uuid[])`,
-        [planIds],
-      )
-      .catch(() => [] as Record<string, unknown>[])) as Record<string, unknown>[];
+          WHERE p.plan_id = ANY($1::uuid[])
+             OR p.patient_medication_id = ANY($1::uuid[])`;
+    const basicQuery = `SELECT p.plan_id, p.patient_medication_id,
+                pm.custom_name,
+                m.name AS medication_name, m.generic_name, m.dosage_form
+           FROM medication.medication_plans p
+           JOIN medication.patient_medications pm
+             ON pm.patient_medication_id = p.patient_medication_id
+           LEFT JOIN medication.medications m
+             ON m.medication_id = pm.medication_id
+          WHERE p.plan_id = ANY($1::uuid[])
+             OR p.patient_medication_id = ANY($1::uuid[])`;
+
+    let rows: Record<string, unknown>[];
+    try {
+      rows = (await this.dataSource.query(fullQuery, [idArray])) as Record<
+        string,
+        unknown
+      >[];
+    } catch (error) {
+      this.logger.warn(
+        `Medication presentation hydration failed, retrying without appearance columns: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      try {
+        rows = (await this.dataSource.query(basicQuery, [idArray])) as Record<
+          string,
+          unknown
+        >[];
+      } catch (retryError) {
+        this.logger.warn(
+          `Medication presentation hydration unavailable: ${
+            retryError instanceof Error ? retryError.message : String(retryError)
+          }`,
+        );
+        return occurrences;
+      }
+    }
 
     if (!rows.length) return occurrences;
-    const byPlan = new Map(
-      rows.map((row) => [String(row.plan_id), row]),
+    const byPlan = new Map(rows.map((row) => [String(row.plan_id), row]));
+    const byPatientMedication = new Map(
+      rows.map((row) => [String(row.patient_medication_id), row]),
     );
 
     for (const occurrence of occurrences) {
-      const row = byPlan.get(String(occurrence.reminder?.entity_id));
+      if (!isMedicationOccurrence(occurrence)) continue;
+      const entityId = occurrence.reminder?.entity_id;
+      const row =
+        (typeof entityId === 'string' ? byPlan.get(entityId) : undefined) ??
+        byPatientMedication.get(patientMedicationIdOf(occurrence) ?? '') ??
+        (typeof entityId === 'string'
+          ? byPatientMedication.get(entityId)
+          : undefined);
       if (!row) continue;
       const customName = row.custom_name ? String(row.custom_name) : null;
       const catalogName = row.medication_name
         ? String(row.medication_name)
         : null;
+      const genericName = row.generic_name ? String(row.generic_name) : null;
       const appearanceIcon = row.appearance_icon
         ? String(row.appearance_icon)
         : null;
       const appearanceColor = row.appearance_color
         ? String(row.appearance_color)
         : null;
+      const dosageForm = row.dosage_form ? String(row.dosage_form) : null;
+      const patientMedication = {
+        ...((occurrence.reminder as { patient_medication?: object })
+          ?.patient_medication ?? {}),
+        ...((occurrence.reminder as unknown as {
+          entity?: { patient_medication?: object };
+        })?.entity?.patient_medication ?? {}),
+        patient_medication_id: String(row.patient_medication_id),
+        custom_name: customName,
+        appearance_icon: appearanceIcon,
+        appearance_color: appearanceColor,
+      };
       occurrence.reminder = {
         ...occurrence.reminder,
         metadata: {
@@ -377,27 +472,22 @@ export class ReminderOccurrenceService {
           patient_medication_id: String(row.patient_medication_id),
           ...(appearanceIcon ? { appearance_icon: appearanceIcon } : {}),
           ...(appearanceColor ? { appearance_color: appearanceColor } : {}),
-          ...(row.dosage_form ? { dosage_form: String(row.dosage_form) } : {}),
+          ...(dosageForm ? { dosage_form: dosageForm } : {}),
         },
+        patient_medication: patientMedication,
         entity: {
-          ...(occurrence.reminder?.entity ?? {}),
+          ...((occurrence.reminder as unknown as { entity?: object })
+            ?.entity ?? {}),
           ...(customName ? { custom_name: customName } : {}),
           ...(appearanceIcon ? { appearance_icon: appearanceIcon } : {}),
           ...(appearanceColor ? { appearance_color: appearanceColor } : {}),
-          patient_medication: {
-            ...((occurrence.reminder?.entity as { patient_medication?: object } | undefined)
-              ?.patient_medication ?? {}),
-            custom_name: customName,
-            appearance_icon: appearanceIcon,
-            appearance_color: appearanceColor,
-          },
+          patient_medication: patientMedication,
           ...(catalogName
             ? {
                 medication: {
                   name: catalogName,
-                  dosage_form: row.dosage_form
-                    ? String(row.dosage_form)
-                    : null,
+                  generic_name: genericName,
+                  dosage_form: dosageForm,
                 },
               }
             : {}),

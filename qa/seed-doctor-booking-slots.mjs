@@ -175,6 +175,61 @@ export const DOCTOR_BOOKING_SEED = {
       ],
     },
     {
+      // Matches the community-doctor seed (dr.sadeghi) so every doctor that
+      // already exists in YARA has a complete, testable public profile.
+      user_id: '20000000-0000-0000-0000-000000000102',
+      profile_id: 'c7000000-0000-0000-0000-000000000c05',
+      email: 'dr.sadeghi@yara.health',
+      phone: '+989122222102',
+      first_name: 'مریم',
+      last_name: 'صادقی',
+      license_number: 'PHA-445566',
+      headline: 'دکترای تخصصی داروسازی بالینی — فارماکوتراپی و بهینه‌سازی دارودرمانی',
+      about:
+        'متخصص فارماکوتراپی و بهینه‌سازی دارودرمانی، پایش تداخلات دارویی و رژیم‌های درمانی مزمن با تمرکز بر ایمنی دارویی سالمندان و بیماران چنددارویی.',
+      city: 'تهران',
+      practice_address: 'تهران، خیابان انقلاب، ساختمان پزشکان فارابی، طبقه ۲',
+      specialties: ['داروسازی بالینی', 'فارماکوتراپی', 'مدیریت دارودرمانی'],
+      skills: ['بازبینی نسخه و تداخلات دارویی', 'پایش دارودرمانی مزمن', 'مشاوره مصرف دارو'],
+      languages: ['فارسی', 'انگلیسی'],
+      experience: [
+        {
+          title: 'داروساز بالینی ارشد',
+          organization: 'بیمارستان شریعتی',
+          period: '۱۳۹۷ – اکنون',
+          description: 'پایش دارودرمانی بیماران بستری و سرپایی و کمیته فارماکوتراپی.',
+        },
+        {
+          title: 'مشاور دارویی کلینیک چنددارویی',
+          organization: 'مرکز سلامت تهران',
+          period: '۱۳۹۳ – ۱۳۹۷',
+          description: 'بازبینی نسخه‌های چنددارویی و آموزش بیمار برای مصرف ایمن.',
+        },
+      ],
+      education: [
+        {
+          title: 'دکترای تخصصی داروسازی بالینی (PharmD تخصصی)',
+          organization: 'دانشگاه علوم پزشکی تهران',
+          period: '۱۳۹۰ – ۱۳۹۳',
+          description: 'تخصص فارماکوتراپی و داروسازی بالینی.',
+        },
+        {
+          title: 'دکترای داروسازی عمومی',
+          organization: 'دانشگاه علوم پزشکی ایران',
+          period: '۱۳۸۴ – ۱۳۹۰',
+          description: 'فارغ‌التحصیل داروسازی عمومی.',
+        },
+      ],
+      awards: [
+        {
+          title: 'داروساز بالینی برتر سال',
+          organization: 'انجمن داروسازان بالینی ایران',
+          period: '۱۴۰۱',
+          description: 'برای برنامه کاهش تداخلات دارویی در بیماران چنددارویی.',
+        },
+      ],
+    },
+    {
       user_id: '20000000-0000-0000-0000-000000000103',
       profile_id: 'c7000000-0000-0000-0000-000000000c03',
       email: 'dr.rostami@yara.health',
@@ -205,8 +260,21 @@ export const DOCTOR_BOOKING_SEED = {
           period: '۱۳۸۹ – ۱۳۹۴',
           description: 'بورد تخصصی مغز و اعصاب.',
         },
+        {
+          title: 'دکترای پزشکی عمومی',
+          organization: 'دانشگاه علوم پزشکی تهران',
+          period: '۱۳۸۲ – ۱۳۸۹',
+          description: 'فارغ‌التحصیل پزشکی عمومی.',
+        },
       ],
-      awards: [],
+      awards: [
+        {
+          title: 'پژوهشگر برتر اختلالات خواب',
+          organization: 'انجمن مغز و اعصاب ایران',
+          period: '۱۴۰۲',
+          description: 'برای پژوهش بالینی در درمان شناختی رفتاری بی‌خوابی.',
+        },
+      ],
     },
     {
       user_id: '20000000-0000-0000-0000-000000000104',
@@ -239,8 +307,21 @@ export const DOCTOR_BOOKING_SEED = {
           period: '۱۳۹۲ – ۱۳۹۵',
           description: 'بورد فوق تخصصی غدد.',
         },
+        {
+          title: 'دکترای پزشکی عمومی',
+          organization: 'دانشگاه علوم پزشکی ایران',
+          period: '۱۳۸۴ – ۱۳۹۱',
+          description: 'فارغ‌التحصیل پزشکی عمومی.',
+        },
       ],
-      awards: [],
+      awards: [
+        {
+          title: 'پژوهشگر برتر دیابت',
+          organization: 'انجمن غدد ایران',
+          period: '۱۴۰۱',
+          description: 'برای برنامه پایش و کنترل دیابت در مراقبت اولیه.',
+        },
+      ],
     },
   ],
 };
@@ -348,7 +429,7 @@ export async function seedDoctorBookingSlots(clientInstance = null) {
       client.query(
         `INSERT INTO auth.role_permissions (role, permission_id)
          SELECT 'super_admin', permission_id FROM auth.permissions
-         WHERE code IN ('provider.review.approve', 'provider.authorization.manage', 'provider.catalog.manage')
+         WHERE code IN ('provider.review.approve', 'provider.review.read', 'provider.review.work', 'provider.authorization.manage', 'provider.catalog.manage')
            AND NOT EXISTS (
              SELECT 1 FROM auth.role_permissions rp WHERE rp.role = 'super_admin' AND rp.permission_id = auth.permissions.permission_id
            )`,
@@ -435,8 +516,11 @@ export async function seedDoctorBookingSlots(clientInstance = null) {
       }
     });
 
-    // 3. Catalog entries.
+    // 3. Catalog entries. provider_reference_boundary requires
+    // version = version + 1 on every UPDATE, so an already-correct entry is
+    // left untouched instead of failing REFERENCE_VERSION_REQUIRED on rerun.
     const resolvedCatalogIds = {};
+    const resolvedCatalogVersions = {};
     await at('catalog', async () => {
       const catalog = [
         { id: cfg.catalog_entry_ids[0], key: 'manual_test_identity', label: 'احراز هویت پزشک' },
@@ -444,17 +528,24 @@ export async function seedDoctorBookingSlots(clientInstance = null) {
       ];
       for (const entry of catalog) {
         const res = await client.query(
-          `SELECT entry_id FROM user_profiles.provider_catalog WHERE kind = 'qualification' AND key = $1 LIMIT 1`,
+          `SELECT entry_id, version, status, source_reference FROM user_profiles.provider_catalog WHERE kind = 'qualification' AND key = $1 LIMIT 1`,
           [entry.key],
         );
         if (res.rowCount > 0) {
-          await client.query(
-            `UPDATE user_profiles.provider_catalog
-                SET status = 'active', source_reference = 'MANUAL_TEST_BOOKING_SEED'
-              WHERE entry_id = $1`,
-            [res.rows[0].entry_id],
-          );
-          resolvedCatalogIds[entry.key] = res.rows[0].entry_id;
+          const current = res.rows[0];
+          if (current.status !== 'active' || current.source_reference !== 'MANUAL_TEST_BOOKING_SEED') {
+            await client.query(
+              `UPDATE user_profiles.provider_catalog
+                  SET status = 'active', source_reference = 'MANUAL_TEST_BOOKING_SEED',
+                      version = version + 1
+                WHERE entry_id = $1`,
+              [current.entry_id],
+            );
+            resolvedCatalogVersions[entry.key] = current.version + 1;
+          } else {
+            resolvedCatalogVersions[entry.key] = current.version;
+          }
+          resolvedCatalogIds[entry.key] = current.entry_id;
         } else {
           const inserted = await client.query(
             `INSERT INTO user_profiles.provider_catalog
@@ -464,10 +555,12 @@ export async function seedDoctorBookingSlots(clientInstance = null) {
             [entry.id, entry.key, entry.label],
           );
           resolvedCatalogIds[entry.key] = inserted.rows[0].entry_id;
+          resolvedCatalogVersions[entry.key] = 1;
         }
       }
     });
     const credentialCatalogId = resolvedCatalogIds['manual_test_license'];
+    const credentialCatalogVersion = resolvedCatalogVersions['manual_test_license'] || 1;
 
     // 4. Product-approved service type, pricing config, scheduling policy and
     // provider service requirement — explicitly approved ONLY for manual tests
@@ -577,19 +670,37 @@ export async function seedDoctorBookingSlots(clientInstance = null) {
       }
     });
 
+    let requirementVersion = 1;
     await at('service_requirements', async () => {
-      if (
-        await exists(client, 'user_profiles.provider_service_requirements', 'service_type_id = $1', [
-          serviceTypeId,
-        ])
-      ) {
-        await client.query(
-          `UPDATE user_profiles.provider_service_requirements
-              SET provider_type = 'doctor', consultation_mode = 'in_person',
-                  required_entry_ids = ARRAY[$2]::uuid[], status = 'active'
-            WHERE service_type_id = $1`,
-          [serviceTypeId, credentialCatalogId],
-        );
+      const currentRes = await client.query(
+        `SELECT version, provider_type, consultation_mode, required_entry_ids, status
+           FROM user_profiles.provider_service_requirements
+          WHERE service_type_id = $1 LIMIT 1`,
+        [serviceTypeId],
+      );
+      if (currentRes.rowCount > 0) {
+        const current = currentRes.rows[0];
+        const requiredIds = current.required_entry_ids ?? [];
+        const unchanged =
+          current.provider_type === 'doctor' &&
+          current.consultation_mode === 'in_person' &&
+          current.status === 'active' &&
+          requiredIds.length === 1 &&
+          requiredIds[0] === credentialCatalogId;
+        if (!unchanged) {
+          // provider_reference_boundary requires version + 1 on UPDATE.
+          await client.query(
+            `UPDATE user_profiles.provider_service_requirements
+                SET provider_type = 'doctor', consultation_mode = 'in_person',
+                    required_entry_ids = ARRAY[$2]::uuid[], status = 'active',
+                    version = version + 1
+              WHERE service_type_id = $1`,
+            [serviceTypeId, credentialCatalogId],
+          );
+          requirementVersion = current.version + 1;
+        } else {
+          requirementVersion = current.version;
+        }
       } else {
         await client.query(
           `INSERT INTO user_profiles.provider_service_requirements
@@ -600,6 +711,7 @@ export async function seedDoctorBookingSlots(clientInstance = null) {
                    'in_person', $3, 'MANUAL_TEST_BOOKING_SEED', 'active', 1)`,
           [serviceTypeId, credentialCatalogId, cfg.service.duration_minutes],
         );
+        requirementVersion = 1;
       }
     });
 
@@ -649,65 +761,46 @@ export async function seedDoctorBookingSlots(clientInstance = null) {
       );
     });
 
+    const resolvedClaimIds = {};
     await at('claims', async () => {
-      const claims = [
+      const specs = [
         {
-          id: '90000000-0000-0000-0000-000000000911',
           dimension: 'identity',
           catalog: null,
+          catalogVersion: null,
           document_id: cfg.evidence_document_ids[0],
+          baseSuffix: 911,
         },
         {
-          id: '90000000-0000-0000-0000-000000000912',
           dimension: 'credential',
           catalog: credentialCatalogId,
+          catalogVersion: credentialCatalogVersion,
           document_id: cfg.evidence_document_ids[1],
+          baseSuffix: 912,
         },
       ];
-      for (const claim of claims) {
-        const current = await client.query(
-          'SELECT status, document_ids FROM user_profiles.provider_claims WHERE claim_id = $1 LIMIT 1',
-          [claim.id],
+      const insertAndVerify = async (claimId, spec) => {
+        // provider_claim_insert_boundary: every claim starts as submitted
+        // evidence, with its immutable private document_ids already attached.
+        await client.query(
+          `INSERT INTO user_profiles.provider_claims
+             (claim_id, user_id, application_id, revision, dimension, catalog_entry_id, catalog_version,
+              value_encrypted, status, provenance, version, document_ids)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, 'manual-test-seed-claim', 'submitted', 'self_declared', 0,
+                   ARRAY[$8]::uuid[])`,
+          [
+            claimId,
+            cfg.doctor.user_id,
+            applicationId,
+            cfg.submission_revision,
+            spec.dimension,
+            spec.catalog,
+            spec.catalogVersion,
+            spec.document_id,
+          ],
         );
-        // provider_claim_boundary enforces CLAIM_EVIDENCE_IMMUTABLE on UPDATE:
-        // document_ids can never be added/changed after insertion. A partially
-        // seeded row without its private evidence must be recreated instead.
-        if (current.rowCount > 0) {
-          const docs = current.rows[0].document_ids;
-          if (
-            !Array.isArray(docs) ||
-            docs.length !== 1 ||
-            docs[0] !== claim.document_id
-          ) {
-            await client.query(
-              'DELETE FROM user_profiles.provider_claims WHERE claim_id = $1',
-              [claim.id],
-            );
-          }
-        }
-        if (!(await exists(client, 'user_profiles.provider_claims', 'claim_id = $1', [claim.id]))) {
-          // provider_claim_insert_boundary: every claim starts as submitted
-          // evidence, with its immutable private document_ids already attached.
-          await client.query(
-            `INSERT INTO user_profiles.provider_claims
-               (claim_id, user_id, application_id, revision, dimension, catalog_entry_id, catalog_version,
-                value_encrypted, status, provenance, version, document_ids)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, 'manual-test-seed-claim', 'submitted', 'self_declared', 0,
-                     ARRAY[$8]::uuid[])`,
-            [
-              claim.id,
-              cfg.doctor.user_id,
-              applicationId,
-              cfg.submission_revision,
-              claim.dimension,
-              claim.catalog,
-              claim.catalog ? 1 : null,
-              claim.document_id,
-            ],
-          );
-        }
         // provider_claim_boundary: human review by app.user_id and version + 1.
-        // document_ids are deliberately NOT touched here (immutable evidence).
+        // The evidence column is deliberately NOT touched here (immutable).
         await client.query(
           `UPDATE user_profiles.provider_claims
               SET status = 'verified',
@@ -716,41 +809,152 @@ export async function seedDoctorBookingSlots(clientInstance = null) {
                   valid_from = now() - interval '1 day',
                   expires_at = now() + interval '10 years',
                   version = version + 1
-            WHERE claim_id = $1 AND status <> 'verified'`,
-          [claim.id, cfg.admin.user_id],
+            WHERE claim_id = $1`,
+          [claimId, cfg.admin.user_id],
         );
+      };
+      for (const spec of specs) {
+        let resolvedId = null;
+        // A claim row left behind by an older seed run can carry evidence or
+        // catalog metadata that differs from this run. Those columns are
+        // immutable (CLAIM_EVIDENCE_IMMUTABLE), so such a row can never be
+        // patched: delete it when the database role allows, otherwise fall
+        // through to the next deterministic claim id for this dimension.
+        for (let generation = 0; generation < 4 && !resolvedId; generation += 1) {
+          const candidateId = `90000000-0000-0000-0000-${String(
+            spec.baseSuffix + generation * 10,
+          ).padStart(12, '0')}`;
+          const current = await client.query(
+            `SELECT user_id, application_id, revision, dimension, catalog_entry_id,
+                    catalog_version, value_encrypted, status, provenance,
+                    reviewed_by, valid_from, expires_at, document_ids
+               FROM user_profiles.provider_claims WHERE claim_id = $1 LIMIT 1`,
+            [candidateId],
+          );
+          if (current.rowCount === 0) {
+            await insertAndVerify(candidateId, spec);
+            resolvedId = candidateId;
+            break;
+          }
+          const row = current.rows[0];
+          const docs = row.document_ids;
+          const immutableMatches =
+            row.user_id === cfg.doctor.user_id &&
+            row.application_id === applicationId &&
+            row.revision === cfg.submission_revision &&
+            row.dimension === spec.dimension &&
+            (row.catalog_entry_id ?? null) === (spec.catalog ?? null) &&
+            (row.catalog_version ?? null) === (spec.catalogVersion ?? null) &&
+            row.value_encrypted === 'manual-test-seed-claim' &&
+            Array.isArray(docs) &&
+            docs.length === 1 &&
+            String(docs[0]).toLowerCase() === spec.document_id.toLowerCase();
+          if (immutableMatches) {
+            const twoYearsFromNow = Date.now() + 2 * 365 * 24 * 60 * 60 * 1000;
+            const needsReview =
+              row.status !== 'verified' ||
+              row.provenance !== 'human_reviewed' ||
+              row.reviewed_by !== cfg.admin.user_id ||
+              !row.valid_from ||
+              new Date(row.valid_from).getTime() > Date.now() ||
+              !row.expires_at ||
+              new Date(row.expires_at).getTime() < twoYearsFromNow;
+            if (needsReview) {
+              await client.query(
+                `UPDATE user_profiles.provider_claims
+                    SET status = 'verified',
+                        provenance = 'human_reviewed',
+                        reviewed_by = $2,
+                        valid_from = now() - interval '1 day',
+                        expires_at = now() + interval '10 years',
+                        version = version + 1
+                  WHERE claim_id = $1`,
+                [candidateId, cfg.admin.user_id],
+              );
+            }
+            resolvedId = candidateId;
+            break;
+          }
+          // Stale evidence: try to remove the row inside a savepoint so a
+          // blocked delete (RLS without a DELETE policy, or a RESTRICT
+          // reference) cannot abort the whole seed transaction.
+          await client.query('SAVEPOINT stale_claim_cleanup');
+          try {
+            await client.query(
+              'DELETE FROM user_profiles.provider_claims WHERE claim_id = $1',
+              [candidateId],
+            );
+            await client.query('RELEASE SAVEPOINT stale_claim_cleanup');
+          } catch {
+            await client.query('ROLLBACK TO SAVEPOINT stale_claim_cleanup');
+            await client.query('RELEASE SAVEPOINT stale_claim_cleanup');
+          }
+          if (!(await exists(client, 'user_profiles.provider_claims', 'claim_id = $1', [candidateId]))) {
+            await insertAndVerify(candidateId, spec);
+            resolvedId = candidateId;
+          }
+        }
+        if (!resolvedId) {
+          throw new Error(`could not resolve a verified ${spec.dimension} claim for the booking doctor`);
+        }
+        resolvedClaimIds[spec.dimension] = resolvedId;
       }
     });
 
     // 6. Service authorization (triggers verify provider_is_eligible + linked claims).
     await at('service_authorizations', async () => {
+      const claimIds = [resolvedClaimIds.identity, resolvedClaimIds.credential];
       const res = await client.query(
-        'SELECT authorization_id FROM user_profiles.provider_service_authorizations WHERE user_id = $1 AND service_type_id = $2 LIMIT 1',
+        'SELECT authorization_id, status FROM user_profiles.provider_service_authorizations WHERE user_id = $1 AND service_type_id = $2 LIMIT 1',
         [cfg.doctor.user_id, serviceTypeId],
       );
-      const claimIds = [
-        '90000000-0000-0000-0000-000000000911',
-        '90000000-0000-0000-0000-000000000912',
-      ];
-      if (res.rowCount > 0) {
-        await client.query(
-          `UPDATE user_profiles.provider_service_authorizations
-              SET version = version + 1, requirement_version = 1,
-                  claim_ids = $3::uuid[], status = 'authorized',
-                  expires_at = now() + interval '2 years'
-            WHERE authorization_id = $1`,
-          [res.rows[0].authorization_id, cfg.doctor.user_id, claimIds],
-        );
-      } else {
-        await client.query(
+      const insertAuthorization = async () =>
+        client.query(
           `INSERT INTO user_profiles.provider_service_authorizations
              (authorization_id, user_id, application_id, service_type_id, requirement_version,
               claim_ids, status, expires_at, approved_by, reason, version)
-           VALUES ('f1000000-0000-0000-0000-000000000f01', $1, $2, $3, 1,
-                   $4::uuid[], 'authorized', now() + interval '2 years', $5,
+           VALUES ('f1000000-0000-0000-0000-000000000f01', $1, $2, $3, $4,
+                   $5::uuid[], 'authorized', now() + interval '2 years', $6,
                    'Manual test doctor booking authorization', 1)`,
-          [cfg.doctor.user_id, applicationId, serviceTypeId, claimIds, cfg.admin.user_id],
+          [
+            cfg.doctor.user_id,
+            applicationId,
+            serviceTypeId,
+            requirementVersion,
+            claimIds,
+            cfg.admin.user_id,
+          ],
         );
+      if (res.rowCount > 0 && res.rows[0].status === 'revoked') {
+        // provider_grant_evidence_boundary forbids reviving a revoked grant;
+        // the manual-test row is recreated instead (savepoint-guarded).
+        await client.query('SAVEPOINT revoked_authorization_cleanup');
+        try {
+          await client.query(
+            'DELETE FROM user_profiles.provider_service_authorizations WHERE authorization_id = $1',
+            [res.rows[0].authorization_id],
+          );
+          await client.query('RELEASE SAVEPOINT revoked_authorization_cleanup');
+        } catch {
+          await client.query('ROLLBACK TO SAVEPOINT revoked_authorization_cleanup');
+          await client.query('RELEASE SAVEPOINT revoked_authorization_cleanup');
+        }
+      }
+      const stillThere = await client.query(
+        'SELECT authorization_id FROM user_profiles.provider_service_authorizations WHERE user_id = $1 AND service_type_id = $2 LIMIT 1',
+        [cfg.doctor.user_id, serviceTypeId],
+      );
+      if (stillThere.rowCount > 0) {
+        await client.query(
+          `UPDATE user_profiles.provider_service_authorizations
+              SET version = version + 1, requirement_version = $2,
+                  claim_ids = $3::uuid[], status = 'authorized',
+                  expires_at = now() + interval '2 years'
+            WHERE authorization_id = $1`,
+          [stillThere.rows[0].authorization_id, requirementVersion, claimIds],
+        );
+      } else {
+        await insertAuthorization();
       }
     });
 
@@ -819,9 +1023,9 @@ export async function seedDoctorBookingSlots(clientInstance = null) {
         ) {
           await client.query(
             `UPDATE care_matching.provider_availability_windows
-                SET active = true, location_id = $3
+                SET active = true, location_id = $2
               WHERE window_id = $1`,
-            [windowId, cfg.doctor.user_id, cfg.location_id],
+            [windowId, cfg.location_id],
           );
         } else {
           await client.query(
@@ -842,8 +1046,21 @@ export async function seedDoctorBookingSlots(clientInstance = null) {
       for (const doc of cfg.publicProfiles) {
         await upsertUser(client, doc, 'doctor');
         if (
-          !(await exists(client, 'user_profiles.doctors', 'user_id = $1', [doc.user_id]))
+          await exists(client, 'user_profiles.doctors', 'user_id = $1', [doc.user_id])
         ) {
+          // A doctor row left by another seed may be unverified, which hides
+          // the public profile (professional.service identity() requires
+          // verification_status = 'APPROVED'). Normalize it like the
+          // community-doctor seed does.
+          await client.query(
+            `UPDATE user_profiles.doctors
+                SET first_name = $2, last_name = $3, license_number = $4,
+                    verification_status = 'APPROVED',
+                    verified_at = COALESCE(verified_at, now()), verified_by = $5
+              WHERE user_id = $1`,
+            [doc.user_id, doc.first_name, doc.last_name, doc.license_number, cfg.admin.user_id],
+          );
+        } else {
           await client.query(
             `INSERT INTO user_profiles.doctors
                (user_id, first_name, last_name, license_number, verification_status, verified_at, verified_by)
@@ -870,14 +1087,17 @@ export async function seedDoctorBookingSlots(clientInstance = null) {
           [doc.user_id],
         );
         if (current.rowCount > 0) {
+          // The existing row may carry the community seed's profile_id
+          // (= owner user_id), not this seed's deterministic id, so the
+          // UPDATE must target the row that was actually found by owner.
           await client.query(
             `UPDATE user_profiles.public_professionals
                 SET published = true, published_role = 'doctor', revision = revision + 1,
-                    headline = $3, about = $4, city = $5, practice_address = $6,
-                    specialties = $7::text[], skills = $8::text[], languages = $9::text[],
-                    experience = $10::jsonb, education = $11::jsonb, awards = $12::jsonb
+                    headline = $2, about = $3, city = $4, practice_address = $5,
+                    specialties = $6::text[], skills = $7::text[], languages = $8::text[],
+                    experience = $9::jsonb, education = $10::jsonb, awards = $11::jsonb
               WHERE profile_id = $1`,
-            params,
+            [current.rows[0].profile_id, ...params.slice(2)],
           );
         } else {
           await client.query(
@@ -907,8 +1127,8 @@ export async function seedDoctorBookingSlots(clientInstance = null) {
         ];
         const res = await client.query(
           `SELECT slot_id, status FROM care_matching.provider_availability_slots
-            WHERE provider_user_id = $1 AND starts_at = $4 AND ends_at = $5 LIMIT 1`,
-          params,
+            WHERE provider_user_id = $1 AND starts_at = $2 AND ends_at = $3 LIMIT 1`,
+          [params[0], params[3], params[4]],
         );
         if (res.rowCount > 0) {
           if (!['AVAILABLE', 'EXPIRED'].includes(res.rows[0].status)) continue;
