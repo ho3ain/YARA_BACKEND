@@ -9,7 +9,13 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
+import {
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { JwtAccessGuard } from '../../auth/guards/jwt-access.guard';
@@ -28,6 +34,12 @@ import { ReminderOccurrenceService } from '../services/reminderOccurrence.servic
 
 import { UpdateReminderOccurrenceDto } from '../dto/update-reminder-occurrence.dto';
 import { ReminderPerformanceQueryDto } from '../dto/reminder-performance-query.dto';
+import {
+  ReminderOccurrenceResponseDto,
+  ReminderPerformanceDayDto,
+  ReminderResponseDto,
+  ReminderStreakDto,
+} from '../dto/reminder-response.dto';
 
 @ApiTags('reminder-core')
 @Controller('reminders')
@@ -41,6 +53,13 @@ export class ReminderController {
   ) {}
 
   @ApiBearerAuth('bearer')
+  @ApiOperation({
+    summary: 'Per-day reminder completion totals for one subject',
+    description:
+      'One row per patient-local day, sorted by date ascending. `pending` counts every ' +
+      'status other than completed/skipped/missed.',
+  })
+  @ApiOkResponse({ type: [ReminderPerformanceDayDto] })
   @Get('performance')
   performance(
     @AuthUser() actor: AuthenticatedUser,
@@ -55,6 +74,14 @@ export class ReminderController {
   }
 
   @ApiBearerAuth('bearer')
+  @ApiOperation({
+    summary: 'Current and longest successful-day streak for one subject',
+    description:
+      'A successful day has total>0, completed>0, missed=0 and skipped=0. ' +
+      'The current streak counts consecutive successful patient-local days ' +
+      'ending yesterday; today is not yet counted.',
+  })
+  @ApiOkResponse({ type: ReminderStreakDto })
   @Get('streak')
   streak(
     @AuthUser() actor: AuthenticatedUser,
@@ -64,6 +91,8 @@ export class ReminderController {
   }
 
   @ApiBearerAuth('bearer')
+  @ApiOperation({ summary: 'Override time, dose or note of a still-due occurrence' })
+  @ApiOkResponse({ type: ReminderOccurrenceResponseDto })
   @Patch('occurrences/:id')
   updateOccurrence(
     @AuthUser() actor: AuthenticatedUser,
@@ -74,12 +103,23 @@ export class ReminderController {
   }
 
   @ApiBearerAuth('bearer')
+  @ApiOperation({ summary: 'Create a reminder for a resolved subject' })
+  @ApiCreatedResponse({ type: ReminderResponseDto })
   @Post()
   create(@AuthUser() actor: AuthenticatedUser, @Body() dto: CreateReminderDto) {
     return this.reminders.createForActor(actor, dto);
   }
 
   @ApiBearerAuth('bearer')
+  @ApiOperation({
+    summary: "Today's reminder occurrences for one subject",
+    description:
+      'Returns occurrences whose effective time (`override_time ?? due_at`) ' +
+      'falls on the requested patient-local day, generating the day’s ' +
+      'occurrences first. Ordered by effective time ascending. Internal ' +
+      'dispatch fields on each occurrence are non-contractual (API-001 §8 Q3).',
+  })
+  @ApiOkResponse({ type: [ReminderOccurrenceResponseDto] })
   @Get('today')
   today(
     @AuthUser() actor: AuthenticatedUser,
@@ -92,6 +132,15 @@ export class ReminderController {
     );
   }
 
+  @ApiOperation({
+    summary: 'Reminder occurrences for a date range for one subject',
+    description:
+      'Generates occurrences for the range, then returns every status whose ' +
+      'effective time (`override_time ?? due_at`) is in range, ordered by ' +
+      'effective time ascending. Not past-only. Internal dispatch fields ' +
+      'are non-contractual (API-001 §8 Q3).',
+  })
+  @ApiOkResponse({ type: [ReminderOccurrenceResponseDto] })
   @Get('history')
   history(
     @AuthUser() actor: AuthenticatedUser,
@@ -150,6 +199,8 @@ export class ReminderController {
     return this.reminders.cancelForActor(actor, id);
   }
 
+  @ApiOperation({ summary: 'Mark an occurrence completed' })
+  @ApiCreatedResponse({ type: ReminderOccurrenceResponseDto })
   @Post('occurrences/:id/complete')
   complete(
     @AuthUser() actor: AuthenticatedUser,
@@ -164,6 +215,8 @@ export class ReminderController {
     );
   }
 
+  @ApiOperation({ summary: 'Mark an occurrence skipped' })
+  @ApiCreatedResponse({ type: ReminderOccurrenceResponseDto })
   @Post('occurrences/:id/skip')
   skip(
     @AuthUser() actor: AuthenticatedUser,
@@ -178,6 +231,10 @@ export class ReminderController {
     );
   }
 
+  @ApiOperation({
+    summary: 'Revert a completed, skipped or missed occurrence to due',
+  })
+  @ApiCreatedResponse({ type: ReminderOccurrenceResponseDto })
   @Post('occurrences/:id/undo')
   undo(
     @AuthUser() actor: AuthenticatedUser,

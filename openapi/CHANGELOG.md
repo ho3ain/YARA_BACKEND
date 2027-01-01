@@ -5,9 +5,85 @@
 > Every PR that modifies `openapi/openapi-v1.yaml` MUST add an entry here.
 > CI will fail if a contract change lacks a changelog entry.
 
-**Current version:** V1.7.0
+**Current version:** V1.8.0
 **Current baseline:** `openapi/openapi-v1.baseline.yaml` (still V1.0.0; V1.1.0 did not require baseline update per `openapi:diff` additive rule)
 **Format:** [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)
+
+---
+
+## [V1.8.0] - 2027-01-01 — FEAT-001 (API-001 §4): RESPONSE SCHEMAS FOR THE 10 REMINDER/PROGRESS ENDPOINTS
+
+Task `TASK-BE-001`, contract `API-001` §8 Q6. Additive minor version:
+response schemas were added where the spec previously declared an empty
+`200`/`201` (`description: ''`, no content). **No runtime behaviour
+change** — the schemas document exactly what the services already
+returned; Swagger response decorators were added to the controllers
+(`reminder-response.dto.ts`, `progress-person-response.dto.ts`) as the
+source for the next `openapi:generate`. `info.version` is now `1.8.0`.
+
+### Added
+
+- **`GET /reminders/today`**, **`GET /reminders/history`** — `200` is now an
+  array of `ReminderOccurrenceResponseDto`. Selection and ordering use the
+  effective time `override_time ?? due_at`; both endpoints generate the
+  requested occurrences before reading and are not past-only. The nested
+  `reminder` is `ReminderResponseDto`; its `patient_medication`/`entity`
+  presentation objects (and merged `metadata` medication fields) are
+  present only on today/history medication rows when hydration succeeds.
+- **`POST /reminders/occurrences/{id}/complete`**,
+  **`POST /reminders/occurrences/{id}/skip`**,
+  **`POST /reminders/occurrences/{id}/undo`** (201) and
+  **`PATCH /reminders/occurrences/{id}`** (200) — `ReminderOccurrenceResponseDto`
+  (single updated occurrence, with joined `reminder`).
+- **`POST /reminders`** (201) — `ReminderResponseDto` (the created reminder;
+  `patient_id` resolved from the actor, `user_id` legacy/deprecated).
+- **`GET /reminders/performance`** — array of `ReminderPerformanceDayDto`,
+  one row per patient-local day sorted by `date`:
+  `{date, total, completed, skipped, missed, pending, completionRate}`.
+  `pending` counts every status other than completed/skipped/missed;
+  `completionRate` is `completed/total*100` (percentage points, `0` when
+  `total` is `0`).
+- **`GET /reminders/streak`** — `ReminderStreakDto`
+  `{currentStreak, longestStreak}`. A successful day is `total>0`,
+  `completed>0`, `missed=0`, `skipped=0`; the current streak counts
+  consecutive successful patient-local days ending yesterday.
+- **`GET /progress/persons`** — array of `ProgressPersonDto`
+  (`PersonSummary` from `listPersons`): `{patient_id, display_name,
+  relation, is_self, timezone, avatar_color, avatar_icon,
+  profile_picture_url, permitted_tabs}`.
+- **Schemas**: `ReminderResponseDto`, `ReminderOccurrenceResponseDto`,
+  `ReminderPerformanceDayDto`, `ReminderStreakDto`, `ProgressPersonDto`,
+  `ReminderPatientMedicationPresentationDto`,
+  `ReminderCatalogMedicationPresentationDto`,
+  `ReminderEntityPresentationDto`.
+- **Occurrence `status` is the lowercase backend enum**
+  (`due|completed|skipped|missed|cancelled`). Any uppercase status union
+  on a client is a client-side assumption this contract does not confirm
+  (flagged to the mobile task under `TASK-BE-001` Step 1).
+
+### Non-contractual internal fields (API-001 §8 Q3)
+
+`ReminderOccurrenceResponseDto.claim_token`, `claimed_at`,
+`dispatched_at` and `delivery_failed_at` are internal dispatch fields
+that the entity payload happens to carry today. They are documented in
+the schema **only to be marked `NON-CONTRACTUAL` (`deprecated: true`)**:
+clients must not read them, and removing them later needs no contract
+version bump by itself. `ReminderResponseDto.user_id` and `is_active`
+are likewise deprecated legacy mirrors of the canonical fields.
+
+### Recorded breaking changes vs the V1.0.0 baseline (TASK-BE-001 Step 3)
+
+Documented as they are, per owner decision (`API-001` §8); **not
+reversed** in this change:
+
+- **`/auth/dev-login` removed** from the spec (path present in the
+  V1.0.0 baseline, absent now).
+- **`RegisterInstallDto.secret` is no longer required** (required-field
+  downgrade detected by `openapi:diff` against the baseline).
+
+The baseline file is deliberately **not** refreshed here
+(`openapi/openapi-v1.baseline.yaml` stays V1.0.0); refreshing it is a
+separate owner decision (`API-001` §5).
 
 ---
 

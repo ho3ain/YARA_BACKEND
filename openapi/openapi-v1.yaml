@@ -8900,7 +8900,13 @@ paths:
             type: string
       responses:
         '200':
-          description: ''
+          description: Per-day reminder completion totals, sorted by date ascending.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ReminderPerformanceDayDto'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -8939,7 +8945,11 @@ paths:
             type: string
       responses:
         '200':
-          description: ''
+          description: Current and longest successful-day streak.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReminderStreakDto'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -8976,7 +8986,11 @@ paths:
               $ref: '#/components/schemas/UpdateReminderOccurrenceDto'
       responses:
         '200':
-          description: ''
+          description: The updated occurrence.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReminderOccurrenceResponseDto'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -9008,7 +9022,11 @@ paths:
               $ref: '#/components/schemas/CreateReminderDto'
       responses:
         '201':
-          description: ''
+          description: The created reminder.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReminderResponseDto'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -9044,7 +9062,13 @@ paths:
             type: string
       responses:
         '200':
-          description: ''
+          description: 'Today''s reminder occurrences for the requested patient-local day (effective time = override_time ?? due_at, ascending).'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ReminderOccurrenceResponseDto'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -9096,7 +9120,13 @@ paths:
             type: string
       responses:
         '200':
-          description: ''
+          description: 'Reminder occurrences in range for one subject (effective time = override_time ?? due_at, ascending; not past-only).'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ReminderOccurrenceResponseDto'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -9281,7 +9311,11 @@ paths:
               $ref: '#/components/schemas/ReminderActionDto'
       responses:
         '201':
-          description: ''
+          description: The updated occurrence.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReminderOccurrenceResponseDto'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -9317,7 +9351,11 @@ paths:
               $ref: '#/components/schemas/ReminderActionDto'
       responses:
         '201':
-          description: ''
+          description: The updated occurrence.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReminderOccurrenceResponseDto'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -9347,7 +9385,11 @@ paths:
             type: string
       responses:
         '201':
-          description: ''
+          description: The occurrence reverted to due.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReminderOccurrenceResponseDto'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -14876,6 +14918,12 @@ paths:
       responses:
         '200':
           description: Person list (never empty for a valid account).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProgressPersonDto'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -31928,7 +31976,7 @@ info:
   description: >-
     Salamat Backend API (V1). Auth: Bearer JWT. Idempotency-Key is supported only by explicitly documented operations;
     it is not a global guarantee. Request tracing: `X-Request-Id` header (echoed in response).
-  version: 1.0.0
+  version: 1.8.0
   contact: {}
 tags:
   - name: auth
@@ -39869,6 +39917,349 @@ components:
           type: string
       required:
       - slot_id
+    ReminderPatientMedicationPresentationDto:
+      type: object
+      properties:
+        patient_medication_id:
+          type: string
+          format: uuid
+        custom_name:
+          type: string
+          nullable: true
+        appearance_icon:
+          type: string
+          nullable: true
+        appearance_color:
+          type: string
+          nullable: true
+      required:
+      - patient_medication_id
+      - custom_name
+      - appearance_icon
+      - appearance_color
+    ReminderCatalogMedicationPresentationDto:
+      type: object
+      properties:
+        name:
+          type: string
+          nullable: true
+        generic_name:
+          type: string
+          nullable: true
+        dosage_form:
+          type: string
+          nullable: true
+      required:
+      - name
+      - generic_name
+      - dosage_form
+    ReminderEntityPresentationDto:
+      type: object
+      description: Dynamically merged reminder.entity presentation object (today/history medication rows only).
+      properties:
+        custom_name:
+          type: string
+        appearance_icon:
+          type: string
+        appearance_color:
+          type: string
+        patient_medication:
+          $ref: '#/components/schemas/ReminderPatientMedicationPresentationDto'
+        medication:
+          $ref: '#/components/schemas/ReminderCatalogMedicationPresentationDto'
+      additionalProperties: true
+    ReminderResponseDto:
+      type: object
+      properties:
+        reminder_id:
+          type: string
+          format: uuid
+        patient_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Canonical patient subject. Nullable only for legacy rows; FEAT-001 responses resolve it from the
+            actor.
+        created_by_user_id:
+          type: string
+          format: uuid
+          nullable: true
+        user_id:
+          type: string
+          format: uuid
+          nullable: true
+          deprecated: true
+          description: Legacy owner field retained for backfill only.
+        entity_type:
+          type: string
+          enum:
+          - medication
+          - medication_plan
+          - medication_refill
+          - missed_dose
+          - measurement
+          - measurement_plan
+          - activity
+          - activity_plan
+          - mood
+          - symptom
+          - routine_item
+        entity_id:
+          type: string
+          format: uuid
+        schedule_config:
+          type: object
+          additionalProperties: true
+          description: Canonical schedule configuration (REM-004 contract; normalized on write).
+        metadata:
+          type: object
+          additionalProperties: true
+          nullable: true
+          description: Free-form metadata. On today/history medication rows it is merged with medication_name, patient_medication_id
+            and appearance fields when hydration succeeds.
+        next_trigger_at:
+          type: string
+          format: date-time
+          nullable: true
+        is_active:
+          type: boolean
+          deprecated: true
+          description: Deprecated mirror of status (active = true). Kept for legacy consumers.
+        status:
+          type: string
+          enum:
+          - active
+          - paused
+          - cancelled
+        timezone:
+          type: string
+          example: Asia/Tehran
+        last_triggered_at:
+          type: string
+          format: date-time
+          nullable: true
+        execution_count:
+          type: number
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        patient_medication:
+          $ref: '#/components/schemas/ReminderPatientMedicationPresentationDto'
+          description: Only on today/history medication occurrences, when medication presentation hydration succeeds.
+        entity:
+          $ref: '#/components/schemas/ReminderEntityPresentationDto'
+          description: Only on today/history medication occurrences, when medication presentation hydration succeeds.
+      required:
+      - reminder_id
+      - patient_id
+      - created_by_user_id
+      - user_id
+      - entity_type
+      - entity_id
+      - schedule_config
+      - metadata
+      - next_trigger_at
+      - is_active
+      - status
+      - timezone
+      - last_triggered_at
+      - execution_count
+      - created_at
+      - updated_at
+    ReminderOccurrenceResponseDto:
+      type: object
+      description: "Reminder occurrence with its joined reminder. status is the lowercase backend enum. Effective display\
+        \ time is override_time ?? due_at. claim_token/claimed_at/dispatched_at/delivery_failed_at are NON-CONTRACTUAL\
+        \ internal dispatch fields (API-001 §8 Q3)."
+      properties:
+        occurrence_id:
+          type: string
+          format: uuid
+        reminder_id:
+          type: string
+          format: uuid
+        patient_id:
+          type: string
+          format: uuid
+        due_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+          - due
+          - completed
+          - skipped
+          - missed
+          - cancelled
+        actioned_at:
+          type: string
+          format: date-time
+          nullable: true
+        actioned_by_user_id:
+          type: string
+          format: uuid
+          nullable: true
+        action_reason:
+          type: string
+          nullable: true
+        override_time:
+          type: string
+          format: date-time
+          nullable: true
+          description: Rescheduled effective time. Clients display override_time ?? due_at.
+        override_dose:
+          type: string
+          nullable: true
+        note:
+          type: string
+          nullable: true
+        claim_token:
+          type: string
+          nullable: true
+          deprecated: true
+          description: "NON-CONTRACTUAL internal dispatch field (API-001 §8 Q3). Present in the payload today; clients\
+            \ must not read it and it may be removed without a version bump."
+          format: uuid
+        claimed_at:
+          type: string
+          nullable: true
+          deprecated: true
+          description: "NON-CONTRACTUAL internal dispatch field (API-001 §8 Q3). Present in the payload today; clients\
+            \ must not read it and it may be removed without a version bump."
+          format: date-time
+        dispatched_at:
+          type: string
+          nullable: true
+          deprecated: true
+          description: "NON-CONTRACTUAL internal dispatch field (API-001 §8 Q3). Present in the payload today; clients\
+            \ must not read it and it may be removed without a version bump."
+          format: date-time
+        delivery_failed_at:
+          type: string
+          nullable: true
+          deprecated: true
+          description: "NON-CONTRACTUAL internal dispatch field (API-001 §8 Q3). Present in the payload today; clients\
+            \ must not read it and it may be removed without a version bump."
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        reminder:
+          $ref: '#/components/schemas/ReminderResponseDto'
+      required:
+      - occurrence_id
+      - reminder_id
+      - patient_id
+      - due_at
+      - status
+      - actioned_at
+      - actioned_by_user_id
+      - action_reason
+      - override_time
+      - override_dose
+      - note
+      - claim_token
+      - claimed_at
+      - dispatched_at
+      - delivery_failed_at
+      - created_at
+      - updated_at
+      - reminder
+    ReminderPerformanceDayDto:
+      type: object
+      description: One patient-local day of GET /reminders/performance. pending counts every status other than completed/skipped/missed.
+      properties:
+        date:
+          type: string
+          format: date
+          example: '2026-01-15'
+        total:
+          type: number
+        completed:
+          type: number
+        skipped:
+          type: number
+        missed:
+          type: number
+        pending:
+          type: number
+        completionRate:
+          type: number
+          description: completed / total * 100 for this day (0 when total is 0). Percentage points, not a 0-1 fraction.
+      required:
+      - date
+      - total
+      - completed
+      - skipped
+      - missed
+      - pending
+      - completionRate
+    ReminderStreakDto:
+      type: object
+      description: A successful day has total>0, completed>0, missed=0, skipped=0. The current streak counts consecutive
+        successful patient-local days ending yesterday.
+      properties:
+        currentStreak:
+          type: number
+        longestStreak:
+          type: number
+      required:
+      - currentStreak
+      - longestStreak
+    ProgressPersonDto:
+      type: object
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+        relation:
+          type: string
+          enum:
+          - self
+          - caregiver-managed
+        is_self:
+          type: boolean
+        timezone:
+          type: string
+          example: Asia/Tehran
+        avatar_color:
+          type: string
+          nullable: true
+        avatar_icon:
+          type: string
+          nullable: true
+        profile_picture_url:
+          type: string
+          nullable: true
+        permitted_tabs:
+          type: array
+          items:
+            type: string
+            enum:
+            - medications
+            - measurements
+            - activities
+            - symptoms
+          description: Progress tabs this actor may read for this subject (permission-filtered; all tabs for self).
+      required:
+      - patient_id
+      - display_name
+      - relation
+      - is_self
+      - timezone
+      - avatar_color
+      - avatar_icon
+      - profile_picture_url
+      - permitted_tabs
   responses:
     BadRequest:
       description: Bad request

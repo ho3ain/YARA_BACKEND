@@ -39,6 +39,7 @@ import {
   ListProgressShareCodesQueryDto,
   RedeemProgressShareCodeDto,
 } from '../dto/progress-share.dto';
+import { ProgressPersonDto } from '../dto/progress-person-response.dto';
 import { ProgressAccessService } from '../services/progress-access.service';
 import { ProgressAggregationService } from '../services/progress-aggregation.service';
 import { ProgressExportService } from '../services/progress-export.service';
@@ -76,6 +77,7 @@ export class ProgressController {
   })
   @ApiOkResponse({
     description: 'Person list (never empty for a valid account).',
+    type: [ProgressPersonDto],
   })
   persons(@AuthUser() actor: AuthenticatedUser) {
     return this.access.listPersons(actor);
