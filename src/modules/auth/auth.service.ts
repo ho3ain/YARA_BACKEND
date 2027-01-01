@@ -17,6 +17,7 @@ import { User } from '../../entities/auth/user.entity';
 import { UserRole, normalizeUserRole } from './enums/user-role.enum';
 import type { JwtAuthPayload } from './interfaces/authenticated-user.interface';
 import { passwordPolicyViolation } from './password-policy';
+import { assertPanelAccess } from './panel-access';
 
 @Injectable()
 export class AuthService {
@@ -570,6 +571,7 @@ export class AuthService {
     refresh_token: string,
     ip: string,
     device: string,
+    options: { panelOnly?: boolean } = {},
   ): Promise<{
     access_token: string;
     refresh_token: string;
@@ -623,6 +625,15 @@ export class AuthService {
         message: 'Session is no longer valid',
         error_code: 'AUTH.SESSION_REVOKED',
       });
+    }
+
+    if (options.panelOnly) {
+      // Authorization must use the CURRENT database role, not the role claim
+      // in the refresh JWT. A role revoked after login therefore cannot rotate
+      // a token into a Panel session; mobile-only roles fail closed here too.
+      // Do this before deleting/rotating the session so a denied attempt does
+      // not destroy an otherwise valid session for another audience.
+      assertPanelAccess(user.role);
     }
 
     // Rotation: the presented token dies with this session row, so a leaked

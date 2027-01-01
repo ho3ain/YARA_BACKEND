@@ -25,6 +25,7 @@ import { JwtRefreshStrategy } from './strategies/jwt-refresh.strategy';
 import { RolesGuard } from './guards/roles.guard';
 import { PermissionsService } from './services/permissions.service';
 import { PermissionGuard } from './guards/permission.guard';
+import { PanelAccessGuard } from './guards/panel-access.guard';
 
 @Module({
   imports: [
@@ -63,6 +64,7 @@ import { PermissionGuard } from './guards/permission.guard';
     PermissionGuard,
     JwtAccessGuard,
     OptionalJwtAccessGuard,
+    PanelAccessGuard,
     UserDeviceService,
     UserSettingsService,
   ],
@@ -77,6 +79,7 @@ import { PermissionGuard } from './guards/permission.guard';
     // so an unexported JwtAccessGuard makes the whole application fail to start.
     JwtAccessGuard,
     OptionalJwtAccessGuard,
+    PanelAccessGuard,
     UserDeviceService,
     UserSettingsService,
   ],

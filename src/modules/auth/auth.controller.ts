@@ -26,6 +26,8 @@ import { UpdateUserDto } from './dtos/update-user.dto';
 
 import { JwtAccessGuard } from './guards/jwt-access.guard';
 import { JwtRefreshGuard } from './guards/jwt-refresh.guard';
+import { PanelAccessGuard } from './guards/panel-access.guard';
+import { assertPanelAccess } from './panel-access';
 import { AuthUser } from './decorators/user.decorator';
 
 import type { AuthenticatedUser } from './interfaces/authenticated-user.interface';
@@ -110,25 +112,72 @@ export class AuthController {
     );
   }
 
+  /**
+   * Panel credential exchange. The mobile /auth/login contract remains
+   * unchanged; this route additionally requires a current staff role before
+   * AuthService.login can create a session or sign either token.
+   */
+  @Post('panel/login')
+  @HttpCode(200)
+  async panelLogin(@Body() dto: LoginDto, @Req() req: Request) {
+    const user = await this.service.validateUser(dto.email, dto.password);
+    assertPanelAccess(user.role);
+
+    return this.service.login(
+      user,
+      req.ip ?? '',
+      req.headers['user-agent'] ?? '',
+    );
+  }
+
+  /** Panel refresh re-checks the DB role inside AuthService before rotation. */
+  @UseGuards(JwtRefreshGuard)
+  @ApiBearerAuth('bearer')
+  @Post('panel/refresh')
+  @HttpCode(200)
+  async panelRefresh(@Body() dto: RefreshTokenDto, @Req() req: Request) {
+    return this.service.refreshToken(
+      dto.refresh_token,
+      req.ip ?? '',
+      req.headers['user-agent'] ?? '',
+      { panelOnly: true },
+    );
+  }
+
+  @UseGuards(JwtAccessGuard, PanelAccessGuard)
+  @ApiBearerAuth('bearer')
+  @Get('panel/me')
+  @HttpCode(200)
+  async panelMe(@AuthUser() actor: AuthenticatedUser) {
+    return this.identity(actor);
+  }
+
   @UseGuards(JwtAccessGuard)
   @ApiBearerAuth('bearer')
   @Get('me')
   @HttpCode(200)
   async me(@AuthUser() actor: AuthenticatedUser) {
+    return this.identity(actor);
+  }
+
+  /**
+   * One identity projection for both audiences. The role comes from the JWT
+   * access strategy, which reloads the current database user; permissions and
+   * workspaces are resolved server-side rather than trusted from token claims.
+   */
+  private async identity(actor: AuthenticatedUser) {
     const user = await this.service.getUserById(actor.user_id);
-    // OPS-023 (permitted backend clarification): the panel consumes the SAME
-    // live permission contract the PermissionGuard enforces per request —
-    // resolved fail-closed here, never from token claims.
+    // OPS-023: the panel consumes the SAME live permission contract that
+    // PermissionGuard enforces per request, resolved fail-closed here.
     const permissions = await this.permissions.loadForUser(actor.user_id);
     return {
       user_id: user.user_id,
       email: user.email,
       role: actor.role,
       permissions,
-      // SUPER-ADMIN FOUNDATION §3 — the workspace list is SERVER-derived from
-      // the verified role (never from a client claim). It states reachability
-      // only; every request inside a workspace is still authorized per-request
-      // by the real guards and membership-scoped services.
+      // SUPER-ADMIN FOUNDATION §3 — reachability is derived from the verified
+      // role, never from a client claim. Every workspace request is still
+      // authorized independently by its real guards and scoped services.
       workspaces: workspacesForRole(actor.role),
       onboarding_completed: user.onboarding_completed,
       preferred_language: user.preferred_language,

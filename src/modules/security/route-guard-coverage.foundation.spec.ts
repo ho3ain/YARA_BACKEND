@@ -69,6 +69,12 @@ const PUBLIC_ROUTE_ALLOWLIST: Array<{
   },
   {
     method: 'POST',
+    pathPrefix: '/auth/panel/login',
+    reason:
+      'Panel credential exchange is public only until the server validates the password and the current staff role; mobile-only roles are denied before any token or session is issued',
+  },
+  {
+    method: 'POST',
     pathPrefix: '/auth/refresh',
     reason:
       'Refresh-token rotation is its own credential check (signed refresh cookie/token, revocation-aware)',
