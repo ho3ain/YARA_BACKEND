@@ -4,7 +4,10 @@ import { readFileSync } from 'node:fs';
 
 import {
   DOCTOR_BOOKING_SEED,
+  assertSeedEnvironmentAllowed,
+  bookingDoctorSeedEntries,
   buildSlotTimes,
+  doctorSeedIds,
 } from './seed-doctor-booking-slots.mjs';
 
 test('doctor booking seed has deterministic identities and manual-test credentials', () => {
@@ -91,4 +94,96 @@ test('seed approves every trust, catalog and availability row booking reads requ
   // No ON CONFLICT clause: every upsert uses explicit SELECT + INSERT/UPDATE so
   // missing/partial unique indexes cannot raise 42P10 on the user's database.
   assert.ok(!/ON\s+CONFLICT/i.test(sql), 'seed must not rely on ON CONFLICT targets');
+});
+
+// --- TASK-BE-002 / FEAT-003 D-7 coverage -----------------------------------
+
+test('seed covers exactly the D-7 doctors, each once, with fixed identities', () => {
+  const doctors = bookingDoctorSeedEntries();
+  assert.deepEqual(
+    doctors.map((doc) => [doc.user_id, doc.email]),
+    [
+      ['70000000-0000-0000-0000-000000000701', 'dr.booking@yara.health'],
+      ['20000000-0000-0000-0000-000000000101', 'dr.bagheri@yara.health'],
+      // Sadeghi stays role doctor per D-7 (specialty is clinical pharmacy).
+      ['20000000-0000-0000-0000-000000000102', 'dr.sadeghi@yara.health'],
+      ['20000000-0000-0000-0000-000000000103', 'dr.rostami@yara.health'],
+      ['20000000-0000-0000-0000-000000000104', 'dr.farhadi@yara.health'],
+      ['20000000-0000-0000-0000-000000000001', 'dr.rezaei@yara.care'],
+      ['20000000-0000-0000-0000-000000000002', 'dr.tehrani@yara.care'],
+    ],
+  );
+  // No person beyond D-7, and public profiles cover the same doctors.
+  assert.equal(new Set(doctors.map((doc) => doc.user_id)).size, doctors.length);
+  assert.deepEqual(
+    DOCTOR_BOOKING_SEED.publicProfiles.map((doc) => doc.user_id).sort(),
+    doctors.map((doc) => doc.user_id).sort(),
+  );
+});
+
+test('seed covers both D-7 Sharifi pharmacist accounts as separate people', () => {
+  assert.deepEqual(
+    DOCTOR_BOOKING_SEED.pharmacists.map((pharmacist) => [
+      pharmacist.user_id,
+      pharmacist.email,
+    ]),
+    [
+      ['30000000-0000-0000-0000-000000000105', 'pharm.sharifi@yara.health'],
+      ['30000000-0000-0000-0000-000000000001', 'pharmacist@yara.care'],
+    ],
+  );
+  const sql = readFileSync(new URL('./seed-doctor-booking-slots.mjs', import.meta.url), 'utf8');
+  assert.ok(sql.includes('user_profiles.pharmacists'));
+  assert.ok(sql.includes("upsertUser(client, pharmacist, 'pharmacist')"));
+});
+
+test('per-doctor deterministic ids are stable, legacy-compatible and unique', () => {
+  // Index 0 keeps the original seed doctor's ids exactly.
+  const legacy = doctorSeedIds(0);
+  assert.equal(legacy.application_id, '90000000-0000-0000-0000-000000000901');
+  assert.equal(legacy.submission_id, '90000000-0000-0000-0000-000000000902');
+  assert.equal(legacy.authorization_id, 'f1000000-0000-0000-0000-000000000f01');
+  assert.equal(legacy.location_id, DOCTOR_BOOKING_SEED.location_id);
+  assert.equal(legacy.window_ids[0], 'e2000000-0000-0000-0000-000000000e02');
+
+  const seen = new Set();
+  const claimSuffixes = new Set();
+  for (const doc of bookingDoctorSeedEntries()) {
+    const ids = doc.seedIds;
+    const all = [
+      ids.application_id,
+      ids.submission_id,
+      ids.authorization_id,
+      ids.location_id,
+      ...ids.evidence_document_ids,
+      ...ids.window_ids,
+    ];
+    for (const id of all) {
+      assert.match(id, /^[0-9a-f-]{36}$/);
+      assert.ok(!seen.has(id), `duplicate deterministic id ${id}`);
+      seen.add(id);
+    }
+    // Claim candidate ids (base + generation*10 for 4 generations, both
+    // dimensions) must never collide across doctors.
+    for (const base of Object.values(ids.claim_base_suffixes)) {
+      for (let generation = 0; generation < 4; generation += 1) {
+        const suffix = base + generation * 10;
+        assert.ok(!claimSuffixes.has(suffix), `claim suffix collision ${suffix}`);
+        claimSuffixes.add(suffix);
+      }
+    }
+    assert.ok(doc.practice_address && doc.location_title);
+  }
+});
+
+test('seed refuses to run in production but allows local/staging envs', () => {
+  assert.throws(
+    () => assertSeedEnvironmentAllowed({ NODE_ENV: 'production' }),
+    /production/,
+  );
+  for (const env of [{ NODE_ENV: 'test' }, { NODE_ENV: 'development' }, {}]) {
+    assert.doesNotThrow(() => assertSeedEnvironmentAllowed(env));
+  }
+  const sql = readFileSync(new URL('./seed-doctor-booking-slots.mjs', import.meta.url), 'utf8');
+  assert.ok(sql.includes("env.NODE_ENV === 'production'"));
 });
