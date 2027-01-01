@@ -62,4 +62,7 @@ test('seed approves every trust, catalog and availability row booking reads requ
   assert.ok(sql.includes("'submitted', 'self_declared'"));
   assert.ok(sql.includes("version = version + 1"));
   assert.ok(sql.includes("document_ids = ARRAY[$3]::uuid[]"));
+  // No ON CONFLICT clause: every upsert uses explicit SELECT + INSERT/UPDATE so
+  // missing/partial unique indexes cannot raise 42P10 on the user's database.
+  assert.ok(!/ON\s+CONFLICT/i.test(sql), 'seed must not rely on ON CONFLICT targets');
 });
